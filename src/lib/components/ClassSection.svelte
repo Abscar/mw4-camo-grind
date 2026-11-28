@@ -37,6 +37,10 @@
 	const onlyPrestige = $derived(
 		progress.divergenceUnlocked && visible.length > 0 && visible.every((w) => progress.level(w.id) >= MAX_LEVEL)
 	);
+	/** A weapon with Pyroclast Cascade has no Prestige row (WeaponCard); when none shown has one, the heading drops it too. */
+	const noPrestige = $derived(
+		visible.length > 0 && visible.every((w) => progress.prestigeLevel(w.id) >= PRESTIGE.length)
+	);
 	const headingId = $derived(`class-${cls.id}`);
 	/** For the Terminator card look's HUD: the first camo not every weapon in the class has yet. */
 	const nextCamo = $derived.by(() => {
@@ -112,14 +116,14 @@
 			>
 		{/each}
 		<!-- second line: the Prestige camos' row under G / P / HB -->
-		<span class="text-[9.5px] tracking-[0.1em]">{t.weapon.prestigeColumn}</span>
+		{#if !noPrestige}<span class="text-[9.5px] tracking-[0.1em]">{t.weapon.prestigeColumn}</span>{/if}
 		{/if}
-		{#each PRESTIGE as camo (camo.id)}
+		{#if !noPrestige}{#each PRESTIGE as camo (camo.id)}
 			<span
 				class="col-tip text-center {onlyPrestige ? '' : 'text-[9.5px]'} {CAMO_INK[camo.id]}"
 				use:hoverTip={{ label: camo.name, text: camo.challenge, ink: CAMO_INK[camo.id] }}>{camo.short}</span
 			>
-		{/each}
+		{/each}{/if}
 		{#if cls.id === PEEK_CLASS}
 			<!-- Abscar easter egg: the friend's operator peeks over this line now and then (absolute, so no grid cell) -->
 			<div class="abscar-only op-peek" class:op-peek-maxed={maxed}><NukeOperator variant="peek" /></div>

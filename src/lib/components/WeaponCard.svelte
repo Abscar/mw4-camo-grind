@@ -33,6 +33,12 @@
 	 * the Prestige camos"): a weapon with all of G / P / HB drops that row and its Prestige boxes move up.
 	 */
 	const ladderDone = $derived(maxed && progress.divergenceUnlocked);
+	/**
+	 * Same for Prestige (2026-11-28, the user: "when the last one is unlocked those boxes can just go"): a weapon
+	 * with Pyroclast Cascade drops its Prestige row. Both done = no boxes, only the name, badges and META button.
+	 */
+	const prestigeDoneHere = $derived(progress.prestigeLevel(weapon.id) >= PRESTIGE.length);
+	const rows = $derived((ladderDone ? 0 : 1) + (prestigeDoneHere ? 0 : 1));
 	const look = $derived(WEAPON_LOOKS[weapon.id]);
 	const balance = $derived(BALANCE[weapon.id]);
 	const note = $derived(progress.note(weapon.id));
@@ -75,13 +81,14 @@
 <li
 	class="weapon-row relative grid items-center gap-x-1.5 gap-y-1 rounded-[calc(var(--t-radius)-1px)] px-2 py-1 transition-colors hover:bg-panel-2"
 	class:ladder-done={ladderDone}
+	class:prestige-done={prestigeDoneHere}
 	style:grid-template-columns={columns}
 >
 	<!-- name + cartoon: one button that opens the weapon's card (details); the boxes beside it change
 	     progress. Nothing tappable sits inside anything else. The META button (copies the meta loadout
 	     code) in its own column on the right, level with the name, so all the buttons in a box line up;
 	     with "Show codes" on, the code itself as a small line underneath. -->
-	<div class="weapon-main {ladderDone ? '' : 'row-span-2'} grid min-w-0 items-start gap-x-1 {hasCode ? 'has-code grid-cols-[minmax(0,1fr)_auto]' : 'grid-cols-[minmax(0,1fr)]'}">
+	<div class="weapon-main {rows === 2 ? 'row-span-2' : rows === 0 ? 'col-span-full' : ''} grid min-w-0 items-start gap-x-1 {hasCode ? 'has-code grid-cols-[minmax(0,1fr)_auto]' : 'grid-cols-[minmax(0,1fr)]'}">
 	<button
 		type="button"
 		class="weapon-open block min-w-0 text-left"
@@ -154,7 +161,7 @@
 	{/each}{/if}
 	<!-- the Prestige camos (2026-11-15), a row under G / P / HB; the name column spans both rows
 	     (after Divergence a maxed weapon has only this row) -->
-	{#each PRESTIGE as camo, i (camo.id)}
+	{#if !prestigeDoneHere}{#each PRESTIGE as camo, i (camo.id)}
 		<CamoToggle
 			{camo}
 			pressed={progress.hasPrestige(weapon.id, i)}
@@ -162,7 +169,7 @@
 			ontoggle={() => tickPrestige(weapon.id, i)}
 			note={prestigeExtra(i)}
 		/>
-	{/each}
+	{/each}{/if}
 
 	{#if note}
 		<button

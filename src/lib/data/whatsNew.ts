@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'prestige-done-hide',
+		date: '2026-11-28',
+		kind: 'update',
+		title: 'Prestige boxes go once Cascade is done',
+		text: 'A weapon with all three Prestige camos drops its TER / SCA / CAS boxes. With everything done, only the gun and its META button are left.',
+		tab: 'grind'
+	},
+	{
 		id: 'card-looks',
 		date: '2026-11-28',
 		kind: 'new',
