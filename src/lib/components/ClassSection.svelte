@@ -5,6 +5,7 @@
 	import { progress } from '#lib/progress.svelte.ts';
 	import { hoverTip } from '#lib/hoverTip.ts';
 	import { CAMO_INK, percent } from '#lib/ui.ts';
+	import CardSkinDeco from './CardSkinDeco.svelte';
 	import ClassChallenges from './ClassChallenges.svelte';
 	import NukeOperator from './NukeOperator.svelte';
 	import WeaponCard from './WeaponCard.svelte';
@@ -37,13 +38,21 @@
 		progress.divergenceUnlocked && visible.length > 0 && visible.every((w) => progress.level(w.id) >= MAX_LEVEL)
 	);
 	const headingId = $derived(`class-${cls.id}`);
+	/** For the Terminator card look's HUD: the first camo not every weapon in the class has yet. */
+	const nextCamo = $derived.by(() => {
+		const i = counts.findIndex((n) => n < total);
+		if (i >= 0) return LADDER[i].short;
+		const p = PRESTIGE.findIndex((_, k) => cls.weapons.some((w) => !progress.hasPrestige(w.id, k)));
+		return p >= 0 ? PRESTIGE[p].short : 'NONE';
+	});
 </script>
 
 <section
-	class="class-card weapon-class flex flex-col overflow-hidden rounded-card bg-panel shadow-card"
+	class="class-card weapon-class relative isolate flex flex-col overflow-hidden rounded-card bg-panel shadow-card"
 	style:--c="var(--class-{number}, var(--t-accent))"
 	aria-labelledby={headingId}
 >
+	<CardSkinDeco classId={cls.id} {number} name={cls.name} {pct} next={nextCamo} />
 	<header class="class-head flex items-center gap-2.5 px-4 py-3">
 		<span class="class-no font-head text-xs font-bold tracking-wider" aria-hidden="true"
 			>{t.cls.number(number)}</span

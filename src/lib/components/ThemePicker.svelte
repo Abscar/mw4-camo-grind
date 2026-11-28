@@ -8,6 +8,7 @@
 	switches the net_graph (NetGraph.svelte, PC only).
 -->
 <script lang="ts">
+	import { CARD_SKINS, cardSkin } from '#lib/cardSkin.svelte.ts';
 	import { hidden } from '#lib/hidden.svelte.ts';
 	import { t } from '#lib/i18n/en.ts';
 	import { motion } from '#lib/motion.svelte.ts';
@@ -20,6 +21,7 @@
 	// the on/off settings are read after load, so the prerendered page and the first render match
 	$effect(() => sound.load());
 	$effect(() => motion.load());
+	$effect(() => cardSkin.load());
 	// Battery saver turned itself on (low battery, Data Saver, reduced motion): say so once
 	$effect(() => {
 		if (motion.auto) toast.show(t.saver.auto[motion.auto], undefined, 9000);
@@ -178,6 +180,28 @@
 				{theme.name}
 			</button>
 		{/each}
+		<!-- the weapon cards' look (cardSkin.svelte.ts; Abscar only, the other themes have no card looks) -->
+		<div class="abscar-only"><div class="grid gap-1" role="group" aria-labelledby="{menuId}-cards">
+			<hr class="mx-1 my-0.5 border-line" />
+			<p id="{menuId}-cards" class="font-head px-3 pt-0.5 text-[10.5px] font-bold tracking-[0.12em] text-muted uppercase">
+				{t.cardSkin.heading}
+			</p>
+			{#each CARD_SKINS as skin (skin)}
+				{@const on = cardSkin.current === skin}
+				<button
+					type="button"
+					class="card-skin-btn font-head flex min-h-11 items-center gap-2.5 rounded-[calc(var(--t-radius)+2px)] px-3 text-left text-[13px] font-semibold transition-colors {on
+						? 'bg-accent text-on-accent'
+						: 'hover:bg-panel-2'}"
+					aria-pressed={on}
+					data-skin={skin}
+					onclick={() => cardSkin.set(skin)}
+				>
+					<span class="card-swatch size-5 flex-none rounded-[4px]" data-skin={skin} aria-hidden="true"></span>
+					{t.cardSkin.names[skin]}
+				</button>
+			{/each}
+		</div></div>
 		<!-- the "What to show" list (HiddenBar, 2026-11-20): reachable here before anything is hidden -->
 		<hr class="mx-1 my-0.5 border-line" />
 		<button
@@ -222,6 +246,33 @@
 	/* Battery saver on: the battery turns green (the leaf + the word in the tooltip say it too) */
 	.saver-btn[aria-pressed='true'] {
 		color: var(--t-ok);
+	}
+	/* small previews of the four weapon-card looks */
+	.card-swatch {
+		box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(255 255 255 / 0.25);
+	}
+	.card-swatch[data-skin='metal'] {
+		background: linear-gradient(165deg, #5a646c, #2c3338);
+	}
+	.card-swatch[data-skin='ghillie'] {
+		background:
+			radial-gradient(circle at 30% 30%, #6a8a3a 0 3px, transparent 3.5px),
+			radial-gradient(circle at 70% 60%, #4b6e2b 0 4px, transparent 4.5px),
+			radial-gradient(circle at 40% 80%, #587d31 0 3px, transparent 3.5px),
+			#24361a;
+	}
+	.card-swatch[data-skin='t800'] {
+		background:
+			radial-gradient(circle at 38% 50%, #ff3a1a 0 1.6px, transparent 2px),
+			radial-gradient(circle at 66% 50%, #ff3a1a 0 1.6px, transparent 2px),
+			repeating-linear-gradient(0deg, rgb(255 50 30 / 0.4) 0 1px, transparent 1px 5px),
+			#2a0605;
+	}
+	.card-swatch[data-skin='crate'] {
+		background:
+			linear-gradient(#0e0803, #0e0803) 0 6px / 100% 1px no-repeat,
+			linear-gradient(#0e0803, #0e0803) 0 13px / 100% 1px no-repeat,
+			linear-gradient(135deg, #8a6236, #5e3e20);
 	}
 	/* the net_graph row only where the readout can show: a mouse and at least 1024 px */
 	.ng-entry {

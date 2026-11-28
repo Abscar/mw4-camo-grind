@@ -30,6 +30,11 @@
 					if (t === 'blackout' || t === 'steel' || t === 'matrix') html.setAttribute('data-theme', t);
 				} catch (e) {}
 				if (compact) html.setAttribute('data-compact', '');
+				// the weapon-card look (src/lib/cardSkin.svelte.ts; its pictures arrive once the page runs)
+				try {
+					var card = localStorage.getItem('mw4-camo-grind:card');
+					if (card === 'ghillie' || card === 't800' || card === 'crate') html.setAttribute('data-card', card);
+				} catch (e) {}
 				// Battery saver (src/lib/motion.svelte.ts; the old pause button's "1" counts as on)
 				var saver = false;
 				try {

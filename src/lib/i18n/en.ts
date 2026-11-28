@@ -161,6 +161,23 @@ export const en = {
 			motion: 'Your device asks for less motion, so Battery saver turned itself on. Tap the battery at the top to turn it off.'
 		}
 	},
+	/** Weapon-card looks (cardSkin.svelte.ts, theme menu, Abscar only; 2026-11-28). */
+	cardSkin: {
+		heading: 'Weapon cards',
+		names: { metal: 'Gunmetal', ghillie: 'Ghillie moss', t800: 'Terminator vision', crate: 'Ammo crate' } as Record<string, string>,
+		/** The stencil on each class's ammo crate (CardSkinDeco). */
+		stencil: {
+			'assault-rifles': '5.56 NATO',
+			smgs: '9MM PARA',
+			shotguns: '12 GAUGE',
+			lmgs: 'BELT FED',
+			'marksman-rifles': '7.62 DMR',
+			'sniper-rifles': '.338 LAPUA',
+			pistols: '.45 ACP',
+			launchers: 'ROCKETS',
+			melee: 'BLADES'
+		} as Record<string, string>
+	},
 	/** The net_graph (NetGraph.svelte, 2026-11-20): a small load readout at the top left on a PC. */
 	netGraph: {
 		menu: 'net_graph (CPU readout)',

@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'card-looks',
+		date: '2026-11-28',
+		kind: 'new',
+		title: 'Pick your weapon-card look',
+		text: 'Theme menu (top right) → Weapon cards: Gunmetal, Ghillie moss, Terminator vision or Ammo crate. Abscar theme only.',
+		tab: 'grind'
+	},
+	{
 		id: 'madness-hq-look',
 		date: '2026-11-28',
 		kind: 'update',
