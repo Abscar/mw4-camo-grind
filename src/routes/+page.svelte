@@ -26,6 +26,7 @@
 	import KpiBar from '#lib/components/KpiBar.svelte';
 	import LoadoutDialog from '#lib/components/LoadoutDialog.svelte';
 	import OperatorTag from '#lib/components/OperatorTag.svelte';
+	import CompactSquad from '#lib/components/CompactSquad.svelte';
 	import MasterySection from '#lib/components/MasterySection.svelte';
 	import MetaPodium from '#lib/components/MetaPodium.svelte';
 	import MetaSection from '#lib/components/MetaSection.svelte';
@@ -343,6 +344,10 @@
 				</div>
 			</div>
 		</header>
+		<!-- compact mode hides the squad frame: a small box with every operator instead (2026-11-28, the user's ask) -->
+		<div class="compact-only abscar-only relative mx-auto max-w-[1240px] px-4 pb-3 sm:px-5" hidden={hidden.is('squad')}>
+			<CompactSquad ongo={() => goTab('squad')} />
+		</div>
 		<div class="abscar-only compact-hide"><div class="damascus-floor"></div></div>
 	</div>
 

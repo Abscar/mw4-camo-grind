@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'compact-squad',
+		date: '2026-11-28',
+		kind: 'update',
+		title: 'Squad box in Compact mode',
+		text: 'Compact mode now keeps a small SQUAD box at the top with every operator and who’s online. Tap it to open the Squad tab.',
+		tab: 'squad'
+	},
+	{
 		id: 'madness-burgers',
 		date: '2026-11-28',
 		kind: 'update',

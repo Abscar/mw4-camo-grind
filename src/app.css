@@ -428,6 +428,10 @@
 [data-compact] .boot {
 	display: none !important;
 }
+/* shown only in compact mode (CompactSquad: a small box with every operator) */
+html:not([data-compact]) .compact-only {
+	display: none !important;
+}
 [data-compact] .weapon-open .weapon-icon,
 [data-compact] .weapon-open .focus-pin {
 	display: none;
