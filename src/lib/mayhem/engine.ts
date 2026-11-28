@@ -49,10 +49,14 @@ const DASH_T = 0.18;
 /**
  * Sprint / slide / crouch (2026-11-28, the user: "en sprint-knapp, slide-knapp … huka"):
  * sprint = hold the sprint key while running on the ground: faster, gun lowered, no shooting; letting go
- * (or pressing fire) brings the gun up after READY_T. Slide = ▼ while sprinting: a low, fast glide you can
- * shoot from; jump out of it for a hop with a little extra speed. Crouch = hold ▼ on solid ground (a thin
- * ledge still drops you through on a tap): slow, low, steadier aim, harder to spot.
+ * (or pressing fire) brings the gun up after READY_T. Slide = its own key (any time on the ground, the user:
+ * "slide on S is the same key as down, fix it"), or ▼ while running or sprinting: a low, fast glide you can
+ * shoot from; jump out of it for a hop with a little extra speed. Crouch = hold ▼ on solid ground from
+ * standing or walking slowly (a thin ledge still drops you through on a tap): slow, low, steadier aim,
+ * harder to spot.
  */
+/** ▼ pressed at this share of the run speed or faster (on solid ground) = a slide, not a crouch */
+const SLIDE_FROM = 0.7;
 export const SPRINT = 1.45;
 export const CROUCH = 0.45;
 export const SLIDE_T = 0.55;
@@ -406,12 +410,13 @@ export interface Input {
 	nade: boolean;
 	knife: boolean;
 	sprint: boolean;
+	slide: boolean;
 	dive: boolean;
 	aimX: number;
 	aimY: number;
 }
 
-export const NO_INPUT: Input = { left: false, right: false, jump: false, down: false, fire: false, pick: false, throw: false, holk: false, dash: false, nade: false, knife: false, sprint: false, dive: false, aimX: W, aimY: FLOOR - 60 };
+export const NO_INPUT: Input = { left: false, right: false, jump: false, down: false, fire: false, pick: false, throw: false, holk: false, dash: false, nade: false, knife: false, sprint: false, slide: false, dive: false, aimX: W, aimY: FLOOR - 60 };
 
 /** A small seeded random (mulberry32), so tests can replay a run. */
 export function rng(seed: number) {
@@ -974,15 +979,25 @@ export class Mayhem {
 			for (let i = 0; i < 7; i++) this.parts.push({ x: p.x + (this.r() - 0.5) * 16, y: p.y, vx: -dir * (30 + this.r() * 120), vy: -this.r() * 60, life: 0.4, max: 0.4, kind: 'smoke', r: 2.5 + this.r() * 2 });
 		} else if (wasDiving) {
 			// the dive / lying flat runs further down
-		} else if (p.sprint && p.onGround && press('down') && p.slideCool <= 0 && this.#spend(STAM.slide)) {
+		} else if (
+			p.onGround &&
+			!sliding &&
+			p.slideCool <= 0 &&
+			p.stun <= 0 &&
+			p.dashT <= 0 &&
+			// the slide key any time on the ground; ▼ while sprinting, or while running on solid ground (on a thin ledge ▼ drops you)
+			(press('slide') || (press('down') && (p.sprint || (!ledge && want !== 0 && p.vx * want >= speed * SLIDE_FROM)))) &&
+			this.#spend(STAM.slide)
+		) {
+			const dir = (want || p.facing) as 1 | -1;
 			p.sprint = false;
 			p.slideT = SLIDE_T;
-			p.slideDir = want as 1 | -1;
-			p.vx = want * Math.max(Math.abs(p.vx), speed * SPRINT) * 1.08;
+			p.slideDir = dir;
+			p.vx = dir * Math.max(Math.abs(p.vx), speed * SPRINT) * 1.08;
 			p.stance = 'slide';
 			p.ready = 0;
 			this.events.push({ t: 'slide' });
-			for (let i = 0; i < 8; i++) this.parts.push({ x: p.x - want * this.r() * 14, y: p.y - 1, vx: -want * (40 + this.r() * 120), vy: -this.r() * 70, life: 0.45, max: 0.45, kind: 'smoke', r: 2.5 + this.r() * 2 });
+			for (let i = 0; i < 8; i++) this.parts.push({ x: p.x - dir * this.r() * 14, y: p.y - 1, vx: -dir * (40 + this.r() * 120), vy: -this.r() * 70, life: 0.45, max: 0.45, kind: 'smoke', r: 2.5 + this.r() * 2 });
 		} else if (!sliding) p.stance = !p.sprint && inp.down && p.onGround && !ledge ? 'crouch' : 'stand';
 		if (p.sprint) {
 			p.facing = want as 1 | -1;

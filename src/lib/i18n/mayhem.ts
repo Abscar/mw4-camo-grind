@@ -93,7 +93,8 @@ export const mayhemText = {
 	controls: [
 		['A / D', 'run'],
 		['W / Space', 'jump · again in the air · off walls (hold = higher)'],
-		['S', 'hold: crouch (slow, low, harder to spot) · while sprinting: slide · tap on a thin ledge: drop through · in the air: ground slam'],
+		['S', 'hold: crouch (slow, low, harder to spot) · while running: slide · tap on a thin ledge: drop through · in the air: ground slam'],
+		['R', 'slide (low and fast, you can shoot; jump out of it for a hop)'],
 		['Shift', 'sprint (hold; the gun is down while you run; uses stamina)'],
 		['Z', 'dive in slow motion, shooting as you fly · away from where you aim = backwards dive · into an enemy = wrestling takedown'],
 		['Mouse', 'aim'],
@@ -114,12 +115,12 @@ export const mayhemText = {
 		winded: 'Out of breath',
 		fists: 'Fists',
 		knives: 'Throwing knives',
-		stealthTip: 'Take it slow: hold S to crouch and sneak up behind them, click for a silent takedown, or throw a knife (F). Shift sprints, S while sprinting slides, Z dives.',
+		stealthTip: 'Take it slow: hold S to crouch and sneak up behind them, click for a silent takedown, or throw a knife (F). Shift sprints, R (or S while running) slides, Z dives.',
 		empty: 'EMPTY: click to throw it',
 		kills: (n: number, total: number) => `${n}/${total} kills`,
 		cp: (n: number, total: number) => `checkpoint ${n}/${total}`
 	},
-	touch: { left: 'Run left', right: 'Run right', jump: 'Jump', down: 'Crouch, slide or drop down', sprint: 'Sprint on or off', dive: 'Dive', pick: 'Pick up, grab a body or use', throw: 'Throw a gun or a body', holk: 'Holk Time', dash: 'Dash', nade: 'Grenade', knife: 'Throwing knife' },
+	touch: { left: 'Run left', right: 'Run right', jump: 'Jump', down: 'Crouch, drop down, or slide while running', sprint: 'Sprint on or off', dive: 'Dive', pick: 'Pick up, grab a body or use', throw: 'Throw a gun or a body', holk: 'Holk Time', dash: 'Dash', nade: 'Grenade', knife: 'Throwing knife' },
 	done: {
 		kicker: (n: string) => `Level ${n}`,
 		title: 'LEVEL CLEARED',

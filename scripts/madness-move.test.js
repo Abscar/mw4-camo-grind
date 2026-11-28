@@ -93,6 +93,50 @@ test('slide: ▼ while sprinting = a low, fast slide under chest-high bullets; j
 	assert.ok(s.player.hp < 100, 'standing = hit');
 });
 
+test('slide key + ▼ while running: a slide without sprint; standing still the slide key goes where you face', () => {
+	// ▼ pressed while running (no sprint) = slide
+	const g = empty();
+	put(g, 100);
+	run(g, 0.5, right);
+	g.step(1 / 60, { ...right, down: true });
+	assert.equal(g.player.stance, 'slide', '▼ while running slides');
+	assert.ok(g.player.vx > 300, 'fast');
+	// the slide key while running
+	const k = empty();
+	put(k, 100);
+	run(k, 0.5, right);
+	k.step(1 / 60, { ...right, slide: true });
+	assert.equal(k.player.stance, 'slide', 'slide key');
+	// the slide key standing still: slides the way you face (= where you aim)
+	const s = empty();
+	put(s, 300);
+	s.step(1 / 60, { ...idle, slide: true, aimX: 0, aimY: FLOOR - 60 });
+	assert.equal(s.player.stance, 'slide');
+	assert.ok(s.player.vx < -300, 'slides left, the way it faced');
+	// not in the air
+	const a = empty();
+	put(a, 300);
+	Object.assign(a.player, { y: FLOOR - 120, onGround: false });
+	a.step(1 / 60, { ...idle, slide: true });
+	assert.notEqual(a.player.stance, 'slide', 'no slide in the air');
+	// ▼ while running on a thin ledge still drops you through (o1: x 520–720, y 380)
+	const l = empty();
+	put(l, 540, 380);
+	run(l, 0.25, right);
+	assert.equal(l.player.y, 380, 'running on the ledge');
+	l.step(1 / 60, { ...right, down: true });
+	assert.notEqual(l.player.stance, 'slide');
+	run(l, 0.4, right);
+	assert.ok(l.player.y > 380, 'dropped through');
+	// no stamina = no slide, the bar flashes
+	const t = empty();
+	put(t, 300);
+	t.stamina = 5;
+	t.step(1 / 60, { ...idle, slide: true });
+	assert.notEqual(t.player.stance, 'slide');
+	assert.ok(t.staminaFlash > 0, 'flash');
+});
+
 test('crouch: hold ▼ on the floor = slow and low, seen from half as far; a tap on a ledge still drops you', () => {
 	const a = empty();
 	put(a, 100);
@@ -126,6 +170,12 @@ test('keys: Shift sprints, Holk Time moved to V / X, old saves follow along', ()
 	assert.deepEqual(DEFAULT_KEYS.sprint, ['ShiftLeft', 'ShiftRight']);
 	assert.deepEqual(DEFAULT_KEYS.holk, ['KeyV', 'KeyX']);
 	assert.deepEqual(DEFAULT_KEYS.dive, ['KeyZ', '']);
+	assert.deepEqual(DEFAULT_KEYS.slide, ['KeyR', '']);
+	// a save from before the slide key gets R (if R is free)
+	const pre = { ...DEFAULT_KEYS };
+	delete pre.slide;
+	assert.deepEqual(cleanSettings({ keys: pre }).keys.slide, ['KeyR', '']);
+	assert.deepEqual(cleanSettings({ keys: { ...pre, knife: ['KeyR', ''] } }).keys.slide, ['', ''], 'R taken by hand = slide waits for a key');
 	// a save from before: Holk Time on its old Shift keys, no sprint
 	const old = { ...DEFAULT_KEYS, holk: ['ShiftLeft', 'ShiftRight'] };
 	delete old.sprint;

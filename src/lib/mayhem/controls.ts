@@ -6,12 +6,13 @@
  */
 import type { Input } from './engine.ts';
 
-export type Action = 'left' | 'right' | 'jump' | 'down' | 'sprint' | 'dive' | 'pick' | 'throw' | 'knife' | 'dash' | 'nade' | 'holk' | 'pause';
+export type Action = 'left' | 'right' | 'jump' | 'down' | 'slide' | 'sprint' | 'dive' | 'pick' | 'throw' | 'knife' | 'dash' | 'nade' | 'holk' | 'pause';
 export const ACTIONS: { a: Action; name: string }[] = [
 	{ a: 'left', name: 'Run left' },
 	{ a: 'right', name: 'Run right' },
 	{ a: 'jump', name: 'Jump' },
-	{ a: 'down', name: 'Crouch · slide · drop down · ground slam' },
+	{ a: 'down', name: 'Crouch (hold) · drop down · ground slam' },
+	{ a: 'slide', name: 'Slide (S while running slides too)' },
 	{ a: 'sprint', name: 'Sprint (hold)' },
 	{ a: 'dive', name: 'Dive (slow motion) · into an enemy = takedown' },
 	{ a: 'dash', name: 'Dash' },
@@ -28,6 +29,7 @@ export const DEFAULT_KEYS: Keys = {
 	right: ['KeyD', 'ArrowRight'],
 	jump: ['Space', 'KeyW'],
 	down: ['KeyS', 'ArrowDown'],
+	slide: ['KeyR', ''],
 	sprint: ['ShiftLeft', 'ShiftRight'],
 	dive: ['KeyZ', ''],
 	dash: ['KeyC', ''],
@@ -67,7 +69,9 @@ export function cleanSettings(v: unknown): Settings {
 	if (!Array.isArray(raw.sprint) && Array.isArray(raw.holk) && OLD_HOLK.every((k, i) => (raw.holk as unknown[])[i] === k)) delete raw.holk;
 	const keys = {} as Keys;
 	const used = new Set<string>(['Escape']);
-	for (const { a } of ACTIONS) {
+	// the actions the save has go first, so a new action's default key never takes a key someone bound by hand
+	const order = [...ACTIONS.filter(({ a }) => Array.isArray(raw[a])), ...ACTIONS.filter(({ a }) => !Array.isArray(raw[a]))];
+	for (const { a } of order) {
 		const pair = Array.isArray(raw[a]) ? (raw[a] as unknown[]) : DEFAULT_KEYS[a];
 		const two = [0, 1].map((i) => {
 			const k = typeof pair[i] === 'string' && CODE.test(pair[i] as string) ? (pair[i] as string) : '';

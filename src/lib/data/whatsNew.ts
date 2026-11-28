@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-slide-key',
+		date: '2026-11-28',
+		kind: 'fix',
+		title: 'Madness: slide on its own key',
+		text: 'Slide has its own key (R) in Settings, and S while running now slides too, no sprint needed. Standing still, S still crouches.',
+		tab: 'madness'
+	},
+	{
 		id: 'casino-map',
 		date: '2026-11-28',
 		kind: 'update',
