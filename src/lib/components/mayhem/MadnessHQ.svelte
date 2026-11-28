@@ -49,6 +49,21 @@
 	const seenSet = new Set<RoomId>(untrack(() => seen.filter((s): s is RoomId => ROOM_BY_ID.has(s as RoomId))));
 	seenSet.add(hq.room);
 	let seenList = $state<RoomId[]>([...seenSet]);
+	// the page reads its save after this component starts: take in what it remembers when it arrives
+	$effect(() => {
+		const s = seen;
+		const sec = secret;
+		untrack(() => {
+			let grew = false;
+			for (const id of s)
+				if (ROOM_BY_ID.has(id as RoomId) && !seenSet.has(id as RoomId)) {
+					seenSet.add(id as RoomId);
+					grew = true;
+				}
+			if (grew) seenList = [...seenSet];
+			if (sec) hq.secretFound = true;
+		});
+	});
 	let room = $state<RoomId>(hq.room);
 	let near = $state<Station | null>(null);
 	let banner = $state<{ n: number; id: RoomId } | null>({ n: 0, id: hq.room });
@@ -129,7 +144,8 @@
 			near: hq.near(),
 			seen: seenSet,
 			stats: { cleared: stats.cleared, total: stats.total, free: stats.free, secret: hq.secretFound },
-			reduce
+			reduce,
+			names: M.hq.rooms
 		});
 	}
 
@@ -323,9 +339,22 @@
 		animation: hq-banner 2.2s ease-out both;
 	}
 	.hq-banner small {
+		display: flex;
+		align-items: center;
+		gap: 10px;
 		font-size: 0.32em;
 		letter-spacing: 0.3em;
 		color: #9dff2e;
+	}
+	.hq-banner small::before,
+	.hq-banner small::after {
+		content: '';
+		width: 28px;
+		height: 1px;
+		background: linear-gradient(90deg, transparent, #9dff2e);
+	}
+	.hq-banner small::after {
+		background: linear-gradient(90deg, #9dff2e, transparent);
 	}
 	@keyframes hq-banner {
 		0% {
@@ -395,10 +424,16 @@
 		position: absolute;
 		right: 8px;
 		top: 8px;
-		padding: 4px 6px 6px;
-		border-radius: 8px;
-		background: rgba(0, 0, 0, 0.6);
-		border: 1px solid rgba(157, 255, 46, 0.35);
+		padding: 4px 7px 7px;
+		border-radius: 10px;
+		background:
+			repeating-linear-gradient(0deg, rgba(157, 255, 46, 0.05) 0 1px, transparent 1px 3px),
+			rgba(4, 8, 3, 0.78);
+		border: 1px solid rgba(157, 255, 46, 0.4);
+		box-shadow:
+			0 4px 14px rgba(0, 0, 0, 0.5),
+			inset 0 0 12px rgba(157, 255, 46, 0.08);
+		backdrop-filter: blur(3px);
 	}
 	.hq-map-t {
 		display: block;
@@ -410,7 +445,44 @@
 	.hq-map-g {
 		display: grid;
 		grid-template-columns: repeat(3, 44px);
-		gap: 3px;
+		gap: 7px 6px;
+	}
+	/* doors between rooms and the two ladders, drawn like a map */
+	.hq-cell::before,
+	.hq-cell::after {
+		content: '';
+		position: absolute;
+		pointer-events: none;
+	}
+	.hq-cell:not(:nth-child(3n))::before {
+		left: 100%;
+		top: 50%;
+		width: 7px;
+		height: 3px;
+		margin-top: -1.5px;
+		background: #2e4226;
+	}
+	.hq-cell[data-room='locker']::after,
+	.hq-cell[data-room='heli']::after {
+		top: 100%;
+		left: 50%;
+		width: 3px;
+		height: 8px;
+		margin-left: -1.5px;
+		background: repeating-linear-gradient(#c89a20 0 2px, transparent 2px 4px);
+	}
+	.hq-cell.known:not(:nth-child(3n))::before {
+		background: #5d8a3a;
+	}
+	.hq-cell.here {
+		animation: hq-here 1.6s ease-in-out infinite;
+	}
+	@keyframes hq-here {
+		50% {
+			box-shadow:
+				inset 0 0 0 1px #9dff2e,
+				0 0 10px rgba(157, 255, 46, 0.55);
+		}
 	}
 	.hq-cell {
 		position: relative;
@@ -424,8 +496,13 @@
 		cursor: pointer;
 	}
 	.hq-cell.known {
-		background: #172414;
+		background: linear-gradient(#1d2e18, #111c0e);
+		border-color: #3d5a2e;
 		color: #e9fbd8;
+	}
+	.hq-cell.known:hover,
+	.hq-cell.known:focus-visible {
+		border-color: #9dff2e;
 	}
 	.hq-cell.here {
 		border-color: #9dff2e;
@@ -486,6 +563,9 @@
 		container-type: inline-size;
 	}
 	@container (max-width: 560px) {
+		.hq-banner small::before {
+			display: none;
+		}
 		.hq-banner {
 			left: 10px;
 			top: 8px;
@@ -514,7 +594,8 @@
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
-		.hq-banner {
+		.hq-banner,
+		.hq-cell.here {
 			animation: none;
 		}
 	}

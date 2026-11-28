@@ -1,6 +1,10 @@
 /**
- * Draws the Abscars Madness headquarters (hq.ts) on a canvas. Our own simple drawings: a night-time underground base,
- * two floors of three rooms, ladders, ledges, one station per room, and your operator painted like in the game.
+ * Draws the Abscars Madness headquarters (hq.ts) on a canvas. Our own drawings: a two-floor base, three rooms a floor,
+ * ladders, catwalks, one station per room and your operator painted like in the game.
+ *
+ * 2026-11-28, the user: "snygga till allt, lobbyn o de olika rummen kan du bättre". Every room got its own wall material,
+ * props, lamps and moving bits (screens, LEDs, rotors, bubbles, radar …). Everything that never moves is drawn once per
+ * room into a cache canvas (`roomCache`), so a frame only blits those and draws the moving parts, the player and the light.
  */
 import { CEILS, FLOORS, HQ_W, LADDERS, LEDGES, ROOMS, ROOM_W, SECRET_LEDGE, type Hq, type Room, type RoomId } from './hq.ts';
 import type { GunKind } from './guns.ts';
@@ -22,50 +26,83 @@ export interface HqDrawOpts {
 	seen: Set<RoomId>;
 	stats: { cleared: number; total: number; free: number; secret: boolean };
 	reduce: boolean;
+	/** room names for the signs over the doors */
+	names?: Partial<Record<RoomId, string>>;
 }
 
-/** each room's wall colours: top, bottom, accent light */
+/** each room's wall colours (top, bottom) and its light colour */
 const TONE: Record<RoomId, [string, string, string]> = {
-	locker: ['#1d2420', '#121713', '#9dff2e'],
-	war: ['#1a2219', '#0f140f', '#5dff7a'],
-	heli: ['#0a1022', '#1a2240', '#ffb43a'],
-	armory: ['#24201a', '#15120e', '#ff8a2a'],
-	lab: ['#132225', '#0b1517', '#37e6d0'],
-	comms: ['#1b1a26', '#111018', '#7a8cff']
+	locker: ['#2a3027', '#1a1f18', '#ffe7a8'],
+	war: ['#1c2420', '#0f1512', '#5dff7a'],
+	heli: ['#070b1c', '#2a1f3c', '#ffb43a'],
+	armory: ['#2c2620', '#17130f', '#ffb060'],
+	lab: ['#16292b', '#0c1718', '#37e6d0'],
+	comms: ['#1c1b2c', '#0f0e18', '#8a9cff']
 };
 
-const STARS = Array.from({ length: 46 }, (_, i) => {
-	const r = Math.sin(i * 91.7) * 43758.5453;
-	const s = Math.sin(i * 12.9) * 15731.743;
-	return { x: 962 + (r - Math.floor(r)) * 476, y: 24 + (s - Math.floor(s)) * 150, k: (i % 5) / 5 };
-});
+/** ceiling lamps: x, which floor, colour, cone half-width at the floor */
+const LAMPS: { x: number; f: 0 | 1; col: string; w: number; room: RoomId }[] = [
+	{ x: 120, f: 0, col: '#ffe7a8', w: 110, room: 'locker' },
+	{ x: 318, f: 0, col: '#ffe7a8', w: 120, room: 'locker' },
+	{ x: 735, f: 0, col: '#5dff7a', w: 170, room: 'war' },
+	{ x: 560, f: 0, col: '#a8ffb8', w: 90, room: 'war' },
+	{ x: 120, f: 1, col: '#ffb060', w: 110, room: 'armory' },
+	{ x: 300, f: 1, col: '#ffb060', w: 110, room: 'armory' },
+	{ x: 735, f: 1, col: '#37e6d0', w: 150, room: 'lab' },
+	{ x: 892, f: 1, col: '#bff8f0', w: 70, room: 'lab' },
+	{ x: 1220, f: 1, col: '#8a9cff', w: 140, room: 'comms' },
+	{ x: 1090, f: 1, col: '#8a9cff', w: 90, room: 'comms' }
+];
+
+const rnd = (i: number) => {
+	const r = Math.sin(i * 12.9898 + 78.233) * 43758.5453;
+	return r - Math.floor(r);
+};
+
+const STARS = Array.from({ length: 70 }, (_, i) => ({ x: 962 + rnd(i) * 476, y: -36 + rnd(i + 99) * 190, k: rnd(i + 7), s: 0.8 + rnd(i + 3) * 1.1 }));
+const CLOUDS = Array.from({ length: 5 }, (_, i) => ({ y: 10 + i * 24 + rnd(i) * 12, w: 70 + rnd(i + 5) * 70, v: 4 + rnd(i + 9) * 6, o: rnd(i + 11) * 600 }));
+const MOTES = Array.from({ length: 60 }, (_, i) => ({ x: rnd(i + 300), y: rnd(i + 400), v: 0.2 + rnd(i + 500) * 0.6, k: rnd(i + 600) }));
+
+// ---------------------------------------------------------------------------------------------------------------------
+// the frame
 
 export function drawHq(c: Ctx, hq: Hq, o: HqDrawOpts) {
 	const t = o.reduce ? 0 : hq.t;
 	c.setTransform(1, 0, 0, 1, 0, 0);
-	c.fillStyle = '#050605';
+	c.fillStyle = '#040504';
 	c.fillRect(0, 0, o.pw, o.ph);
 	c.setTransform(o.scale, 0, 0, o.scale, -o.cam.x * o.scale, -o.cam.y * o.scale);
 
-	for (const r of ROOMS) room(c, r, t, o);
-	structure(c);
-	for (const lx of LADDERS) ladder(c, lx);
-	LEDGES.forEach((l, i) => ledge(c, l.x, l.y, l.w, i === SECRET_LEDGE));
+	const vw = o.pw / o.scale;
+	const vh = o.ph / o.scale;
+	const vis = (x0: number, x1: number, y0: number, y1: number) => x1 > o.cam.x && x0 < o.cam.x + vw && y1 > o.cam.y && y0 < o.cam.y + vh;
+
+	// the still parts, one cached picture per room
 	for (const r of ROOMS) {
-		station(c, r, t, o);
-		if (!o.seen.has(r.id)) {
-			c.fillStyle = 'rgba(0,0,0,0.55)';
-			c.fillRect(r.x0, CEILS[r.floor], ROOM_W, FLOORS[r.floor] - CEILS[r.floor]);
-		}
+		const [y0, y1] = BAND[r.floor];
+		if (vis(r.x0, r.x1, y0, y1)) blitRoom(c, r, o);
+	}
+
+	// moving parts
+	if (vis(960, 1440, -40, 282)) sky(c, t);
+	for (const r of ROOMS) {
+		const [y0, y1] = BAND[r.floor];
+		if (vis(r.x0, r.x1, y0, y1)) live(c, r, t, o);
 	}
 
 	// you
 	const p = hq.p;
-	const sh = c.createRadialGradient(p.x, p.y, 0, p.x, p.y, 18);
-	sh.addColorStop(0, 'rgba(0,0,0,0.5)');
+	const sh = c.createRadialGradient(p.x, p.y, 0, p.x, p.y, 20);
+	sh.addColorStop(0, 'rgba(0,0,0,0.55)');
 	sh.addColorStop(1, 'rgba(0,0,0,0)');
 	c.fillStyle = sh;
-	c.fillRect(p.x - 20, p.y - 4, 40, 8);
+	c.save();
+	c.translate(p.x, p.y);
+	c.scale(1, 0.25);
+	c.beginPath();
+	c.arc(0, 0, 20, 0, Math.PI * 2);
+	c.fill();
+	c.restore();
 	const aim = p.climbing !== null ? -1.2 : 0.55;
 	paintFigure(
 		c,
@@ -77,406 +114,1881 @@ export function drawHq(c: Ctx, hq: Hq, o: HqDrawOpts) {
 		7,
 		o.gun
 	);
+
+	// light over everything, then the rooms you haven't found yet
+	light(c, t, vis);
+	for (const r of ROOMS) {
+		if (o.seen.has(r.id)) continue;
+		const top = CEILS[r.floor];
+		const bot = FLOORS[r.floor];
+		if (!vis(r.x0, r.x1, top, bot)) continue;
+		c.fillStyle = 'rgba(2,3,2,0.78)';
+		c.fillRect(r.x0 + 9, r.id === 'heli' ? -40 : top, ROOM_W - 18, bot - (r.id === 'heli' ? -40 : top));
+		c.fillStyle = 'rgba(157,255,46,0.16)';
+		c.font = 'bold 90px sans-serif';
+		c.textAlign = 'center';
+		c.fillText('?', r.x0 + ROOM_W / 2, (top + bot) / 2 + 32);
+		c.textAlign = 'left';
+	}
 }
 
-function room(c: Ctx, r: Room, t: number, o: HqDrawOpts) {
-	const top = CEILS[r.floor];
-	const bot = FLOORS[r.floor];
-	const [a, b, acc] = TONE[r.id];
-	const g = c.createLinearGradient(0, top, 0, bot);
-	g.addColorStop(0, a);
-	g.addColorStop(1, b);
+// ---------------------------------------------------------------------------------------------------------------------
+// the cache: each room's still parts drawn once (the whole scene, clipped to the room's band)
+
+/** the world band each floor's cache covers */
+const BAND: Record<0 | 1, [number, number]> = { 0: [-40, 284], 1: [248, 580] };
+const PAD = 3;
+let cacheK = 0;
+let cacheNames = '';
+const rooms = new Map<RoomId, HTMLCanvasElement>();
+
+function blitRoom(c: Ctx, r: Room, o: HqDrawOpts) {
+	const k = Math.min(3, Math.max(1, Math.ceil(o.scale * 2) / 2));
+	const nk = JSON.stringify(o.names ?? {});
+	if (k !== cacheK || nk !== cacheNames) {
+		rooms.clear();
+		cacheK = k;
+		cacheNames = nk;
+	}
+	const [y0, y1] = BAND[r.floor];
+	let cv = rooms.get(r.id);
+	if (!cv) {
+		cv = document.createElement('canvas');
+		cv.width = Math.ceil((ROOM_W + PAD * 2) * k);
+		cv.height = Math.ceil((y1 - y0) * k);
+		const g = cv.getContext('2d');
+		if (g) {
+			g.setTransform(k, 0, 0, k, -(r.x0 - PAD) * k, -y0 * k);
+			g.beginPath();
+			g.rect(r.x0 - PAD, y0, ROOM_W + PAD * 2, y1 - y0);
+			g.clip();
+			still(g, o.names ?? {});
+		}
+		rooms.set(r.id, cv);
+	}
+	c.drawImage(cv, r.x0 - PAD, y0, ROOM_W + PAD * 2, y1 - y0);
+}
+
+function still(c: Ctx, names: Partial<Record<RoomId, string>>) {
+	// rock / earth round the base
+	c.fillStyle = '#0d0e0c';
+	c.fillRect(-60, -60, HQ_W + 120, 700);
+	for (const r of ROOMS) wall(c, r);
+	for (const r of ROOMS) props(c, r);
+	structure(c, names);
+	for (const lx of LADDERS) ladder(c, lx);
+	LEDGES.forEach((l, i) => ledge(c, i, l.x, l.y, l.w));
+	for (const r of ROOMS) vignette(c, r);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// small drawing helpers
+
+function grad(c: Ctx, y0: number, y1: number, stops: [number, string][]) {
+	const g = c.createLinearGradient(0, y0, 0, y1);
+	for (const [s, col] of stops) g.addColorStop(s, col);
+	return g;
+}
+function hgrad(c: Ctx, x0: number, x1: number, stops: [number, string][]) {
+	const g = c.createLinearGradient(x0, 0, x1, 0);
+	for (const [s, col] of stops) g.addColorStop(s, col);
+	return g;
+}
+function box(c: Ctx, x: number, y: number, w: number, h: number, fill: string | CanvasGradient, edge?: string) {
+	c.fillStyle = fill;
+	c.fillRect(x, y, w, h);
+	if (edge) {
+		c.strokeStyle = edge;
+		c.lineWidth = 1;
+		c.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+	}
+}
+function round(c: Ctx, x: number, y: number, w: number, h: number, r: number) {
+	c.beginPath();
+	c.roundRect(x, y, w, h, r);
+}
+/** a horizontal pipe with a round look */
+function pipe(c: Ctx, x0: number, x1: number, y: number, d: number, base: string) {
+	c.fillStyle = grad(c, y, y + d, [
+		[0, shade(base, -0.45)],
+		[0.25, shade(base, 0.35)],
+		[0.55, base],
+		[1, shade(base, -0.55)]
+	]);
+	c.fillRect(x0, y, x1 - x0, d);
+	c.fillStyle = shade(base, -0.5);
+	for (let x = x0 + 30; x < x1; x += 96) {
+		c.fillRect(x, y - 1, 5, d + 2);
+		c.fillRect(x + 1, y - 6, 3, 6);
+	}
+}
+function rivets(c: Ctx, x0: number, x1: number, y: number, step: number) {
+	for (let x = x0; x <= x1; x += step) {
+		c.fillStyle = 'rgba(0,0,0,0.45)';
+		c.fillRect(x, y + 0.6, 2, 2);
+		c.fillStyle = 'rgba(255,255,255,0.14)';
+		c.fillRect(x, y, 1.4, 1.4);
+	}
+}
+function hazard(c: Ctx, x: number, y: number, w: number, h: number) {
+	c.save();
+	c.beginPath();
+	c.rect(x, y, w, h);
+	c.clip();
+	c.fillStyle = '#e8b81e';
+	c.fillRect(x, y, w, h);
+	c.fillStyle = '#16140e';
+	for (let i = -h; i < w + h; i += 10) {
+		c.beginPath();
+		c.moveTo(x + i, y + h);
+		c.lineTo(x + i + 5, y + h);
+		c.lineTo(x + i + 5 + h, y);
+		c.lineTo(x + i + h, y);
+		c.fill();
+	}
+	c.restore();
+}
+function bezel(c: Ctx, x: number, y: number, w: number, h: number, glass = '#050a08') {
+	round(c, x - 3, y - 3, w + 6, h + 6, 3);
+	c.fillStyle = '#1a1d1c';
+	c.fill();
+	c.strokeStyle = '#2f3534';
+	c.lineWidth = 1;
+	c.stroke();
+	c.fillStyle = glass;
+	c.fillRect(x, y, w, h);
+}
+function glow(c: Ctx, x: number, y: number, r: number, col: string, a: number) {
+	const g = c.createRadialGradient(x, y, 0, x, y, r);
+	g.addColorStop(0, hexA(col, a));
+	g.addColorStop(1, hexA(col, 0));
 	c.fillStyle = g;
+	c.fillRect(x - r, y - r, r * 2, r * 2);
+}
+function stencil(c: Ctx, text: string, x: number, y: number, size: number, col: string, align: CanvasTextAlign = 'left') {
+	c.font = `900 ${size}px "Bahnschrift", "Arial Narrow", sans-serif`;
+	c.textAlign = align;
+	c.fillStyle = col;
+	c.fillText(text, x, y);
+	c.textAlign = 'left';
+}
+function hexA(hex: string, a: number) {
+	const n = parseInt(hex.slice(1), 16);
+	return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+}
+/** lighter (+) or darker (−) version of a #rrggbb colour */
+function shade(hex: string, k: number) {
+	const n = parseInt(hex.slice(1), 16);
+	const f = (v: number) => Math.round(k >= 0 ? v + (255 - v) * k : v * (1 + k));
+	const r = f((n >> 16) & 255);
+	const g = f((n >> 8) & 255);
+	const b = f(n & 255);
+	return `#${((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1)}`;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// walls
+
+function wall(c: Ctx, r: Room) {
+	const top = r.id === 'heli' ? -40 : CEILS[r.floor];
+	const bot = FLOORS[r.floor];
+	const [a, b] = TONE[r.id];
+	c.fillStyle = grad(c, top, bot, [
+		[0, a],
+		[1, b]
+	]);
 	c.fillRect(r.x0, top, ROOM_W, bot - top);
-
-	if (r.id === 'heli') {
-		// open sky over the pad
-		for (const s of STARS) {
-			c.globalAlpha = 0.35 + 0.65 * Math.abs(Math.sin(t * 1.3 + s.k * 6));
-			c.fillStyle = '#fff';
-			c.fillRect(s.x, s.y, 1.3, 1.3);
-		}
-		c.globalAlpha = 1;
-		c.fillStyle = '#d8dce8';
-		c.beginPath();
-		c.arc(1390, 60, 14, 0, Math.PI * 2);
-		c.fill();
-		c.fillStyle = TONE.heli[0];
-		c.beginPath();
-		c.arc(1384, 55, 12, 0, Math.PI * 2);
-		c.fill();
-		// city skyline far away
-		c.fillStyle = '#0b0f1c';
-		for (let x = 962; x < 1440; x += 22) {
-			const h = 30 + ((x * 7) % 40);
-			c.fillRect(x, bot - h, 18, h);
-		}
-	} else {
-		// wall panels + a lamp with its light cone
-		c.strokeStyle = 'rgba(255,255,255,0.05)';
-		c.lineWidth = 1;
-		for (let x = r.x0 + 40; x < r.x1; x += 60) {
-			c.beginPath();
-			c.moveTo(x, top + 4);
-			c.lineTo(x, bot);
-			c.stroke();
-		}
-		c.fillStyle = 'rgba(0,0,0,0.25)';
-		c.fillRect(r.x0, bot - 26, ROOM_W, 26);
-		const lx = r.x0 + ROOM_W / 2;
-		const cone = c.createLinearGradient(0, top, 0, bot);
-		cone.addColorStop(0, hexA(acc, 0.16));
-		cone.addColorStop(1, hexA(acc, 0));
-		c.fillStyle = cone;
-		c.beginPath();
-		c.moveTo(lx - 16, top + 8);
-		c.lineTo(lx + 16, top + 8);
-		c.lineTo(lx + 150, bot);
-		c.lineTo(lx - 150, bot);
-		c.fill();
-		c.fillStyle = '#2a2f2b';
-		c.fillRect(lx - 18, top, 36, 7);
-		c.fillStyle = acc;
-		c.fillRect(lx - 14, top + 6, 28, 2.5);
-	}
-	props(c, r, t, o);
-}
-
-function props(c: Ctx, r: Room, t: number, o: HqDrawOpts) {
-	const bot = FLOORS[r.floor];
-	if (r.id === 'locker') {
-		// bunk bed
-		c.fillStyle = '#3a3226';
-		c.fillRect(34, 150, 5, bot - 150);
-		c.fillRect(121, 150, 5, bot - 150);
-		c.fillStyle = '#4c5a3a';
-		c.fillRect(34, 196, 92, 8);
-		c.fillRect(34, 236, 92, 8);
-		c.fillStyle = '#d8d3c0';
-		c.fillRect(38, 190, 22, 7);
-		c.fillRect(38, 230, 22, 7);
-		// lockers
-		for (let i = 0; i < 4; i++) {
-			const x = 250 + i * 34;
-			c.fillStyle = i === 1 ? '#3c4a3e' : '#2f3a32';
-			c.fillRect(x, 136, 30, bot - 136);
-			c.fillStyle = 'rgba(0,0,0,0.4)';
-			for (let v = 0; v < 4; v++) c.fillRect(x + 7, 146 + v * 5, 16, 2);
-			c.fillStyle = '#9aa69c';
-			c.fillRect(x + 24, 190, 2, 12);
-		}
-		// a poster
-		c.fillStyle = '#5a1a14';
-		c.fillRect(150, 70, 46, 60);
-		c.fillStyle = '#ff6a1a';
-		c.font = 'bold 9px sans-serif';
-		c.fillText('GRIND', 155, 92);
-		c.fillText('MORE', 158, 106);
-	} else if (r.id === 'war') {
-		// wall screens: the campaign so far
-		for (let i = 0; i < 3; i++) {
-			const x = 640 + i * 64;
-			c.fillStyle = '#0a0f0a';
-			c.fillRect(x, 60, 56, 38);
-			c.strokeStyle = '#2c3a2c';
-			c.strokeRect(x, 60, 56, 38);
-		}
-		c.fillStyle = '#5dff7a';
-		const share = o.stats.total ? o.stats.cleared / o.stats.total : 0;
-		c.fillRect(646, 86, 44 * share, 5);
-		c.font = '8px monospace';
-		c.fillText(`${o.stats.cleared}/${o.stats.total}`, 648, 76);
-		for (let i = 0; i < 6; i++) c.fillRect(712 + i * 7, 92 - ((i * 13 + Math.floor(t * 3)) % 20), 4, ((i * 13 + Math.floor(t * 3)) % 20) + 2);
-		c.fillStyle = '#ff3b2f';
-		c.beginPath();
-		c.arc(800, 79, 6 + Math.sin(t * 3) * 1.5, 0, Math.PI * 2);
-		c.fill();
-		// the vent high on the wall (the secret)
-		c.fillStyle = '#20281f';
-		c.fillRect(884, 96, 56, 40);
-		c.fillStyle = o.stats.secret ? '#151a14' : '#3b4a3a';
-		if (!o.stats.secret) for (let v = 0; v < 5; v++) c.fillRect(888, 100 + v * 7, 48, 3);
-		else {
-			c.fillStyle = '#ffcf40';
-			c.fillRect(902, 120, 22, 6);
-			c.fillStyle = '#fff2b0';
-			c.fillRect(922, 120, 4, 6);
-		}
-	} else if (r.id === 'heli') {
-		// pad
-		c.fillStyle = '#20263a';
-		c.fillRect(1150, bot - 6, 200, 6);
-		c.fillStyle = '#ffd23b';
-		c.font = 'bold 12px sans-serif';
-		c.fillText('H', 1244, bot - 1);
-		// windsock
-		c.fillStyle = '#8a8f9a';
-		c.fillRect(1400, bot - 70, 3, 70);
-		c.fillStyle = '#ff6a1a';
-		c.beginPath();
-		const sw = Math.sin(t * 2) * 4;
-		c.moveTo(1403, bot - 70);
-		c.lineTo(1430, bot - 66 + sw);
-		c.lineTo(1430, bot - 58 + sw);
-		c.lineTo(1403, bot - 60);
-		c.fill();
-	} else if (r.id === 'armory') {
-		// gun racks
-		for (let row = 0; row < 3; row++) {
-			const y = 330 + row * 34;
-			c.fillStyle = '#3a2e22';
-			c.fillRect(40, y + 14, 140, 4);
-			for (let i = 0; i < 4; i++) {
-				c.fillStyle = '#16181a';
-				c.fillRect(48 + i * 34, y, 26, 7);
-				c.fillRect(48 + i * 34 + 18, y - 3, 12, 3);
-				c.fillRect(48 + i * 34 + 4, y + 7, 5, 8);
+	const x0 = r.x0;
+	const x1 = r.x1;
+	c.lineWidth = 1;
+	switch (r.id) {
+		case 'locker': {
+			// cinder blocks above, olive paint below
+			for (let y = top, row = 0; y < bot - 58; y += 13, row++) {
+				c.fillStyle = 'rgba(0,0,0,0.28)';
+				c.fillRect(x0, y, ROOM_W, 1);
+				c.fillStyle = 'rgba(255,255,255,0.035)';
+				c.fillRect(x0, y + 1, ROOM_W, 1);
+				for (let x = x0 + (row % 2 ? 17 : 0); x < x1; x += 34) {
+					c.fillStyle = 'rgba(0,0,0,0.25)';
+					c.fillRect(x, y, 1, 13);
+					if (rnd(x * 3 + y) > 0.82) {
+						c.fillStyle = 'rgba(255,255,255,0.03)';
+						c.fillRect(x + 1, y + 1, 33, 12);
+					}
+				}
 			}
-		}
-		// crates
-		c.fillStyle = '#4a3e26';
-		c.fillRect(290, 452, 74, 48);
-		c.strokeStyle = '#2a2214';
-		c.strokeRect(292, 454, 70, 44);
-		c.fillStyle = '#ffcf40';
-		c.font = 'bold 8px sans-serif';
-		c.fillText('AMMO', 312, 480);
-	} else if (r.id === 'lab') {
-		// screen: skill points
-		c.fillStyle = '#081416';
-		c.fillRect(560, 320, 70, 44);
-		c.fillStyle = '#37e6d0';
-		c.font = '8px monospace';
-		c.fillText('SKILL PTS', 566, 334);
-		c.font = 'bold 16px monospace';
-		c.fillText(String(o.stats.free), 580, 356);
-	} else if (r.id === 'comms') {
-		// server rack
-		c.fillStyle = '#16151e';
-		c.fillRect(1330, 448, 70, 52);
-		for (let i = 0; i < 6; i++) {
-			c.fillStyle = Math.sin(t * 5 + i * 1.7) > 0 ? '#5dff7a' : '#1d3a24';
-			c.fillRect(1338 + (i % 3) * 20, 456 + Math.floor(i / 3) * 16, 4, 3);
-		}
-		// a dish poster
-		c.strokeStyle = '#7a8cff';
-		c.lineWidth = 2;
-		c.beginPath();
-		c.arc(1060, 360, 20, Math.PI * 0.9, Math.PI * 1.9);
-		c.stroke();
-		c.lineWidth = 1;
-	}
-}
-
-function station(c: Ctx, r: Room, t: number, o: HqDrawOpts) {
-	if (!r.station) return;
-	const x = r.sx;
-	const bot = FLOORS[r.floor];
-	const on = o.near?.id === r.id;
-	const acc = TONE[r.id][2];
-	if (on) {
-		const g = c.createRadialGradient(x, bot - 40, 0, x, bot - 40, 70);
-		g.addColorStop(0, hexA(acc, 0.25));
-		g.addColorStop(1, hexA(acc, 0));
-		c.fillStyle = g;
-		c.fillRect(x - 70, bot - 110, 140, 110);
-	}
-	switch (r.station) {
-		case 'operator': {
-			// the open locker with a spare suit
-			c.fillStyle = '#4a5a4c';
-			c.fillRect(x - 22, bot - 114, 44, 114);
-			c.fillStyle = '#0d110e';
-			c.fillRect(x - 18, bot - 108, 36, 104);
-			c.fillStyle = o.look.top;
-			c.fillRect(x - 12, bot - 96, 24, 34);
-			c.fillStyle = o.look.accent;
-			c.fillRect(x - 4, bot - 92, 8, 4);
-			c.fillStyle = '#4a5a4c';
-			c.save();
-			c.translate(x + 22, bot - 114);
-			c.transform(1, 0.2, 0, 1, 0, 0);
-			c.fillRect(0, 0, 14, 114);
-			c.restore();
+			c.fillStyle = grad(c, bot - 58, bot, [
+				[0, '#34412f'],
+				[1, '#222b1f']
+			]);
+			c.fillRect(x0, bot - 58, ROOM_W, 58);
+			c.fillStyle = '#4a5a40';
+			c.fillRect(x0, bot - 60, ROOM_W, 3);
+			c.fillStyle = 'rgba(0,0,0,0.3)';
+			c.fillRect(x0, bot - 57, ROOM_W, 2);
 			break;
 		}
-		case 'levels': {
-			// the mission table with a green holo map
-			c.fillStyle = '#2e3a2e';
-			c.fillRect(x - 70, bot - 44, 140, 8);
-			c.fillStyle = '#1c241c';
-			c.fillRect(x - 62, bot - 36, 8, 36);
-			c.fillRect(x + 54, bot - 36, 8, 36);
-			c.fillStyle = 'rgba(93,255,122,0.18)';
+		case 'war': {
+			// riveted steel plates
+			for (let y = top + 4; y < bot; y += 44)
+				for (let x = x0; x < x1; x += 64) {
+					c.fillStyle = rnd(x + y * 7) > 0.5 ? 'rgba(255,255,255,0.025)' : 'rgba(0,0,0,0.08)';
+					c.fillRect(x + 1, y + 1, 62, 42);
+					c.strokeStyle = 'rgba(0,0,0,0.45)';
+					c.strokeRect(x + 0.5, y + 0.5, 64, 44);
+					rivets(c, x + 4, x + 58, y + 4, 54);
+					rivets(c, x + 4, x + 58, y + 38, 54);
+				}
+			c.fillStyle = grad(c, bot - 30, bot, [
+				[0, 'rgba(0,0,0,0)'],
+				[1, 'rgba(0,0,0,0.45)']
+			]);
+			c.fillRect(x0, bot - 30, ROOM_W, 30);
+			break;
+		}
+		case 'heli': {
+			// the sky: dusk glow low over the city
+			c.fillStyle = grad(c, -40, bot, [
+				[0, '#03050f'],
+				[0.55, '#0b1230'],
+				[0.85, '#2b1d44'],
+				[1, '#5a2a3a']
+			]);
+			c.fillRect(x0, top, ROOM_W, bot - top);
+			// moon
+			glow(c, 1386, 34, 60, '#cfd8ff', 0.18);
+			c.fillStyle = '#e6e9f2';
 			c.beginPath();
-			c.moveTo(x - 60, bot - 46);
-			c.lineTo(x + 60, bot - 46);
-			c.lineTo(x + 40, bot - 96);
-			c.lineTo(x - 40, bot - 96);
+			c.arc(1386, 34, 15, 0, Math.PI * 2);
 			c.fill();
-			c.strokeStyle = 'rgba(93,255,122,0.7)';
-			c.beginPath();
-			for (let i = 0; i < 5; i++) {
-				const yy = bot - 52 - i * 9;
-				c.moveTo(x - 54 + i * 4, yy);
-				c.lineTo(x + 54 - i * 4, yy);
+			c.fillStyle = 'rgba(120,130,160,0.35)';
+			for (const [cx, cy, rr] of [
+				[1381, 30, 3.5],
+				[1391, 40, 2.5],
+				[1390, 27, 2]
+			])
+				(c.beginPath(), c.arc(cx, cy, rr, 0, Math.PI * 2), c.fill());
+			// far city, then nearer blocks with lit windows
+			for (const [layer, col, hmin, hvar, step] of [
+				[0, '#151735', 40, 50, 18],
+				[1, '#0b0c1e', 24, 60, 26]
+			] as const) {
+				for (let x = 958, i = 0; x < 1444; x += step, i++) {
+					const h = hmin + rnd(i * 13 + layer * 77) * hvar;
+					const bw = step - 2 - rnd(i + layer) * 4;
+					c.fillStyle = col;
+					c.fillRect(x, bot - h, bw, h);
+					if (layer === 1) {
+						if (rnd(i * 5) > 0.6) c.fillRect(x + bw / 2 - 1, bot - h - 10, 2, 10);
+						for (let wy = bot - h + 5; wy < bot - 8; wy += 7)
+							for (let wx = x + 3; wx < x + bw - 3; wx += 5)
+								if (rnd(wx * 1.7 + wy * 3.1) > 0.72) {
+									c.fillStyle = rnd(wx + wy) > 0.3 ? 'rgba(255,214,140,0.7)' : 'rgba(150,200,255,0.6)';
+									c.fillRect(wx, wy, 2, 3);
+								}
+					}
+				}
 			}
-			c.stroke();
+			// haze over the horizon
+			c.fillStyle = grad(c, bot - 50, bot, [
+				[0, 'rgba(255,120,90,0)'],
+				[1, 'rgba(255,120,90,0.18)']
+			]);
+			c.fillRect(x0, bot - 50, ROOM_W, 50);
+			// the parapet at the roof's edge
+			c.fillStyle = '#23252c';
+			c.fillRect(1418, bot - 22, 22, 22);
+			c.fillStyle = '#383b45';
+			c.fillRect(1418, bot - 22, 22, 3);
+			c.fillStyle = '#2a2d36';
+			c.fillRect(960, bot - 14, 480, 2);
+			for (let x = 1100; x < 1418; x += 40) c.fillRect(x, bot - 14, 2, 14);
+			break;
+		}
+		case 'armory': {
+			// rough concrete with form-tie holes
+			for (let y = top + 22; y < bot; y += 46)
+				for (let x = x0 + 24; x < x1; x += 60) {
+					c.fillStyle = 'rgba(0,0,0,0.4)';
+					c.beginPath();
+					c.arc(x, y, 2, 0, Math.PI * 2);
+					c.fill();
+				}
+			for (let i = 0; i < 80; i++) {
+				c.fillStyle = `rgba(${rnd(i) > 0.5 ? '255,255,255' : '0,0,0'},0.05)`;
+				c.fillRect(x0 + rnd(i * 3) * ROOM_W, top + rnd(i * 7) * (bot - top), 2 + rnd(i) * 10, 1 + rnd(i * 2) * 3);
+			}
+			c.fillStyle = 'rgba(0,0,0,0.3)';
+			for (let x = x0 + 120; x < x1; x += 120) c.fillRect(x, top, 1, bot - top);
+			// a painted orange stripe
+			c.fillStyle = '#6a3a14';
+			c.fillRect(x0, bot - 40, ROOM_W, 6);
+			c.fillStyle = 'rgba(255,160,80,0.25)';
+			c.fillRect(x0, bot - 40, ROOM_W, 1);
+			break;
+		}
+		case 'lab': {
+			// clean tiles
+			for (let y = top + 2; y < bot; y += 16) {
+				c.fillStyle = 'rgba(0,0,0,0.35)';
+				c.fillRect(x0, y, ROOM_W, 1);
+			}
+			for (let x = x0; x < x1; x += 16) {
+				c.fillStyle = 'rgba(0,0,0,0.3)';
+				c.fillRect(x, top, 1, bot - top);
+			}
+			for (let y = top + 2, i = 0; y < bot; y += 16)
+				for (let x = x0; x < x1; x += 16, i++)
+					if (rnd(i) > 0.9) {
+						c.fillStyle = 'rgba(160,255,240,0.04)';
+						c.fillRect(x + 1, y + 1, 15, 15);
+					}
+			c.fillStyle = '#0a1314';
+			c.fillRect(x0, bot - 22, ROOM_W, 22);
+			c.fillStyle = 'rgba(55,230,208,0.5)';
+			c.fillRect(x0, bot - 23, ROOM_W, 1.5);
+			break;
+		}
+		case 'comms': {
+			// acoustic foam wedges
+			for (let y = top + 30, row = 0; y < bot - 20; y += 18, row++)
+				for (let x = x0; x < x1; x += 18) {
+					const flip = (row + Math.floor((x - x0) / 18)) % 2;
+					c.fillStyle = 'rgba(255,255,255,0.035)';
+					c.beginPath();
+					if (flip) (c.moveTo(x, y), c.lineTo(x + 18, y), c.lineTo(x + 9, y + 18));
+					else (c.moveTo(x, y), c.lineTo(x, y + 18), c.lineTo(x + 18, y + 9));
+					c.fill();
+					c.fillStyle = 'rgba(0,0,0,0.22)';
+					c.beginPath();
+					if (flip) (c.moveTo(x, y + 18), c.lineTo(x + 18, y + 18), c.lineTo(x + 9, y));
+					else (c.moveTo(x + 18, y), c.lineTo(x + 18, y + 18), c.lineTo(x, y + 9));
+					c.fill();
+				}
+			c.fillStyle = '#121120';
+			c.fillRect(x0, bot - 20, ROOM_W, 20);
+			break;
+		}
+	}
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// still props
+
+function props(c: Ctx, r: Room) {
+	const bot = FLOORS[r.floor];
+	switch (r.id) {
+		case 'locker': {
+			// poster: a skull with red eyes
+			box(c, 46, 58, 58, 76, '#1b1110', '#3a1e18');
+			c.fillStyle = grad(c, 60, 134, [
+				[0, '#7a1c10'],
+				[1, '#2a0a06']
+			]);
+			c.fillRect(49, 61, 52, 70);
+			c.fillStyle = '#d9d2c4';
+			c.beginPath();
+			c.ellipse(75, 88, 13, 14, 0, 0, Math.PI * 2);
+			c.fill();
+			c.fillRect(68, 98, 14, 8);
+			c.fillStyle = '#1a0806';
+			c.beginPath();
+			c.ellipse(70, 88, 4, 3.6, 0, 0, Math.PI * 2);
+			c.ellipse(80, 88, 4, 3.6, 0, 0, Math.PI * 2);
+			c.fill();
 			c.fillStyle = '#ff3b2f';
-			const bx = x - 30 + ((t * 20) % 60);
-			c.fillRect(bx, bot - 70, 4, 4);
-			break;
-		}
-		case 'deploy': {
-			// the helicopter, rotor turning
-			c.fillStyle = '#2b3324';
+			c.fillRect(69, 87, 2, 2);
+			c.fillRect(79, 87, 2, 2);
+			stencil(c, 'ABSCAR', 75, 124, 9, '#ffcf7a', 'center');
+			// GRIND MORE poster
+			box(c, 140, 66, 46, 58, '#1d1b13', '#3a3420');
+			hazard(c, 143, 69, 40, 6);
+			stencil(c, 'GRIND', 163, 92, 11, '#ff6a1a', 'center');
+			stencil(c, 'MORE', 163, 106, 11, '#ff6a1a', 'center');
+			stencil(c, '24/7', 163, 118, 7, '#c9b98a', 'center');
+			// bunk bed
+			const post = (x: number) => {
+				c.fillStyle = hgrad(c, x, x + 5, [
+					[0, '#2a2620'],
+					[0.4, '#5a5446'],
+					[1, '#24201a']
+				]);
+				c.fillRect(x, 146, 5, bot - 146);
+			};
+			post(31);
+			post(124);
+			for (const y of [196, 236]) {
+				c.fillStyle = '#3d3a30';
+				c.fillRect(31, y + 6, 98, 4);
+				c.fillStyle = grad(c, y - 3, y + 7, [
+					[0, '#5d6b48'],
+					[1, '#3b4630']
+				]);
+				round(c, 34, y - 3, 92, 10, 3);
+				c.fill();
+				c.fillStyle = 'rgba(0,0,0,0.25)';
+				c.fillRect(84, y - 3, 2, 10);
+				c.fillStyle = '#ddd6c2';
+				round(c, 37, y - 8, 24, 8, 3);
+				c.fill();
+				c.fillStyle = 'rgba(0,0,0,0.12)';
+				c.fillRect(37, y - 3, 24, 2);
+			}
+			// the bunk's little ladder
+			c.fillStyle = '#4a463a';
+			c.fillRect(110, 196, 2, bot - 196);
+			for (let y = 204; y < bot; y += 11) c.fillRect(110, y, 14, 2);
+			// dog tags on the post
+			c.strokeStyle = '#8a8a80';
 			c.beginPath();
-			c.ellipse(x, bot - 34, 54, 22, 0, 0, Math.PI * 2);
+			c.moveTo(126, 150);
+			c.lineTo(129, 166);
+			c.stroke();
+			c.fillStyle = '#c8c8c0';
+			round(c, 126, 165, 6, 9, 2);
 			c.fill();
-			c.fillRect(x - 120, bot - 42, 80, 10);
-			c.fillRect(x - 126, bot - 58, 10, 26);
-			c.fillStyle = '#7fb8d8';
+			// four lockers
+			for (let i = 0; i < 4; i++) {
+				const x = 250 + i * 35;
+				c.fillStyle = hgrad(c, x, x + 32, [
+					[0, '#3b4a40'],
+					[0.15, '#53655a'],
+					[0.6, '#435349'],
+					[1, '#2b362f']
+				]);
+				c.fillRect(x, 118, 32, bot - 118);
+				c.fillStyle = 'rgba(0,0,0,0.5)';
+				c.fillRect(x + 32, 118, 2, bot - 118);
+				for (let v = 0; v < 5; v++) {
+					c.fillStyle = 'rgba(0,0,0,0.55)';
+					c.fillRect(x + 7, 128 + v * 5, 18, 2);
+					c.fillStyle = 'rgba(255,255,255,0.08)';
+					c.fillRect(x + 7, 130 + v * 5, 18, 1);
+				}
+				box(c, x + 8, 160, 16, 8, '#c9c4ad');
+				stencil(c, `0${i + 1}`, x + 16, 167, 7, '#2a2a20', 'center');
+				c.fillStyle = ['#ff6a1a', '#5dff7a', '#7a8cff', '#ffcf40'][i];
+				c.fillRect(x + 8, 172, 16, 3);
+				c.fillStyle = '#9aa69c';
+				c.fillRect(x + 26, 186, 2, 16);
+				for (let v = 0; v < 3; v++) {
+					c.fillStyle = 'rgba(0,0,0,0.5)';
+					c.fillRect(x + 7, bot - 30 + v * 5, 18, 2);
+				}
+			}
+			// a sticker or two
+			c.fillStyle = '#ffcf40';
 			c.beginPath();
-			c.ellipse(x + 28, bot - 40, 18, 11, 0, 0, Math.PI * 2);
+			c.arc(296, 214, 5, 0, Math.PI * 2);
 			c.fill();
-			c.fillStyle = '#1a1e16';
-			c.fillRect(x - 40, bot - 6, 90, 4);
-			c.fillRect(x - 28, bot - 14, 4, 10);
-			c.fillRect(x + 30, bot - 14, 4, 10);
-			c.fillRect(x - 2, bot - 62, 4, 8);
-			const w = 90 * Math.abs(Math.cos(t * 14));
-			c.fillStyle = 'rgba(30,34,26,0.9)';
-			c.fillRect(x - w, bot - 64, w * 2, 3);
-			c.fillStyle = '#ffd23b';
-			c.font = 'bold 10px sans-serif';
-			c.fillText('DEPLOY', x - 20, bot - 80 + Math.sin(t * 3) * 2);
-			break;
-		}
-		case 'gun': {
-			// the bench with your starting gun on it
-			c.fillStyle = '#3a2e22';
-			c.fillRect(x - 50, bot - 40, 100, 8);
-			c.fillRect(x - 44, bot - 32, 6, 32);
-			c.fillRect(x + 38, bot - 32, 6, 32);
-			if (o.gun) c.drawImage(o.gun.img, x - o.gun.w / 2, bot - 40 - o.gun.h, o.gun.w, o.gun.h);
-			break;
-		}
-		case 'skills': {
-			// the augment tube
-			c.fillStyle = '#1d2a2c';
-			c.fillRect(x - 32, bot - 12, 64, 12);
-			c.fillRect(x - 32, bot - 150, 64, 10);
-			c.fillStyle = 'rgba(55,230,208,0.22)';
-			c.fillRect(x - 26, bot - 140, 52, 128);
+			c.fillStyle = '#1b1b10';
+			c.fillRect(294, 212, 1.5, 1.5);
+			c.fillRect(297.5, 212, 1.5, 1.5);
+			c.fillStyle = '#ff3b2f';
+			c.save();
+			c.translate(361, 140);
+			c.rotate(-0.2);
+			c.fillRect(-9, -4, 18, 8);
+			stencil(c, 'GG', 0, 3, 7, '#fff', 'center');
+			c.restore();
+			// bench in front of the lockers
+			c.fillStyle = '#5a4630';
+			c.fillRect(244, bot - 20, 128, 5);
+			c.fillStyle = '#3a2c1c';
+			c.fillRect(244, bot - 15, 128, 2);
+			c.fillStyle = '#2a2a26';
+			c.fillRect(252, bot - 15, 4, 15);
+			c.fillRect(362, bot - 15, 4, 15);
+			// boots + a towel on the bench
+			c.fillStyle = '#1f1a14';
+			round(c, 340, bot - 31, 14, 11, 3);
+			c.fill();
+			round(c, 355, bot - 31, 14, 11, 3);
+			c.fill();
+			c.fillStyle = '#c8d0c0';
+			c.fillRect(270, bot - 25, 24, 5);
+			// the plant by the TV
+			c.fillStyle = '#5a3a24';
+			c.beginPath();
+			c.moveTo(434, bot);
+			c.lineTo(458, bot);
+			c.lineTo(461, bot - 18);
+			c.lineTo(431, bot - 18);
+			c.fill();
+			c.fillStyle = '#6e4a2e';
+			c.fillRect(429, bot - 21, 34, 4);
 			for (let i = 0; i < 7; i++) {
-				const yy = bot - 14 - ((t * 30 + i * 19) % 124);
-				c.fillStyle = 'rgba(200,255,250,0.6)';
+				const ang = -Math.PI / 2 + (i - 3) * 0.38;
+				leaf(c, 446, bot - 22, ang, 18 + (3 - Math.abs(i - 3)) * 5, i % 2 ? '#3f8a2c' : '#4fa636');
+			}
+			// wall TV (its picture moves)
+			c.fillStyle = '#2a2a2a';
+			c.fillRect(444, 98, 4, 10);
+			bezel(c, 422, 62, 48, 32, '#0b0d10');
+			break;
+		}
+		case 'war': {
+			// the squad banner by the door
+			c.fillStyle = '#3a3a34';
+			c.fillRect(498, 46, 40, 3);
+			c.fillStyle = grad(c, 49, 132, [
+				[0, '#5a1410'],
+				[1, '#2a0806']
+			]);
+			c.beginPath();
+			c.moveTo(500, 49);
+			c.lineTo(536, 49);
+			c.lineTo(536, 132);
+			c.lineTo(518, 120);
+			c.lineTo(500, 132);
+			c.fill();
+			c.fillStyle = '#e8d8b0';
+			c.beginPath();
+			c.arc(518, 78, 9, 0, Math.PI * 2);
+			c.fill();
+			c.fillStyle = '#5a1410';
+			c.fillRect(514, 76, 3, 3);
+			c.fillRect(519, 76, 3, 3);
+			stencil(c, 'SQUAD', 518, 104, 7, '#e8d8b0', 'center');
+			// the big operations screen
+			bezel(c, 588, 40, 284, 84, '#04110a');
+			c.strokeStyle = 'rgba(93,255,122,0.12)';
+			for (let x = 588; x < 872; x += 20) (c.beginPath(), c.moveTo(x + 0.5, 40), c.lineTo(x + 0.5, 124), c.stroke());
+			for (let y = 40; y < 124; y += 14) (c.beginPath(), c.moveTo(588, y + 0.5), c.lineTo(872, y + 0.5), c.stroke());
+			c.fillStyle = 'rgba(93,255,122,0.28)';
+			for (const pts of LAND) {
 				c.beginPath();
-				c.arc(x - 18 + ((i * 11) % 36), yy, 2, 0, Math.PI * 2);
+				pts.forEach(([x, y], i) => (i ? c.lineTo(588 + x, 40 + y) : c.moveTo(588 + x, 40 + y)));
+				c.closePath();
 				c.fill();
 			}
-			c.strokeStyle = 'rgba(200,255,250,0.45)';
-			c.strokeRect(x - 26, bot - 140, 52, 128);
+			c.fillStyle = '#1e2a22';
+			c.fillRect(590, 128, 280, 10);
+			stencil(c, 'OPERATIONS', 600, 136, 8, '#5dff7a');
+			// chairs round the table
+			chair(c, 640, bot, 1);
+			chair(c, 832, bot, -1);
+			// clock
+			c.fillStyle = '#0c120e';
+			round(c, 892, 50, 60, 18, 3);
+			c.fill();
+			c.strokeStyle = '#2c3a2c';
+			c.stroke();
 			break;
 		}
-		case 'settings': {
-			// the desk with screens
-			c.fillStyle = '#26243a';
-			c.fillRect(x - 60, bot - 40, 120, 8);
-			c.fillRect(x - 54, bot - 32, 6, 32);
-			c.fillRect(x + 48, bot - 32, 6, 32);
-			for (let i = 0; i < 3; i++) {
-				c.fillStyle = '#0a0a14';
-				c.fillRect(x - 54 + i * 38, bot - 78, 32, 26);
-				c.fillStyle = '#7a8cff';
-				c.fillRect(x - 50 + i * 38, bot - 72, 12 + ((i * 7 + Math.floor(t * 2)) % 14), 2);
-				c.fillRect(x - 50 + i * 38, bot - 66, 18, 2);
+		case 'heli': {
+			// fuel drums
+			drum(c, 1052, bot, '#8a2a1c');
+			drum(c, 1076, bot, '#7a6a1c');
+			drum(c, 1064, bot - 30, '#8a2a1c');
+			// the pad
+			c.fillStyle = '#2c2f38';
+			c.fillRect(1124, bot - 4, 252, 4);
+			c.fillStyle = '#3c404c';
+			c.fillRect(1124, bot - 5, 252, 1.5);
+			c.strokeStyle = '#ffd23b';
+			c.lineWidth = 1.5;
+			c.beginPath();
+			c.ellipse(1250, bot - 2, 104, 2.4, 0, 0, Math.PI * 2);
+			c.stroke();
+			c.lineWidth = 1;
+			// floodlight mast
+			c.fillStyle = '#2c2f38';
+			c.fillRect(1407, bot - 92, 4, 92);
+			c.fillStyle = '#4a4e5a';
+			round(c, 1396, bot - 100, 16, 9, 2);
+			c.fill();
+			break;
+		}
+		case 'armory': {
+			// pegboard with guns
+			box(c, 26, 314, 176, 120, '#4a3a28', '#2a2014');
+			c.fillStyle = 'rgba(0,0,0,0.35)';
+			for (let y = 320; y < 430; y += 8) for (let x = 32; x < 198; x += 8) c.fillRect(x, y, 1.6, 1.6);
+			gunShape(c, 38, 330, 'rifle');
+			gunShape(c, 38, 358, 'sniper');
+			gunShape(c, 38, 388, 'shotgun');
+			gunShape(c, 132, 330, 'smg');
+			gunShape(c, 140, 362, 'pistol');
+			gunShape(c, 170, 362, 'pistol');
+			gunShape(c, 132, 392, 'smg');
+			stencil(c, 'ARMORY', 114, 428, 9, '#ffb060', 'center');
+			// the workbench (your gun lies on it)
+			c.fillStyle = grad(c, bot - 42, bot - 32, [
+				[0, '#7a5a38'],
+				[1, '#4a3420']
+			]);
+			c.fillRect(178, bot - 42, 104, 10);
+			c.fillStyle = '#3a2a1a';
+			c.fillRect(182, bot - 32, 6, 32);
+			c.fillRect(272, bot - 32, 6, 32);
+			c.fillRect(182, bot - 14, 96, 3);
+			// vice + tools under it
+			c.fillStyle = '#3a4048';
+			c.fillRect(268, bot - 52, 12, 10);
+			c.fillRect(264, bot - 48, 4, 6);
+			c.fillStyle = '#7a1c14';
+			round(c, 196, bot - 11, 22, 11, 2);
+			c.fill();
+			c.fillStyle = '#5a5a50';
+			c.fillRect(224, bot - 9, 30, 9);
+			// work lamp
+			c.strokeStyle = '#3a4048';
+			c.lineWidth = 2;
+			c.beginPath();
+			c.moveTo(186, bot - 42);
+			c.lineTo(194, bot - 70);
+			c.lineTo(212, bot - 78);
+			c.stroke();
+			c.lineWidth = 1;
+			c.fillStyle = '#c8701e';
+			c.beginPath();
+			c.moveTo(206, bot - 82);
+			c.lineTo(222, bot - 78);
+			c.lineTo(218, bot - 70);
+			c.fill();
+			// ammo crates (a ledge)
+			crate(c, 290, 452, 74, 48, 'AMMO');
+			crate(c, 302, 432, 40, 20, '7.62');
+			// gun cabinet + extinguisher by the wall
+			box(c, 422, 326, 46, 98, '#2a2e30', '#1a1c1e');
+			c.strokeStyle = 'rgba(255,255,255,0.08)';
+			for (let i = 0; i < 9; i++) (c.beginPath(), c.moveTo(426, 330 + i * 10), c.lineTo(464, 340 + i * 10), c.stroke());
+			c.fillStyle = '#ff8a2a';
+			c.fillRect(424, 372, 2, 10);
+			c.fillStyle = '#b8201a';
+			round(c, 438, bot - 34, 12, 30, 4);
+			c.fill();
+			c.fillStyle = '#222';
+			c.fillRect(441, bot - 40, 6, 6);
+			hazard(c, 418, bot - 6, 56, 6);
+			break;
+		}
+		case 'lab': {
+			// monitor bank (pictures move)
+			for (let i = 0; i < 3; i++) bezel(c, 504 + i * 50, 306, 42, 32, '#041214');
+			c.fillStyle = '#1a2a2c';
+			c.fillRect(500, 344, 150, 4);
+			// warning sign
+			box(c, 520, 362, 112, 16, '#0c1a1b', '#37e6d0');
+			stencil(c, 'AUGMENT LAB', 576, 374, 9, '#37e6d0', 'center');
+			c.fillStyle = '#ffcf40';
+			c.beginPath();
+			c.moveTo(800, 312);
+			c.lineTo(814, 336);
+			c.lineTo(786, 336);
+			c.fill();
+			stencil(c, '!', 800, 334, 14, '#1a1a10', 'center');
+			// cables from the tube to the ceiling
+			c.strokeStyle = '#0d1a1b';
+			c.lineWidth = 3;
+			for (const dx of [-20, 0, 18]) {
+				c.beginPath();
+				c.moveTo(735 + dx, 352);
+				c.quadraticCurveTo(735 + dx * 3, 316, 735 + dx * 2, 282);
+				c.stroke();
 			}
-			c.fillStyle = '#7a8cff';
-			c.font = 'bold 9px sans-serif';
-			c.fillText('⚙', x - 4, bot - 84);
+			c.lineWidth = 1;
+			// shelf with jars above the catwalk
+			c.fillStyle = '#2a3a3c';
+			c.fillRect(846, 392, 92, 3);
 			break;
 		}
-	}
-	if (on) {
-		// a bouncing arrow over the station
-		const y = bot - 132 + Math.sin(t * 5) * 3;
-		c.fillStyle = acc;
-		c.beginPath();
-		c.moveTo(x - 7, y);
-		c.lineTo(x + 7, y);
-		c.lineTo(x, y + 8);
-		c.fill();
+		case 'comms': {
+			// big sign
+			box(c, 1312, 420, 84, 16, '#0d0c18', '#8a9cff');
+			stencil(c, 'UPLINK', 1354, 432, 9, '#8a9cff', 'center');
+			// radar console
+			c.fillStyle = grad(c, 410, 500, [
+				[0, '#2a2940'],
+				[1, '#15141f']
+			]);
+			c.fillRect(1046, 410, 88, 90);
+			c.fillStyle = '#3a3956';
+			c.fillRect(1046, 410, 88, 3);
+			bezel(c, 1052, 328, 76, 76, '#04080c');
+			for (let i = 0; i < 8; i++) {
+				c.fillStyle = ['#ff6a1a', '#5dff7a', '#ffcf40', '#8a9cff'][i % 4];
+				c.fillRect(1056 + i * 9, 422, 5, 4);
+			}
+			c.fillStyle = '#0c0b14';
+			c.fillRect(1056, 436, 68, 20);
+			// desk
+			c.fillStyle = grad(c, bot - 42, bot - 34, [
+				[0, '#3a3858'],
+				[1, '#24233a']
+			]);
+			c.fillRect(1150, bot - 42, 144, 8);
+			c.fillStyle = '#1c1b2c';
+			c.fillRect(1156, bot - 34, 40, 34);
+			c.fillRect(1284, bot - 34, 6, 34);
+			for (let v = 0; v < 3; v++) (c.fillStyle = '#2a2944'), c.fillRect(1160, bot - 30 + v * 11, 32, 9), (c.fillStyle = '#5a5a7a'), c.fillRect(1173, bot - 26 + v * 11, 6, 2);
+			// keyboard, mic, mug
+			c.fillStyle = '#121120';
+			c.fillRect(1200, bot - 46, 40, 4);
+			c.fillStyle = '#2a2944';
+			c.fillRect(1262, bot - 58, 2, 16);
+			c.fillStyle = '#3a3a50';
+			round(c, 1258, bot - 64, 10, 8, 3);
+			c.fill();
+			c.fillStyle = '#d0d0d8';
+			round(c, 1276, bot - 52, 9, 10, 2);
+			c.fill();
+			// office chair
+			chair(c, 1196, bot, 1);
+			// server racks
+			rack(c, 1330, 448, 70, 52);
+			rack(c, 1404, 318, 32, 182);
+			// cable bundle hanging from the ceiling
+			c.strokeStyle = '#0b0a14';
+			c.lineWidth = 2;
+			for (let i = 0; i < 4; i++) {
+				c.beginPath();
+				c.moveTo(1300, 290);
+				c.quadraticCurveTo(1350 + i * 4, 330 + i * 6, 1410 + i * 5, 318);
+				c.stroke();
+			}
+			c.lineWidth = 1;
+			break;
+		}
 	}
 }
 
-function structure(c: Ctx) {
-	// ceiling, the slab between the floors, the ground
-	const slab = (y0: number, y1: number) => {
-		c.fillStyle = '#2a2c28';
-		c.fillRect(0, y0, HQ_W, y1 - y0);
-		c.fillStyle = '#3b3e38';
-		c.fillRect(0, y0, HQ_W, 3);
-		c.strokeStyle = 'rgba(0,0,0,0.35)';
-		for (let x = 0; x < HQ_W; x += 40) {
-			c.beginPath();
-			c.moveTo(x, y0 + 3);
-			c.lineTo(x + 20, y1);
-			c.stroke();
-		}
-	};
-	c.fillStyle = '#1b1c1a';
+/** rough continents on the war room screen (screen units, 284 × 84) */
+const LAND: [number, number][][] = [
+	[
+		[20, 18],
+		[60, 12],
+		[86, 24],
+		[74, 40],
+		[52, 44],
+		[40, 60],
+		[28, 46]
+	],
+	[
+		[66, 50],
+		[84, 52],
+		[90, 70],
+		[78, 82],
+		[70, 66]
+	],
+	[
+		[120, 14],
+		[150, 10],
+		[160, 26],
+		[142, 34],
+		[124, 30]
+	],
+	[
+		[134, 38],
+		[160, 38],
+		[166, 60],
+		[150, 76],
+		[138, 58]
+	],
+	[
+		[164, 12],
+		[240, 10],
+		[262, 30],
+		[230, 46],
+		[196, 40],
+		[172, 30]
+	],
+	[
+		[226, 58],
+		[258, 56],
+		[262, 72],
+		[234, 74]
+	]
+];
+
+function leaf(c: Ctx, x: number, y: number, ang: number, len: number, col: string) {
+	c.save();
+	c.translate(x, y);
+	c.rotate(ang);
+	c.fillStyle = col;
+	c.beginPath();
+	c.moveTo(0, 0);
+	c.quadraticCurveTo(len * 0.5, -len * 0.18, len, 0);
+	c.quadraticCurveTo(len * 0.5, len * 0.18, 0, 0);
+	c.fill();
+	c.strokeStyle = 'rgba(0,0,0,0.25)';
+	c.beginPath();
+	c.moveTo(0, 0);
+	c.lineTo(len * 0.9, 0);
+	c.stroke();
+	c.restore();
+}
+function chair(c: Ctx, x: number, bot: number, dir: 1 | -1) {
+	c.fillStyle = '#1c2220';
+	c.fillRect(x - 10, bot - 28, 20, 4);
+	c.fillRect(x - dir * 10 - (dir > 0 ? 3 : 0), bot - 52, 3, 26);
+	round(c, x - dir * 12 - 3, bot - 54, 6, 22, 2);
+	c.fill();
+	c.fillRect(x - 1.5, bot - 24, 3, 18);
+	c.fillRect(x - 10, bot - 6, 20, 2);
+	c.fillStyle = '#0a0a0a';
+	c.beginPath();
+	c.arc(x - 9, bot - 2, 2, 0, Math.PI * 2);
+	c.arc(x + 9, bot - 2, 2, 0, Math.PI * 2);
+	c.fill();
+}
+function drum(c: Ctx, x: number, bot: number, col: string) {
+	c.fillStyle = hgrad(c, x - 11, x + 11, [
+		[0, shade(col, -0.5)],
+		[0.35, shade(col, 0.25)],
+		[1, shade(col, -0.6)]
+	]);
+	c.fillRect(x - 11, bot - 30, 22, 30);
+	c.fillStyle = shade(col, -0.65);
+	c.fillRect(x - 11, bot - 22, 22, 2);
+	c.fillRect(x - 11, bot - 10, 22, 2);
+	c.fillStyle = shade(col, 0.1);
+	c.beginPath();
+	c.ellipse(x, bot - 30, 11, 2.5, 0, 0, Math.PI * 2);
+	c.fill();
+}
+function crate(c: Ctx, x: number, y: number, w: number, h: number, label: string) {
+	c.fillStyle = grad(c, y, y + h, [
+		[0, '#5c5030'],
+		[1, '#3a321c']
+	]);
+	c.fillRect(x, y, w, h);
+	c.strokeStyle = '#2a2414';
+	c.lineWidth = 2;
+	c.strokeRect(x + 1, y + 1, w - 2, h - 2);
+	c.lineWidth = 1;
+	c.fillStyle = 'rgba(0,0,0,0.25)';
+	for (let yy = y + 8; yy < y + h; yy += 8) c.fillRect(x + 2, yy, w - 4, 1);
+	c.fillStyle = '#6a5c38';
+	c.fillRect(x, y, w, 2);
+	stencil(c, label, x + w / 2, y + h / 2 + 3, Math.min(10, h * 0.45), '#ffcf40', 'center');
+}
+function rack(c: Ctx, x: number, y: number, w: number, h: number) {
+	c.fillStyle = hgrad(c, x, x + w, [
+		[0, '#14131e'],
+		[0.5, '#22213a'],
+		[1, '#100f18']
+	]);
+	c.fillRect(x, y, w, h);
+	c.strokeStyle = '#2e2d48';
+	c.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+	for (let yy = y + 5; yy < y + h - 4; yy += 8) {
+		c.fillStyle = '#0a0a12';
+		c.fillRect(x + 3, yy, w - 6, 6);
+		c.fillStyle = 'rgba(255,255,255,0.06)';
+		c.fillRect(x + 3, yy, w - 6, 1);
+	}
+}
+function gunShape(c: Ctx, x: number, y: number, kind: 'rifle' | 'sniper' | 'shotgun' | 'smg' | 'pistol') {
+	c.fillStyle = '#c8ccd0';
+	c.fillRect(x - 2, y + 2, 2, 3);
+	const body = '#1a1c1e';
+	const hi = 'rgba(255,255,255,0.12)';
+	c.fillStyle = body;
+	if (kind === 'pistol') {
+		c.fillRect(x, y, 18, 6);
+		c.fillRect(x + 2, y + 6, 6, 9);
+		c.fillStyle = hi;
+		c.fillRect(x, y, 18, 1);
+		return;
+	}
+	const len = kind === 'sniper' ? 92 : kind === 'smg' ? 52 : kind === 'shotgun' ? 84 : 78;
+	c.fillRect(x, y + 2, 20, 7); // stock
+	c.fillRect(x + 18, y, len - 30, 9); // receiver
+	c.fillRect(x + len - 14, y + 3, 16, 3); // barrel
+	c.fillRect(x + 34, y + 9, 6, 10); // grip
+	if (kind !== 'shotgun') c.fillRect(x + 44, y + 9, 6, kind === 'smg' ? 12 : 10); // mag
+	else c.fillRect(x + 50, y + 7, 24, 4);
+	if (kind === 'sniper') {
+		c.fillRect(x + 36, y - 6, 26, 5);
+		c.fillStyle = '#3a6aa0';
+		c.fillRect(x + 60, y - 5, 2, 3);
+	}
+	c.fillStyle = hi;
+	c.fillRect(x + 18, y, len - 30, 1);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// the building: slabs, ceilings, pipes, walls with doors
+
+function structure(c: Ctx, names: Partial<Record<RoomId, string>>) {
+	// roof over the top floor (the helipad is open sky)
+	c.fillStyle = grad(c, -40, CEILS[0], [
+		[0, '#151614'],
+		[1, '#2c2e2a']
+	]);
 	c.fillRect(0, -40, 960, CEILS[0] + 40);
-	slab(FLOORS[0], CEILS[1]);
-	slab(FLOORS[1], FLOORS[1] + 60);
-	// walls between rooms, each with a door
+	c.fillStyle = '#3c3f39';
+	c.fillRect(0, CEILS[0] - 2, 960, 2);
+	slab(FLOORS[0], CEILS[1], c);
+	slab(FLOORS[1], FLOORS[1] + 80, c);
+	// pipes and cable trays under the ceilings
+	pipe(c, 0, 960, CEILS[0] + 4, 7, '#5a5f58');
+	pipe(c, 0, 960, CEILS[0] + 13, 5, '#7a2a1e');
+	pipe(c, 0, HQ_W, CEILS[1] + 3, 7, '#5a5f58');
+	pipe(c, 0, HQ_W, CEILS[1] + 12, 4, '#2a5a7a');
+	valve(c, 290, CEILS[0] + 7);
+	valve(c, 640, CEILS[1] + 6);
+	valve(c, 1180, CEILS[1] + 6);
+	// floor surfaces (a strip seen from just above)
+	for (const r of ROOMS) floorTop(c, r);
+	// walls between rooms, each with a door and a sign naming the room behind it
 	for (const f of [0, 1] as const)
 		for (const wx of [ROOM_W, ROOM_W * 2]) {
-			const top = CEILS[f];
+			const top = f === 0 && wx === 960 ? -40 : CEILS[f];
 			const bot = FLOORS[f];
 			const doorTop = bot - 124;
-			c.fillStyle = '#20231f';
-			c.fillRect(wx - 7, top, 14, doorTop - top);
-			c.fillStyle = '#3a3e37';
-			c.fillRect(wx - 9, doorTop - 4, 18, 5);
-			c.fillRect(wx - 9, doorTop, 3, bot - doorTop);
-			c.fillRect(wx + 6, doorTop, 3, bot - doorTop);
-			c.fillStyle = '#9dff2e';
-			c.fillRect(wx - 4, doorTop - 12, 8, 4);
+			c.fillStyle = hgrad(c, wx - 10, wx + 10, [
+				[0, '#181a17'],
+				[0.5, '#2c2f2a'],
+				[1, '#141613']
+			]);
+			c.fillRect(wx - 10, top, 20, doorTop - top);
+			// the doorway: a dark gap, door frame, hazard edges
+			c.fillStyle = 'rgba(0,0,0,0.35)';
+			c.fillRect(wx - 10, doorTop, 20, bot - doorTop);
+			c.fillStyle = '#454a42';
+			c.fillRect(wx - 13, doorTop - 6, 26, 6);
+			c.fillStyle = '#353a33';
+			c.fillRect(wx - 13, doorTop, 4, bot - doorTop);
+			c.fillRect(wx + 9, doorTop, 4, bot - doorTop);
+			hazard(c, wx - 13, doorTop - 6, 26, 3);
+			// the room names, one each side
+			const left = ROOMS.find((r) => r.floor === f && r.x1 === wx);
+			const right = ROOMS.find((r) => r.floor === f && r.x0 === wx);
+			const sy = doorTop - 22;
+			if (left && right) {
+				doorSign(c, wx - 16, sy, (names[right.id] ?? '').toUpperCase() + ' ▶', 'right', f);
+				doorSign(c, wx + 16, sy, '◀ ' + (names[left.id] ?? '').toUpperCase(), 'left', f);
+			}
+			c.fillStyle = '#5dff7a';
+			c.fillRect(wx - 3, doorTop - 12, 6, 3);
 		}
 	// the outer walls
-	c.fillStyle = '#1b1c1a';
-	c.fillRect(-60, -40, 64, 640);
-	c.fillRect(HQ_W - 4, CEILS[1] - 32, 64, 400);
+	c.fillStyle = hgrad(c, -60, 10, [
+		[0, '#0d0e0c'],
+		[1, '#22241f']
+	]);
+	c.fillRect(-60, -40, 70, 640);
+	c.fillRect(HQ_W - 6, CEILS[1] - 34, 66, 420);
+}
+function doorSign(c: Ctx, x: number, y: number, text: string, align: 'left' | 'right', f: 0 | 1) {
+	if (!text.trim()) return;
+	c.font = '900 8px "Bahnschrift", "Arial Narrow", sans-serif';
+	const w = c.measureText(text).width + 10;
+	// in the basement the ladders run past the signs: step round them
+	const lad = f === 1 ? LADDERS.find((lx) => (align === 'left' ? lx + 22 > x && lx - 22 < x + w : lx - 22 < x && lx + 22 > x - w)) : undefined;
+	if (lad !== undefined) x = align === 'left' ? lad + 24 : lad - 24;
+	const bx = align === 'left' ? x : x - w;
+	round(c, bx, y - 9, w, 13, 2);
+	c.fillStyle = 'rgba(6,16,8,0.9)';
+	c.fill();
+	c.strokeStyle = 'rgba(93,255,122,0.55)';
+	c.stroke();
+	c.fillStyle = '#9dff9e';
+	c.textAlign = align;
+	c.fillText(text, align === 'left' ? x + 5 : x - 5, y);
+	c.textAlign = 'left';
+}
+function valve(c: Ctx, x: number, y: number) {
+	c.strokeStyle = '#b8261a';
+	c.lineWidth = 2;
+	c.beginPath();
+	c.arc(x, y + 10, 6, 0, Math.PI * 2);
+	c.moveTo(x - 6, y + 10);
+	c.lineTo(x + 6, y + 10);
+	c.moveTo(x, y + 4);
+	c.lineTo(x, y + 16);
+	c.stroke();
+	c.lineWidth = 1;
+	c.fillStyle = '#444';
+	c.fillRect(x - 1, y, 2, 5);
+}
+function slab(y0: number, y1: number, c: Ctx) {
+	c.fillStyle = grad(c, y0, y1, [
+		[0, '#3a3c36'],
+		[0.25, '#2a2c27'],
+		[1, '#191a17']
+	]);
+	c.fillRect(0, y0, HQ_W, y1 - y0);
+	for (let i = 0; i < 260; i++) {
+		c.fillStyle = rnd(i + y0) > 0.5 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.18)';
+		c.fillRect(rnd(i * 3 + y0) * HQ_W, y0 + 8 + rnd(i * 5 + y0) * (y1 - y0 - 10), 1.5, 1.5);
+	}
+	c.fillStyle = 'rgba(0,0,0,0.35)';
+	for (let x = 0; x < HQ_W; x += 120) c.fillRect(x, y0 + 8, 1, y1 - y0 - 8);
+}
+function floorTop(c: Ctx, r: Room) {
+	const y = FLOORS[r.floor];
+	const col: Record<RoomId, [string, string]> = {
+		locker: ['#3e4636', '#2a3024'],
+		war: ['#4a504a', '#2e332e'],
+		heli: ['#4a4c54', '#2c2e36'],
+		armory: ['#4c463c', '#302b24'],
+		lab: ['#7a8c8c', '#3e4a4a'],
+		comms: ['#2c2a44', '#1c1b2c']
+	};
+	const [a, b] = col[r.id];
+	c.fillStyle = grad(c, y, y + 8, [
+		[0, a],
+		[1, b]
+	]);
+	c.fillRect(r.x0, y, ROOM_W, 8);
+	c.fillStyle = 'rgba(255,255,255,0.12)';
+	c.fillRect(r.x0, y, ROOM_W, 1);
+	if (r.id === 'war') {
+		// diamond plate
+		c.fillStyle = 'rgba(255,255,255,0.08)';
+		for (let x = r.x0 + 2; x < r.x1; x += 8) c.fillRect(x, y + 2 + ((x / 8) % 2) * 3, 4, 1);
+	} else if (r.id === 'lab') {
+		c.fillStyle = 'rgba(0,0,0,0.25)';
+		for (let x = r.x0; x < r.x1; x += 24) c.fillRect(x, y, 1, 8);
+		c.fillStyle = '#1a2224';
+		c.fillRect(r.x0 + 300, y + 2, 30, 4);
+	} else if (r.id === 'heli') {
+		c.fillStyle = '#ffd23b';
+		for (let x = r.x0 + 10; x < r.x1; x += 30) c.fillRect(x, y + 3, 14, 1.5);
+	} else if (r.id === 'armory') {
+		c.fillStyle = '#c89a20';
+		c.fillRect(r.x0, y + 5, ROOM_W, 1.5);
+	} else if (r.id === 'locker') {
+		c.fillStyle = 'rgba(0,0,0,0.2)';
+		for (let x = r.x0; x < r.x1; x += 32) c.fillRect(x, y, 1, 8);
+	}
+}
+function vignette(c: Ctx, r: Room) {
+	const top = r.id === 'heli' ? -40 : CEILS[r.floor];
+	const bot = FLOORS[r.floor];
+	const cx = r.x0 + ROOM_W / 2;
+	const cy = (top + bot) / 2;
+	const g = c.createRadialGradient(cx, cy, 60, cx, cy, ROOM_W * 0.62);
+	g.addColorStop(0, 'rgba(0,0,0,0)');
+	g.addColorStop(1, r.id === 'heli' ? 'rgba(0,0,0,0.25)' : 'rgba(0,0,0,0.5)');
+	c.fillStyle = g;
+	c.fillRect(r.x0, top, ROOM_W, bot - top);
+	// lamps in the ceiling
+	for (const l of LAMPS)
+		if (l.room === r.id) {
+			const y = CEILS[l.f];
+			c.fillStyle = '#2c302b';
+			c.fillRect(l.x - 20, y + 18, 40, 6);
+			c.fillStyle = '#1a1c19';
+			c.fillRect(l.x - 1, y + 2, 2, 16);
+			c.fillStyle = l.col;
+			c.fillRect(l.x - 16, y + 24, 32, 2);
+		}
 }
 
 function ladder(c: Ctx, lx: number) {
 	const top = FLOORS[0] - 34;
 	const bot = FLOORS[1];
-	c.fillStyle = '#0c0d0b';
-	c.fillRect(lx - 15, FLOORS[0], 30, CEILS[1] - FLOORS[0]);
-	c.fillStyle = '#8a8f86';
-	c.fillRect(lx - 12, top, 3, bot - top);
-	c.fillRect(lx + 9, top, 3, bot - top);
-	c.fillStyle = '#6b7067';
-	for (let y = top + 6; y < bot; y += 14) c.fillRect(lx - 10, y, 20, 2.5);
-	c.fillStyle = '#ffd23b';
-	c.fillRect(lx - 15, FLOORS[0] - 2, 30, 2);
-}
-
-function ledge(c: Ctx, x: number, y: number, w: number, secret: boolean) {
-	c.fillStyle = secret ? '#2e3a2c' : '#3f453c';
-	c.fillRect(x, y, w, 5);
-	c.fillStyle = 'rgba(0,0,0,0.4)';
-	for (let i = x + 3; i < x + w - 2; i += 6) c.fillRect(i, y + 1, 3, 3);
-	if (!secret) {
-		c.fillStyle = '#2b2f29';
-		c.fillRect(x + 4, y + 5, 3, 10);
-		c.fillRect(x + w - 7, y + 5, 3, 10);
+	// the hole in the floor
+	c.fillStyle = '#060706';
+	c.fillRect(lx - 16, FLOORS[0], 32, CEILS[1] - FLOORS[0]);
+	hazard(c, lx - 22, FLOORS[0], 6, 8);
+	hazard(c, lx + 16, FLOORS[0], 6, 8);
+	// guard rail at the top
+	c.fillStyle = '#c89a20';
+	c.fillRect(lx - 20, top - 2, 3, 36);
+	c.fillRect(lx + 17, top - 2, 3, 36);
+	c.strokeStyle = '#c89a20';
+	c.lineWidth = 3;
+	c.beginPath();
+	c.moveTo(lx - 18.5, top);
+	c.quadraticCurveTo(lx, top - 16, lx + 18.5, top);
+	c.stroke();
+	c.lineWidth = 1;
+	// rails + rungs
+	const rail = (x: number) => {
+		c.fillStyle = hgrad(c, x, x + 3, [
+			[0, '#5a5f56'],
+			[0.5, '#a8ada2'],
+			[1, '#4a4f46']
+		]);
+		c.fillRect(x, top, 3, bot - top);
+	};
+	rail(lx - 12);
+	rail(lx + 9);
+	for (let y = top + 6; y < bot; y += 13) {
+		c.fillStyle = '#7a7f74';
+		c.fillRect(lx - 10, y, 20, 2.5);
+		c.fillStyle = 'rgba(0,0,0,0.4)';
+		c.fillRect(lx - 10, y + 2.5, 20, 1);
 	}
 }
 
-function hexA(hex: string, a: number) {
-	const n = parseInt(hex.slice(1), 16);
-	return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+function ledge(c: Ctx, i: number, x: number, y: number, w: number) {
+	if (i === 0 || i === 3 || i === 5) return; // the bunk, the crates and the server rack draw themselves
+	if (i === SECRET_LEDGE) {
+		// a narrow sill under the vent
+		c.fillStyle = '#3a4038';
+		c.fillRect(x, y, w, 4);
+		c.fillStyle = 'rgba(0,0,0,0.4)';
+		c.fillRect(x, y + 4, w, 2);
+		c.fillStyle = '#2a2e28';
+		c.fillRect(x + 6, y + 4, 3, 8);
+		c.fillRect(x + w - 9, y + 4, 3, 8);
+		return;
+	}
+	// a catwalk: grating, railing, supports
+	const col = i === 4 ? '#3a5658' : '#3f473f';
+	c.fillStyle = col;
+	c.fillRect(x, y, w, 5);
+	c.fillStyle = 'rgba(0,0,0,0.5)';
+	for (let xx = x + 3; xx < x + w - 2; xx += 5) c.fillRect(xx, y + 1, 2, 3);
+	c.fillStyle = shade(col, 0.3);
+	c.fillRect(x, y, w, 1);
+	c.fillStyle = shade(col, -0.2);
+	for (const px of [x + 2, x + w / 2 - 1, x + w - 4]) c.fillRect(px, y - 22, 2, 22);
+	c.fillRect(x, y - 23, w, 2);
+	c.fillRect(x, y - 12, w, 1.5);
+	// supports: diagonal braces to the wall (war room) or posts down (lab)
+	c.strokeStyle = shade(col, -0.35);
+	c.lineWidth = 2;
+	c.beginPath();
+	if (i === 4) {
+		c.moveTo(x + 6, y + 5);
+		c.lineTo(x + 6, FLOORS[1]);
+		c.moveTo(x + w - 6, y + 5);
+		c.lineTo(x + w - 6, FLOORS[1]);
+		c.moveTo(x + 6, y + 30);
+		c.lineTo(x + w - 6, y + 60);
+	} else {
+		c.moveTo(x + 10, y + 5);
+		c.lineTo(x + 10, y + 26);
+		c.lineTo(x + 40, y + 5);
+		c.moveTo(x + w - 10, y + 5);
+		c.lineTo(x + w - 10, y + 26);
+		c.lineTo(x + w - 40, y + 5);
+	}
+	c.stroke();
+	c.lineWidth = 1;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// moving parts
+
+function sky(c: Ctx, t: number) {
+	for (const s of STARS) {
+		c.globalAlpha = 0.3 + 0.7 * Math.abs(Math.sin(t * (0.6 + s.k) + s.k * 9));
+		c.fillStyle = s.k > 0.85 ? '#ffe2b0' : '#fff';
+		c.fillRect(s.x, s.y, s.s, s.s);
+	}
+	c.globalAlpha = 1;
+	// drifting clouds
+	for (const cl of CLOUDS) {
+		const x = 940 + ((cl.o + t * cl.v) % 600);
+		c.fillStyle = 'rgba(70,64,110,0.22)';
+		c.beginPath();
+		c.ellipse(x, cl.y, cl.w / 2, 5, 0, 0, Math.PI * 2);
+		c.ellipse(x + cl.w * 0.15, cl.y - 4, cl.w / 3.4, 5, 0, 0, Math.PI * 2);
+		c.fill();
+	}
+	// two searchlights sweeping over the city
+	c.save();
+	c.globalCompositeOperation = 'lighter';
+	for (const [bx, ph] of [
+		[1080, 0],
+		[1340, 2.1]
+	] as const) {
+		const a = -Math.PI / 2 + Math.sin(t * 0.35 + ph) * 0.55;
+		const len = 300;
+		const g = c.createLinearGradient(bx, 230, bx + Math.cos(a) * len, 230 + Math.sin(a) * len);
+		g.addColorStop(0, 'rgba(200,210,255,0.14)');
+		g.addColorStop(1, 'rgba(200,210,255,0)');
+		c.fillStyle = g;
+		c.beginPath();
+		c.moveTo(bx, 230);
+		c.lineTo(bx + Math.cos(a - 0.05) * len, 230 + Math.sin(a - 0.05) * len);
+		c.lineTo(bx + Math.cos(a + 0.05) * len, 230 + Math.sin(a + 0.05) * len);
+		c.fill();
+	}
+	c.restore();
+}
+
+function live(c: Ctx, r: Room, t: number, o: HqDrawOpts) {
+	const bot = FLOORS[r.floor];
+	const on = o.near?.id === r.id;
+	const acc = TONE[r.id][2];
+	if (on && r.station) {
+		// the station you stand at glows
+		c.save();
+		c.globalCompositeOperation = 'lighter';
+		glow(c, r.sx, bot - 50, 80, acc === '#ffe7a8' ? '#9dff2e' : acc, 0.18);
+		c.restore();
+	}
+	switch (r.id) {
+		case 'locker': {
+			// TV: a flickering montage-ish picture
+			const ph = Math.floor(t * 2) % 3;
+			c.fillStyle = ['#1a2a3a', '#2a1a10', '#10261a'][ph];
+			c.fillRect(422, 62, 48, 32);
+			c.fillStyle = 'rgba(255,255,255,0.08)';
+			for (let y = 62; y < 94; y += 2) c.fillRect(422, y, 48, 1);
+			c.fillStyle = ['#ff6a1a', '#ffcf40', '#5dff7a'][ph];
+			c.fillRect(432 + ((t * 30) % 28), 76, 6, 6);
+			c.fillStyle = '#fff';
+			c.fillRect(424, 64, 8, 2);
+			// the open locker with your spare kit
+			const x = r.sx;
+			c.fillStyle = hgrad(c, x - 24, x + 24, [
+				[0, '#3e5044'],
+				[0.2, '#5c7064'],
+				[1, '#34443a']
+			]);
+			c.fillRect(x - 24, bot - 122, 48, 122);
+			c.fillStyle = '#0b0f0c';
+			c.fillRect(x - 20, bot - 116, 40, 112);
+			c.fillStyle = '#2a3430';
+			c.fillRect(x - 20, bot - 96, 40, 2);
+			// helmet on the shelf
+			c.fillStyle = o.look.top;
+			c.beginPath();
+			c.arc(x - 6, bot - 98, 8, Math.PI, 0);
+			c.fill();
+			c.fillStyle = o.look.accent;
+			c.fillRect(x - 14, bot - 99, 16, 2);
+			// the hanging top
+			c.fillStyle = '#6a6a60';
+			c.fillRect(x - 1, bot - 92, 2, 5);
+			c.fillStyle = o.look.top;
+			c.beginPath();
+			c.moveTo(x - 14, bot - 84);
+			c.lineTo(x - 4, bot - 88);
+			c.lineTo(x + 4, bot - 88);
+			c.lineTo(x + 14, bot - 84);
+			c.lineTo(x + 11, bot - 46);
+			c.lineTo(x - 11, bot - 46);
+			c.fill();
+			c.fillStyle = 'rgba(0,0,0,0.25)';
+			c.fillRect(x - 1, bot - 86, 2, 40);
+			c.fillStyle = o.look.accent;
+			c.fillRect(x - 8, bot - 78, 6, 4);
+			c.fillStyle = o.look.pants ?? o.look.top;
+			c.fillRect(x - 8, bot - 40, 16, 4);
+			// boots
+			c.fillStyle = '#1a1612';
+			round(c, x - 14, bot - 14, 12, 10, 3);
+			c.fill();
+			round(c, x + 2, bot - 14, 12, 10, 3);
+			c.fill();
+			// the open door, swung out
+			c.save();
+			c.translate(x + 24, bot - 122);
+			c.transform(1, 0.22, 0, 1, 0, 0);
+			c.fillStyle = hgrad(c, 0, 16, [
+				[0, '#4e6256'],
+				[1, '#32423a']
+			]);
+			c.fillRect(0, 0, 16, 122);
+			c.fillStyle = 'rgba(0,0,0,0.45)';
+			for (let v = 0; v < 4; v++) c.fillRect(3, 10 + v * 5, 10, 2);
+			c.fillStyle = '#ffcf40';
+			c.beginPath();
+			c.arc(8, 60, 4, 0, Math.PI * 2);
+			c.fill();
+			c.restore();
+			break;
+		}
+		case 'war': {
+			// mission markers on the big screen + a scan line
+			const marks: [number, number][] = [
+				[50, 30],
+				[150, 24],
+				[200, 30],
+				[244, 64],
+				[80, 66],
+				[150, 52]
+			];
+			const done = o.stats.total ? Math.round((o.stats.cleared / o.stats.total) * marks.length) : 0;
+			marks.forEach(([mx, my], i) => {
+				const px = 588 + mx;
+				const py = 40 + my;
+				if (i < done) {
+					c.fillStyle = '#5dff7a';
+					c.fillRect(px - 2, py - 2, 4, 4);
+				} else if (i === done) {
+					const pr = 3 + ((t * 2) % 1) * 8;
+					c.strokeStyle = `rgba(255,59,47,${1 - ((t * 2) % 1)})`;
+					c.beginPath();
+					c.arc(px, py, pr, 0, Math.PI * 2);
+					c.stroke();
+					c.fillStyle = '#ff3b2f';
+					c.fillRect(px - 2.5, py - 2.5, 5, 5);
+				} else {
+					c.fillStyle = 'rgba(255,59,47,0.35)';
+					c.fillRect(px - 1.5, py - 1.5, 3, 3);
+				}
+			});
+			const sx = 588 + ((t * 60) % 284);
+			c.fillStyle = 'rgba(93,255,122,0.12)';
+			c.fillRect(sx - 12, 40, 12, 84);
+			c.fillStyle = 'rgba(93,255,122,0.5)';
+			c.fillRect(sx, 40, 1, 84);
+			c.font = 'bold 8px monospace';
+			c.fillStyle = '#5dff7a';
+			c.fillText(`CAMPAIGN ${o.stats.cleared}/${o.stats.total}`, 594, 51);
+			c.fillStyle = '#0a1a10';
+			c.fillRect(700, 129, 160, 6);
+			c.fillStyle = '#5dff7a';
+			c.fillRect(700, 129, 160 * (o.stats.total ? o.stats.cleared / o.stats.total : 0), 6);
+			// clock
+			const s = Math.floor(t) % 60;
+			c.font = 'bold 10px monospace';
+			c.fillStyle = '#ff3b2f';
+			c.fillText(`04:20:${String(s).padStart(2, '0')}`, 897, 63);
+			// the vent high on the wall (the secret)
+			vent(c, o.stats.secret, t);
+			// alarm beacon over the outer door
+			const a = (t * 3) % (Math.PI * 2);
+			c.fillStyle = '#3a1010';
+			c.fillRect(938, 26, 12, 6);
+			c.fillStyle = Math.cos(a) > 0 ? '#ff3b2f' : '#8a1a12';
+			c.beginPath();
+			c.arc(944, 26, 5, Math.PI, 0);
+			c.fill();
+			// the mission table and its hologram
+			holoTable(c, r.sx, bot, t, o);
+			break;
+		}
+		case 'heli': {
+			// pad lights blink in turn
+			for (let i = 0; i < 9; i++) {
+				const x = 1130 + i * 30;
+				const lit = Math.floor(t * 4) % 9 === i;
+				c.fillStyle = i === 0 || i === 8 ? (lit ? '#ff3b2f' : '#5a1a14') : lit ? '#5dff7a' : '#1a4a24';
+				c.fillRect(x, bot - 7, 3, 2);
+				if (lit) glow(c, x + 1.5, bot - 6, 8, i === 0 || i === 8 ? '#ff3b2f' : '#5dff7a', 0.5);
+			}
+			// windsock
+			const sw = Math.sin(t * 2) * 3;
+			c.fillStyle = '#8a8f9a';
+			c.fillRect(1428, bot - 78, 2, 56);
+			for (let i = 0; i < 4; i++) {
+				c.fillStyle = i % 2 ? '#f0f0f0' : '#ff6a1a';
+				c.beginPath();
+				c.moveTo(1430 - i * 7, bot - 78 + i * 0.6 + (sw * i) / 4);
+				c.lineTo(1430 - (i + 1) * 7, bot - 77 + (i + 1) * 0.6 + (sw * (i + 1)) / 4);
+				c.lineTo(1430 - (i + 1) * 7, bot - 70 - (i + 1) * 0.6 + (sw * (i + 1)) / 4);
+				c.lineTo(1430 - i * 7, bot - 69 - i * 0.6 + (sw * i) / 4);
+				c.fill();
+			}
+			helicopter(c, r.sx, bot, t, on);
+			break;
+		}
+		case 'armory': {
+			// your gun on the bench
+			if (o.gun) c.drawImage(o.gun.img, r.sx - o.gun.w / 2, bot - 42 - o.gun.h, o.gun.w, o.gun.h);
+			// the work lamp's pool of light
+			c.save();
+			c.globalCompositeOperation = 'lighter';
+			glow(c, 214, bot - 44, 40, '#ffb060', 0.16);
+			c.restore();
+			// a rotating orange warning light by the cabinet
+			const a = (t * 4) % (Math.PI * 2);
+			c.fillStyle = '#2a1a0a';
+			c.fillRect(440, 314, 10, 5);
+			c.fillStyle = Math.cos(a) > 0 ? '#ff8a2a' : '#7a3a10';
+			c.beginPath();
+			c.arc(445, 314, 4.5, Math.PI, 0);
+			c.fill();
+			if (Math.cos(a) > 0.6) {
+				c.save();
+				c.globalCompositeOperation = 'lighter';
+				glow(c, 445, 312, 26, '#ff8a2a', 0.22);
+				c.restore();
+			}
+			break;
+		}
+		case 'lab': {
+			// screens: helix, skill points, heartbeat
+			c.save();
+			c.beginPath();
+			c.rect(504, 306, 42, 32);
+			c.clip();
+			for (let i = 0; i < 12; i++) {
+				const yy = 306 + ((i * 3 + t * 10) % 34);
+				const a = i * 0.7 + t * 2;
+				c.fillStyle = 'rgba(55,230,208,0.85)';
+				c.fillRect(525 + Math.sin(a) * 12, yy, 2, 2);
+				c.fillStyle = 'rgba(255,90,170,0.85)';
+				c.fillRect(525 - Math.sin(a) * 12, yy, 2, 2);
+			}
+			c.restore();
+			c.font = '7px monospace';
+			c.fillStyle = '#37e6d0';
+			c.fillText('SKILL PTS', 557, 316);
+			c.font = 'bold 15px monospace';
+			c.fillText(String(o.stats.free), 566, 334);
+			if (o.stats.free > 0 && Math.floor(t * 2) % 2) {
+				c.fillStyle = '#ff6a1a';
+				c.fillRect(590, 309, 4, 4);
+			}
+			c.strokeStyle = '#5dff7a';
+			c.beginPath();
+			for (let k = 0; k <= 42; k++) {
+				const ph = (k + t * 30) % 42;
+				const yy = 322 + (ph > 18 && ph < 22 ? (ph - 20) * -5 : 0);
+				if (k) c.lineTo(604 + k, yy);
+				else c.moveTo(604, yy);
+			}
+			c.stroke();
+			// jars on the shelf
+			for (let i = 0; i < 4; i++) {
+				const x = 854 + i * 22;
+				c.fillStyle = 'rgba(160,255,240,0.18)';
+				round(c, x, 372, 14, 20, 3);
+				c.fill();
+				const pulse = 0.4 + 0.3 * Math.sin(t * 2 + i);
+				c.fillStyle = hexA(['#37e6d0', '#9dff2e', '#ff5aa8', '#ffcf40'][i], pulse);
+				c.fillRect(x + 2, 380, 10, 11);
+				c.fillStyle = '#2a3a3c';
+				c.fillRect(x - 1, 369, 16, 4);
+			}
+			augmentTube(c, r.sx, bot, t, o);
+			break;
+		}
+		case 'comms': {
+			// radar sweep
+			const cx = 1090;
+			const cy = 366;
+			c.save();
+			c.beginPath();
+			c.rect(1052, 328, 76, 76);
+			c.clip();
+			c.strokeStyle = 'rgba(93,255,122,0.25)';
+			for (const rr of [12, 24, 36]) (c.beginPath(), c.arc(cx, cy, rr, 0, Math.PI * 2), c.stroke());
+			c.beginPath();
+			c.moveTo(cx - 38, cy);
+			c.lineTo(cx + 38, cy);
+			c.moveTo(cx, cy - 38);
+			c.lineTo(cx, cy + 38);
+			c.stroke();
+			const a = t * 1.6;
+			for (let k = 0; k < 14; k++) {
+				c.fillStyle = `rgba(93,255,122,${0.22 * (1 - k / 14)})`;
+				c.beginPath();
+				c.moveTo(cx, cy);
+				c.arc(cx, cy, 38, a - (k + 1) * 0.06, a - k * 0.06);
+				c.fill();
+			}
+			for (const [bx, by, ph] of [
+				[1076, 352, 1.2],
+				[1108, 380, 3.9],
+				[1100, 346, 5.1]
+			] as const) {
+				const d = (((a - ph) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+				c.fillStyle = `rgba(255,80,60,${Math.max(0, 1 - d / 2.5)})`;
+				c.fillRect(bx - 1.5, by - 1.5, 3, 3);
+			}
+			c.restore();
+			// console's little screen
+			c.fillStyle = '#8a9cff';
+			for (let i = 0; i < 6; i++) c.fillRect(1059 + i * 11, 452 - ((i * 7 + Math.floor(t * 4)) % 12), 7, ((i * 7 + Math.floor(t * 4)) % 12) + 2);
+			// desk screens with waves
+			for (let i = 0; i < 3; i++) {
+				const x = 1166 + i * 40;
+				bezel(c, x, bot - 78, 32, 24, '#06061a');
+				c.strokeStyle = ['#8a9cff', '#5dff7a', '#ff9a6a'][i];
+				c.beginPath();
+				for (let k = 0; k <= 32; k++) {
+					const yy = bot - 66 + Math.sin(k * 0.5 + t * (3 + i) + i) * (4 + i * 1.5) * Math.sin(t + k * 0.1);
+					if (k) c.lineTo(x + k, yy);
+					else c.moveTo(x, yy);
+				}
+				c.stroke();
+			}
+			// mug steam
+			for (let i = 0; i < 3; i++) {
+				const k = (t * 0.6 + i / 3) % 1;
+				c.fillStyle = `rgba(220,220,240,${0.3 * (1 - k)})`;
+				c.beginPath();
+				c.arc(1280 + Math.sin(k * 6 + i) * 2, bot - 54 - k * 18, 2 + k * 3, 0, Math.PI * 2);
+				c.fill();
+			}
+			// rack LEDs
+			for (const [x0, y0, w, h] of [
+				[1330, 448, 70, 52],
+				[1404, 318, 32, 182]
+			] as const)
+				for (let yy = y0 + 7, row = 0; yy < y0 + h - 4; yy += 8, row++)
+					for (let k = 0; k < (w > 40 ? 4 : 2); k++) {
+						const on2 = Math.sin(t * (4 + k) + row * 1.7 + k * 2.3 + x0) > 0.1;
+						c.fillStyle = on2 ? (k === 0 ? '#5dff7a' : k === 1 ? '#8a9cff' : '#ffcf40') : '#1a1a2a';
+						c.fillRect(x0 + w - 8 - k * 5, yy, 2.5, 2);
+					}
+			break;
+		}
+	}
+	if (on && r.station) {
+		// a bouncing chevron over the station
+		const y = bot - 136 + Math.sin(t * 5) * 3;
+		const col = acc === '#ffe7a8' ? '#9dff2e' : acc;
+		c.save();
+		c.globalCompositeOperation = 'lighter';
+		glow(c, r.sx, y + 4, 16, col, 0.4);
+		c.restore();
+		c.fillStyle = col;
+		c.beginPath();
+		c.moveTo(r.sx - 8, y);
+		c.lineTo(r.sx, y + 6);
+		c.lineTo(r.sx + 8, y);
+		c.lineTo(r.sx + 8, y + 4);
+		c.lineTo(r.sx, y + 10);
+		c.lineTo(r.sx - 8, y + 4);
+		c.fill();
+	}
+}
+
+function vent(c: Ctx, open: boolean, t: number) {
+	const x = 884;
+	const y = 96;
+	c.fillStyle = '#1a201a';
+	c.fillRect(x - 2, y - 2, 60, 44);
+	c.fillStyle = '#0a0c0a';
+	c.fillRect(x, y, 56, 40);
+	if (!open) {
+		c.fillStyle = '#3e4a3c';
+		for (let v = 0; v < 6; v++) {
+			c.fillRect(x + 3, y + 3 + v * 6, 50, 3);
+			c.fillStyle = 'rgba(0,0,0,0.5)';
+			c.fillRect(x + 3, y + 6 + v * 6, 50, 1);
+			c.fillStyle = '#3e4a3c';
+		}
+		c.fillStyle = '#7a8478';
+		for (const [sx, sy] of [
+			[x + 2, y + 2],
+			[x + 52, y + 2],
+			[x + 2, y + 36],
+			[x + 52, y + 36]
+		])
+			c.fillRect(sx, sy, 2, 2);
+		// a faint glint every few seconds (there's something up there…)
+		if ((t % 6) < 0.4) {
+			c.fillStyle = 'rgba(255,214,90,0.5)';
+			c.fillRect(x + 24, y + 18, 3, 3);
+		}
+	} else {
+		// the grille hangs open on one screw, the stash glows inside
+		c.save();
+		c.globalCompositeOperation = 'lighter';
+		glow(c, x + 28, y + 26, 30, '#ffcf40', 0.35);
+		c.restore();
+		c.fillStyle = '#ffcf40';
+		c.fillRect(x + 14, y + 26, 26, 8);
+		c.fillStyle = '#fff2b0';
+		c.fillRect(x + 36, y + 26, 4, 8);
+		c.fillStyle = '#c89a20';
+		c.fillRect(x + 14, y + 26, 26, 2);
+		c.save();
+		c.translate(x + 2, y + 38);
+		c.rotate(0.5);
+		c.fillStyle = '#3e4a3c';
+		c.fillRect(0, 0, 56, 6);
+		c.restore();
+	}
+}
+
+function holoTable(c: Ctx, x: number, bot: number, t: number, o: HqDrawOpts) {
+	// table
+	c.fillStyle = grad(c, bot - 46, bot - 36, [
+		[0, '#4a5a4a'],
+		[1, '#232c23']
+	]);
+	c.fillRect(x - 74, bot - 46, 148, 10);
+	c.fillStyle = '#5dff7a';
+	c.fillRect(x - 70, bot - 46, 140, 1.5);
+	c.fillStyle = '#161d16';
+	c.fillRect(x - 60, bot - 36, 120, 24);
+	c.fillStyle = '#1c241c';
+	c.fillRect(x - 66, bot - 36, 8, 36);
+	c.fillRect(x + 58, bot - 36, 8, 36);
+	for (let i = 0; i < 5; i++) {
+		c.fillStyle = Math.sin(t * 3 + i) > 0 ? '#5dff7a' : '#1a3a1e';
+		c.fillRect(x - 50 + i * 8, bot - 28, 4, 2);
+	}
+	// projector beam
+	c.save();
+	c.globalCompositeOperation = 'lighter';
+	const g = c.createLinearGradient(0, bot - 48, 0, bot - 112);
+	g.addColorStop(0, 'rgba(93,255,122,0.28)');
+	g.addColorStop(1, 'rgba(93,255,122,0.02)');
+	c.fillStyle = g;
+	c.beginPath();
+	c.moveTo(x - 14, bot - 47);
+	c.lineTo(x + 14, bot - 47);
+	c.lineTo(x + 62, bot - 112);
+	c.lineTo(x - 62, bot - 112);
+	c.fill();
+	// wireframe terrain, turning slowly
+	c.strokeStyle = 'rgba(140,255,160,0.7)';
+	c.lineWidth = 0.8;
+	const rows = 6;
+	const cols = 12;
+	const pt = (i: number, j: number) => {
+		const u = i / cols - 0.5;
+		const v = j / rows - 0.5;
+		const a = t * 0.4;
+		const ux = u * Math.cos(a) - v * Math.sin(a);
+		const vz = u * Math.sin(a) + v * Math.cos(a);
+		const h = Math.sin(i * 0.9 + j * 1.3) * 4 + Math.cos(i * 0.4 - j) * 3;
+		return [x + ux * 100, bot - 80 + vz * 22 - h] as const;
+	};
+	for (let j = 0; j <= rows; j++) {
+		c.beginPath();
+		for (let i = 0; i <= cols; i++) {
+			const [px, py] = pt(i, j);
+			if (i) c.lineTo(px, py);
+			else c.moveTo(px, py);
+		}
+		c.stroke();
+	}
+	for (let i = 0; i <= cols; i += 2) {
+		c.beginPath();
+		for (let j = 0; j <= rows; j++) {
+			const [px, py] = pt(i, j);
+			if (j) c.lineTo(px, py);
+			else c.moveTo(px, py);
+		}
+		c.stroke();
+	}
+	c.lineWidth = 1;
+	// the next mission's pin
+	const [px, py] = pt(4 + (o.stats.cleared % 5), 3);
+	c.fillStyle = '#ff3b2f';
+	c.fillRect(px - 1, py - 16, 2, 16);
+	c.beginPath();
+	c.arc(px, py - 17, 3 + Math.sin(t * 4), 0, Math.PI * 2);
+	c.fill();
+	c.restore();
+}
+
+function helicopter(c: Ctx, x: number, bot: number, t: number, on: boolean) {
+	const y = bot - 4;
+	const body = '#3a4630';
+	// skids
+	c.fillStyle = '#15180f';
+	c.fillRect(x - 46, y - 3, 96, 3);
+	c.fillRect(x - 30, y - 14, 3, 12);
+	c.fillRect(x + 26, y - 14, 3, 12);
+	c.beginPath();
+	c.arc(x + 50, y - 6, 4, -Math.PI / 2, Math.PI / 2);
+	c.fill();
+	// tail boom + fin
+	c.fillStyle = grad(c, y - 46, y - 30, [
+		[0, shade(body, 0.2)],
+		[1, shade(body, -0.4)]
+	]);
+	c.beginPath();
+	c.moveTo(x - 30, y - 44);
+	c.lineTo(x - 128, y - 42);
+	c.lineTo(x - 128, y - 36);
+	c.lineTo(x - 30, y - 28);
+	c.fill();
+	c.beginPath();
+	c.moveTo(x - 118, y - 41);
+	c.lineTo(x - 134, y - 66);
+	c.lineTo(x - 124, y - 66);
+	c.lineTo(x - 108, y - 41);
+	c.fill();
+	c.fillRect(x - 118, y - 38, 18, 3);
+	// body
+	c.fillStyle = grad(c, y - 60, y - 10, [
+		[0, shade(body, 0.25)],
+		[0.5, body],
+		[1, shade(body, -0.5)]
+	]);
+	c.beginPath();
+	c.moveTo(x - 40, y - 48);
+	c.quadraticCurveTo(x - 10, y - 62, x + 30, y - 56);
+	c.quadraticCurveTo(x + 62, y - 44, x + 56, y - 26);
+	c.quadraticCurveTo(x + 44, y - 12, x + 10, y - 14);
+	c.lineTo(x - 36, y - 18);
+	c.quadraticCurveTo(x - 46, y - 32, x - 40, y - 48);
+	c.fill();
+	// cockpit glass with a shine
+	c.fillStyle = grad(c, y - 54, y - 24, [
+		[0, '#9ad0e8'],
+		[1, '#2a5a78']
+	]);
+	c.beginPath();
+	c.moveTo(x + 18, y - 54);
+	c.quadraticCurveTo(x + 52, y - 46, x + 52, y - 30);
+	c.lineTo(x + 24, y - 28);
+	c.closePath();
+	c.fill();
+	c.fillStyle = 'rgba(255,255,255,0.45)';
+	c.beginPath();
+	c.moveTo(x + 24, y - 51);
+	c.quadraticCurveTo(x + 38, y - 48, x + 44, y - 42);
+	c.lineTo(x + 40, y - 41);
+	c.quadraticCurveTo(x + 34, y - 46, x + 24, y - 48);
+	c.fill();
+	// door, number, rotor mast
+	c.strokeStyle = 'rgba(0,0,0,0.4)';
+	c.strokeRect(x - 18, y - 48, 30, 28);
+	stencil(c, 'AB-01', x - 3, y - 31, 8, '#c8d0a0', 'center');
+	c.fillStyle = '#1e2418';
+	c.fillRect(x - 4, y - 66, 8, 8);
+	c.fillRect(x - 14, y - 60, 28, 4);
+	// tail rotor
+	const ta = t * 30;
+	c.fillStyle = 'rgba(30,34,26,0.8)';
+	c.save();
+	c.translate(x - 128, y - 52);
+	c.rotate(ta);
+	c.fillRect(-12, -1.2, 24, 2.4);
+	c.restore();
+	c.fillStyle = 'rgba(120,130,110,0.15)';
+	c.beginPath();
+	c.arc(x - 128, y - 52, 12, 0, Math.PI * 2);
+	c.fill();
+	// main rotor: a blur disc + a blade that flashes by
+	const spin = on ? 18 : 6;
+	const w = 104 * Math.abs(Math.cos(t * spin));
+	c.fillStyle = 'rgba(160,170,150,0.12)';
+	c.fillRect(x - 104, y - 69, 208, 2);
+	c.fillStyle = 'rgba(28,32,24,0.95)';
+	c.fillRect(x - w, y - 69, w * 2, 2.5);
+	c.fillStyle = '#2a3020';
+	c.fillRect(x - 3, y - 71, 6, 4);
+	// nav lights
+	c.fillStyle = Math.floor(t * 2) % 2 ? '#ff3b2f' : '#4a1210';
+	c.fillRect(x - 133, y - 66, 3, 3);
+	c.fillStyle = '#5dff7a';
+	c.fillRect(x + 54, y - 30, 2, 2);
+	// DEPLOY sign over it
+	const sy = bot - 96 + Math.sin(t * 3) * 2;
+	c.font = '900 11px "Bahnschrift", "Arial Narrow", sans-serif';
+	c.textAlign = 'center';
+	c.fillStyle = 'rgba(0,0,0,0.6)';
+	c.fillText('DEPLOY', x + 1, sy + 1);
+	c.fillStyle = '#ffd23b';
+	c.fillText('DEPLOY', x, sy);
+	c.textAlign = 'left';
+}
+
+function augmentTube(c: Ctx, x: number, bot: number, t: number, o: HqDrawOpts) {
+	const top = bot - 148;
+	// base + cap
+	c.fillStyle = grad(c, bot - 16, bot, [
+		[0, '#3a5658'],
+		[1, '#162426']
+	]);
+	round(c, x - 36, bot - 16, 72, 16, 3);
+	c.fill();
+	c.fillStyle = grad(c, top, top + 14, [
+		[0, '#3a5658'],
+		[1, '#1a2a2c']
+	]);
+	round(c, x - 34, top, 68, 14, 3);
+	c.fill();
+	for (let i = 0; i < 5; i++) {
+		c.fillStyle = Math.sin(t * 3 + i) > 0 ? '#37e6d0' : '#0e3a36';
+		c.fillRect(x - 24 + i * 11, bot - 9, 6, 2);
+	}
+	// glass + liquid
+	const gx = x - 27;
+	const gw = 54;
+	const gy = top + 14;
+	const gh = bot - 16 - gy;
+	c.fillStyle = grad(c, gy, gy + gh, [
+		[0, 'rgba(55,230,208,0.14)'],
+		[1, 'rgba(55,230,208,0.38)']
+	]);
+	c.fillRect(gx, gy, gw, gh);
+	const lvl = gy + 10 + Math.sin(t * 1.5) * 2;
+	c.fillStyle = 'rgba(80,255,220,0.5)';
+	c.fillRect(gx, lvl, gw, 1);
+	// the figure floating inside: a dark silhouette of you
+	c.save();
+	c.beginPath();
+	c.rect(gx, gy, gw, gh);
+	c.clip();
+	c.globalAlpha = 0.45;
+	const bob = Math.sin(t * 1.2) * 3;
+	c.fillStyle = '#062a26';
+	c.beginPath();
+	c.arc(x, gy + 26 + bob, 8, 0, Math.PI * 2);
+	c.fill();
+	round(c, x - 10, gy + 36 + bob, 20, 40, 6);
+	c.fill();
+	c.fillRect(x - 8, gy + 74 + bob, 6, 36);
+	c.fillRect(x + 2, gy + 74 + bob, 6, 36);
+	c.fillRect(x - 16, gy + 40 + bob, 5, 30);
+	c.fillRect(x + 11, gy + 40 + bob, 5, 30);
+	c.globalAlpha = 1;
+	c.fillStyle = hexA(o.look.accent.length === 7 ? o.look.accent : '#ff3b2f', 0.8);
+	c.fillRect(x - 3, gy + 25 + bob, 2, 2);
+	c.fillRect(x + 1, gy + 25 + bob, 2, 2);
+	// bubbles
+	for (let i = 0; i < 9; i++) {
+		const yy = gy + gh - ((t * 26 + i * 17) % gh);
+		c.fillStyle = 'rgba(210,255,250,0.7)';
+		c.beginPath();
+		c.arc(gx + 6 + ((i * 13) % (gw - 12)) + Math.sin(t * 3 + i) * 2, yy, 1.2 + (i % 3) * 0.6, 0, Math.PI * 2);
+		c.fill();
+	}
+	c.restore();
+	// glass shine + edge
+	c.fillStyle = 'rgba(255,255,255,0.18)';
+	c.fillRect(gx + 6, gy, 4, gh);
+	c.fillStyle = 'rgba(255,255,255,0.08)';
+	c.fillRect(gx + 13, gy, 2, gh);
+	c.strokeStyle = 'rgba(200,255,250,0.5)';
+	c.strokeRect(gx + 0.5, gy, gw - 1, gh);
+	c.save();
+	c.globalCompositeOperation = 'lighter';
+	glow(c, x, bot - 70, 70, '#37e6d0', 0.12);
+	c.restore();
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// light: lamp cones and floating dust, added on top
+
+function light(c: Ctx, t: number, vis: (x0: number, x1: number, y0: number, y1: number) => boolean) {
+	c.save();
+	c.globalCompositeOperation = 'lighter';
+	for (const l of LAMPS) {
+		const top = CEILS[l.f] + 26;
+		const bot = FLOORS[l.f];
+		if (!vis(l.x - l.w, l.x + l.w, top, bot)) continue;
+		const flick = l.room === 'armory' && Math.sin(t * 23) > 0.97 ? 0.5 : 1;
+		const g = c.createLinearGradient(0, top, 0, bot);
+		g.addColorStop(0, hexA(l.col, 0.16 * flick));
+		g.addColorStop(1, hexA(l.col, 0.015));
+		c.fillStyle = g;
+		c.beginPath();
+		c.moveTo(l.x - 15, top);
+		c.lineTo(l.x + 15, top);
+		c.lineTo(l.x + l.w, bot);
+		c.lineTo(l.x - l.w, bot);
+		c.fill();
+		// pool on the floor
+		c.save();
+		c.translate(l.x, bot);
+		c.scale(1, 0.12);
+		const pg = c.createRadialGradient(0, 0, 0, 0, 0, l.w);
+		pg.addColorStop(0, hexA(l.col, 0.22 * flick));
+		pg.addColorStop(1, hexA(l.col, 0));
+		c.fillStyle = pg;
+		c.beginPath();
+		c.arc(0, 0, l.w, 0, Math.PI * 2);
+		c.fill();
+		c.restore();
+		glow(c, l.x, top, 22, l.col, 0.35 * flick);
+		// dust in the beam
+		for (let i = 0; i < 6; i++) {
+			const m = MOTES[(i + l.x) % MOTES.length];
+			const k = (m.y + t * m.v * 0.08) % 1;
+			const yy = top + k * (bot - top);
+			const half = 15 + (l.w - 15) * k;
+			const xx = l.x + (m.x * 2 - 1) * half * 0.8 + Math.sin(t * 0.7 + m.k * 9) * 3;
+			c.fillStyle = hexA(l.col, 0.35 * Math.sin(k * Math.PI));
+			c.fillRect(xx, yy, 1.2, 1.2);
+		}
+	}
+	c.restore();
 }

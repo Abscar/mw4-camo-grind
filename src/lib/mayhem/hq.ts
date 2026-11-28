@@ -146,12 +146,16 @@ export class Hq {
 		p.climbing = null;
 		p.facing = 1;
 		this.target = null;
+		// the room change shows on the next step (step() starts a fresh event list)
+		const before = this.events.length;
 		this.#roomCheck();
+		this.#later.push(...this.events.splice(before));
 	}
+	#later: HqEvent[] = [];
 
 	step(dt: number, inp: HqInput) {
 		dt = Math.min(dt, 0.05);
-		this.events = [];
+		this.events = this.#later.splice(0);
 		this.t += dt;
 		const p = this.p;
 		const press = (k: keyof HqInput) => inp[k] && !this.#prev[k];
