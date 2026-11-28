@@ -113,6 +113,8 @@ import { buyKarmaItem, cleanKarmaShop, heartsOf, mergeKarmaShop, ownKarmaItems, 
 import { buyCs2, buyGun as armoryBuy, camoIndex, ownedCount, ARMORY_CAMOS, ARMORY_CLASSES, CS2_BY_ID, GUN_BY_ID, type GunBuyResult } from './armory.ts';
 import { cs2Name } from './data/cs2Skins.ts';
 import { is420 } from './four20.ts';
+import { burgersFrom, cleanMadness, mergeMadness, type MadnessBurgers } from './mayhem/rewards.ts';
+import type { LevelRecord } from './mayhem/levels.ts';
 import { arrange, buyHideout, cleanHideout, mergeHideout, type Hideout, type HideoutBuy, type Spot } from './hideout.ts';
 import { addDuel, bestOfOthers, cleanArcade, mergeArcade, playDuel, recordPlay, ticketsOf, duelsFor, duelOutcome, type ArcadeGame, type ArcadeState, type PlayResult, type Tickets } from './arcade.ts';
 import { buyPrize as arcadeBuy, ownPrizes, PRIZE_BY_ID, type PrizeBuyResult } from './arcade-prizes.ts';
@@ -147,6 +149,7 @@ const ARCADE_KEY = 'mw4-camo-grind:arcade';
 /** Hideout (hideout.ts) and burgers won / lost to other players there (hangout.ts), kept on this device too. */
 const HIDEOUT_KEY = 'mw4-camo-grind:hideout';
 const PVP_KEY = 'mw4-camo-grind:pvp';
+const MADNESS_KEY = 'mw4-camo-grind:madness-burgers';
 /** Next-only casino settings this device already took (casino-rig.ts), newest last. */
 const RIG_USED_KEY = 'mw4-camo-grind:casino-taken';
 const RIG_USED_MAX = 30;
@@ -407,6 +410,8 @@ class Squad {
 	hideout = $state<Hideout | undefined>(undefined);
 	/** Burgers won / lost to other players in hideouts, per device (like the casino tally). */
 	pvp = $state<CasinoLedger>({});
+	/** Abscars Madness medals per level (paid as burgers by difficulty), merged with your other device's. */
+	madness = $state<MadnessBurgers | undefined>(undefined);
 	/** Today's daily bonus when this page counted it (for the casino tab's welcome line). */
 	bonusToday = $state<{ amount: number; n: number } | null>(null);
 	#device = '';
@@ -469,7 +474,8 @@ class Squad {
 			karmaShop: this.karmaShop,
 			arcade: this.arcade,
 			hideout: this.hideout,
-			pvp: this.pvp
+			pvp: this.pvp,
+			madness: this.madness
 		};
 		return rankMembers(
 			Object.entries(members).map(([id, member]) => ({
@@ -519,6 +525,9 @@ class Squad {
 		this.arcade = cleanArcade(readJson(ARCADE_KEY));
 		this.hideout = cleanHideout(readJson(HIDEOUT_KEY));
 		this.pvp = cleanCasino(readJson(PVP_KEY)) ?? {};
+		// levels cleared before burgers were paid for them (or with the game never opened since) count too
+		const camp = (readJson('mw4-camo-grind:mayhem') as { camp?: { done?: Record<string, LevelRecord> } } | null)?.camp;
+		this.madness = mergeMadness(cleanMadness(readJson(MADNESS_KEY)), burgersFrom(camp?.done && typeof camp.done === 'object' ? camp.done : undefined));
 		const taken = readJson(RIG_USED_KEY);
 		this.#rigUsed = Array.isArray(taken) ? taken.filter((x): x is string => typeof x === 'string').slice(-RIG_USED_MAX) : [];
 		const device = readJson(DEVICE_KEY);
@@ -1205,6 +1214,18 @@ class Squad {
 		this.#schedulePublish();
 	}
 
+	/**
+	 * Abscars Madness: this device's level records → medals the bank pays burgers for (mayhem/rewards.ts). Called
+	 * when the game opens and after every finished level; only ever adds medals, so it can't take burgers back.
+	 */
+	syncMadness(done: Record<string, LevelRecord> | undefined): void {
+		const merged = mergeMadness(this.madness, burgersFrom(done));
+		if (JSON.stringify(merged) === JSON.stringify(this.madness)) return;
+		this.madness = merged;
+		writeJson(MADNESS_KEY, merged ?? null);
+		if (this.me) this.#schedulePublish();
+	}
+
 	/** Buy your hideout, a room style or a piece of furniture (hideout.ts); the burgers go to the house. */
 	buyHideout(id: string): HideoutBuy | 'off' {
 		const bank = this.myBank;
@@ -1624,6 +1645,13 @@ class Squad {
 				writeJson(HIDEOUT_KEY, merged ?? null);
 			}
 		}
+		if (mine?.madness) {
+			const merged = mergeMadness(this.madness, mine.madness);
+			if (JSON.stringify(merged) !== JSON.stringify(this.madness)) {
+				this.madness = merged;
+				writeJson(MADNESS_KEY, merged ?? null);
+			}
+		}
 		if (mine?.pvp) {
 			const merged = mergeCasino(this.pvp, mine.pvp);
 			if (JSON.stringify(merged) !== JSON.stringify(this.pvp)) {
@@ -1668,7 +1696,8 @@ class Squad {
 			karmaShop: this.karmaShop,
 			arcade: this.arcade,
 			hideout: this.hideout,
-			pvp: this.pvp
+			pvp: this.pvp,
+			madness: this.madness
 		});
 		// what a newer page (your other device) added to your entry stays
 		const more = this.#squad.doc?.members[me.id]?.more;

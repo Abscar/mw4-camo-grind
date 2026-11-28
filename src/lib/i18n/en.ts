@@ -1217,6 +1217,8 @@ export const en = {
 			loan: 'Loans',
 			grant: 'Admin gave / took',
 			karma: 'Karma bank',
+			madness: 'Abscars Madness levels',
+			pvp: 'Hideout bets',
 			bets: 'Squad bets',
 			spent: 'Spent in BurgiShop',
 			donated: 'Donated'
@@ -2878,7 +2880,7 @@ export const en = {
 			howLabel: 'How burgers work',
 			betsHeading: 'Bets',
 			how: (s: { start: number; gold: number; platinum: number; harmonicBreak: number; mastery: number; divergence: number }) =>
-				`You earn burgers on camos: ${s.start} to start, Gold +${s.gold}, Platinum +${s.platinum}, Harmonic Break +${s.harmonicBreak}, Divergence +${s.divergence}, each Mastery camo +${s.mastery}. Bet them on duels and the race to Divergence: win and you get your bet back doubled. Every day you’re online with the squad adds a daily bonus (2,500, going up by 2,500 every 5 days online), and what you win or lose in BurgiCasino counts too. Abscar is the house: every burger the others lose in BurgiCasino or on bets goes to Abscar’s account. Burgers you give away in BurgiGives (the Donations tab) go to the karma bank, and now and then love from it comes back as hearts to spend in KarmaShop.`,
+				`You earn burgers on camos: ${s.start} to start, Gold +${s.gold}, Platinum +${s.platinum}, Harmonic Break +${s.harmonicBreak}, Divergence +${s.divergence}, each Mastery camo +${s.mastery}. Bet them on duels and the race to Divergence: win and you get your bet back doubled. Every day you’re online with the squad adds a daily bonus (2,500, going up by 2,500 every 5 days online), and what you win or lose in BurgiCasino counts too. Clearing a level in Abscars Madness pays once, more the harder it is (10,000 for the easiest, 250,000 for the hardest, +25 % each for killing everyone and for no deaths). Abscar is the house: every burger the others lose in BurgiCasino or on bets goes to Abscar’s account. Burgers you give away in BurgiGives (the Donations tab) go to the karma bank, and now and then love from it comes back as hearts to spend in KarmaShop.`,
 			houseTag: (n: number) => `house +${n.toLocaleString('en-US')}`,
 			richest: 'Richest',
 			burgers: (n: number) => `${n.toLocaleString('en-US')} burger${n === 1 ? '' : 's'}`,

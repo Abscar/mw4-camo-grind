@@ -52,6 +52,8 @@
 			[a.parts.grant, grantSince(id, row.grant, zero)],
 			[a.beforeReset, before],
 			[a.parts.karma, row.karma],
+			[a.parts.madness, row.madness],
+			[a.parts.pvp, row.pvp],
 			[a.parts.bets, row.won - row.lost - row.held],
 			[a.parts.spent, -row.spent],
 			[a.parts.donated, -row.donated]

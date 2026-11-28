@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-burgers',
+		date: '2026-11-28',
+		kind: 'update',
+		title: 'Madness levels pay burgers',
+		text: 'Clearing an Abscars Madness level pays burgers once: 10k for the easiest up to 250k for the hardest, +25 % each for ☠ and ♥. 🍔',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-slide-key',
 		date: '2026-11-28',
 		kind: 'fix',

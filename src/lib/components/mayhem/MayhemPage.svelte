@@ -20,6 +20,7 @@
 	import { gunOf, OUT_WEAPONS, STARTER } from '#lib/mayhem/guns.ts';
 	import { ALL_LEVELS, BONUS, CHAPTERS, chapterOf, LEVEL_BY_ID, LEVELS, levelOpen, pointsOf, secretOf, type Level, type LevelRecord } from '#lib/mayhem/levels.ts';
 	import { addClear, ATTACHMENTS, buyPart, canBuyPart, cleanArmory, costOf, equipPart, kitStats, nextRankAt, rankOf, SLOTS, takesParts, type Armory, type Mods, type Slot } from '#lib/mayhem/gunsmith.ts';
+	import { bitsOf, difficultyOf, levelMax, levelPay } from '#lib/mayhem/rewards.ts';
 	import { BRANCHES, canBuy, cleanSkills, SKILLS, skillCost, type SkillId } from '#lib/mayhem/skills.ts';
 	import { render } from '#lib/mayhem/render.ts';
 	import { ACTIONS, bind, cleanSettings, DEFAULT_KEYS, DEFAULT_SETTINGS, inputOf, keyLabel, keyMap, PACE, SPEEDS, unbind, type Action, type Settings } from '#lib/mayhem/controls.ts';
@@ -204,6 +205,7 @@
 		const i = LEVELS.findIndex((l) => l.id === saved.level);
 		const firstNew = LEVELS.findIndex((l, j) => levelOpen(j, rec) && !rec[l.id]?.clear);
 		levelId = i >= 0 && levelOpen(i, rec) ? LEVELS[i].id : LEVELS[Math.max(0, firstNew)].id;
+		squad.syncMadness(rec);
 	});
 	// pick a sensible starting gun once the tracker and shop are read
 	let gunPicked = false;
@@ -334,6 +336,9 @@
 		bestTime: boolean;
 		next: string | null;
 		bonus: boolean;
+		/** burgers this clear added (0 = already paid) and what the level still holds */
+		burgers: number;
+		burgersLeft: number;
 	};
 	let result = $state<Result | null>(null);
 	/** a secret entrance was found: which bonus level it opened */
@@ -527,9 +532,12 @@
 			clean,
 			bestTime: bestTime && !!old.best,
 			next: i >= 0 ? (LEVELS[i + 1]?.id ?? null) : null,
-			bonus: !!g.level.bonus
+			bonus: !!g.level.bonus,
+			burgers: levelPay(id, bitsOf(rec)) - levelPay(id, bitsOf(old)),
+			burgersLeft: levelMax(id) - levelPay(id, bitsOf(rec))
 		};
 		setCamp({ done: { ...done, [id]: rec }, armory: nextArmory });
+		squad.syncMadness({ ...done, [id]: rec });
 		screen = 'done';
 	}
 
@@ -781,6 +789,8 @@
 	}
 
 	const fmt = (n: number) => n.toLocaleString('en-US');
+	/** 62,500 → 62.5k (level cards are narrow) */
+	const short = (n: number) => (n >= 1000 ? `${+(n / 1000).toFixed(1)}k` : String(n));
 	const hpTone = $derived(hud.hp > hud.maxHp * 0.6 ? 'ok' : hud.hp > hud.maxHp * 0.3 ? 'mid' : 'low');
 	const KEY_COL: Record<string, string> = { red: '#ff3b3b', blue: '#3b8bff', yellow: '#ffd23b' };
 	const THEME_NAME = { office: 'Office', diner: 'Diner', warehouse: 'Warehouse', tower: 'Skyscraper', depths: 'The Depths' } as const;
@@ -1013,6 +1023,8 @@
 					<p class="mh-cover-t font-head lime">{M.done.title}</p>
 					<p class="mh-cover-s">{result.name}</p>
 					{#if result.gained > 0}<p class="mh-newbest font-head">{M.done.points(result.gained)}</p>{/if}
+					{#if result.burgers > 0}<p class="mh-burgers font-head">{squad.me ? M.done.burgers(fmt(result.burgers)) : M.done.burgersNoSquad(fmt(result.burgers))}</p>{/if}
+					<p class="mh-burgers-left">{result.burgersLeft > 0 ? M.done.burgersLeft(fmt(result.burgersLeft)) : M.done.burgersAll}</p>
 					{#if result.gun?.fresh}<p class="mh-armgain new">{M.done.newGun(result.gun.name)}</p>
 					{:else if result.gun?.up}<p class="mh-armgain new">{M.done.rankUp(result.gun.name, result.gun.rank)}</p>{/if}
 					<dl class="mh-stats">
@@ -1115,6 +1127,9 @@
 								<i class:on={!!r?.clear} title={M.star.clear}>★</i><i class:on={!!r?.clear} title={M.star.clear}>★</i><i class:on={!!r?.all} title={M.star.all}>☠</i><i class:on={!!r?.clean} title={M.star.clean}>♥</i>
 								{#if r?.best}<em class="num">{fmtTime(r.best)}</em>{/if}
 							</span>
+							<span class="mh-lv-pay" data-diff={difficultyOf(l.id)} aria-label={M.payLabel(M.diff[difficultyOf(l.id)], fmt(levelPay(l.id, bitsOf(r))), fmt(levelMax(l.id)))}>
+								<b>{M.diff[difficultyOf(l.id)]}</b><span class="num" aria-hidden="true">{M.pay(short(levelPay(l.id, bitsOf(r))), short(levelMax(l.id)))}</span>
+							</span>
 							{#if !open}<span class="mh-lv-lock" aria-hidden="true">🔒</span>{/if}
 						</button>
 					{/each}
@@ -1136,11 +1151,14 @@
 								<i class:on={!!r?.clear} title={M.star.clear}>★</i><i class:on={!!r?.clear} title={M.star.clear}>★</i><i class:on={!!r?.all} title={M.star.all}>☠</i><i class:on={!!r?.clean} title={M.star.clean}>♥</i>
 								{#if r?.best}<em class="num">{fmtTime(r.best)}</em>{/if}
 							</span>
+							<span class="mh-lv-pay" data-diff={difficultyOf(l.id)} aria-label={M.payLabel(M.diff[difficultyOf(l.id)], fmt(levelPay(l.id, bitsOf(r))), fmt(levelMax(l.id)))}>
+								<b>{M.diff[difficultyOf(l.id)]}</b><span class="num" aria-hidden="true">{M.pay(short(levelPay(l.id, bitsOf(r))), short(levelMax(l.id)))}</span>
+							</span>
 							{#if !open}<span class="mh-lv-lock" aria-hidden="true">🔒</span>{/if}
 						</button>
 					{/each}
 				</div>
-				<p class="mh-note">{M.levelsNote}</p>
+				<p class="mh-note">{M.levelsNote} {M.payNote}</p>
 			{:else if station === 'deploy'}
 				<div class="mh-row">
 					<button type="button" class="mh-btn" onclick={() => openStation('levels')}>🗺 {M.hq.toMissions}</button>
@@ -2468,6 +2486,51 @@
 		font-size: 11px;
 		opacity: 0.7;
 		margin-left: 6px;
+	}
+	.mh-lv-pay {
+		grid-column: 1 / -1;
+		white-space: nowrap;
+		display: flex;
+		gap: 6px;
+		align-items: center;
+		font-size: 11px;
+	}
+	.mh-lv-pay b {
+		padding: 1px 6px;
+		border-radius: 999px;
+		font-size: 10px;
+		letter-spacing: 0.04em;
+		text-transform: uppercase;
+		color: #10140a;
+		background: #9dff2e;
+	}
+	.mh-lv-pay[data-diff='2'] b {
+		background: #3ad6ff;
+	}
+	.mh-lv-pay[data-diff='3'] b {
+		background: #ffd23a;
+	}
+	.mh-lv-pay[data-diff='4'] b {
+		background: #ff8a2a;
+	}
+	.mh-lv-pay[data-diff='5'] b {
+		background: #ff3b2f;
+		color: #fff;
+	}
+	.mh-lv-pay span {
+		opacity: 0.85;
+	}
+	.mh-burgers {
+		margin: 2px 0;
+		font-size: 17px;
+		font-weight: 800;
+		color: #ffd23a;
+		text-shadow: 0 0 14px rgba(255, 210, 58, 0.55);
+	}
+	.mh-burgers-left {
+		margin: 0 0 4px;
+		font-size: 12px;
+		opacity: 0.75;
 	}
 	.mh-lv-lock {
 		position: absolute;

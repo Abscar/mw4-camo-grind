@@ -38,6 +38,7 @@ import { shopSpent } from './shop.ts';
 import { hideoutSpent } from './hideout.ts';
 import { loanEffect } from './loans.ts';
 import { donationTotal } from './donations.ts';
+import { madnessTotal } from './mayhem/rewards.ts';
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
@@ -231,7 +232,7 @@ export function burgersEarned(m: Pick<SquadMember, 'weapons' | 'mastery'>): numb
 
 type Members = Record<string, Pick<SquadMember, 'weapons' | 'recent' | 'name'>>;
 /** What the bank needs of a member: the grind, the daily bonus, the casino and who's the house (2026-11-16). */
-type BankMember = Pick<SquadMember, 'weapons' | 'mastery' | 'recent' | 'name' | 'online' | 'casino'> & Partial<Pick<SquadMember, 'op' | 'shop' | 'loans' | 'donations' | 'hideout' | 'pvp'>>;
+type BankMember = Pick<SquadMember, 'weapons' | 'mastery' | 'recent' | 'name' | 'online' | 'casino'> & Partial<Pick<SquadMember, 'op' | 'shop' | 'loans' | 'donations' | 'hideout' | 'pvp' | 'madness'>>;
 
 /** The member who is the house (squad-casino.ts HOUSE_OP), the lowest id if two picked that operator; null without one. */
 export function houseOf(members: Record<string, Partial<Pick<SquadMember, 'op'>>>): string | null {
@@ -293,6 +294,8 @@ export interface BankRow {
 	spent: number;
 	/** Hideout games against other players: won minus lost (hangout.ts; never through the house). */
 	pvp: number;
+	/** Abscars Madness: burgers for levels cleared, by difficulty (mayhem/rewards.ts). */
+	madness: number;
 	/** BurgiBank: + loans, − loans and interest paid back or collected (loans.ts). */
 	loan: number;
 	/** Burgers still owed on an open loan (not taken off the balance yet). */
@@ -331,6 +334,7 @@ export function burgerBank(doc: SquadDoc, members: Record<string, BankMember>, n
 			house: 0,
 			spent: shopSpent(m.shop) + hideoutSpent(m.hideout),
 			pvp: casinoTotal(m.pvp).net,
+			madness: madnessTotal(m.madness),
 			loan: loan.balance,
 			owed: loan.owed,
 			grant: doc.grants?.[id] ?? 0,
@@ -358,7 +362,7 @@ export function burgerBank(doc: SquadDoc, members: Record<string, BankMember>, n
 		}
 	}
 	for (const row of Object.values(out)) {
-		row.raw = row.earned + row.daily + row.casino + row.house + row.loan + row.grant + row.karma + row.pvp + row.won - row.lost - row.held - row.spent - row.donated;
+		row.raw = row.earned + row.daily + row.casino + row.house + row.loan + row.grant + row.karma + row.pvp + row.madness + row.won - row.lost - row.held - row.spent - row.donated;
 		row.balance = Math.max(0, row.raw);
 	}
 	return out;
