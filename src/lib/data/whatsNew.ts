@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[
 	{
+		id: 'madness-showdown',
+		date: '2026-11-29',
+		kind: 'new',
+		title: 'Abscars Madness: Showdown + slower bar',
+		text: 'The Madness bar fills half as fast and ends in a full-screen card. Sometimes a Showdown follows: time stops, one click drops them all.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-cave',
 		date: '2026-11-29',
 		kind: 'new',

@@ -7,6 +7,7 @@
  * Everything in `drawCarRun` is in canvas pixels (it fills the whole canvas).
  */
 import { bendAt, CarRun, RUN_LENGTH, VMAX, type Blocker } from './carRun.ts';
+import { drawRevolver } from './showdownArt.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -507,6 +508,114 @@ function carBack(c: Ctx, x: number, y: number, w: number, run: CarRun) {
 		c.quadraticCurveTo(w * 0.1, -h * (1.2 + Math.random() * 0.2), w * 0.2, -h * 0.6);
 		c.closePath();
 		c.fill();
+	}
+	c.restore();
+}
+
+// ---------- the MADNESS BAR FULL title card (2026-11-29): screen units (vw × vh), t = seconds into it ----------
+/**
+ * The user: "en liten kul snabb title screen … Madness bar full … nu let's fucking go … bilen som kommer inkörande …
+ * över hela skärmen så det verkligen syns". A white flash, black bars slam in, a tilted pink-and-yellow band with
+ * MADNESS BAR FULL, then LET'S FUCKING GO!, and the car (huge) tears across the whole screen. About 2 seconds.
+ */
+export function drawMadnessCard(c: Ctx, t: number, vw: number, vh: number, total: number, shake: boolean, next: 'car' | 'showdown' = 'car') {
+	const fadeOut = Math.max(0, Math.min(1, (total - t) / 0.25));
+	const sx = shake && t < 1.6 ? (Math.random() - 0.5) * 4 : 0;
+	const sy = shake && t < 1.6 ? (Math.random() - 0.5) * 4 : 0;
+	c.save();
+	c.globalAlpha = fadeOut;
+	// the world goes dark and purple behind it
+	c.fillStyle = 'rgba(20,0,24,0.6)';
+	c.fillRect(0, 0, vw, vh);
+	// black bars slam in from top and bottom
+	const bar = Math.min(1, t / 0.18) * vh * 0.17;
+	c.fillStyle = '#000';
+	c.fillRect(0, 0, vw, bar);
+	c.fillRect(0, vh - bar, vw, bar);
+	// the tilted band with moving stripes
+	c.save();
+	c.translate(vw / 2 + sx, vh / 2 + sy);
+	c.rotate(-0.08);
+	const bw = Math.min(1, t / 0.22);
+	const bh = 120;
+	c.beginPath();
+	c.rect(-vw * 0.7 * bw, -bh / 2, vw * 1.4 * bw, bh);
+	c.clip();
+	c.fillStyle = '#e0218a';
+	c.fillRect(-vw, -bh / 2, vw * 2, bh);
+	c.fillStyle = 'rgba(255,210,58,0.35)';
+	const off = (t * 220) % 40;
+	for (let x = -vw - 40; x < vw + 40; x += 40) {
+		c.beginPath();
+		c.moveTo(x + off, -bh / 2);
+		c.lineTo(x + off + 20, -bh / 2);
+		c.lineTo(x + off - 10, bh / 2);
+		c.lineTo(x + off - 30, bh / 2);
+		c.fill();
+	}
+	c.fillStyle = '#ffd23a';
+	c.fillRect(-vw, -bh / 2, vw * 2, 5);
+	c.fillRect(-vw, bh / 2 - 5, vw * 2, 5);
+	// the words: slam in big, settle
+	const slam = (txt: string, y: number, size: number, from: number, fill: string) => {
+		if (t < from) return;
+		const k = Math.min(1, (t - from) / 0.14);
+		const sc = 2.6 - 1.6 * k;
+		c.save();
+		c.translate(0, y);
+		c.scale(sc, sc);
+		c.globalAlpha = fadeOut * k;
+		c.font = `900 ${size}px Bahnschrift, Arial Black, sans-serif`;
+		c.textAlign = 'center';
+		c.textBaseline = 'middle';
+		c.lineWidth = 6;
+		c.strokeStyle = '#1a0010';
+		c.strokeText(txt, 0, 0);
+		c.fillStyle = fill;
+		c.fillText(txt, 0, 0);
+		c.restore();
+	};
+	slam('MADNESS BAR FULL', -22, 36, 0.12, '#ffffff');
+	const wob = t > 0.75 ? Math.sin(t * 40) * 1.5 : 0;
+	c.rotate(wob * 0.01);
+	slam("LET'S FUCKING GO!", 26, 30, 0.7, '#ffd23a');
+	c.restore();
+	// the car tears across the whole screen, with speed lines
+	const ct = (t - 0.95) / 0.85;
+	if (ct > 0 && ct < 1.2) {
+		const scale = 3.4;
+		const x = -200 + (vw + 400) * ct;
+		const y = vh - bar + 4;
+		c.strokeStyle = 'rgba(255,255,255,0.55)';
+		c.lineWidth = 2;
+		for (let i = 0; i < 9; i++) {
+			const ly = y - 20 - i * 12;
+			const len = 60 + ((i * 37) % 80);
+			c.beginPath();
+			c.moveTo(x - 170 - len - i * 14, ly);
+			c.lineTo(x - 150 - i * 14, ly);
+			c.stroke();
+		}
+		c.save();
+		c.translate(x, y);
+		c.scale(scale, scale);
+		// the Showdown is next: a giant spinning six-shooter instead of the car
+		if (next === 'showdown') drawRevolver(c, Math.sin(t * 9) * 0.25);
+		else drawArrivingCar(c, 0, 0, t, true);
+		c.restore();
+		// a burst of flame and smoke off the back
+		for (let i = 0; i < 6; i++) {
+			c.fillStyle = i % 2 ? 'rgba(255,140,40,0.7)' : 'rgba(255,230,120,0.7)';
+			c.beginPath();
+			c.arc(x - 165 - Math.random() * 40, y - 25 - Math.random() * 20, 6 + Math.random() * 8, 0, Math.PI * 2);
+			c.fill();
+		}
+	}
+	// the first white flash
+	if (t < 0.16) {
+		c.globalAlpha = (1 - t / 0.16) * 0.85;
+		c.fillStyle = '#fff';
+		c.fillRect(0, 0, vw, vh);
 	}
 	c.restore();
 }

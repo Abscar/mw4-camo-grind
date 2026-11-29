@@ -20,8 +20,9 @@
  * The camera (engine `cam`, VW × VH) is zoomed in and follows the player. The player's head + gun and the guns
  * on the floor are SVG on top (MayhemPage); every character is painted by painter.ts.
  */
-import { drawArrivingCar, drawCarRun } from './carRunArt.ts';
-import { bodyOf, CAR_ARRIVE, CEIL, CRUMBLE_T, CRUSHER_HEAD, FLOOR, H, PAD_W, SPIKE_H, VH, VW, W, type Arena, type Corpse, type Fighter, type Mayhem, type Crumble, type Crusher, type Platform } from './engine.ts';
+import { drawArrivingCar, drawCarRun, drawMadnessCard } from './carRunArt.ts';
+import { drawShowdownScreen, drawShowdownWorld } from './showdownArt.ts';
+import { bodyOf, CAR_ARRIVE, CEIL, CRUMBLE_T, CRUSHER_HEAD, FLOOR, H, PAD_W, SPECIAL_DELAY, SPIKE_H, VH, VW, W, type Arena, type Corpse, type Fighter, type Mayhem, type Crumble, type Crusher, type Platform } from './engine.ts';
 import { gunOf, type GunKind } from './guns.ts';
 import { perkOf } from './perks.ts';
 import { BARRICADE_HP } from './levels.ts';
@@ -1670,7 +1671,7 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	drawFieldsBack(c, g.kit, g.t);
 	for (const e of g.enemies) danceAround(c, e, g.t, () => drawEnemy(c, e, g.t));
 	for (const e of g.enemies) if (e.burn && inView(e.x - 30, e.x + 30)) onFire(c, e, g.t);
-	if (g.special) drawArrivingCar(c, g.special.carX, g.player.y, g.special.t, g.special.t < CAR_ARRIVE);
+	if (g.special?.kind === 'car') drawArrivingCar(c, g.special.carX, g.player.y, g.special.t, g.special.t < CAR_ARRIVE);
 	if (g.player.hp > 0 && !g.inCar) drawPlayer(c, g.player, v.op, g.t, v.gun ?? null, g.windup >= 0 ? Math.max(0.05, g.windK()) : 0);
 	drawMeleeFx(c, g, g.t);
 	// a secret gun lying on the floor twinkles now and then
@@ -1959,6 +1960,7 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	}
 
 	if (g.cave) drawCaveDark(c, g, cx, cy, VW, VH, v.pw, v.ph, s);
+	drawShowdownWorld(c, g);
 
 	const text = (u: (typeof g.popups)[number], x: number, y: number) => {
 		const a = Math.max(0, 1 - u.t / 1.3);
@@ -2025,4 +2027,6 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	}
 	for (const u of g.popups) if (u.screen) text(u, VW / 2, u.tone === 'wave' ? 120 : 160);
 	drawGadgetHud(c, g.kit, VW, VH, v.gadgetKey ?? 'T', g.t);
+	drawShowdownScreen(c, g, VW, VH);
+	if (g.madnessCard >= 0) drawMadnessCard(c, g.madnessCard, VW, VH, SPECIAL_DELAY, v.shake !== false, g.nextSpecial);
 }

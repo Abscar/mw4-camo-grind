@@ -134,7 +134,7 @@ export const mayhemText = {
 		stamina: 'Stamina',
 		winded: 'Out of breath',
 		madness: 'Madness',
-		madnessFull: 'MADNESS FULL',
+		madnessFull: '⚡ MADNESS FULL ⚡',
 		boost: (s: number) => `Super speed · fire bullets · ${s}s`,
 		fists: 'Fists',
 		knives: 'Throwing knives',

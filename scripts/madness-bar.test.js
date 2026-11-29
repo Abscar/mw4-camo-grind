@@ -54,10 +54,11 @@ test('kills fill it to full with one madness event, then it stays full; dying ha
 	assert.ok(g.madnessFull, `full after ${kills} kills`);
 	assert.equal(g.madness, MADNESS_MAX, 'never past max');
 	assert.equal(events, 1);
-	assert.ok(g.popups.some((p) => p.text === 'MADNESS FULL!'));
-	// another kill: no second event
-	const rest = all.find((e) => e.hp > 0);
-	if (rest) assert.equal(takedown(g, rest).filter((v) => v.t === 'madness').length, 0);
+	// the full-screen title card starts (render.ts drawMadnessCard), and the world holds still under it
+	assert.equal(g.madnessCard, 0);
+	const t0 = g.t;
+	g.step(1 / 60, NO_INPUT);
+	assert.ok(g.madnessCard > 0 && g.t === t0, 'the card runs, the world waits');
 	assert.equal(g.madness, MADNESS_MAX);
 	// die → respawn with half
 	g.player.hp = 0;

@@ -1200,7 +1200,7 @@
 						<div class="mh-stam" class:winded={hud.winded} class:flash={hud.stamFlash}>
 							<i style:width="{hud.stamina}%"></i><span>{hud.winded ? M.hud.winded : M.hud.stamina}</span>
 						</div>
-						<div class="mh-mad" class:full={hud.madness >= MADNESS_MAX} data-pct={hud.madness}>
+						<div class="mh-mad" class:full={hud.madness >= MADNESS_MAX} class:near={hud.madness >= MADNESS_MAX * 0.8 && hud.madness < MADNESS_MAX} data-pct={hud.madness}>
 							<i style:width="{(hud.madness / MADNESS_MAX) * 100}%"></i><span>{hud.madness >= MADNESS_MAX ? M.hud.madnessFull : M.hud.madness}</span>
 						</div>
 						{#if hud.boost > 0}
@@ -2048,8 +2048,20 @@
 		text-shadow: 0 1px 1px #000;
 	}
 	.mh-mad.full {
+		height: 19px;
+		border: 2px solid #fff;
+		animation: mh-mad-pulse 0.5s ease-in-out infinite;
+	}
+	.mh-mad.full span {
+		font-size: 12px;
+		line-height: 15px;
+		color: #1a0010;
+		text-shadow: 0 0 4px #fff;
+	}
+	/* almost there: a slow glow so you see it coming */
+	.mh-mad.near {
 		border-color: #ff8ae0;
-		animation: mh-mad-pulse 0.9s ease-in-out infinite;
+		animation: mh-mad-pulse 1.4s ease-in-out infinite;
 	}
 	.mh-mad.full i {
 		background: linear-gradient(90deg, #ff2a9a, #ffd23a, #ff2a9a);
@@ -2068,6 +2080,7 @@
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.mh-mad.full,
+		.mh-mad.near,
 		.mh-mad.full i {
 			animation: none;
 		}

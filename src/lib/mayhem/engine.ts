@@ -98,17 +98,28 @@ export const STAMINA_MAX = 100;
  * dying takes half of it.
  */
 export const MADNESS_MAX = 100;
-export const MADNESS_GAIN = { kill: 10, head: 5, silent: 8, jugg: 15, combo: 1, comboMax: 5 } as const;
+// halved 2026-11-29 (the user: "den ska fyllas upp kanske hälften så snabbt … den får lite för fort")
+export const MADNESS_GAIN = { kill: 5, head: 2.5, silent: 4, jugg: 7.5, combo: 0.5, comboMax: 2.5 } as const;
 /**
  * What a full Madness bar sets off (the user: "ofrivilliga random saker som händer när Madness-baren är full"): a
  * moment after it fills, one of these is picked at random and just happens. So far only the car run (carRun.ts): a
  * car drives in, you're in it, the game turns into a behind-the-car road dash; finish it without crashing = super
  * speed + fire bullets for BOOST_T seconds. Either way the bar empties.
  */
-export type SpecialKind = 'car';
-export const SPECIALS: readonly SpecialKind[] = ['car'];
-/** seconds between the bar filling and the special starting */
-export const SPECIAL_DELAY = 1.1;
+export type SpecialKind = 'car' | 'showdown';
+export const SPECIALS: readonly SpecialKind[] = ['car', 'showdown'];
+/**
+ * The Showdown (2026-11-29, the user's easter-egg idea of a western quick-draw ult, made our own): time stops, the
+ * screen goes sepia, every enemy you can see on screen gets a target that fills while you hold still; click and you
+ * fan the hammer, one shot each, every shot as hard as its target has filled. Fires by itself after `aim` seconds.
+ */
+export const SHOWDOWN = { aim: 5, rate: 260, max: 2400, gap: 0.13, after: 0.8, targets: 8 } as const;
+/**
+ * seconds between the bar filling and the special starting: a full-screen title card (2026-11-29, the user: "en liten
+ * kul snabb title screen … Madness bar full … let's fucking go … bilen kommer över hela skärmen"). The world holds
+ * still meanwhile (render.ts drawMadnessCard, `madnessCard` = seconds into it).
+ */
+export const SPECIAL_DELAY = 2.1;
 /** the car's drive in from the edge of the screen */
 export const CAR_ARRIVE = 1.7;
 /** the reward: super speed + fire bullets */
@@ -117,7 +128,13 @@ export const BOOST_SPEED = 1.6;
 export const BOOST_DMG = 1.5;
 export interface Special {
 	kind: SpecialKind;
-	phase: 'arrive' | 'drive';
+	phase: 'arrive' | 'drive' | 'aim' | 'fire';
+	/** the Showdown: who's targeted and how hard each shot will hit, shots fired, the next shot's timer, tracer lines, fire released once */
+	targets?: { uid: number; lock: number }[];
+	fired?: number;
+	fireT?: number;
+	shots?: { x0: number; y0: number; x1: number; y1: number; t: number }[];
+	ready?: boolean;
 	t: number;
 	/** the arriving car's x (world) */
 	carX: number;
@@ -703,6 +720,10 @@ export class Mayhem {
 	/** a Madness special going on (the world stands still meanwhile) */
 	special: Special | null = null;
 	#specialWait = 0;
+	/** seconds into the MADNESS BAR FULL title card (-1 = none) */
+	madnessCard = -1;
+	/** what the full bar sets off next (picked when it fills, so the title card can show it) */
+	nextSpecial: SpecialKind = 'car';
 	/** seconds of super speed + fire bullets left (the car run's reward) */
 	boostT = 0;
 	/** the player sits in the car (not drawn) */
@@ -1230,8 +1251,16 @@ export class Mayhem {
 		}
 		if (this.#specialWait > 0) {
 			this.#specialWait -= dt;
-			if (this.#specialWait <= 0 && this.madnessFull && this.player.hp > 0 && !this.complete) this.#startSpecial();
-			if (this.special) return;
+			this.madnessCard = SPECIAL_DELAY - this.#specialWait;
+			if (this.#specialWait <= 0) {
+				this.madnessCard = -1;
+				if (this.madnessFull && this.player.hp > 0 && !this.complete) this.#startSpecial();
+				if (this.special) return;
+			} else if (this.player.hp > 0 && !this.complete) {
+				// the title card: everything holds still under it
+				this.shake = Math.max(0, this.shake - dt * 30);
+				return;
+			} else this.madnessCard = -1;
 		}
 		if (this.boostT > 0) {
 			this.boostT = Math.max(0, this.boostT - dt);
@@ -1420,6 +1449,7 @@ export class Mayhem {
 		this.holk = Math.max(this.holk, this.skills.has('starter') ? 100 : 40);
 		this.madness = Math.floor(this.madness / 2);
 		this.#specialWait = 0;
+		this.madnessCard = -1;
 		this.boostT = 0;
 		this.stamina = this.staminaMax;
 		this.winded = false;
@@ -3107,27 +3137,110 @@ export class Mayhem {
 		this.madness = Math.min(MADNESS_MAX, this.madness + gain);
 		if (this.madnessFull) {
 			this.events.push({ t: 'madness' });
-			this.popups.push({ x: 0, y: 0, text: 'MADNESS FULL!', t: 0, tone: 'madness', screen: true });
 			this.shake = Math.max(this.shake, 6);
 			this.#specialWait = SPECIAL_DELAY;
+			this.madnessCard = 0;
+			// the Showdown only when there's somebody on screen to draw on
+			this.nextSpecial = this.#showdownTargets().length && this.r() < 0.5 ? 'showdown' : 'car';
 		}
 	}
 
 	/** the full bar sets off a random special */
 	#startSpecial() {
-		const kind = SPECIALS[Math.floor(this.r() * SPECIALS.length)];
+		const kind = this.nextSpecial;
 		const p = this.player;
 		if (this.carry) this.#dropBody(false);
 		this.holkOn = false;
 		Object.assign(p, { vx: 0, sprint: false, kick: 0, slideT: 0, dashT: 0, stance: 'stand' as const });
-		this.special = { kind, phase: 'arrive', t: 0, carX: Math.min(p.x - 60, this.cam.x - 90), run: null };
 		this.events.push({ t: 'special', k: kind });
+		if (kind === 'showdown') {
+			this.special = { kind, phase: 'aim', t: 0, carX: 0, run: null, targets: [], fired: 0, fireT: 0, shots: [], ready: false };
+			this.popups.push({ x: 0, y: 0, text: 'SHOWDOWN', t: 0, tone: 'madness', screen: true });
+			return;
+		}
+		this.special = { kind, phase: 'arrive', t: 0, carX: Math.min(p.x - 60, this.cam.x - 90), run: null };
 		this.popups.push({ x: 0, y: 0, text: 'GET IN!', t: 0, tone: 'madness', screen: true });
+	}
+
+	/** enemies on screen the player can see, nearest first (the Showdown's targets) */
+	#showdownTargets(): Fighter[] {
+		const p = this.player;
+		const sh = this.#shoulder(p);
+		const c = this.cam;
+		return this.enemies
+			.filter((e) => e.hp > 0 && e.x > c.x + 6 && e.x < c.x + VW - 6 && e.y - 20 > c.y && e.y - 70 * e.scale < c.y + VH && this.clearLine(sh.x, sh.y, e.x, e.y - 70 * e.scale))
+			.sort((a, b) => Math.abs(a.x - p.x) - Math.abs(b.x - p.x))
+			.slice(0, SHOWDOWN.targets);
+	}
+
+	#showdown(s: Special, dt: number, inp: Input) {
+		const p = this.player;
+		s.t += dt;
+		p.vx = 0;
+		p.safeT = Math.max(p.safeT, 0.6);
+		this.#physics(p, dt);
+		for (const sh of s.shots!) sh.t += dt;
+		s.shots = s.shots!.filter((sh) => sh.t < 0.18);
+		for (const u of this.popups) u.t += dt;
+		this.popups = this.popups.filter((u) => u.t < 2.2);
+		this.shake = Math.max(0, this.shake - dt * 30);
+		if (s.phase === 'aim') {
+			const vis = this.#showdownTargets();
+			const old = new Map(s.targets!.map((t) => [t.uid, t.lock]));
+			s.targets = vis.map((e) => ({ uid: e.uid, lock: Math.min(SHOWDOWN.max, (old.get(e.uid) ?? 0) + SHOWDOWN.rate * dt) }));
+			if (vis[0]) {
+				const sh = this.#shoulder(p);
+				p.aim = Math.atan2(vis[0].y - 70 * vis[0].scale - sh.y, vis[0].x - sh.x);
+				p.facing = vis[0].x < p.x ? -1 : 1;
+			}
+			if (!inp.fire) s.ready = true;
+			if ((s.ready && inp.fire && s.targets.length) || s.t >= SHOWDOWN.aim) {
+				s.phase = 'fire';
+				s.t = 0;
+				s.fired = 0;
+				s.fireT = 0;
+			}
+			return;
+		}
+		// fire: one shot per target, quick as you can fan a hammer; the world wakes up so the bodies fly
+		this.#world(dt, dt);
+		s.fireT! -= dt;
+		const list = s.targets!;
+		if (s.fired! < list.length && s.fireT! <= 0) {
+			const tg = list[s.fired!];
+			s.fired!++;
+			s.fireT = SHOWDOWN.gap;
+			const e = this.enemies.find((x) => x.uid === tg.uid);
+			if (e && e.hp > 0) {
+				const sh = this.#shoulder(p);
+				const ty = e.y - 80 * e.scale;
+				p.aim = Math.atan2(ty - sh.y, e.x - sh.x);
+				p.facing = e.x < p.x ? -1 : 1;
+				p.recoil = 1;
+				const m = this.muzzle(p);
+				s.shots!.push({ x0: m.x, y0: m.y, x1: e.x, y1: ty, t: 0 });
+				this.parts.push({ x: m.x, y: m.y, vx: 0, vy: 0, life: 0.08, max: 0.08, kind: 'flash', r: 7 });
+				this.events.push({ t: 'shot', kind: 'pistol', mine: true });
+				this.shake = Math.max(this.shake, 5);
+				this.stats.shots++;
+				this.stats.hits++;
+				this.#label = 'SHOWDOWN';
+				this.#damage(e, tg.lock, true, p, Math.cos(p.aim) * 420, -220);
+				this.#label = '';
+			}
+		}
+		if (s.fired! >= list.length && s.fireT! <= -SHOWDOWN.after) {
+			this.special = null;
+			this.madness = 0;
+			p.safeT = Math.max(p.safeT, 1.2);
+			if (!list.length) this.popups.push({ x: 0, y: 0, text: 'NOBODY TO DRAW ON', t: 0, tone: 'info', screen: true });
+		}
 	}
 
 	#specialStep(dt: number, inp: Input) {
 		const s = this.special!;
 		const p = this.player;
+		if (s.kind === 'showdown') return this.#showdown(s, dt, inp);
 		s.t += dt;
 		if (s.phase === 'arrive') {
 			// the car drives in to you (only you and the car move); then you're in and the road takes over

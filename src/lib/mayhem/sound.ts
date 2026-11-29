@@ -618,6 +618,15 @@ export class MayhemSound {
 				this.#burst(3000, 0.7, 0.4, 0.25, 'highpass');
 				break;
 			case 'special':
+				// the Showdown: a church bell and a low twang
+				if (e.k === 'showdown') {
+					[0, 0.5].forEach((at) => {
+						this.#tone(520, 515, 1.4, 0.2, 'sine', at);
+						this.#tone(1040, 1030, 0.9, 0.08, 'sine', at);
+					});
+					this.#tone(110, 90, 0.8, 0.14, 'triangle', 0.1);
+					break;
+				}
 				// a car horn: two honks
 				this.#tone(392, 392, 0.18, 0.18, 'square');
 				this.#tone(392, 392, 0.3, 0.18, 'square', 0.24);
