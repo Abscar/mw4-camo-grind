@@ -1,0 +1,609 @@
+<!--
+	Abscars Madness: the Workshop's panel (2026-11-29, the user: "ett rum i headquartersen … edit headquarters, där du
+	kommer kunna köpa upgrades till alla olika sakerna, ändra cosmetics, hur saker ser ut … så att man grindar", then
+	"Bygg allting … pengarna som man tjänar [i spelet], inte burgare … en flik … burgergrejer som vi köper med burgers").
+	workshop.ts = the catalogue and the rules; MayhemPage keeps the save and the wallet; hqRender draws what you own.
+-->
+<script lang="ts">
+	import { WS_TEXT as T } from '#lib/i18n/workshop.ts';
+	import {
+		LOOK_SLOTS,
+		RANKS,
+		SETS,
+		WS_ITEMS,
+		levelOf,
+		nextCost,
+		owns,
+		perksOf,
+		pressHolds,
+		rankOf,
+		setItems,
+		worn,
+		type LookSlot,
+		type WsItem,
+		type Workshop
+	} from '#lib/mayhem/workshop.ts';
+
+	let {
+		ws,
+		wallet,
+		burgersOwned,
+		burgers,
+		now,
+		onbuy,
+		onwear,
+		onburger,
+		onpress
+	}: {
+		ws: Workshop;
+		wallet: number;
+		burgersOwned: ReadonlySet<string>;
+		/** your burger balance (null = not in a squad) */
+		burgers: number | null;
+		now: number;
+		onbuy: (id: string) => boolean;
+		onwear: (slot: LookSlot, id: string | null) => void;
+		onburger: (id: string) => boolean;
+		onpress: () => number;
+	} = $props();
+
+	type Tab = 'up' | 'press' | 'look' | 'lux' | 'burger';
+	const TABS: Tab[] = ['up', 'press', 'look', 'lux', 'burger'];
+	let tab = $state<Tab>('up');
+	let toast = $state<{ n: number; text: string } | null>(null);
+	let toastTimer = 0;
+	function say(text: string) {
+		toast = { n: performance.now(), text };
+		clearTimeout(toastTimer);
+		toastTimer = window.setTimeout(() => (toast = null), 2600);
+	}
+
+	const perks = $derived(perksOf(ws));
+	const rank = $derived(rankOf(ws.spent));
+	const nextRank = $derived(RANKS[rank + 1] ?? null);
+	const holds = $derived(pressHolds(ws, now));
+	const pressLv = $derived(levelOf(ws, 'press'));
+	const fmtCash = (n: number) => T.cash(n);
+
+	const ups = WS_ITEMS.filter((i) => i.kind === 'up');
+	const press = WS_ITEMS.find((i) => i.kind === 'press')!;
+	const vault = WS_ITEMS.find((i) => i.kind === 'vault')!;
+	const looks = WS_ITEMS.filter((i) => i.kind === 'look');
+	const luxes = WS_ITEMS.filter((i) => i.kind === 'lux');
+	const burgerItems = WS_ITEMS.filter((i) => i.burgers);
+
+	function buy(it: WsItem) {
+		if (onbuy(it.id)) say(T.bought(it.tiers ? `${it.name} · ${it.tiers[levelOf(ws, it.id)] ?? ''}` : it.name));
+		else say(T.broke);
+	}
+	function buyBurger(it: WsItem) {
+		if (onburger(it.id)) say(T.bought(it.name));
+		else say(T.broke);
+	}
+	function take() {
+		const n = onpress();
+		if (n > 0) say(T.press.took(n));
+	}
+	const pct = (x: number) => Math.round(x * 100);
+</script>
+
+<div class="ws">
+	<div class="ws-top">
+		<div class="ws-money">
+			<p class="ws-k">{T.wallet}</p>
+			<p class="ws-cash num">{fmtCash(wallet)}</p>
+		</div>
+		{#if burgers !== null}
+			<div class="ws-money">
+				<p class="ws-k">{T.burgers}</p>
+				<p class="ws-burgers num">{T.burgerPrice(burgers)}</p>
+			</div>
+		{/if}
+		<div class="ws-rank">
+			<p class="ws-rank-n font-head">{T.rank(RANKS[rank].name)}</p>
+			<p class="ws-rank-s num">{T.value(ws.spent)} · {nextRank ? T.nextRank(nextRank.name, nextRank.at) : T.maxRank}</p>
+			<div class="ws-bar" aria-hidden="true"><i style:width="{nextRank ? Math.min(100, ((ws.spent - RANKS[rank].at) / (nextRank.at - RANKS[rank].at)) * 100) : 100}%"></i></div>
+		</div>
+	</div>
+	<p class="ws-intro">{T.intro}</p>
+
+	<div class="ws-tabs" role="tablist" aria-label={T.tabsLabel}>
+		{#each TABS as id (id)}
+			<button type="button" role="tab" class="ws-tab" class:burger={id === 'burger'} aria-selected={tab === id} data-tab={id} onclick={() => (tab = id)}>
+				{T.tabs[id]}{#if id === 'press' && pressLv && holds >= perks.pressCap}<i class="ws-dot" aria-hidden="true"></i>{/if}
+			</button>
+		{/each}
+	</div>
+
+	{#if toast}
+		{#key toast.n}<p class="ws-toast" role="status">{toast.text}</p>{/key}
+	{/if}
+
+	{#if tab === 'up'}
+		<div class="ws-grid">
+			{#each [...ups, vault] as it (it.id)}
+				{@const n = levelOf(ws, it.id)}
+				{@const cost = nextCost(ws, it.id)}
+				<div class="ws-card" data-id={it.id} class:owned={n > 0}>
+					<p class="ws-name"><span aria-hidden="true">{it.icon}</span> {it.name}</p>
+					<p class="ws-what">{it.what}</p>
+					{#if it.tiers}
+						<p class="ws-lv num">{T.level(n, it.cost.length)}{#if n} · {it.tiers[n - 1]}{/if}</p>
+						<div class="ws-pips" aria-hidden="true">{#each it.cost as _, i (i)}<i class:on={i < n}></i>{/each}</div>
+					{/if}
+					{#if cost === null}
+						<p class="ws-max">{it.tiers ? T.maxed : T.owned}</p>
+					{:else}
+						<button type="button" class="ws-buy" disabled={wallet < cost} onclick={() => buy(it)}>
+							{n ? T.upgrade(fmtCash(cost)) : T.buy(fmtCash(cost))}
+						</button>
+						{#if wallet < cost}<p class="ws-need num">{T.need(cost - wallet)}</p>{/if}
+					{/if}
+				</div>
+			{/each}
+		</div>
+		<div class="ws-box">
+			<h4 class="ws-h font-head">{T.perks}</h4>
+			<ul class="ws-perks">
+				{#if perks.hp}<li>{T.perk.hp(perks.hp)}</li>{/if}
+				{#if perks.knives}<li>{T.perk.knives(perks.knives)}</li>{/if}
+				{#if perks.cash}<li>{T.perk.cash(pct(perks.cash))}</li>{/if}
+				{#if perks.warBonus}<li>{T.perk.war(perks.warBonus)}</li>{/if}
+				{#if perks.simHp}<li>{T.perk.sim(perks.simHp)}</li>{/if}
+				{#if perks.mates}<li>{T.perk.mates(perks.mates)}</li>{/if}
+				{#if perks.pressRate}<li>{T.perk.press(perks.pressRate)}</li>{/if}
+				{#if !perks.hp && !perks.knives && !perks.cash && !perks.warBonus && !perks.simHp && !perks.mates && !perks.pressRate}<li>{T.noPerks}</li>{/if}
+			</ul>
+		</div>
+	{:else if tab === 'press'}
+		{@const cost = nextCost(ws, 'press')}
+		<div class="ws-press" class:full={pressLv > 0 && holds >= perks.pressCap}>
+			<div class="ws-press-pic" aria-hidden="true">🖨</div>
+			<div class="ws-press-x">
+				<p class="ws-name">{press.name}{#if pressLv} · {press.tiers?.[pressLv - 1]}{/if}</p>
+				{#if pressLv}
+					<p class="num">{T.press.holds(holds, perks.pressCap)} · {T.press.rate(perks.pressRate)}</p>
+					<div class="ws-bar" aria-hidden="true"><i style:width="{(holds / Math.max(1, perks.pressCap)) * 100}%"></i></div>
+					{#if holds >= perks.pressCap}<p class="ws-full">{T.press.full}</p>{/if}
+					<button type="button" class="ws-buy big" disabled={holds <= 0} onclick={take}>{holds > 0 ? T.press.empty(holds) : T.press.nothing}</button>
+				{:else}
+					<p>{T.press.none}</p>
+				{/if}
+				<p class="ws-lv num">{T.level(pressLv, press.cost.length)}</p>
+				<div class="ws-pips" aria-hidden="true">{#each press.cost as _, i (i)}<i class:on={i < pressLv}></i>{/each}</div>
+				{#if cost !== null}
+					<button type="button" class="ws-buy" disabled={wallet < cost} onclick={() => buy(press)}>{pressLv ? T.upgrade(fmtCash(cost)) : T.buy(fmtCash(cost))}</button>
+					{#if wallet < cost}<p class="ws-need num">{T.need(cost - wallet)}</p>{/if}
+				{:else}
+					<p class="ws-max">{T.maxed}</p>
+				{/if}
+				<p class="ws-note">{T.press.comms}</p>
+			</div>
+		</div>
+	{:else if tab === 'look'}
+		{#each LOOK_SLOTS as slot (slot)}
+			{@const on = worn(ws, slot, burgersOwned)}
+			<div class="ws-box">
+				<h4 class="ws-h font-head">{T.slots[slot]}</h4>
+				<div class="ws-grid small">
+					{#each [...looks.filter((i) => i.slot === slot), ...burgerItems.filter((i) => i.slot === slot && burgersOwned.has(i.id))] as it (it.id)}
+						{@const have = owns(ws, it.id, burgersOwned)}
+						<div class="ws-card" data-id={it.id} class:owned={have} class:on={on === it.id}>
+							<p class="ws-name"><span aria-hidden="true">{it.icon}</span> {it.name}</p>
+							{#if it.set}<p class="ws-set">{SETS.find((s) => s.id === it.set)?.name}</p>{/if}
+							{#if !have}
+								<button type="button" class="ws-buy" disabled={wallet < it.cost[0]} onclick={() => buy(it)}>{T.buy(fmtCash(it.cost[0]))}</button>
+							{:else if on === it.id}
+								<button type="button" class="ws-buy ghost" onclick={() => onwear(slot, null)}>✔ {T.wearing} · {T.takeOff}</button>
+							{:else}
+								<button type="button" class="ws-buy ghost" onclick={() => onwear(slot, it.id)}>{T.wear}</button>
+							{/if}
+						</div>
+					{/each}
+				</div>
+			</div>
+		{/each}
+	{:else if tab === 'lux'}
+		<div class="ws-grid">
+			{#each luxes as it (it.id)}
+				{@const have = levelOf(ws, it.id) > 0}
+				<div class="ws-card lux" data-id={it.id} class:owned={have} class:mega={it.cost[0] >= 250000}>
+					<p class="ws-name"><span aria-hidden="true">{it.icon}</span> {it.name}</p>
+					<p class="ws-what">{it.what}</p>
+					{#if it.set}<p class="ws-set">{SETS.find((s) => s.id === it.set)?.name}</p>{/if}
+					{#if have}
+						<p class="ws-max">✔ {T.owned}</p>
+					{:else}
+						<button type="button" class="ws-buy" disabled={wallet < it.cost[0]} onclick={() => buy(it)}>{T.buy(fmtCash(it.cost[0]))}</button>
+						{#if wallet < it.cost[0]}
+							<p class="ws-need num">{T.need(it.cost[0] - wallet)}</p>
+							<div class="ws-bar" aria-hidden="true"><i style:width="{Math.min(100, (wallet / it.cost[0]) * 100)}%"></i></div>
+						{/if}
+					{/if}
+				</div>
+			{/each}
+		</div>
+		<div class="ws-box">
+			<h4 class="ws-h font-head">{T.sets}</h4>
+			<p class="ws-note">{T.setsHelp}</p>
+			<div class="ws-sets">
+				{#each SETS as s (s.id)}
+					{@const items = setItems(s.id)}
+					{@const n = items.filter((i) => levelOf(ws, i.id) > 0).length}
+					<div class="ws-setcard" class:done={n === items.length} data-set={s.id}>
+						<p class="ws-name">{s.name} <span class="num">{T.setHave(n, items.length)}</span></p>
+						<p class="ws-set-items">{#each items as i (i.id)}<span class:have={levelOf(ws, i.id) > 0} title={i.name}>{i.icon}</span>{/each}</p>
+						<p class="ws-set-b">{n === items.length ? `${T.setDone} ` : ''}{T.setBonus(pct(s.bonus))}</p>
+					</div>
+				{/each}
+			</div>
+		</div>
+	{:else}
+		<p class="ws-intro">{T.burgerIntro}</p>
+		{#if burgers === null}<p class="ws-warn">{T.noSquad}</p>{/if}
+		<div class="ws-grid">
+			{#each burgerItems as it (it.id)}
+				{@const have = burgersOwned.has(it.id)}
+				{@const on = it.slot ? worn(ws, it.slot, burgersOwned) === it.id : false}
+				<div class="ws-card burger" data-id={it.id} class:owned={have}>
+					<p class="ws-name"><span aria-hidden="true">{it.icon}</span> {it.name}</p>
+					<p class="ws-what">{it.what}</p>
+					{#if have && it.slot}
+						{#if on}
+							<button type="button" class="ws-buy ghost" onclick={() => onwear(it.slot!, null)}>✔ {T.wearing} · {T.takeOff}</button>
+						{:else}
+							<button type="button" class="ws-buy ghost" onclick={() => onwear(it.slot!, it.id)}>{T.wear}</button>
+						{/if}
+					{:else if have}
+						<p class="ws-max">✔ {T.owned}</p>
+					{:else}
+						<button type="button" class="ws-buy burger" disabled={burgers === null || burgers < it.cost[0]} onclick={() => buyBurger(it)}>{T.buy(T.burgerPrice(it.cost[0]))}</button>
+						{#if burgers !== null && burgers < it.cost[0]}<p class="ws-need num">{T.needBurgers(it.cost[0] - burgers)}</p>{/if}
+					{/if}
+				</div>
+			{/each}
+		</div>
+	{/if}
+</div>
+
+<style>
+	.ws {
+		display: grid;
+		gap: 12px;
+	}
+	.ws-top {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 10px;
+		align-items: stretch;
+	}
+	.ws-money,
+	.ws-rank {
+		padding: 10px 14px;
+		border-radius: 12px;
+		border: 1.5px solid rgba(255, 196, 106, 0.5);
+		background: linear-gradient(120deg, rgba(255, 196, 106, 0.14), rgba(0, 0, 0, 0.35));
+		min-width: 0;
+	}
+	.ws-rank {
+		flex: 1 1 240px;
+		display: grid;
+		gap: 4px;
+		align-content: center;
+	}
+	.ws-k {
+		margin: 0;
+		font-size: 11px;
+		letter-spacing: 0.14em;
+		text-transform: uppercase;
+		opacity: 0.8;
+	}
+	.ws-cash,
+	.ws-burgers {
+		margin: 0;
+		font-size: clamp(22px, 4vw, 30px);
+		font-weight: 900;
+		color: #9dff2e;
+	}
+	.ws-burgers {
+		color: #ffb43a;
+	}
+	.ws-rank-n {
+		margin: 0;
+		font-size: 17px;
+		color: #ffc46a;
+	}
+	.ws-rank-s {
+		margin: 0;
+		font-size: 12px;
+		opacity: 0.85;
+	}
+	.ws-bar {
+		height: 6px;
+		border-radius: 3px;
+		background: rgba(255, 255, 255, 0.1);
+		overflow: hidden;
+	}
+	.ws-bar i {
+		display: block;
+		height: 100%;
+		background: linear-gradient(90deg, #ffc46a, #9dff2e);
+	}
+	.ws-intro,
+	.ws-note {
+		margin: 0;
+		font-size: 13px;
+		opacity: 0.85;
+	}
+	.ws-warn {
+		margin: 0;
+		padding: 8px 12px;
+		border-radius: 8px;
+		background: rgba(255, 106, 26, 0.15);
+		border: 1px solid rgba(255, 106, 26, 0.5);
+	}
+	.ws-tabs {
+		display: flex;
+		gap: 6px;
+		overflow-x: auto;
+		padding-bottom: 2px;
+	}
+	.ws-tab {
+		position: relative;
+		flex: 0 0 auto;
+		min-height: 44px;
+		padding: 0 14px;
+		border-radius: 999px;
+		border: 1px solid rgba(255, 255, 255, 0.25);
+		background: rgba(0, 0, 0, 0.45);
+		color: #fff;
+		font-weight: 700;
+		cursor: pointer;
+	}
+	.ws-tab[aria-selected='true'] {
+		background: #ffc46a;
+		color: #1e1406;
+		border-color: #ffe0a8;
+	}
+	.ws-tab.burger[aria-selected='true'] {
+		background: #ffb43a;
+	}
+	.ws-dot {
+		position: absolute;
+		top: 6px;
+		right: 6px;
+		width: 9px;
+		height: 9px;
+		border-radius: 50%;
+		background: #ff3b2f;
+		box-shadow: 0 0 8px #ff3b2f;
+	}
+	.ws-toast {
+		margin: 0;
+		padding: 8px 12px;
+		border-radius: 8px;
+		background: rgba(157, 255, 46, 0.14);
+		border: 1px solid rgba(157, 255, 46, 0.55);
+		color: #e9fbd8;
+		font-weight: 700;
+		animation: ws-in 0.25s ease-out;
+	}
+	@keyframes ws-in {
+		from {
+			opacity: 0;
+			transform: translateY(-4px);
+		}
+	}
+	.ws-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
+		gap: 10px;
+	}
+	.ws-grid.small {
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr));
+	}
+	.ws-card {
+		display: grid;
+		gap: 5px;
+		align-content: start;
+		padding: 10px 12px;
+		border-radius: 10px;
+		border: 1px solid rgba(255, 255, 255, 0.15);
+		background: rgba(0, 0, 0, 0.38);
+		min-width: 0;
+	}
+	.ws-card.owned {
+		border-color: rgba(255, 196, 106, 0.6);
+		background: linear-gradient(160deg, rgba(255, 196, 106, 0.12), rgba(0, 0, 0, 0.4));
+	}
+	.ws-card.on {
+		border-color: #9dff2e;
+		box-shadow: 0 0 12px rgba(157, 255, 46, 0.3);
+	}
+	.ws-card.mega {
+		border-color: rgba(255, 207, 64, 0.7);
+		box-shadow: inset 0 0 18px rgba(255, 207, 64, 0.12);
+	}
+	.ws-card.burger {
+		border-color: rgba(255, 180, 58, 0.45);
+	}
+	.ws-name {
+		margin: 0;
+		font-weight: 800;
+		font-size: 14px;
+	}
+	.ws-what {
+		margin: 0;
+		font-size: 12px;
+		opacity: 0.8;
+	}
+	.ws-lv,
+	.ws-set {
+		margin: 0;
+		font-size: 11px;
+		color: #ffc46a;
+	}
+	.ws-set {
+		color: #ff9ae8;
+	}
+	.ws-pips {
+		display: flex;
+		gap: 4px;
+	}
+	.ws-pips i {
+		flex: 1;
+		height: 5px;
+		border-radius: 3px;
+		background: rgba(255, 255, 255, 0.12);
+	}
+	.ws-pips i.on {
+		background: #ffc46a;
+		box-shadow: 0 0 6px rgba(255, 196, 106, 0.6);
+	}
+	.ws-buy {
+		min-height: 44px;
+		padding: 0 14px;
+		border-radius: 10px;
+		border: 1px solid #d4ff9a;
+		background: #9dff2e;
+		color: #102003;
+		font-weight: 800;
+		cursor: pointer;
+	}
+	.ws-buy.big {
+		min-height: 50px;
+		font-size: 16px;
+	}
+	.ws-buy.burger {
+		background: #ffb43a;
+		border-color: #ffe0a8;
+		color: #2a1604;
+	}
+	.ws-buy.ghost {
+		background: rgba(0, 0, 0, 0.45);
+		color: #fff;
+		border-color: rgba(255, 255, 255, 0.3);
+	}
+	.ws-buy:disabled {
+		opacity: 0.45;
+		cursor: default;
+	}
+	.ws-buy:not(:disabled):hover {
+		filter: brightness(1.1);
+	}
+	.ws-need {
+		margin: 0;
+		font-size: 11px;
+		opacity: 0.75;
+	}
+	.ws-max {
+		margin: 0;
+		min-height: 44px;
+		display: grid;
+		place-items: center;
+		border-radius: 10px;
+		background: rgba(255, 196, 106, 0.12);
+		color: #ffc46a;
+		font-weight: 800;
+	}
+	.ws-box {
+		background: rgba(0, 0, 0, 0.35);
+		border: 1px solid rgba(255, 196, 106, 0.22);
+		border-radius: 10px;
+		padding: 10px 12px;
+		display: grid;
+		gap: 8px;
+	}
+	.ws-h {
+		margin: 0;
+		font-size: 13px;
+		font-weight: 800;
+		letter-spacing: 0.1em;
+		text-transform: uppercase;
+		color: #ffc46a;
+	}
+	.ws-perks {
+		margin: 0;
+		padding-left: 18px;
+		display: grid;
+		gap: 3px;
+		font-size: 13px;
+	}
+	.ws-press {
+		display: flex;
+		gap: 16px;
+		flex-wrap: wrap;
+		padding: 14px;
+		border-radius: 12px;
+		border: 1.5px solid rgba(157, 255, 46, 0.4);
+		background: linear-gradient(120deg, rgba(157, 255, 46, 0.1), rgba(0, 0, 0, 0.35));
+	}
+	.ws-press.full {
+		border-color: #ff6a1a;
+		animation: ws-full 1.2s ease-in-out infinite;
+	}
+	@keyframes ws-full {
+		50% {
+			box-shadow: 0 0 18px rgba(255, 106, 26, 0.5);
+		}
+	}
+	.ws-press-pic {
+		font-size: 64px;
+		line-height: 1;
+	}
+	.ws-press-x {
+		flex: 1 1 240px;
+		display: grid;
+		gap: 8px;
+		min-width: 0;
+	}
+	.ws-press-x p {
+		margin: 0;
+	}
+	.ws-full {
+		color: #ff8a4a;
+		font-weight: 800;
+	}
+	.ws-sets {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+		gap: 8px;
+	}
+	.ws-setcard {
+		padding: 8px 10px;
+		border-radius: 8px;
+		border: 1px solid rgba(255, 154, 232, 0.35);
+		background: rgba(0, 0, 0, 0.3);
+	}
+	.ws-setcard.done {
+		border-color: #ff9ae8;
+		box-shadow: 0 0 12px rgba(255, 154, 232, 0.3);
+	}
+	.ws-setcard p {
+		margin: 0;
+	}
+	.ws-set-items {
+		display: flex;
+		gap: 4px;
+		font-size: 20px;
+		margin: 4px 0 !important;
+	}
+	.ws-set-items span {
+		opacity: 0.3;
+		filter: grayscale(1);
+	}
+	.ws-set-items span.have {
+		opacity: 1;
+		filter: none;
+	}
+	.ws-set-b {
+		font-size: 12px;
+		color: #ff9ae8;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.ws-press.full,
+		.ws-toast {
+			animation: none;
+		}
+	}
+</style>

@@ -13,15 +13,24 @@ export const HQ_W = 1440;
  * room … se till att det är ett stort simulationsrum"): two rooms wide. FLOOR_W = how far each floor reaches.
  */
 export const SIM_W = 960;
-export const FLOOR_W = [HQ_W, HQ_W + SIM_W] as const;
+/**
+ * The top floor goes on past the helipad into the Workshop (2026-11-29, the user: "ett rum … edit headquarters, där du
+ * kommer kunna köpa upgrades"): as wide as the Simulation room under it, the workbench on the left, the vault on the right.
+ */
+export const FLOOR_W = [HQ_W + SIM_W, HQ_W + SIM_W] as const;
+/** the vault's door in the Workshop: you can't walk past it until the vault is bought (workshop.ts) */
+export const VAULT_X = 2040;
+/** the gold pile in the vault you can jump onto: its middle and width (its height comes from your wallet) */
+export const PILE_X = 2300;
+export const PILE_W = 120;
 export const ROOM_W = 480;
 /** feet height of the two floors, and their ceilings */
 export const FLOORS = [250, 500] as const;
 export const CEILS = [20, 282] as const;
 export const VIEW_H = 270;
 
-export type Station = 'operator' | 'levels' | 'deploy' | 'gun' | 'skills' | 'settings' | 'sim';
-export type RoomId = 'locker' | 'war' | 'heli' | 'armory' | 'lab' | 'comms' | 'sim';
+export type Station = 'operator' | 'levels' | 'deploy' | 'gun' | 'skills' | 'settings' | 'sim' | 'workshop';
+export type RoomId = 'locker' | 'war' | 'heli' | 'armory' | 'lab' | 'comms' | 'sim' | 'workshop';
 
 export interface Room {
 	id: RoomId;
@@ -37,6 +46,7 @@ export const ROOMS: Room[] = [
 	{ id: 'locker', floor: 0, x0: 0, x1: 480, station: 'operator', sx: 190 },
 	{ id: 'war', floor: 0, x0: 480, x1: 960, station: 'levels', sx: 735 },
 	{ id: 'heli', floor: 0, x0: 960, x1: 1440, station: 'deploy', sx: 1250 },
+	{ id: 'workshop', floor: 0, x0: 1440, x1: 2400, station: 'workshop', sx: 1660 },
 	{ id: 'armory', floor: 1, x0: 0, x1: 480, station: 'gun', sx: 230 },
 	{ id: 'lab', floor: 1, x0: 480, x1: 960, station: 'skills', sx: 735 },
 	{ id: 'comms', floor: 1, x0: 960, x1: 1440, station: 'settings', sx: 1220 },
@@ -61,7 +71,8 @@ export const LEDGES: Ledge[] = [
 	{ x: 842, y: 432, w: 96 }, // the lab catwalk
 	{ x: 1330, y: 448, w: 70 }, // the comms server rack
 	{ x: 1560, y: 420, w: 120 }, // the simulation room's observation walkways
-	{ x: 2160, y: 420, w: 120 }
+	{ x: 2160, y: 420, w: 120 },
+	{ x: 1820, y: 168, w: 110 } // the workshop's tool loft
 ];
 /** the secret: standing on the vent ledge opens the hidden stash (an easter egg, nothing to win) */
 export const SECRET_LEDGE = 2;
@@ -110,7 +121,7 @@ export interface Walker {
 export const floorOf = (y: number): 0 | 1 => (y > FLOORS[0] + 10 ? 1 : 0);
 export function roomAt(x: number, y: number): Room {
 	const f = floorOf(y);
-	return ROOMS.find((r) => r.floor === f && x >= r.x0 && x < r.x1) ?? ROOMS[f * 3 + (x >= HQ_W ? 3 : 0)] ?? ROOMS[f * 3];
+	return ROOMS.find((r) => r.floor === f && x >= r.x0 && x < r.x1) ?? ROOMS.find((r) => r.floor === f)!;
 }
 
 export class Hq {
@@ -121,6 +132,10 @@ export class Hq {
 	/** walking somewhere by itself (a tap on a station) */
 	target: { x: number; floor: 0 | 1; station: Station | null } | null = null;
 	secretFound = false;
+	/** the vault is bought: its door is open (workshop.ts) */
+	vaultOpen = false;
+	/** the gold pile in the vault, 0 (none) … 1 (a mountain): a ledge you can jump onto */
+	pile = 0;
 	#prev: HqInput = { ...HQ_NO_INPUT };
 
 	constructor(at: RoomId = 'locker') {
@@ -135,6 +150,13 @@ export class Hq {
 		if (p.climbing !== null || !p.onGround) return null;
 		const f = floorOf(p.y);
 		for (const r of ROOMS) if (r.station && r.floor === f && Math.abs(p.x - r.sx) < NEAR) return r;
+		return null;
+	}
+
+	/** ledge i: the fixed ones, then the gold pile (index LEDGES.length) while there is one */
+	ledgeAt(i: number): Ledge | null {
+		if (i < LEDGES.length) return LEDGES[i] ?? null;
+		if (i === LEDGES.length && this.vaultOpen && this.pile > 0.12) return { x: PILE_X - PILE_W / 2, y: Math.round(FLOORS[0] - 12 - this.pile * 78), w: PILE_W };
 		return null;
 	}
 
@@ -266,7 +288,7 @@ export class Hq {
 		// move + land
 		const py = p.y;
 		if (!p.onGround) p.vy = Math.min(900, p.vy + GRAV * (p.vy < 0 && !inp.jump && !this.target ? 1.8 : 1) * dt);
-		p.x = Math.max(14, Math.min(FLOOR_W[floorOf(p.y)] - 14, p.x + p.vx * dt));
+		p.x = Math.max(14, Math.min(this.rightEdge(floorOf(p.y)), p.x + p.vx * dt));
 		if (!p.onGround) {
 			p.y += p.vy * dt;
 			const f = floorOf(py);
@@ -279,12 +301,13 @@ export class Hq {
 			let li = -1;
 			if (p.vy >= 0) {
 				if (p.drop <= 0)
-					LEDGES.forEach((l, i) => {
-						if (py <= l.y && p.y >= l.y && p.x > l.x && p.x < l.x + l.w && (land === null || l.y < land)) {
+					for (let i = 0; i <= LEDGES.length; i++) {
+						const l = this.ledgeAt(i);
+						if (l && py <= l.y && p.y >= l.y && p.x > l.x && p.x < l.x + l.w && (land === null || l.y < land)) {
 							land = l.y;
 							li = i;
 						}
-					});
+					}
 				const fl = FLOORS[f];
 				if (land === null && py <= fl && p.y >= fl) land = fl;
 			}
@@ -298,8 +321,15 @@ export class Hq {
 				}
 			}
 		} else if (p.ledge >= 0) {
-			const l = LEDGES[p.ledge];
-			if (p.x < l.x || p.x > l.x + l.w) {
+			const l = this.ledgeAt(p.ledge);
+			if (!l) {
+				p.onGround = false;
+				p.ledge = -1;
+			} else if (p.y !== l.y) {
+				// the gold pile grew or shrank under you
+				p.y = l.y;
+			}
+			if (l && (p.x < l.x || p.x > l.x + l.w)) {
 				p.onGround = false;
 				p.ledge = -1;
 			}
@@ -313,6 +343,11 @@ export class Hq {
 		}
 		this.#roomCheck();
 		this.#prev = { ...inp };
+	}
+
+	/** how far right you can walk on a floor (the vault door stops you until it's bought) */
+	rightEdge(f: 0 | 1) {
+		return f === 0 && !this.vaultOpen ? VAULT_X - 16 : FLOOR_W[f] - 14;
 	}
 
 	#climb(lx: number, dir: 1 | -1) {

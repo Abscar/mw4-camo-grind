@@ -8,7 +8,9 @@
  */
 import { CEILS, FLOORS, FLOOR_W, HQ_W, LADDERS, LEDGES, ROOMS, ROOM_W, SECRET_LEDGE, roomW, type Hq, type Room, type RoomId } from './hq.ts';
 import type { GunKind } from './guns.ts';
-import { CLIMB_REACH, paintFigure, type GunPic, type Look } from './painter.ts';
+import { CLIMB_REACH, paintFigure, LOOKS, type GunPic, type Look } from './painter.ts';
+import { decoKey, type WsDeco } from './workshop.ts';
+import { drawMates, drawPet, goldLookOf, heliPaint, lightMode, liveRoomExtras, liveWorkshop, stillFloor, stillPaint, stillRoomExtras, stillWorkshopProps, stillWorkshopWall, type HqMate } from './hqWorkshopArt.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -28,7 +30,15 @@ export interface HqDrawOpts {
 	reduce: boolean;
 	/** room names for the signs over the doors */
 	names?: Partial<Record<RoomId, string>>;
+	/** what the Workshop has bought (workshop.ts decoOf): upgrades, looks, showpieces */
+	deco?: WsDeco | null;
+	/** squad mates hanging out in the HQ (the Workshop's bunks) */
+	mates?: HqMate[];
 }
+
+/** the deco the cached room pictures are drawn with (set before they are drawn) */
+let deco: WsDeco | null = null;
+const GOLD_ABSCAR = goldLookOf(LOOKS.abscar);
 
 /** each room's wall colours (top, bottom) and its light colour */
 const TONE: Record<RoomId, [string, string, string]> = {
@@ -38,7 +48,8 @@ const TONE: Record<RoomId, [string, string, string]> = {
 	armory: ['#2c2620', '#17130f', '#ffb060'],
 	lab: ['#16292b', '#0c1718', '#37e6d0'],
 	comms: ['#1c1b2c', '#0f0e18', '#8a9cff'],
-	sim: ['#06101c', '#03070e', '#3cdcff']
+	sim: ['#06101c', '#03070e', '#3cdcff'],
+	workshop: ['#2a2622', '#16130f', '#ffc46a']
 };
 
 /** ceiling lamps: x, which floor, colour, cone half-width at the floor */
@@ -55,11 +66,14 @@ const LAMPS: { x: number; f: 0 | 1; col: string; w: number; room: RoomId }[] = [
 	{ x: 1090, f: 1, col: '#8a9cff', w: 90, room: 'comms' },
 	{ x: 1620, f: 1, col: '#3cdcff', w: 120, room: 'sim' },
 	{ x: 1920, f: 1, col: '#9ef0ff', w: 170, room: 'sim' },
-	{ x: 2220, f: 1, col: '#3cdcff', w: 120, room: 'sim' }
+	{ x: 2220, f: 1, col: '#3cdcff', w: 120, room: 'sim' },
+	{ x: 1560, f: 0, col: '#ffc46a', w: 110, room: 'workshop' },
+	{ x: 1760, f: 0, col: '#ffd890', w: 130, room: 'workshop' },
+	{ x: 2230, f: 0, col: '#ffe07a', w: 150, room: 'workshop' }
 ];
 
 /** the walls with a door between rooms, per floor (the basement goes on into the simulation room) */
-const WALLS_AT: Record<0 | 1, number[]> = { 0: [ROOM_W, ROOM_W * 2], 1: [ROOM_W, ROOM_W * 2, HQ_W] };
+const WALLS_AT: Record<0 | 1, number[]> = { 0: [ROOM_W, ROOM_W * 2, HQ_W], 1: [ROOM_W, ROOM_W * 2, HQ_W] };
 
 const rnd = (i: number) => {
 	const r = Math.sin(i * 12.9898 + 78.233) * 43758.5453;
@@ -75,6 +89,7 @@ const MOTES = Array.from({ length: 60 }, (_, i) => ({ x: rnd(i + 300), y: rnd(i 
 
 export function drawHq(c: Ctx, hq: Hq, o: HqDrawOpts) {
 	const t = o.reduce ? 0 : hq.t;
+	deco = o.deco ?? null;
 	c.setTransform(1, 0, 0, 1, 0, 0);
 	c.fillStyle = '#040504';
 	c.fillRect(0, 0, o.pw, o.ph);
@@ -96,6 +111,10 @@ export function drawHq(c: Ctx, hq: Hq, o: HqDrawOpts) {
 		const [y0, y1] = BAND[r.floor];
 		if (vis(r.x0, r.x1, y0, y1)) live(c, r, t, o);
 	}
+
+	// the squad on their bunks, your pet
+	if (o.mates?.length) drawMates(c, hq, o.mates, t, vis);
+	drawPet(c, hq, hq.t, deco);
 
 	// you
 	const p = hq.p;
@@ -140,6 +159,7 @@ export function drawHq(c: Ctx, hq: Hq, o: HqDrawOpts) {
 
 	// light over everything, then the rooms you haven't found yet
 	light(c, t, vis);
+	lightMode(c, t, deco, { x: o.cam.x, y: o.cam.y, w: vw, h: vh });
 	for (const r of ROOMS) {
 		if (o.seen.has(r.id)) continue;
 		const rw = roomW(r);
@@ -169,7 +189,7 @@ const rooms = new Map<RoomId, HTMLCanvasElement>();
 function blitRoom(c: Ctx, r: Room, o: HqDrawOpts) {
 	const rw = roomW(r);
 	const k = Math.min(3, Math.max(1, Math.ceil(o.scale * 2) / 2));
-	const nk = JSON.stringify(o.names ?? {});
+	const nk = JSON.stringify(o.names ?? {}) + decoKey(deco);
 	if (k !== cacheK || nk !== cacheNames) {
 		rooms.clear();
 		cacheK = k;
@@ -315,9 +335,18 @@ function shade(hex: string, k: number) {
 // walls
 
 function wall(c: Ctx, r: Room) {
+	wallBase(c, r);
+	const top = r.id === 'heli' ? -40 : CEILS[r.floor];
+	stillPaint(c, r, top, FLOORS[r.floor], deco);
+}
+function wallBase(c: Ctx, r: Room) {
 	const rw = roomW(r);
 	const top = r.id === 'heli' ? -40 : CEILS[r.floor];
 	const bot = FLOORS[r.floor];
+	if (r.id === 'workshop') {
+		stillWorkshopWall(c, r);
+		return;
+	}
 	const [a, b] = TONE[r.id];
 	c.fillStyle = grad(c, top, bot, [
 		[0, a],
@@ -522,6 +551,11 @@ function wall(c: Ctx, r: Room) {
 // still props
 
 function props(c: Ctx, r: Room) {
+	propsBase(c, r);
+	if (r.id === 'workshop') stillWorkshopProps(c, deco, GOLD_ABSCAR);
+	stillRoomExtras(c, r, deco);
+}
+function propsBase(c: Ctx, r: Room) {
 	const bot = FLOORS[r.floor];
 	switch (r.id) {
 		case 'locker': {
@@ -1138,13 +1172,16 @@ function structure(c: Ctx, names: Partial<Record<RoomId, string>>) {
 		[1, '#2c2e2a']
 	]);
 	c.fillRect(0, -40, 960, CEILS[0] + 40);
+	c.fillRect(HQ_W, -40, FLOOR_W[0] - HQ_W, CEILS[0] + 40);
 	c.fillStyle = '#3c3f39';
 	c.fillRect(0, CEILS[0] - 2, 960, 2);
+	c.fillRect(HQ_W, CEILS[0] - 2, FLOOR_W[0] - HQ_W, 2);
 	slab(FLOORS[0], CEILS[1], c);
 	slab(FLOORS[1], FLOORS[1] + 80, c);
 	// pipes and cable trays under the ceilings
 	pipe(c, 0, 960, CEILS[0] + 4, 7, '#5a5f58');
 	pipe(c, 0, 960, CEILS[0] + 13, 5, '#7a2a1e');
+	pipe(c, HQ_W, FLOOR_W[0], CEILS[0] + 4, 7, '#5a5f58');
 	pipe(c, 0, FLOOR_W[1], CEILS[1] + 3, 7, '#5a5f58');
 	pipe(c, 0, FLOOR_W[1], CEILS[1] + 12, 4, '#2a5a7a');
 	valve(c, 290, CEILS[0] + 7);
@@ -1155,7 +1192,7 @@ function structure(c: Ctx, names: Partial<Record<RoomId, string>>) {
 	// walls between rooms, each with a door and a sign naming the room behind it
 	for (const f of [0, 1] as const)
 		for (const wx of WALLS_AT[f]) {
-			const top = f === 0 && wx === 960 ? -40 : CEILS[f];
+			const top = f === 0 && (wx === 960 || wx === HQ_W) ? -40 : CEILS[f];
 			const bot = FLOORS[f];
 			const doorTop = bot - 124;
 			c.fillStyle = hgrad(c, wx - 10, wx + 10, [
@@ -1191,6 +1228,7 @@ function structure(c: Ctx, names: Partial<Record<RoomId, string>>) {
 	]);
 	c.fillRect(-60, -40, 70, 640);
 	c.fillRect(FLOOR_W[1] - 6, CEILS[1] - 34, 66, 420);
+	c.fillRect(FLOOR_W[0] - 6, -40, 66, FLOORS[0] + 44);
 }
 function doorSign(c: Ctx, x: number, y: number, text: string, align: 'left' | 'right', f: 0 | 1) {
 	if (!text.trim()) return;
@@ -1249,7 +1287,8 @@ function floorTop(c: Ctx, r: Room) {
 		armory: ['#4c463c', '#302b24'],
 		lab: ['#7a8c8c', '#3e4a4a'],
 		comms: ['#2c2a44', '#1c1b2c'],
-		sim: ['#0c2a3a', '#061420']
+		sim: ['#0c2a3a', '#061420'],
+		workshop: ['#4a4038', '#2a241e']
 	};
 	const [a, b] = col[r.id];
 	c.fillStyle = grad(c, y, y + 8, [
@@ -1281,7 +1320,18 @@ function floorTop(c: Ctx, r: Room) {
 		c.fillStyle = 'rgba(60,220,255,0.35)';
 		for (let x = r.x0; x < r.x1; x += 24) c.fillRect(x, y, 1, 8);
 		c.fillRect(r.x0, y + 4, rw, 1);
+	} else if (r.id === 'workshop') {
+		// oil stains in the workshop, steel in the vault
+		c.fillStyle = 'rgba(0,0,0,0.3)';
+		c.beginPath();
+		c.ellipse(1690, y + 4, 26, 2, 0, 0, Math.PI * 2);
+		c.fill();
+		c.fillStyle = '#3a3e44';
+		c.fillRect(2040, y, r.x1 - 2040, 8);
+		c.fillStyle = 'rgba(255,255,255,0.14)';
+		c.fillRect(2040, y, r.x1 - 2040, 1);
 	}
+	stillFloor(c, r, deco);
 }
 function vignette(c: Ctx, r: Room) {
 	const rw = roomW(r);
@@ -1480,6 +1530,11 @@ function sky(c: Ctx, t: number) {
 }
 
 function live(c: Ctx, r: Room, t: number, o: HqDrawOpts) {
+	liveBase(c, r, t, o);
+	if (r.id === 'workshop') liveWorkshop(c, t, deco, o.near?.id === r.id);
+	liveRoomExtras(c, r, t, deco);
+}
+function liveBase(c: Ctx, r: Room, t: number, o: HqDrawOpts) {
 	const bot = FLOORS[r.floor];
 	const on = o.near?.id === r.id;
 	const acc = TONE[r.id][2];
@@ -2000,7 +2055,8 @@ function holoTable(c: Ctx, x: number, bot: number, t: number, o: HqDrawOpts) {
 
 function helicopter(c: Ctx, x: number, bot: number, t: number, on: boolean) {
 	const y = bot - 4;
-	const body = '#3a4630';
+	const hp = heliPaint(deco);
+	const body = hp.body;
 	// skids
 	c.fillStyle = '#15180f';
 	c.fillRect(x - 46, y - 3, 96, 3);
@@ -2062,7 +2118,40 @@ function helicopter(c: Ctx, x: number, bot: number, t: number, on: boolean) {
 	// door, number, rotor mast
 	c.strokeStyle = 'rgba(0,0,0,0.4)';
 	c.strokeRect(x - 18, y - 48, 30, 28);
-	stencil(c, 'AB-01', x - 3, y - 31, 8, '#c8d0a0', 'center');
+	stencil(c, 'AB-01', x - 3, y - 31, 8, hp.gold ? '#5a3a08' : '#c8d0a0', 'center');
+	if (hp.plates) {
+		// bolted-on armour plates
+		c.fillStyle = 'rgba(20,24,16,0.6)';
+		c.fillRect(x - 36, y - 26, 22, 8);
+		c.fillRect(x + 14, y - 22, 20, 7);
+		rivets(c, x - 34, x - 16, y - 24, 6);
+	}
+	if (hp.stripe) {
+		c.fillStyle = hp.stripe;
+		c.fillRect(x - 40, y - 34, 92, 2);
+		c.fillRect(x - 126, y - 40, 90, 1.5);
+	}
+	if (hp.pods) {
+		// rocket pods under the body
+		c.fillStyle = shade(body, -0.35);
+		round(c, x - 26, y - 20, 34, 7, 3);
+		c.fill();
+		c.fillStyle = '#ff6a1a';
+		for (let i = 0; i < 3; i++) c.fillRect(x + 6, y - 19 + i * 2, 2, 1.2);
+	}
+	if (hp.gold) {
+		c.save();
+		c.globalCompositeOperation = 'lighter';
+		const sx = x - 40 + ((t * 30) % 110);
+		c.fillStyle = 'rgba(255,250,210,0.3)';
+		c.beginPath();
+		c.moveTo(sx, y - 58);
+		c.lineTo(sx + 8, y - 58);
+		c.lineTo(sx - 4, y - 14);
+		c.lineTo(sx - 12, y - 14);
+		c.fill();
+		c.restore();
+	}
 	c.fillStyle = '#1e2418';
 	c.fillRect(x - 4, y - 66, 8, 8);
 	c.fillRect(x - 14, y - 60, 28, 4);

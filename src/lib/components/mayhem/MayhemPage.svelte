@@ -14,6 +14,10 @@
 	import MadnessGamble from './MadnessGamble.svelte';
 	import MadnessFight from './MadnessFight.svelte';
 	import BrawlSettingsBox from './BrawlSettings.svelte';
+	import MadnessWorkshop from './MadnessWorkshop.svelte';
+	import { WS_TEXT } from '#lib/i18n/workshop.ts';
+	import { burgerIdsIn, buyWs, cleanWorkshop, decoOf, emptyPress, perksOf, wear, type LookSlot } from '#lib/mayhem/workshop.ts';
+	import type { HqMate } from '#lib/mayhem/hqWorkshopArt.ts';
 	import { ARMORY_CAMOS, bestCamo, heldGun } from '#lib/armory.ts';
 	import { camoLook } from '#lib/data/weaponLooks.ts';
 	import type { IconCamo } from '#lib/data/camos.ts';
@@ -47,7 +51,7 @@
 
 	const KEY = 'mw4-camo-grind:mayhem';
 	/** `cash` = every dollar ever looted on this device, `spent` = dollars spent on Armory attachments (wallet = cash − spent); `parts` = the old Gun Parts (no longer used) */
-	type Camp = { done?: Record<string, LevelRecord>; skills?: SkillId[]; armory?: unknown; parts?: number; cash?: number; spent?: number; found?: string[]; simBest?: number; kills?: number };
+	type Camp = { done?: Record<string, LevelRecord>; skills?: SkillId[]; armory?: unknown; parts?: number; cash?: number; spent?: number; found?: string[]; simBest?: number; kills?: number; ws?: unknown };
 	type Saved = { op?: SquadOp; gun?: string; mute?: boolean; level?: string; camp?: Camp; settings?: unknown; hq?: { seen?: string[]; secret?: boolean }; reset?: number };
 	function readSaved(): Saved {
 		try {
@@ -150,7 +154,42 @@
 	/** every dollar looted, what attachments cost, and what's left to spend */
 	const looted = $derived(cleanCash(camp.cash));
 	const spent = $derived(cleanCash(camp.spent));
-	const wallet = $derived(Math.max(0, looted - spent));
+	// ---------- the HQ Workshop (workshop.ts): its purchases come off the wallet too ----------
+	const ws = $derived(cleanWorkshop(camp.ws));
+	const wsPerks = $derived(perksOf(ws));
+	const wallet = $derived(Math.max(0, looted - spent - ws.spent));
+	/** burger items for the HQ (the Workshop's Burgi tab), kept with your BurgiShop items */
+	const burgersOwned = $derived(burgerIdsIn(squad.shop?.own));
+	let wsNow = $state(Date.now());
+	function wsBuy(id: string): boolean {
+		const r = buyWs(ws, id, wallet, Date.now());
+		if (r.result !== 'ok') return false;
+		setCamp({ ws: r.state });
+		sfx.play({ t: 'switch' });
+		return true;
+	}
+	function wsWear(slot: LookSlot, id: string | null) {
+		const next = wear(ws, slot, id, burgersOwned);
+		if (next) setCamp({ ws: next });
+	}
+	function wsBurger(id: string): boolean {
+		const ok = squad.buyMadnessBurger(id) === 'ok';
+		if (ok) sfx.play({ t: 'switch' });
+		return ok;
+	}
+	function wsPress(): number {
+		const now = Date.now();
+		wsNow = now;
+		const r = emptyPress(ws, now);
+		if (r.cash > 0) setCamp({ ws: r.state, cash: looted + r.cash });
+		return r.cash;
+	}
+	$effect(() => {
+		// the printer's counter in the HQ moves while you look at it
+		if (screen !== 'menu') return;
+		const id = window.setInterval(() => (wsNow = Date.now()), 5000);
+		return () => clearInterval(id);
+	});
 	let levelId = $state(LEVELS[0].id);
 	const level = $derived(LEVEL_BY_ID.get(levelId) ?? LEVELS[0]);
 	const chapterLevels = $derived(LEVELS.filter((l) => chapterOf(l) === chapterOf(level)));
@@ -164,9 +203,14 @@
 	function cleanCash(v: unknown): number {
 		return typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.min(Math.floor(v), 1e12) : 0;
 	}
-	/** loot is banked the moment you pick it up, so quitting mid-level never loses it */
+	/** loot is banked the moment you pick it up, so quitting mid-level never loses it (the Workshop's lab + sets add a share) */
+	let cashCarry = 0;
 	function bankCash(n: number) {
-		if (n > 0) setCamp({ cash: looted + n });
+		if (n <= 0) return;
+		const x = n * (1 + wsPerks.cash) + cashCarry;
+		const whole = Math.floor(x);
+		cashCarry = x - whole;
+		setCamp({ cash: looted + whole });
 	}
 	/** a level's number: "3", "2-3" in chapter 2, "B1" for a bonus level */
 	const noOf = (l: Level) => (l.sim ? 'SIM' : l.bonus ? `B${BONUS.indexOf(l) + 1}` : shortNo(LEVELS.indexOf(l)));
@@ -178,6 +222,13 @@
 	/** kills since the last bank, per run */
 	let bankedKills = 0;
 	let runKills0 = 0;
+	// what the HQ draws from the Workshop: upgrades, looks, the gold pile, trophies, squad mates on their bunks
+	const hqDeco = $derived(decoOf(ws, burgersOwned, wallet, { cleared, total: LEVELS.length, secrets: found.length, sim: simBest }, wsNow));
+	const hqMates = $derived<HqMate[]>(
+		SQUAD_OPS.filter((o) => o !== op)
+			.slice(0, wsPerks.mates)
+			.map((o, i) => ({ look: LOOKS[o] ?? LOOKS.abscar, name: OP_NAMES[o], line: WS_TEXT.mateLines[i % WS_TEXT.mateLines.length] }))
+	);
 	function setCamp(c: Camp) {
 		saved = { ...saved, camp: { ...camp, ...c } };
 		writeSaved(saved);
@@ -490,6 +541,11 @@
 		game = new Mayhem(id, start, skills, Date.now(), armory[start] ? kitStats(start, armory[start].eq) : null);
 		bankedKills = 0;
 		runKills0 = kills;
+		// the HQ Workshop's upgrades: more HP (helipad, + the simulation room's emitters), more knives (armory)
+		const bonusHp = wsPerks.hp + (sim ? wsPerks.simHp : 0);
+		if (bonusHp > 0) game.player.hp = game.player.maxHp = game.player.maxHp + bonusHp;
+		game.bonusKnives = wsPerks.knives;
+		game.knives = game.knivesStart;
 		game.shortHop = settings.shortHop;
 		game.pace = PACE[settings.speed];
 		game.brawlOn = settings.brawl.on;
@@ -626,7 +682,7 @@
 			combo: g.stats.bestCombo,
 			gained: pointsFromKills(kills) - pointsFromKills(runKills0),
 			gun,
-			cash: g.cash,
+			cash: g.cash + wsPerks.warBonus,
 			all,
 			clean,
 			bestTime: bestTime && !!old.best,
@@ -636,7 +692,8 @@
 			burgersLeft: levelMax(id) - levelPay(id, paid | bitsOf(rec)),
 			luck: backpack.drop(difficultyOf(id), all)
 		};
-		setCamp({ done: { ...done, [id]: rec }, armory: nextArmory });
+		// the War room's bounty board: a little extra for every level cleared
+		setCamp({ done: { ...done, [id]: rec }, armory: nextArmory, ...(wsPerks.warBonus ? { cash: looted + wsPerks.warBonus } : {}) });
 		squad.syncMadness({ ...done, [id]: rec });
 		screen = 'done';
 	}
@@ -1257,6 +1314,8 @@
 					pickLabel={keyLabel(settings.keys.pick[0] || settings.keys.pick[1])}
 					stats={{ cleared, total: LEVELS.length, free, levelName: `${noOf(level)}. ${level.name}` }}
 					startAt={hqAt}
+					deco={hqDeco}
+					mates={hqMates}
 					seen={saved.hq?.seen ?? []}
 					secret={!!saved.hq?.secret}
 					onuse={openStation}
@@ -1375,6 +1434,8 @@
 					</dl>
 					<p class="mh-note">{M.touchHint}</p>
 				</div>
+			{:else if station === 'workshop'}
+				<MadnessWorkshop {ws} {wallet} {burgersOwned} burgers={squad.myBank?.balance ?? null} now={wsNow} onbuy={wsBuy} onwear={wsWear} onburger={wsBurger} onpress={wsPress} />
 			{:else if station === 'sim'}
 				<p class="mh-note">{M.sim.intro}</p>
 				<div class="mh-sim-card">

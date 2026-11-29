@@ -1,0 +1,68 @@
+/** Words for Abscars Madness' Workshop (workshop.ts, MadnessWorkshop.svelte; 2026-11-29). */
+const fmt = (n: number) => n.toLocaleString('en-US');
+
+export const WS_TEXT = {
+	intro: 'Spend the cash you loot in the levels on your HQ: upgrades that help in every level, looks for every room and big showpieces to grind for.',
+	tabs: { up: 'Upgrades', press: 'Money printer', look: 'Looks', lux: 'Showpieces', burger: 'Burgi 🍔' },
+	tabsLabel: 'Workshop sections',
+	wallet: 'Your cash',
+	burgers: 'Your burgers',
+	rank: (name: string) => `HQ rank: ${name}`,
+	value: (n: number) => `HQ value $${fmt(n)}`,
+	nextRank: (name: string, n: number) => `Next: ${name} at $${fmt(n)}`,
+	maxRank: 'Top rank. Nobody has a bigger HQ.',
+	cash: (n: number) => `$${fmt(n)}`,
+	burgerPrice: (n: number) => `${fmt(n)} 🍔`,
+	buy: (price: string) => `Buy ${price}`,
+	upgrade: (price: string) => `Upgrade ${price}`,
+	maxed: 'Maxed',
+	owned: 'Owned',
+	wear: 'Use it',
+	wearing: 'In use',
+	takeOff: 'Take it off',
+	level: (n: number, max: number) => `Level ${n}/${max}`,
+	notYet: 'Not bought',
+	need: (n: number) => `$${fmt(n)} more`,
+	needBurgers: (n: number) => `${fmt(n)} 🍔 more`,
+	bought: (name: string) => `${name}: done! Go and look at it in the HQ.`,
+	slots: { paint: 'Wall paint', floor: 'Floor', neon: 'Neon sign', light: 'Lights', pet: 'Pet' },
+	sets: 'Sets',
+	setsHelp: 'Own every piece of a set for more cash from everything you loot.',
+	setBonus: (pct: number) => `+${pct}% cash`,
+	setDone: 'Complete!',
+	setHave: (n: number, of: number) => `${n}/${of}`,
+	perks: 'What your HQ gives you now',
+	perk: {
+		hp: (n: number) => `+${n} HP at the start of a level`,
+		knives: (n: number) => `+${n} throwing knives`,
+		cash: (pct: number) => `+${pct}% cash from loot`,
+		war: (n: number) => `+$${fmt(n)} for every level you clear`,
+		sim: (n: number) => `+${n} HP in the simulations`,
+		mates: (n: number) => `${n} squad mates hang out in the HQ`,
+		press: (n: number) => `The printer makes $${fmt(n)} an hour`
+	},
+	noPerks: 'Nothing yet. Buy an upgrade!',
+	press: {
+		none: 'No printer yet. Buy one and it prints cash for you, even while the game is closed.',
+		holds: (n: number, cap: number) => `It holds $${fmt(n)} of $${fmt(cap)}`,
+		rate: (n: number) => `$${fmt(n)} an hour`,
+		full: 'FULL! Empty it, or it stops printing.',
+		empty: (n: number) => `Take $${fmt(n)}`,
+		nothing: 'Nothing printed yet',
+		took: (n: number) => `+$${fmt(n)} from the printer`,
+		comms: 'Upgrade the Comms room for a faster printer.'
+	},
+	burgerIntro: 'Burger stuff for your HQ, paid with your burgers (the casino money), not the cash from the levels. It follows you to your other devices.',
+	noSquad: 'Join a squad to get burgers and spend them here.',
+	broke: 'Not enough yet.',
+	vaultNote: 'The vault opens beside the workbench: walk in and climb your own pile of gold.',
+	mateLines: [
+		'Nice HQ. Who paid for all this?',
+		'I’m not leaving. This bunk is mine now.',
+		'Did you hear the printer? Sounds like money.',
+		'One more level, then snacks.',
+		'Is that gold pile real? Can I touch it?',
+		'The dog keeps stealing my boots.',
+		'Grind now, chill later.'
+	]
+} as const;

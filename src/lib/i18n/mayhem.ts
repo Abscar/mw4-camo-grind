@@ -193,12 +193,12 @@ export const mayhemText = {
 		kicker: (no: string) => `Bonus level ${no}`
 	},
 	hq: {
-		rooms: { locker: 'Locker room', war: 'War room', heli: 'Helipad', armory: 'Armory', lab: 'Augment lab', comms: 'Comms room', sim: 'Simulation room' },
-		icon: { locker: '🪖', war: '🗺', heli: '🚁', armory: '🔫', lab: '🧪', comms: '📡', sim: '🧟' },
+		rooms: { locker: 'Locker room', war: 'War room', heli: 'Helipad', armory: 'Armory', lab: 'Augment lab', comms: 'Comms room', sim: 'Simulation room', workshop: 'Workshop' },
+		icon: { locker: '🪖', war: '🗺', heli: '🚁', armory: '🔫', lab: '🧪', comms: '📡', sim: '🧟', workshop: '🔧' },
 		floorName: ['HQ · TOP FLOOR', 'HQ · BASEMENT'],
-		stations: { operator: 'Pick operator', levels: 'Missions', deploy: 'Deploy', gun: 'Guns & parts', skills: 'Skill tree', settings: 'Settings', sim: 'Simulations' },
+		stations: { operator: 'Pick operator', levels: 'Missions', deploy: 'Deploy', gun: 'Guns & parts', skills: 'Skill tree', settings: 'Settings', sim: 'Simulations', workshop: 'Upgrade the HQ' },
 		deployTo: (name: string) => `Deploy: ${name}`,
-		panel: { operator: 'Locker room', levels: 'War room · Missions', deploy: 'Helipad', gun: 'Armory · Guns & attachments', skills: 'Augment lab · Skill tree', settings: 'Comms room · Settings', sim: 'Simulation room' },
+		panel: { operator: 'Locker room', levels: 'War room · Missions', deploy: 'Helipad', gun: 'Armory · Guns & attachments', skills: 'Augment lab · Skill tree', settings: 'Comms room · Settings', sim: 'Simulation room', workshop: 'Workshop · Upgrade your HQ' },
 		back: 'Back to HQ',
 		map: 'MAP',
 		mapLabel: 'HQ map: tap a room you have seen to go there',

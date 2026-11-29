@@ -2,7 +2,7 @@
 // the secret vent.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { FLOORS, Hq, HQ_NO_INPUT, HQ_W, LADDERS, LEDGES, ROOMS, SECRET_LEDGE, roomAt } from '../src/lib/mayhem/hq.ts';
+import { FLOOR_W, FLOORS, Hq, HQ_NO_INPUT, HQ_W, LADDERS, LEDGES, PILE_X, ROOMS, SECRET_LEDGE, VAULT_X, roomAt } from '../src/lib/mayhem/hq.ts';
 
 const run = (hq, secs, inp = HQ_NO_INPUT) => {
 	const ev = [];
@@ -13,9 +13,9 @@ const run = (hq, secs, inp = HQ_NO_INPUT) => {
 	return ev;
 };
 
-test('seven rooms, one station each, the stations inside their rooms and clear of the ladders', () => {
-	assert.equal(ROOMS.length, 7);
-	assert.deepEqual(ROOMS.map((r) => r.station).sort(), ['deploy', 'gun', 'levels', 'operator', 'settings', 'sim', 'skills']);
+test('eight rooms, one station each, the stations inside their rooms and clear of the ladders', () => {
+	assert.equal(ROOMS.length, 8);
+	assert.deepEqual(ROOMS.map((r) => r.station).sort(), ['deploy', 'gun', 'levels', 'operator', 'settings', 'sim', 'skills', 'workshop']);
 	for (const r of ROOMS) {
 		assert.ok(r.sx > r.x0 + 40 && r.sx < r.x1 - 40, r.id);
 		for (const lx of LADDERS) assert.ok(Math.abs(lx - r.sx) > 100, `${r.id} too near a ladder`);
@@ -114,12 +114,12 @@ test('the walls of the HQ hold you in', () => {
 	const hq = new Hq('locker');
 	run(hq, 4, { ...HQ_NO_INPUT, left: true });
 	assert.ok(hq.p.x >= 14);
-	hq.teleport('heli');
-	run(hq, 6, { ...HQ_NO_INPUT, right: true });
-	assert.ok(hq.p.x <= HQ_W - 14);
+	hq.teleport('workshop');
+	run(hq, 8, { ...HQ_NO_INPUT, right: true });
+	assert.ok(hq.p.x <= FLOOR_W[0] - 14);
 });
 
-test('the basement goes on into the big simulation room; the top floor stops at the helipad wall', () => {
+test('the basement goes on into the big simulation room; the top floor goes on into the workshop', () => {
 	const hq = new Hq('comms');
 	run(hq, 9, { ...HQ_NO_INPUT, right: true });
 	assert.equal(hq.room, 'sim');
@@ -128,10 +128,38 @@ test('the basement goes on into the big simulation room; the top floor stops at 
 	assert.ok(sim.x1 - sim.x0 >= 2 * (HQ_W / 3), 'the simulation room is big');
 	const top = new Hq('heli');
 	run(top, 6, { ...HQ_NO_INPUT, right: true });
-	assert.equal(top.room, 'heli');
-	assert.ok(top.p.x <= HQ_W - 14);
+	assert.equal(top.room, 'workshop');
+	// the vault door holds you until the vault is bought
+	assert.ok(top.p.x <= VAULT_X - 14);
+	top.vaultOpen = true;
+	run(top, 4, { ...HQ_NO_INPUT, right: true });
+	assert.ok(top.p.x > VAULT_X + 200 && top.p.x <= FLOOR_W[0] - 14);
+	const ws = new Hq('locker');
+	ws.goTo('workshop');
+	assert.ok(run(ws, 25).some((e) => e.t === 'arrive' && e.station === 'workshop'));
 	const go = new Hq('locker');
 	go.goTo('sim');
 	const ev = run(go, 25);
 	assert.ok(ev.some((e) => e.t === 'arrive' && e.station === 'sim'));
+});
+
+test('the gold pile in the vault: a ledge you can jump onto, as high as the pile', () => {
+	const hq = new Hq('workshop');
+	hq.vaultOpen = true;
+	hq.pile = 1;
+	hq.p.x = PILE_X - 90;
+	// a full pile needs the double jump
+	run(hq, 0.9, (i) => ({ ...HQ_NO_INPUT, right: i < 34, jump: i < 14 || (i > 18 && i < 34) }));
+	run(hq, 1.5);
+	assert.equal(hq.p.ledge, LEDGES.length);
+	assert.ok(hq.p.y < FLOORS[0] - 60);
+	// the pile shrinks (you spent it): you sink with it, then it is gone and you drop
+	hq.pile = 0.5;
+	run(hq, 0.2);
+	assert.ok(Math.abs(hq.p.y - (FLOORS[0] - 12 - 0.5 * 78)) < 1);
+	hq.pile = 0;
+	run(hq, 1);
+	assert.equal(hq.p.y, FLOORS[0]);
+	// no pile without the vault
+	assert.equal(new Hq('workshop').ledgeAt(LEDGES.length), null);
 });

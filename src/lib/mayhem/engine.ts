@@ -1918,10 +1918,12 @@ export class Mayhem {
 	}
 	/** throwing knives you start with and the most you carry (Knife Belt: 2 more of each) */
 	get knivesStart() {
-		return KNIVES_START + (this.skills.has('knives') ? 2 : 0);
+		return KNIVES_START + (this.skills.has('knives') ? 2 : 0) + this.bonusKnives;
 	}
+	/** more knives from the HQ Workshop's Armory upgrade (set by the page right after the level starts) */
+	bonusKnives = 0;
 	get knivesMax() {
-		return KNIVES_MAX + (this.skills.has('knives') ? 2 : 0);
+		return KNIVES_MAX + (this.skills.has('knives') ? 2 : 0) + this.bonusKnives;
 	}
 
 	/** Wall Jump is a skill, and the same wall side can't be kicked off twice in a row (bounce between two walls) */

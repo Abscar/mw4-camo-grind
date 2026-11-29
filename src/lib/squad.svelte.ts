@@ -116,6 +116,7 @@ import { cs2Name } from './data/cs2Skins.ts';
 import { is420 } from './four20.ts';
 import { burgersFrom, cleanMadness, mergeMadness, type MadnessBurgers } from './mayhem/rewards.ts';
 import type { LevelRecord } from './mayhem/levels.ts';
+import { buyBurgerItem, type BurgerBuy } from './mayhem/workshop.ts';
 import { arrange, buyHideout, cleanHideout, mergeHideout, type Hideout, type HideoutBuy, type Spot } from './hideout.ts';
 import { addDuel, bestOfOthers, cleanArcade, mergeArcade, playDuel, recordPlay, ticketsOf, duelsFor, duelOutcome, type ArcadeGame, type ArcadeState, type PlayResult, type Tickets } from './arcade.ts';
 import { buyPrize as arcadeBuy, ownPrizes, PRIZE_BY_ID, type PrizeBuyResult } from './arcade-prizes.ts';
@@ -1246,6 +1247,20 @@ class Squad {
 		writeJson(HIDEOUT_KEY, r.state);
 		this.#schedulePublish();
 		if (id === 'ho-base') void this.#event(t.hideout.boughtEvent);
+		return 'ok';
+	}
+
+	/**
+	 * Buy a burger item for your Abscars Madness HQ (the Workshop's Burgi tab, mayhem/workshop.ts). It's kept with your
+	 * BurgiShop items (`own`, `mhb-…` ids) so it syncs and counts as burgers spent; nothing is worn by it.
+	 */
+	buyMadnessBurger(id: string): BurgerBuy | 'off' {
+		const bank = this.myBank;
+		if (!this.me || !bank) return 'off';
+		const base = this.shop ?? { own: {}, eq: {}, at: 0 };
+		const r = buyBurgerItem(base.own, id, bank.balance);
+		if (r.result !== 'ok') return r.result;
+		this.#saveShop({ ...base, own: r.own, at: Math.max(Math.round(this.serverNow()), base.at + 1) });
 		return 'ok';
 	}
 

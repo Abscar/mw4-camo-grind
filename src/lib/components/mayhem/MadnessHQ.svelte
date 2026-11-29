@@ -12,6 +12,8 @@
 	import type { GunKind } from '#lib/mayhem/guns.ts';
 	import type { GunPic, Look } from '#lib/mayhem/painter.ts';
 	import type { Action } from '#lib/mayhem/controls.ts';
+	import type { WsDeco } from '#lib/mayhem/workshop.ts';
+	import type { HqMate } from '#lib/mayhem/hqWorkshopArt.ts';
 	import { mayhemText as M } from '#lib/i18n/mayhem.ts';
 
 	let {
@@ -25,6 +27,8 @@
 		startAt = 'locker',
 		seen = [],
 		secret = false,
+		deco = null,
+		mates = [],
 		onuse,
 		onseen,
 		onsound
@@ -39,6 +43,10 @@
 		startAt?: RoomId;
 		seen?: string[];
 		secret?: boolean;
+		/** what the Workshop has bought (drawn in the rooms) */
+		deco?: WsDeco | null;
+		/** squad mates hanging out in the HQ */
+		mates?: HqMate[];
 		onuse: (s: Station) => void;
 		onseen?: (seen: RoomId[], secret: boolean) => void;
 		onsound?: (e: HqEvent) => void;
@@ -63,6 +71,11 @@
 			if (grew) seenList = [...seenSet];
 			if (sec) hq.secretFound = true;
 		});
+	});
+	// the vault door and the gold pile follow what the Workshop has bought
+	$effect(() => {
+		hq.vaultOpen = !!deco?.lv.vault;
+		hq.pile = deco?.pile ?? 0;
 	});
 	let room = $state<RoomId>(hq.room);
 	let near = $state<Station | null>(null);
@@ -145,7 +158,9 @@
 			seen: seenSet,
 			stats: { cleared: stats.cleared, total: stats.total, free: stats.free, secret: hq.secretFound },
 			reduce,
-			names: M.hq.rooms
+			names: M.hq.rooms,
+			deco,
+			mates
 		});
 	}
 
@@ -221,7 +236,7 @@
 		if (st?.station) {
 			if (hq.near()?.id === st.id) onuse(st.station);
 			else hq.goTo(st.station);
-		} else hq.target = { x: Math.max(14, Math.min(FLOOR_W[f] - 14, wx)), floor: f, station: null };
+		} else hq.target = { x: Math.max(14, Math.min(hq.rightEdge(f), wx)), floor: f, station: null };
 	}
 
 	function hold(k: keyof HqInput) {

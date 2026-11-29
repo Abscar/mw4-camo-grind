@@ -23,6 +23,13 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[
 	{
+		id: 'madness-workshop',
+		date: '2026-11-29',
+		kind: 'new',
+		title: 'Abscars Madness: the Workshop',
+		text: 'A new HQ room past the helipad: spend your loot on upgrades, looks, pets, a money printer, a gold vault and a $1M statue. Burger stuff too.',
+	},
+	{
 		id: 'widgets-button',
 		date: '2026-11-29',
 		kind: 'update',
