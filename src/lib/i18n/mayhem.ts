@@ -184,12 +184,12 @@ export const mayhemText = {
 		kicker: (no: string) => `Bonus level ${no}`
 	},
 	hq: {
-		rooms: { locker: 'Locker room', war: 'War room', heli: 'Helipad', armory: 'Armory', lab: 'Augment lab', comms: 'Comms room' },
-		icon: { locker: '🪖', war: '🗺', heli: '🚁', armory: '🔫', lab: '🧪', comms: '📡' },
+		rooms: { locker: 'Locker room', war: 'War room', heli: 'Helipad', armory: 'Armory', lab: 'Augment lab', comms: 'Comms room', sim: 'Simulation room' },
+		icon: { locker: '🪖', war: '🗺', heli: '🚁', armory: '🔫', lab: '🧪', comms: '📡', sim: '🧟' },
 		floorName: ['HQ · TOP FLOOR', 'HQ · BASEMENT'],
-		stations: { operator: 'Pick operator', levels: 'Missions', deploy: 'Deploy', gun: 'Guns & parts', skills: 'Skill tree', settings: 'Settings' },
+		stations: { operator: 'Pick operator', levels: 'Missions', deploy: 'Deploy', gun: 'Guns & parts', skills: 'Skill tree', settings: 'Settings', sim: 'Simulations' },
 		deployTo: (name: string) => `Deploy: ${name}`,
-		panel: { operator: 'Locker room', levels: 'War room · Missions', deploy: 'Helipad', gun: 'Armory · Guns & attachments', skills: 'Augment lab · Skill tree', settings: 'Comms room · Settings' },
+		panel: { operator: 'Locker room', levels: 'War room · Missions', deploy: 'Helipad', gun: 'Armory · Guns & attachments', skills: 'Augment lab · Skill tree', settings: 'Comms room · Settings', sim: 'Simulation room' },
 		back: 'Back to HQ',
 		map: 'MAP',
 		mapLabel: 'HQ map: tap a room you have seen to go there',
@@ -201,6 +201,21 @@ export const mayhemText = {
 		ready: 'Ready to go',
 		deployNote: 'Pick another mission at the mission table in the War room.',
 		toMissions: 'Pick another mission'
+	},
+	sim: {
+		intro: 'A holo-deck under the HQ. Pick a simulation and the room builds it around you. Nothing in here is real: no cash, no burgers, no level records. Just you, your gun and whatever the computer throws at you.',
+		zombies: 'Zombie Waves',
+		zombiesText: 'Zombies come from both sides, more and faster every wave. A big brute every 5th wave. One life. Between waves: +25 HP, your gun topped up, and every 3rd wave a gun drops from the ceiling.',
+		start: 'Start simulation',
+		best: (n: number) => (n > 0 ? `Your best: wave ${n}` : 'No run yet'),
+		soon: 'More simulations are being built.',
+		hud: (wave: number, left: number) => (wave > 0 ? `Wave ${wave} · ${left} zombies left` : 'Get ready…'),
+		overKicker: 'Simulation over',
+		overTitle: (n: number) => `You reached wave ${n}`,
+		record: 'NEW RECORD!',
+		again: 'Run it again',
+		kills: 'Zombies killed',
+		toHq: 'Back to HQ'
 	},
 	launch: {
 		label: 'Play Abscars Madness: opens the game full screen',

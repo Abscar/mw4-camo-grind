@@ -6,7 +6,7 @@
  * props, lamps and moving bits (screens, LEDs, rotors, bubbles, radar …). Everything that never moves is drawn once per
  * room into a cache canvas (`roomCache`), so a frame only blits those and draws the moving parts, the player and the light.
  */
-import { CEILS, FLOORS, HQ_W, LADDERS, LEDGES, ROOMS, ROOM_W, SECRET_LEDGE, type Hq, type Room, type RoomId } from './hq.ts';
+import { CEILS, FLOORS, FLOOR_W, HQ_W, LADDERS, LEDGES, ROOMS, ROOM_W, SECRET_LEDGE, roomW, type Hq, type Room, type RoomId } from './hq.ts';
 import type { GunKind } from './guns.ts';
 import { paintFigure, type GunPic, type Look } from './painter.ts';
 
@@ -37,7 +37,8 @@ const TONE: Record<RoomId, [string, string, string]> = {
 	heli: ['#070b1c', '#2a1f3c', '#ffb43a'],
 	armory: ['#2c2620', '#17130f', '#ffb060'],
 	lab: ['#16292b', '#0c1718', '#37e6d0'],
-	comms: ['#1c1b2c', '#0f0e18', '#8a9cff']
+	comms: ['#1c1b2c', '#0f0e18', '#8a9cff'],
+	sim: ['#06101c', '#03070e', '#3cdcff']
 };
 
 /** ceiling lamps: x, which floor, colour, cone half-width at the floor */
@@ -51,8 +52,14 @@ const LAMPS: { x: number; f: 0 | 1; col: string; w: number; room: RoomId }[] = [
 	{ x: 735, f: 1, col: '#37e6d0', w: 150, room: 'lab' },
 	{ x: 892, f: 1, col: '#bff8f0', w: 70, room: 'lab' },
 	{ x: 1220, f: 1, col: '#8a9cff', w: 140, room: 'comms' },
-	{ x: 1090, f: 1, col: '#8a9cff', w: 90, room: 'comms' }
+	{ x: 1090, f: 1, col: '#8a9cff', w: 90, room: 'comms' },
+	{ x: 1620, f: 1, col: '#3cdcff', w: 120, room: 'sim' },
+	{ x: 1920, f: 1, col: '#9ef0ff', w: 170, room: 'sim' },
+	{ x: 2220, f: 1, col: '#3cdcff', w: 120, room: 'sim' }
 ];
+
+/** the walls with a door between rooms, per floor (the basement goes on into the simulation room) */
+const WALLS_AT: Record<0 | 1, number[]> = { 0: [ROOM_W, ROOM_W * 2], 1: [ROOM_W, ROOM_W * 2, HQ_W] };
 
 const rnd = (i: number) => {
 	const r = Math.sin(i * 12.9898 + 78.233) * 43758.5453;
@@ -119,15 +126,16 @@ export function drawHq(c: Ctx, hq: Hq, o: HqDrawOpts) {
 	light(c, t, vis);
 	for (const r of ROOMS) {
 		if (o.seen.has(r.id)) continue;
+		const rw = roomW(r);
 		const top = CEILS[r.floor];
 		const bot = FLOORS[r.floor];
 		if (!vis(r.x0, r.x1, top, bot)) continue;
 		c.fillStyle = 'rgba(2,3,2,0.78)';
-		c.fillRect(r.x0 + 9, r.id === 'heli' ? -40 : top, ROOM_W - 18, bot - (r.id === 'heli' ? -40 : top));
+		c.fillRect(r.x0 + 9, r.id === 'heli' ? -40 : top, rw - 18, bot - (r.id === 'heli' ? -40 : top));
 		c.fillStyle = 'rgba(157,255,46,0.16)';
 		c.font = 'bold 90px sans-serif';
 		c.textAlign = 'center';
-		c.fillText('?', r.x0 + ROOM_W / 2, (top + bot) / 2 + 32);
+		c.fillText('?', r.x0 + rw / 2, (top + bot) / 2 + 32);
 		c.textAlign = 'left';
 	}
 }
@@ -143,6 +151,7 @@ let cacheNames = '';
 const rooms = new Map<RoomId, HTMLCanvasElement>();
 
 function blitRoom(c: Ctx, r: Room, o: HqDrawOpts) {
+	const rw = roomW(r);
 	const k = Math.min(3, Math.max(1, Math.ceil(o.scale * 2) / 2));
 	const nk = JSON.stringify(o.names ?? {});
 	if (k !== cacheK || nk !== cacheNames) {
@@ -154,25 +163,25 @@ function blitRoom(c: Ctx, r: Room, o: HqDrawOpts) {
 	let cv = rooms.get(r.id);
 	if (!cv) {
 		cv = document.createElement('canvas');
-		cv.width = Math.ceil((ROOM_W + PAD * 2) * k);
+		cv.width = Math.ceil((rw + PAD * 2) * k);
 		cv.height = Math.ceil((y1 - y0) * k);
 		const g = cv.getContext('2d');
 		if (g) {
 			g.setTransform(k, 0, 0, k, -(r.x0 - PAD) * k, -y0 * k);
 			g.beginPath();
-			g.rect(r.x0 - PAD, y0, ROOM_W + PAD * 2, y1 - y0);
+			g.rect(r.x0 - PAD, y0, rw + PAD * 2, y1 - y0);
 			g.clip();
 			still(g, o.names ?? {});
 		}
 		rooms.set(r.id, cv);
 	}
-	c.drawImage(cv, r.x0 - PAD, y0, ROOM_W + PAD * 2, y1 - y0);
+	c.drawImage(cv, r.x0 - PAD, y0, rw + PAD * 2, y1 - y0);
 }
 
 function still(c: Ctx, names: Partial<Record<RoomId, string>>) {
 	// rock / earth round the base
 	c.fillStyle = '#0d0e0c';
-	c.fillRect(-60, -60, HQ_W + 120, 700);
+	c.fillRect(-60, -60, FLOOR_W[1] + 120, 700);
 	for (const r of ROOMS) wall(c, r);
 	for (const r of ROOMS) props(c, r);
 	structure(c, names);
@@ -290,6 +299,7 @@ function shade(hex: string, k: number) {
 // walls
 
 function wall(c: Ctx, r: Room) {
+	const rw = roomW(r);
 	const top = r.id === 'heli' ? -40 : CEILS[r.floor];
 	const bot = FLOORS[r.floor];
 	const [a, b] = TONE[r.id];
@@ -297,7 +307,7 @@ function wall(c: Ctx, r: Room) {
 		[0, a],
 		[1, b]
 	]);
-	c.fillRect(r.x0, top, ROOM_W, bot - top);
+	c.fillRect(r.x0, top, rw, bot - top);
 	const x0 = r.x0;
 	const x1 = r.x1;
 	c.lineWidth = 1;
@@ -306,9 +316,9 @@ function wall(c: Ctx, r: Room) {
 			// cinder blocks above, olive paint below
 			for (let y = top, row = 0; y < bot - 58; y += 13, row++) {
 				c.fillStyle = 'rgba(0,0,0,0.28)';
-				c.fillRect(x0, y, ROOM_W, 1);
+				c.fillRect(x0, y, rw, 1);
 				c.fillStyle = 'rgba(255,255,255,0.035)';
-				c.fillRect(x0, y + 1, ROOM_W, 1);
+				c.fillRect(x0, y + 1, rw, 1);
 				for (let x = x0 + (row % 2 ? 17 : 0); x < x1; x += 34) {
 					c.fillStyle = 'rgba(0,0,0,0.25)';
 					c.fillRect(x, y, 1, 13);
@@ -322,11 +332,11 @@ function wall(c: Ctx, r: Room) {
 				[0, '#34412f'],
 				[1, '#222b1f']
 			]);
-			c.fillRect(x0, bot - 58, ROOM_W, 58);
+			c.fillRect(x0, bot - 58, rw, 58);
 			c.fillStyle = '#4a5a40';
-			c.fillRect(x0, bot - 60, ROOM_W, 3);
+			c.fillRect(x0, bot - 60, rw, 3);
 			c.fillStyle = 'rgba(0,0,0,0.3)';
-			c.fillRect(x0, bot - 57, ROOM_W, 2);
+			c.fillRect(x0, bot - 57, rw, 2);
 			break;
 		}
 		case 'war': {
@@ -344,7 +354,7 @@ function wall(c: Ctx, r: Room) {
 				[0, 'rgba(0,0,0,0)'],
 				[1, 'rgba(0,0,0,0.45)']
 			]);
-			c.fillRect(x0, bot - 30, ROOM_W, 30);
+			c.fillRect(x0, bot - 30, rw, 30);
 			break;
 		}
 		case 'heli': {
@@ -355,7 +365,7 @@ function wall(c: Ctx, r: Room) {
 				[0.85, '#2b1d44'],
 				[1, '#5a2a3a']
 			]);
-			c.fillRect(x0, top, ROOM_W, bot - top);
+			c.fillRect(x0, top, rw, bot - top);
 			// moon
 			glow(c, 1386, 34, 60, '#cfd8ff', 0.18);
 			c.fillStyle = '#e6e9f2';
@@ -395,7 +405,7 @@ function wall(c: Ctx, r: Room) {
 				[0, 'rgba(255,120,90,0)'],
 				[1, 'rgba(255,120,90,0.18)']
 			]);
-			c.fillRect(x0, bot - 50, ROOM_W, 50);
+			c.fillRect(x0, bot - 50, rw, 50);
 			// the parapet at the roof's edge
 			c.fillStyle = '#23252c';
 			c.fillRect(1418, bot - 22, 22, 22);
@@ -417,22 +427,22 @@ function wall(c: Ctx, r: Room) {
 				}
 			for (let i = 0; i < 80; i++) {
 				c.fillStyle = `rgba(${rnd(i) > 0.5 ? '255,255,255' : '0,0,0'},0.05)`;
-				c.fillRect(x0 + rnd(i * 3) * ROOM_W, top + rnd(i * 7) * (bot - top), 2 + rnd(i) * 10, 1 + rnd(i * 2) * 3);
+				c.fillRect(x0 + rnd(i * 3) * rw, top + rnd(i * 7) * (bot - top), 2 + rnd(i) * 10, 1 + rnd(i * 2) * 3);
 			}
 			c.fillStyle = 'rgba(0,0,0,0.3)';
 			for (let x = x0 + 120; x < x1; x += 120) c.fillRect(x, top, 1, bot - top);
 			// a painted orange stripe
 			c.fillStyle = '#6a3a14';
-			c.fillRect(x0, bot - 40, ROOM_W, 6);
+			c.fillRect(x0, bot - 40, rw, 6);
 			c.fillStyle = 'rgba(255,160,80,0.25)';
-			c.fillRect(x0, bot - 40, ROOM_W, 1);
+			c.fillRect(x0, bot - 40, rw, 1);
 			break;
 		}
 		case 'lab': {
 			// clean tiles
 			for (let y = top + 2; y < bot; y += 16) {
 				c.fillStyle = 'rgba(0,0,0,0.35)';
-				c.fillRect(x0, y, ROOM_W, 1);
+				c.fillRect(x0, y, rw, 1);
 			}
 			for (let x = x0; x < x1; x += 16) {
 				c.fillStyle = 'rgba(0,0,0,0.3)';
@@ -445,9 +455,9 @@ function wall(c: Ctx, r: Room) {
 						c.fillRect(x + 1, y + 1, 15, 15);
 					}
 			c.fillStyle = '#0a1314';
-			c.fillRect(x0, bot - 22, ROOM_W, 22);
+			c.fillRect(x0, bot - 22, rw, 22);
 			c.fillStyle = 'rgba(55,230,208,0.5)';
-			c.fillRect(x0, bot - 23, ROOM_W, 1.5);
+			c.fillRect(x0, bot - 23, rw, 1.5);
 			break;
 		}
 		case 'comms': {
@@ -467,7 +477,26 @@ function wall(c: Ctx, r: Room) {
 					c.fill();
 				}
 			c.fillStyle = '#121120';
-			c.fillRect(x0, bot - 20, ROOM_W, 20);
+			c.fillRect(x0, bot - 20, rw, 20);
+			break;
+		}
+		case 'sim': {
+			// hard-light panels: a fine cyan grid, bigger panel seams, a dark skirting
+			c.strokeStyle = 'rgba(60,220,255,0.10)';
+			c.beginPath();
+			for (let x = x0; x <= x1; x += 24) (c.moveTo(x + 0.5, top), c.lineTo(x + 0.5, bot - 24));
+			for (let y = top + 24; y < bot - 24; y += 24) (c.moveTo(x0, y + 0.5), c.lineTo(x1, y + 0.5));
+			c.stroke();
+			for (let x = x0 + 96; x < x1; x += 192) {
+				c.fillStyle = 'rgba(0,0,0,0.4)';
+				c.fillRect(x, top, 2, bot - top - 24);
+				c.fillStyle = 'rgba(60,220,255,0.12)';
+				c.fillRect(x + 2, top, 1, bot - top - 24);
+			}
+			c.fillStyle = '#040b14';
+			c.fillRect(x0, bot - 24, rw, 24);
+			c.fillStyle = 'rgba(60,220,255,0.55)';
+			c.fillRect(x0, bot - 25, rw, 1.5);
 			break;
 		}
 	}
@@ -852,6 +881,79 @@ function props(c: Ctx, r: Room) {
 			c.lineWidth = 1;
 			break;
 		}
+		case 'sim': {
+			// the big sign over the room
+			box(c, 1846, 300, 148, 18, '#03101a', '#3cdcff');
+			stencil(c, 'SIMULATION ROOM', 1920, 313, 10, '#9ef0ff', 'center');
+			// two wall screens
+			bezel(c, 1712, 330, 96, 56, '#020a12');
+			stencil(c, 'HOSTILES', 1760, 346, 8, '#3cdcff', 'center');
+			stencil(c, 'UNDEAD', 1760, 364, 12, '#e6ff4a', 'center');
+			bezel(c, 2140, 330, 96, 56, '#020a12');
+			stencil(c, 'MODE', 2188, 346, 8, '#3cdcff', 'center');
+			stencil(c, 'WAVES', 2188, 364, 12, '#9ef0ff', 'center');
+			// catwalks with rails over the pods (their decks are the ledges)
+			for (const lx of [1560, 2160]) {
+				c.fillStyle = '#12303e';
+				c.fillRect(lx, 420, 120, 6);
+				c.fillStyle = '#3cdcff';
+				c.fillRect(lx, 420, 120, 1);
+				c.fillStyle = '#1c4456';
+				c.fillRect(lx, 396, 120, 2);
+				for (let x = lx + 4; x <= lx + 116; x += 16) c.fillRect(x, 396, 2, 24);
+				c.fillRect(lx + 8, 426, 4, bot - 426);
+				c.fillRect(lx + 108, 426, 4, bot - 426);
+			}
+			// stasis pods under the catwalks (what's inside moves: live())
+			for (const px of [1590, 1650, 2190, 2250]) {
+				c.fillStyle = grad(c, 432, bot, [
+					[0, '#1c2a34'],
+					[1, '#0c141a']
+				]);
+				round(c, px - 18, 432, 36, bot - 432, 8);
+				c.fill();
+				c.fillStyle = '#04121c';
+				round(c, px - 13, 438, 26, bot - 446, 6);
+				c.fill();
+				c.fillStyle = '#2c3e4a';
+				c.fillRect(px - 18, bot - 8, 36, 8);
+			}
+			// the holo pad (the zombies on it are live())
+			c.save();
+			c.translate(2050, bot - 2);
+			c.scale(1, 0.18);
+			c.fillStyle = '#0a2230';
+			c.beginPath();
+			c.arc(0, 0, 70, 0, Math.PI * 2);
+			c.fill();
+			c.strokeStyle = '#3cdcff';
+			c.lineWidth = 4;
+			c.stroke();
+			c.lineWidth = 1;
+			c.restore();
+			// emitter in the ceiling
+			c.fillStyle = '#1c2a34';
+			c.fillRect(2026, 298, 48, 10);
+			c.fillStyle = '#3cdcff';
+			c.fillRect(2034, 308, 32, 2);
+			// the control console (the station)
+			c.fillStyle = grad(c, bot - 44, bot, [
+				[0, '#1a3442'],
+				[1, '#0a161e']
+			]);
+			c.beginPath();
+			c.moveTo(1884, bot);
+			c.lineTo(1890, bot - 40);
+			c.lineTo(1950, bot - 40);
+			c.lineTo(1956, bot);
+			c.fill();
+			c.fillStyle = '#3cdcff';
+			c.fillRect(1890, bot - 41, 60, 1.5);
+			bezel(c, 1898, bot - 76, 44, 28, '#02101a');
+			c.fillStyle = '#1a3442';
+			c.fillRect(1918, bot - 48, 4, 8);
+			break;
+		}
 	}
 }
 
@@ -1027,8 +1129,8 @@ function structure(c: Ctx, names: Partial<Record<RoomId, string>>) {
 	// pipes and cable trays under the ceilings
 	pipe(c, 0, 960, CEILS[0] + 4, 7, '#5a5f58');
 	pipe(c, 0, 960, CEILS[0] + 13, 5, '#7a2a1e');
-	pipe(c, 0, HQ_W, CEILS[1] + 3, 7, '#5a5f58');
-	pipe(c, 0, HQ_W, CEILS[1] + 12, 4, '#2a5a7a');
+	pipe(c, 0, FLOOR_W[1], CEILS[1] + 3, 7, '#5a5f58');
+	pipe(c, 0, FLOOR_W[1], CEILS[1] + 12, 4, '#2a5a7a');
 	valve(c, 290, CEILS[0] + 7);
 	valve(c, 640, CEILS[1] + 6);
 	valve(c, 1180, CEILS[1] + 6);
@@ -1036,7 +1138,7 @@ function structure(c: Ctx, names: Partial<Record<RoomId, string>>) {
 	for (const r of ROOMS) floorTop(c, r);
 	// walls between rooms, each with a door and a sign naming the room behind it
 	for (const f of [0, 1] as const)
-		for (const wx of [ROOM_W, ROOM_W * 2]) {
+		for (const wx of WALLS_AT[f]) {
 			const top = f === 0 && wx === 960 ? -40 : CEILS[f];
 			const bot = FLOORS[f];
 			const doorTop = bot - 124;
@@ -1072,7 +1174,7 @@ function structure(c: Ctx, names: Partial<Record<RoomId, string>>) {
 		[1, '#22241f']
 	]);
 	c.fillRect(-60, -40, 70, 640);
-	c.fillRect(HQ_W - 6, CEILS[1] - 34, 66, 420);
+	c.fillRect(FLOOR_W[1] - 6, CEILS[1] - 34, 66, 420);
 }
 function doorSign(c: Ctx, x: number, y: number, text: string, align: 'left' | 'right', f: 0 | 1) {
 	if (!text.trim()) return;
@@ -1112,15 +1214,17 @@ function slab(y0: number, y1: number, c: Ctx) {
 		[0.25, '#2a2c27'],
 		[1, '#191a17']
 	]);
-	c.fillRect(0, y0, HQ_W, y1 - y0);
-	for (let i = 0; i < 260; i++) {
+	const sw = FLOOR_W[1];
+	c.fillRect(0, y0, sw, y1 - y0);
+	for (let i = 0; i < 420; i++) {
 		c.fillStyle = rnd(i + y0) > 0.5 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.18)';
-		c.fillRect(rnd(i * 3 + y0) * HQ_W, y0 + 8 + rnd(i * 5 + y0) * (y1 - y0 - 10), 1.5, 1.5);
+		c.fillRect(rnd(i * 3 + y0) * sw, y0 + 8 + rnd(i * 5 + y0) * (y1 - y0 - 10), 1.5, 1.5);
 	}
 	c.fillStyle = 'rgba(0,0,0,0.35)';
-	for (let x = 0; x < HQ_W; x += 120) c.fillRect(x, y0 + 8, 1, y1 - y0 - 8);
+	for (let x = 0; x < sw; x += 120) c.fillRect(x, y0 + 8, 1, y1 - y0 - 8);
 }
 function floorTop(c: Ctx, r: Room) {
+	const rw = roomW(r);
 	const y = FLOORS[r.floor];
 	const col: Record<RoomId, [string, string]> = {
 		locker: ['#3e4636', '#2a3024'],
@@ -1128,16 +1232,17 @@ function floorTop(c: Ctx, r: Room) {
 		heli: ['#4a4c54', '#2c2e36'],
 		armory: ['#4c463c', '#302b24'],
 		lab: ['#7a8c8c', '#3e4a4a'],
-		comms: ['#2c2a44', '#1c1b2c']
+		comms: ['#2c2a44', '#1c1b2c'],
+		sim: ['#0c2a3a', '#061420']
 	};
 	const [a, b] = col[r.id];
 	c.fillStyle = grad(c, y, y + 8, [
 		[0, a],
 		[1, b]
 	]);
-	c.fillRect(r.x0, y, ROOM_W, 8);
+	c.fillRect(r.x0, y, rw, 8);
 	c.fillStyle = 'rgba(255,255,255,0.12)';
-	c.fillRect(r.x0, y, ROOM_W, 1);
+	c.fillRect(r.x0, y, rw, 1);
 	if (r.id === 'war') {
 		// diamond plate
 		c.fillStyle = 'rgba(255,255,255,0.08)';
@@ -1152,22 +1257,27 @@ function floorTop(c: Ctx, r: Room) {
 		for (let x = r.x0 + 10; x < r.x1; x += 30) c.fillRect(x, y + 3, 14, 1.5);
 	} else if (r.id === 'armory') {
 		c.fillStyle = '#c89a20';
-		c.fillRect(r.x0, y + 5, ROOM_W, 1.5);
+		c.fillRect(r.x0, y + 5, rw, 1.5);
 	} else if (r.id === 'locker') {
 		c.fillStyle = 'rgba(0,0,0,0.2)';
 		for (let x = r.x0; x < r.x1; x += 32) c.fillRect(x, y, 1, 8);
+	} else if (r.id === 'sim') {
+		c.fillStyle = 'rgba(60,220,255,0.35)';
+		for (let x = r.x0; x < r.x1; x += 24) c.fillRect(x, y, 1, 8);
+		c.fillRect(r.x0, y + 4, rw, 1);
 	}
 }
 function vignette(c: Ctx, r: Room) {
+	const rw = roomW(r);
 	const top = r.id === 'heli' ? -40 : CEILS[r.floor];
 	const bot = FLOORS[r.floor];
-	const cx = r.x0 + ROOM_W / 2;
+	const cx = r.x0 + rw / 2;
 	const cy = (top + bot) / 2;
-	const g = c.createRadialGradient(cx, cy, 60, cx, cy, ROOM_W * 0.62);
+	const g = c.createRadialGradient(cx, cy, 60, cx, cy, Math.max(rw * 0.62, (bot - top) * 0.9));
 	g.addColorStop(0, 'rgba(0,0,0,0)');
 	g.addColorStop(1, r.id === 'heli' ? 'rgba(0,0,0,0.25)' : 'rgba(0,0,0,0.5)');
 	c.fillStyle = g;
-	c.fillRect(r.x0, top, ROOM_W, bot - top);
+	c.fillRect(r.x0, top, rw, bot - top);
 	// lamps in the ceiling
 	for (const l of LAMPS)
 		if (l.room === r.id) {
@@ -1179,6 +1289,51 @@ function vignette(c: Ctx, r: Room) {
 			c.fillStyle = l.col;
 			c.fillRect(l.x - 16, y + 24, 32, 2);
 		}
+}
+
+/** a see-through cyan zombie: arms out in front, shambling (the simulation room's holograms) */
+function holoZombie(c: Ctx, x: number, y: number, k: number, face: 1 | -1, t: number, a: number) {
+	c.save();
+	c.translate(x, y);
+	c.scale(k * face, k);
+	c.rotate(Math.sin(t * 2.2) * 0.05);
+	c.strokeStyle = `rgba(120,235,255,${0.8 * a})`;
+	c.fillStyle = `rgba(60,220,255,${0.32 * a})`;
+	c.lineWidth = 3;
+	c.lineCap = 'round';
+	// legs
+	const step = Math.sin(t * 2.2) * 6;
+	c.beginPath();
+	c.moveTo(0, -40);
+	c.lineTo(-4 + step, 0);
+	c.moveTo(0, -40);
+	c.lineTo(5 - step, 0);
+	c.stroke();
+	// body
+	c.beginPath();
+	c.moveTo(-6, -40);
+	c.lineTo(-7, -68);
+	c.lineTo(7, -70);
+	c.lineTo(6, -40);
+	c.closePath();
+	c.fill();
+	c.stroke();
+	// arms reaching forward
+	c.beginPath();
+	c.moveTo(4, -64);
+	c.lineTo(22, -62 + Math.sin(t * 3) * 2);
+	c.moveTo(2, -60);
+	c.lineTo(20, -56 + Math.cos(t * 3) * 2);
+	c.stroke();
+	// head, tipped forward, one glowing eye
+	c.beginPath();
+	c.arc(4, -78, 7, 0, Math.PI * 2);
+	c.fill();
+	c.stroke();
+	c.fillStyle = `rgba(230,255,74,${0.9 * a})`;
+	c.fillRect(7, -80, 2.5, 2);
+	c.lineCap = 'butt';
+	c.restore();
 }
 
 function ladder(c: Ctx, lx: number) {
@@ -1619,6 +1774,68 @@ function live(c: Ctx, r: Room, t: number, o: HqDrawOpts) {
 						c.fillStyle = on2 ? (k === 0 ? '#5dff7a' : k === 1 ? '#8a9cff' : '#ffcf40') : '#1a1a2a';
 						c.fillRect(x0 + w - 8 - k * 5, yy, 2.5, 2);
 					}
+			break;
+		}
+		case 'sim': {
+			c.save();
+			c.globalCompositeOperation = 'lighter';
+			// a scan line sweeping the wall grid
+			const sx = 1440 + ((t * 120) % 960);
+			c.fillStyle = hgrad(c, sx - 40, sx, [
+				[0, 'rgba(60,220,255,0)'],
+				[1, 'rgba(60,220,255,0.16)']
+			]);
+			c.fillRect(sx - 40, CEILS[1] + 20, 40, bot - CEILS[1] - 44);
+			// the projector beam and three hologram zombies shambling on the pad
+			const flick = 0.75 + 0.25 * Math.sin(t * 31) * Math.sin(t * 7);
+			c.fillStyle = grad(c, 310, bot, [
+				[0, `rgba(60,220,255,${0.22 * flick})`],
+				[1, `rgba(60,220,255,${0.04 * flick})`]
+			]);
+			c.beginPath();
+			c.moveTo(2036, 310);
+			c.lineTo(2064, 310);
+			c.lineTo(2118, bot);
+			c.lineTo(1982, bot);
+			c.fill();
+			for (const [k, zx] of [
+				[0, 2016],
+				[1, 2052],
+				[2, 2088]
+			] as const)
+				holoZombie(c, zx + Math.sin(t * 0.8 + k * 2) * 8, bot - 4, k === 1 ? 1 : 0.85, k === 2 ? -1 : 1, t + k * 1.3, flick);
+			// pods: a silhouette in each with glowing eyes, bubbles rising
+			for (const [k, px] of [
+				[0, 1590],
+				[1, 1650],
+				[2, 2190],
+				[3, 2250]
+			] as const) {
+				c.fillStyle = 'rgba(60,220,255,0.10)';
+				c.fillRect(px - 13, 438, 26, bot - 446);
+				holoZombie(c, px - 4, bot - 10, 0.62, k % 2 ? -1 : 1, t * 0.3 + k, 0.55);
+				for (let i = 0; i < 4; i++) {
+					const b = (t * 0.5 + i / 4 + k * 0.17) % 1;
+					c.fillStyle = `rgba(160,240,255,${0.5 * (1 - b)})`;
+					c.beginPath();
+					c.arc(px - 8 + ((i * 37 + k * 11) % 16), bot - 12 - b * 46, 1.2, 0, Math.PI * 2);
+					c.fill();
+				}
+			}
+			// console screen: a wave graph
+			c.strokeStyle = '#3cdcff';
+			c.lineWidth = 1;
+			c.beginPath();
+			for (let x = 0; x <= 40; x += 2) {
+				const y = bot - 62 + Math.sin(x * 0.4 + t * 4) * 5 * Math.sin(t * 0.7 + x * 0.1);
+				if (x === 0) c.moveTo(1900 + x, y);
+				else c.lineTo(1900 + x, y);
+			}
+			c.stroke();
+			// wall screens blink
+			if (Math.sin(t * 2.4) > 0) glow(c, 1760, 358, 30, '#e6ff4a', 0.12);
+			glow(c, 2188, 358, 30, '#3cdcff', 0.08 + 0.06 * Math.sin(t * 3));
+			c.restore();
 			break;
 		}
 	}

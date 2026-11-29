@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-sim-room',
+		date: '2026-11-29',
+		kind: 'new',
+		title: 'Abscars Madness: Simulation room',
+		text: 'A big holo-deck in the HQ basement, past the comms room. First simulation: Zombie Waves. One life, how many waves can you survive?',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-armory-look',
 		date: '2026-11-29',
 		kind: 'update',

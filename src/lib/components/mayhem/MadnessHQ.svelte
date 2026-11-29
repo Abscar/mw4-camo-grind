@@ -7,7 +7,7 @@
 -->
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
-	import { Hq, HQ_NO_INPUT, FLOORS, HQ_W, ROOMS, ROOM_BY_ID, VIEW_H, floorOf, type HqEvent, type HqInput, type RoomId, type Station } from '#lib/mayhem/hq.ts';
+	import { Hq, HQ_NO_INPUT, FLOORS, FLOOR_W, HQ_W, ROOMS, ROOM_BY_ID, VIEW_H, floorOf, type HqEvent, type HqInput, type RoomId, type Station } from '#lib/mayhem/hq.ts';
 	import { drawHq } from '#lib/mayhem/hqRender.ts';
 	import type { GunKind } from '#lib/mayhem/guns.ts';
 	import type { GunPic, Look } from '#lib/mayhem/painter.ts';
@@ -84,7 +84,7 @@
 
 	function camTarget() {
 		const p = hq.p;
-		const tx = Math.max(0, Math.min(HQ_W - viewW, p.x - viewW / 2));
+		const tx = Math.max(0, Math.min(FLOOR_W[floorOf(p.y)] - viewW, p.x - viewW / 2));
 		const ty = Math.max(0, Math.min(VIEW_H, ((p.y - FLOORS[0]) * VIEW_H) / (FLOORS[1] - FLOORS[0])));
 		return { tx, ty };
 	}
@@ -221,7 +221,7 @@
 		if (st?.station) {
 			if (hq.near()?.id === st.id) onuse(st.station);
 			else hq.goTo(st.station);
-		} else hq.target = { x: Math.max(14, Math.min(HQ_W - 14, wx)), floor: f, station: null };
+		} else hq.target = { x: Math.max(14, Math.min(FLOOR_W[f] - 14, wx)), floor: f, station: null };
 	}
 
 	function hold(k: keyof HqInput) {
@@ -278,6 +278,8 @@
 					class:here={room === r.id}
 					class:known
 					data-room={r.id}
+					style:grid-column={Math.floor(r.x0 / 480) + 1}
+					style:grid-row={r.floor + 1}
 					disabled={!known}
 					aria-label={known ? M.hq.travel(M.hq.rooms[r.id], r.station ? M.hq.stations[r.station] : '') : M.hq.unknown}
 					title={known ? M.hq.rooms[r.id] : M.hq.unknown}
@@ -444,7 +446,7 @@
 	}
 	.hq-map-g {
 		display: grid;
-		grid-template-columns: repeat(3, 44px);
+		grid-template-columns: repeat(4, 44px);
 		gap: 7px 6px;
 	}
 	/* doors between rooms and the two ladders, drawn like a map */
@@ -454,7 +456,7 @@
 		position: absolute;
 		pointer-events: none;
 	}
-	.hq-cell:not(:nth-child(3n))::before {
+	.hq-cell:not([data-room='heli']):not([data-room='sim'])::before {
 		left: 100%;
 		top: 50%;
 		width: 7px;

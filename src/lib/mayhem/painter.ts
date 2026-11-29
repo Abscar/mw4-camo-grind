@@ -14,7 +14,7 @@ type Ctx = CanvasRenderingContext2D;
 /** body proportions in world units (the engine's hitboxes use the same numbers) */
 export const RIG = { hip: 44, knee: 22, shoulder: 69, neck: 74, head: 82, headR: 7.6, top: 91 } as const;
 
-export type HeadKind = 'endo' | 'abscar' | 'phil' | 'lars' | 'jeeven' | 'ingman' | 'aw' | 'joker' | 'rookie' | 'sweat' | 'breacher' | 'camper' | 'jugg';
+export type HeadKind = 'endo' | 'abscar' | 'phil' | 'lars' | 'jeeven' | 'ingman' | 'aw' | 'joker' | 'rookie' | 'sweat' | 'breacher' | 'camper' | 'jugg' | 'zombie';
 
 export interface Look {
 	head: HeadKind;
@@ -71,7 +71,9 @@ export const LOOKS: Record<string, Look> = {
 	sweat: { head: 'sweat', skin: '#c8936a', top: '#1a1b1e', vest: '#222428', pouch: '#2a2c30', accent: '#39ff6a', pants: '#1c1d20', knee: '#121314', boot: '#151517', glove: '#1a1a1c' },
 	shotty: { head: 'breacher', skin: '#c8936a', top: '#2a2620', vest: '#6e5a3a', pouch: '#8a7450', accent: '#ffa020', pants: '#2c2620', knee: '#8a7450', boot: '#2a2016', glove: '#2a2420', camo: ['#1e1a16', '#4a3e2c'] },
 	camper: { head: 'camper', skin: '#c8936a', top: '#4f5a2c', vest: '#4f5a2c', pouch: '#5e6634', accent: '#ff2a1a', pants: '#3a4122', knee: '#2a2e1a', boot: '#2e2618', glove: '#2a2e1a', ghillie: ['#5e6a2e', '#7a8a3a', '#3e4720', '#8a7a3a'] },
-	jugg: { head: 'jugg', skin: '#3a3f47', top: '#25282d', vest: '#33373e', pouch: '#3e434a', accent: '#ff2020', pants: '#25282d', knee: '#3e434a', boot: '#1c1e22', glove: '#1c1e22', jugg: true, bulk: 1.35 }
+	jugg: { head: 'jugg', skin: '#3a3f47', top: '#25282d', vest: '#33373e', pouch: '#3e434a', accent: '#ff2020', pants: '#25282d', knee: '#3e434a', boot: '#1c1e22', glove: '#1c1e22', jugg: true, bulk: 1.35 },
+	// the Simulation room's zombies (2026-11-29): grey-green skin, a torn shirt with dried blood, ripped jeans, bare hands
+	zombie: { head: 'zombie', skin: '#8fa47a', top: '#5a5648', vest: '#5a5648', pouch: '#4a4436', accent: '#e6ff4a', pants: '#3a4252', knee: '#2e3442', boot: '#2a241c', glove: '#8fa47a', camo: ['#6a2018', '#3e3a2e'] }
 };
 
 // ---------- colour + shape helpers ----------
@@ -1116,6 +1118,38 @@ function head(c: Ctx, L: Look, p: Pose) {
 			c.beginPath();
 			c.arc(cx + 4, cy - 0.4, 0.7, 0, Math.PI * 2);
 			c.fill();
+			break;
+		}
+		case 'zombie': {
+			headShape(c, cx, cy + 0.4, '#8fa47a', 6.2, 7.4);
+			// patchy hair, a rotten wound on the crown, sunken glowing eyes, a slack jaw with teeth
+			c.fillStyle = '#2a2a1e';
+			for (const [x, y, r] of [[cx - 3.6, cy - 5.4, 2.2], [cx - 0.6, cy - 6.6, 1.8], [cx - 5.2, cy - 2.4, 1.6]] as const) {
+				c.beginPath();
+				c.arc(x, y, r, 0, Math.PI * 2);
+				c.fill();
+			}
+			c.fillStyle = '#6a1e16';
+			c.beginPath();
+			c.ellipse(cx + 1.8, cy - 5.2, 2, 1.2, 0.3, 0, Math.PI * 2);
+			c.fill();
+			c.fillStyle = 'rgba(20,24,12,0.7)';
+			c.beginPath();
+			c.ellipse(cx + 3.4, cy - 1.2, 2.2, 1.8, 0, 0, Math.PI * 2);
+			c.fill();
+			glowDot(c, cx + 3.8, cy - 1.2, 0.9, '#e6ff4a');
+			c.fillStyle = '#2a0e0a';
+			c.beginPath();
+			c.moveTo(cx + 1.6, cy + 3);
+			c.lineTo(cx + 6.2, cy + 2.4);
+			c.lineTo(cx + 5.4, cy + 6.4);
+			c.lineTo(cx + 2.2, cy + 6);
+			c.closePath();
+			c.fill();
+			c.fillStyle = '#e8e2c8';
+			for (const x of [2.4, 3.8, 5.2]) c.fillRect(cx + x, cy + 2.8, 0.8, 1.1);
+			c.fillStyle = '#7a1a12';
+			c.fillRect(cx + 2.6, cy + 6.2, 0.9, 2.4);
 			break;
 		}
 		case 'jugg': {

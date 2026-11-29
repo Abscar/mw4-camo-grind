@@ -20,7 +20,7 @@
 	import { BOOST_T, H, MADNESS_MAX, Mayhem, NO_INPUT, VH, VW, W, type GameEvent, type Input } from '#lib/mayhem/engine.ts';
 	import { gunOf, OUT_WEAPONS, STARTER } from '#lib/mayhem/guns.ts';
 	import { perkOf } from '#lib/mayhem/perks.ts';
-	import { ALL_LEVELS, BONUS, CHAPTERS, chapterOf, LEVEL_BY_ID, LEVELS, levelOpen, pointsOf, secretOf, type Level, type LevelRecord } from '#lib/mayhem/levels.ts';
+	import { ALL_LEVELS, BONUS, CHAPTERS, chapterOf, LEVEL_BY_ID, LEVELS, levelOpen, pointsOf, secretOf, SIM_LEVEL, type Level, type LevelRecord } from '#lib/mayhem/levels.ts';
 	import { addClear, ATT_BY_ID, ATTACHMENTS, buyPart, canBuyPart, cleanArmory, costOf, equipPart, kitStats, nextRankAt, rankOf, SLOTS, takesParts, type Armory, type Mods, type Slot } from '#lib/mayhem/gunsmith.ts';
 	import { bitsOf, difficultyOf, levelMax, levelPay } from '#lib/mayhem/rewards.ts';
 	import { BRANCHES, canBuy, cleanSkills, SKILLS, skillCost, type SkillId } from '#lib/mayhem/skills.ts';
@@ -41,7 +41,7 @@
 
 	const KEY = 'mw4-camo-grind:mayhem';
 	/** `cash` = every dollar ever looted on this device, `spent` = dollars spent on Armory attachments (wallet = cash − spent); `parts` = the old Gun Parts (no longer used) */
-	type Camp = { done?: Record<string, LevelRecord>; skills?: SkillId[]; armory?: unknown; parts?: number; cash?: number; spent?: number; found?: string[] };
+	type Camp = { done?: Record<string, LevelRecord>; skills?: SkillId[]; armory?: unknown; parts?: number; cash?: number; spent?: number; found?: string[]; simBest?: number };
 	type Saved = { op?: SquadOp; gun?: string; mute?: boolean; level?: string; camp?: Camp; settings?: unknown; hq?: { seen?: string[]; secret?: boolean } };
 	function readSaved(): Saved {
 		try {
@@ -162,7 +162,9 @@
 		if (n > 0) setCamp({ cash: looted + n });
 	}
 	/** a level's number: "3", "2-3" in chapter 2, "B1" for a bonus level */
-	const noOf = (l: Level) => (l.bonus ? `B${BONUS.indexOf(l) + 1}` : shortNo(LEVELS.indexOf(l)));
+	const noOf = (l: Level) => (l.sim ? 'SIM' : l.bonus ? `B${BONUS.indexOf(l) + 1}` : shortNo(LEVELS.indexOf(l)));
+	/** the Simulation room's best wave on this device */
+	const simBest = $derived(typeof camp.simBest === 'number' && camp.simBest > 0 ? Math.floor(camp.simBest) : 0);
 	function setCamp(c: Camp) {
 		saved = { ...saved, camp: { ...camp, ...c } };
 		writeSaved(saved);
@@ -244,6 +246,9 @@
 	let station = $state<Station | null>(null);
 	/** where you stand when the HQ opens: the locker room at first, the helipad after a mission */
 	let hqAt = $state<RoomId>('locker');
+	/** the level being played now (the campaign's `level`, or the Simulation room's SIM_LEVEL) */
+	let playing = $state<Level>(LEVELS[0]);
+	let simResult = $state<{ wave: number; kills: number; score: number; record: boolean; best: number } | null>(null);
 	let stBack: HTMLButtonElement | undefined = $state();
 	function openStation(s: Station) {
 		station = s;
@@ -323,6 +328,7 @@
 		driving: false,
 		kills: 0,
 		total: 0,
+		wave: 0,
 		keys: '',
 		nades: 0,
 		knives: 0,
@@ -428,8 +434,11 @@
 	});
 
 	function begin(id: string = levelId) {
-		levelId = id;
-		saved = { ...saved, op, gun: start, level: id };
+		const sim = id === SIM_LEVEL.id;
+		playing = LEVEL_BY_ID.get(id) ?? LEVELS[0];
+		simResult = null;
+		if (!sim) levelId = id;
+		saved = { ...saved, op, gun: start, ...(sim ? {} : { level: id }) };
 		writeSaved(saved);
 		game = new Mayhem(id, start, skills, Date.now(), armory[start] ? kitStats(start, armory[start].eq) : null);
 		game.shortHop = settings.shortHop;
@@ -500,6 +509,7 @@
 		if (e.t === 'hit' && e.mine) hitmark(e.head ? 'head' : 'hit');
 		else if (e.t === 'kill') hitmark('kill');
 		if (e.t === 'complete') setTimeout(finish, 1500);
+		if (e.t === 'simOver') setTimeout(simFinish, 1200);
 		if (e.t === 'cash') bankCash(e.n);
 	}
 
@@ -562,6 +572,18 @@
 		screen = 'done';
 	}
 
+	/** the Simulation room's run is over: show the wave you reached, keep the best */
+	function simFinish() {
+		if (!game || screen !== 'play' || !game.level.sim) return;
+		const g = game;
+		const before = simBest;
+		const record = g.wave > before;
+		if (record) setCamp({ simBest: g.wave });
+		simResult = { wave: g.wave, kills: g.stats.kills, score: g.score, record: record && before > 0, best: Math.max(before, g.wave) };
+		result = null;
+		screen = 'done';
+	}
+
 	function draw() {
 		if (!game || !ctx || !canvas) return;
 		const g = game;
@@ -614,6 +636,7 @@
 			driving: !!g.special?.run,
 			kills: g.stats.kills,
 			total: g.totalEnemies,
+			wave: g.wave,
 			keys: [...g.have].sort().join(','),
 			nades: g.grenades,
 			knives: g.knives,
@@ -821,7 +844,7 @@
 	const short = (n: number) => (n >= 1000 ? `${+(n / 1000).toFixed(1)}k` : String(n));
 	const hpTone = $derived(hud.hp > hud.maxHp * 0.6 ? 'ok' : hud.hp > hud.maxHp * 0.3 ? 'mid' : 'low');
 	const KEY_COL: Record<string, string> = { red: '#ff3b3b', blue: '#3b8bff', yellow: '#ffd23b' };
-	const THEME_NAME = { office: 'Office', diner: 'Diner', warehouse: 'Warehouse', tower: 'Skyscraper', depths: 'The Depths' } as const;
+	const THEME_NAME = { office: 'Office', diner: 'Diner', warehouse: 'Warehouse', tower: 'Skyscraper', depths: 'The Depths', sim: 'Holo-deck' } as const;
 	const chapterName = (n: number) => CHAPTERS.find((c) => c.n === n)?.name ?? '';
 </script>
 
@@ -954,7 +977,7 @@
 				<!-- HUD -->
 				<div class="mh-hud" class:driving={hud.driving} aria-hidden="true">
 					<div class="mh-hud-l">
-						<span class="mh-wave-sm font-head">{noOf(level)}. {level.name}</span>
+						<span class="mh-wave-sm font-head">{noOf(playing)}. {playing.name}</span>
 						<div class="mh-hp" data-tone={hpTone}><i style:width="{(hud.hp / hud.maxHp) * 100}%"></i><span class="num">{hud.hp} HP</span></div>
 						<div class="mh-holk" class:on={hud.holkOn} class:ready={hud.holk >= 20}>
 							<i style:width="{hud.holk}%"></i><span>{M.hud.holk}{#if !touchy && settings.keys.holk[0]}<em> · {keyLabel(settings.keys.holk[0])}</em>{/if}</span>
@@ -974,8 +997,12 @@
 						</div>
 					</div>
 					<div class="mh-hud-c">
-						<span class="mh-wave font-head">{noOf(level)}. {level.name}</span>
-						<span class="mh-left num">{M.hud.kills(hud.kills, hud.total)} · {M.hud.cp(hud.cp, level.checkpoints.length)}</span>
+						<span class="mh-wave font-head">{noOf(playing)}. {playing.name}</span>
+						{#if playing.sim}
+							<span class="mh-left num">{M.sim.hud(hud.wave, hud.total - hud.kills)}</span>
+						{:else}
+							<span class="mh-left num">{M.hud.kills(hud.kills, hud.total)} · {M.hud.cp(hud.cp, playing.checkpoints.length)}</span>
+						{/if}
 					</div>
 					<div class="mh-hud-r">
 						<span class="mh-score num">{fmt(hud.score)}</span>
@@ -989,7 +1016,7 @@
 					</div>
 				</div>
 				{#if hud.hint}<p class="mh-hint" aria-live="polite">{hud.hint}</p>{/if}
-				{#if hud.dead}<p class="mh-respawn font-head" aria-live="polite">{M.respawn}</p>{/if}
+				{#if hud.dead && !playing.sim}<p class="mh-respawn font-head" aria-live="polite">{M.respawn}</p>{/if}
 
 				<div class="mh-tools">
 					<button type="button" class="mh-tool" onclick={() => pause(true)} aria-label={M.pause} title={M.pause}>❚❚</button>
@@ -1032,14 +1059,31 @@
 						<div class="mh-row">
 							<button type="button" class="mh-btn primary" onclick={() => pause(false)}>{M.resume}</button>
 							<button type="button" class="mh-btn" onclick={() => (pauseSettings = true)}>⚙ {M.tabs.settings}</button>
-							<button type="button" class="mh-btn" onclick={() => begin(levelId)}>{M.restart}</button>
-							<button type="button" class="mh-btn" onclick={() => toMenu()}>{M.menu}</button>
+							<button type="button" class="mh-btn" onclick={() => begin(playing.id)}>{M.restart}</button>
+							<button type="button" class="mh-btn" onclick={() => toMenu(playing.sim ? 'sim' : undefined)}>{M.menu}</button>
 						</div>
 						{/if}
 					</div>
 				{/if}
 			{/if}
 
+			{#if screen === 'done' && simResult}
+				{@const sr = simResult}
+				<div class="mh-cover over sim">
+					<p class="mh-cover-k font-head">{M.sim.overKicker}</p>
+					<p class="mh-cover-t font-head sim">{M.sim.overTitle(sr.wave)}</p>
+					{#if sr.record}<p class="mh-newbest font-head">{M.sim.record}</p>{/if}
+					<p class="mh-cover-s">{M.sim.best(sr.best)}</p>
+					<dl class="mh-stats">
+						<div><dt>{M.sim.kills}</dt><dd class="num">{sr.kills}</dd></div>
+						<div><dt>{M.done.score}</dt><dd class="num">{fmt(sr.score)}</dd></div>
+					</dl>
+					<div class="mh-row">
+						<button type="button" class="mh-btn primary" onclick={() => begin(SIM_LEVEL.id)}>{M.sim.again}</button>
+						<button type="button" class="mh-btn" onclick={() => toMenu('sim')}>{M.sim.toHq}</button>
+					</div>
+				</div>
+			{/if}
 			{#if screen === 'done' && secretResult}
 				{@const sr = secretResult}
 				<div class="mh-cover over secret">
@@ -1247,6 +1291,15 @@
 					</dl>
 					<p class="mh-note">{M.touchHint}</p>
 				</div>
+			{:else if station === 'sim'}
+				<p class="mh-note">{M.sim.intro}</p>
+				<div class="mh-sim-card">
+					<p class="mh-sim-t font-head">🧟 {M.sim.zombies}</p>
+					<p class="mh-sim-x">{M.sim.zombiesText}</p>
+					<p class="mh-sim-best num">{M.sim.best(simBest)}</p>
+					<button type="button" class="mh-btn primary" onclick={() => begin(SIM_LEVEL.id)}>{M.sim.start}</button>
+				</div>
+				<p class="mh-note">{M.sim.soon}</p>
 			{:else if station === 'operator'}
 				<div class="mh-box">
 					<h3 class="mh-h3 font-head">{M.pickOp}</h3>
@@ -2078,6 +2131,41 @@
 	.mh-gc[data-camo='orionReforged'] {
 		color: #c9a0ff;
 		opacity: 1;
+	}
+	.mh-sim-card {
+		display: grid;
+		gap: 8px;
+		justify-items: start;
+		margin: 10px 0;
+		padding: 14px 16px;
+		border-radius: 12px;
+		border: 1px solid rgba(60, 220, 255, 0.55);
+		background:
+			repeating-linear-gradient(0deg, rgba(60, 220, 255, 0.06) 0 1px, transparent 1px 24px),
+			repeating-linear-gradient(90deg, rgba(60, 220, 255, 0.06) 0 1px, transparent 1px 24px),
+			#05101a;
+		box-shadow: 0 0 18px rgba(60, 220, 255, 0.18);
+	}
+	.mh-sim-t {
+		margin: 0;
+		font-size: 20px;
+		color: #9ef0ff;
+		text-shadow: 0 0 10px rgba(60, 220, 255, 0.6);
+	}
+	.mh-sim-x {
+		margin: 0;
+		font-size: 14px;
+		line-height: 1.45;
+		color: #cfe9f2;
+	}
+	.mh-sim-best {
+		margin: 0;
+		font-size: 13px;
+		color: #e6ff4a;
+	}
+	.mh-cover-t.sim {
+		color: #9ef0ff;
+		text-shadow: 0 0 14px rgba(60, 220, 255, 0.7);
 	}
 	.mh-note {
 		margin-top: 8px;

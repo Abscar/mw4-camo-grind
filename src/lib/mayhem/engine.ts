@@ -152,7 +152,7 @@ export interface Arena {
 	platforms: Platform[];
 }
 
-export type EnemyKind = 'random' | 'sweat' | 'shotty' | 'camper' | 'jugg';
+export type EnemyKind = 'random' | 'sweat' | 'shotty' | 'camper' | 'jugg' | 'zombie';
 
 export interface Held {
 	id: string;
@@ -203,6 +203,8 @@ export interface Fighter {
 	home: number;
 	pause: number;
 	zone?: string;
+	/** a per-fighter walking speed multiplier (the Simulation room's runner zombies) */
+	spd?: number;
 	// player moves
 	jumps: number;
 	dashT: number;
@@ -470,6 +472,7 @@ export type GameEvent =
 	| { t: 'land'; hard: boolean }
 	| { t: 'step' }
 	| { t: 'complete' }
+	| { t: 'simOver'; wave: number }
 	| { t: 'respawn' }
 	| { t: 'dead' };
 
@@ -508,7 +511,7 @@ export function rng(seed: number) {
 }
 
 /** loot cash per kill (low, high) before headshot ×1.5 / takedown + knife kill ×2 */
-export const CASH: Record<EnemyKind, [number, number]> = { random: [10, 25], sweat: [20, 40], shotty: [25, 45], camper: [30, 55], jugg: [200, 300] };
+export const CASH: Record<EnemyKind, [number, number]> = { random: [10, 25], sweat: [20, 40], shotty: [25, 45], camper: [30, 55], jugg: [200, 300], zombie: [0, 0] };
 /** seconds a cash bundle lies before it fades; how close it starts sliding to you */
 const CASH_LIFE = 25;
 const CASH_PULL = 110;
@@ -518,7 +521,9 @@ const ENEMY: Record<EnemyKind, { hp: number; speed: number; range: number; kinds
 	sweat: { hp: 80, speed: 0.95, range: 300, kinds: ['smg', 'ar', 'ar', 'smg'], dmg: 0.2, scale: 1, score: 150 },
 	shotty: { hp: 95, speed: 0.9, range: 130, kinds: ['shotgun'], dmg: 0.24, scale: 1, score: 175 },
 	camper: { hp: 60, speed: 0.6, range: 520, kinds: ['sniper', 'marksman'], dmg: 0.28, scale: 1, score: 200 },
-	jugg: { hp: 650, speed: 0.55, range: 300, kinds: ['lmg'], dmg: 0.18, scale: 1.3, score: 1500 }
+	jugg: { hp: 650, speed: 0.55, range: 300, kinds: ['lmg'], dmg: 0.18, scale: 1.3, score: 1500 },
+	// the Simulation room's zombies (SIM_LEVEL): no gun, they shamble at you and bite (a punch)
+	zombie: { hp: 55, speed: 0.42, range: 30, kinds: [null], dmg: 0, scale: 1, score: 80 }
 };
 
 const TAGS: Record<EnemyKind, string[]> = {
@@ -526,7 +531,8 @@ const TAGS: Record<EnemyKind, string[]> = {
 	sweat: ['TTV_sweatlord', 'tryhard_tim', 'meta_slave', 'sweaty_steve', 'YT_clipfarm', 'cracked_kev'],
 	shotty: ['shotty_sam', 'corner_kid', 'doorway_dan', 'one_pump'],
 	camper: ['camper_dad', 'bush_wookie', 'tent_tony', 'headglitch'],
-	jugg: ['THE JUGGERNAUT', 'BIG RANDOM', 'MEGA SWEAT']
+	jugg: ['THE JUGGERNAUT', 'BIG RANDOM', 'MEGA SWEAT'],
+	zombie: ['ZOMBIE', 'WALKER', 'SIM-Z', 'BRAINS', 'ROTTER', 'GROANER']
 };
 
 export interface Stats {
@@ -616,9 +622,11 @@ export class Mayhem {
 	#label = '';
 	/** the camera's top-left corner in the world */
 	cam = { x: 0, y: H - VH };
-	/** kept for render.ts / older code: there are no waves any more */
+	/** the Simulation room (SIM_LEVEL): the wave you're on, zombies still to come in it, the pause before the next one */
 	wave = 0;
 	toSpawn = 0;
+	waveT = 0;
+	#spawnT = 0;
 	totalEnemies: number;
 	deaths = 0;
 	time = 0;
@@ -701,6 +709,7 @@ export class Mayhem {
 		this.cam.y = Math.max(this.top, Math.min(H - VH, sy - 60 - VH * 0.55));
 		this.kit.place();
 		this.popups.push({ x: 0, y: 0, text: L.name.toUpperCase(), t: 0, tone: 'wave', screen: true });
+		if (L.sim) this.waveT = 2.5;
 	}
 
 	// --- for gadgets.ts ---
@@ -973,6 +982,7 @@ export class Mayhem {
 		this.#puzzles(dt);
 		this.#world(wdt, pdt);
 		this.kit.world(wdt);
+		if (this.level.sim) this.#sim(wdt);
 		this.#camera(dt, inp);
 
 		if (this.comboT > 0) {
@@ -983,8 +993,79 @@ export class Mayhem {
 		// back to the last checkpoint after a death
 		if (this.player.hp <= 0) {
 			this.respawnT -= dt;
-			if (this.respawnT <= 0) this.#respawn();
+			if (this.respawnT <= 0) {
+				// the Simulation room: one life, the run ends here
+				if (this.level.sim) {
+					this.over = true;
+					this.events.push({ t: 'simOver', wave: this.wave });
+				} else this.#respawn();
+			}
 		}
+	}
+
+	/**
+	 * The Simulation room's waves: wave n sends 4 + 2n zombies (max 40), a few at a time from both sides, faster and
+	 * tougher each wave, some of them runners; every 5th wave a big brute too. When a wave is cleared: a short break,
+	 * +25 HP, the held gun topped up, and every 3rd wave a gun drops from the ceiling.
+	 */
+	#sim(dt: number) {
+		const p = this.player;
+		if (p.hp <= 0) return;
+		const alive = this.enemies.length;
+		if (this.toSpawn <= 0 && alive === 0) {
+			if (this.wave > 0 && this.waveT <= 0) {
+				// cleared
+				this.waveT = 4;
+				this.score += this.wave * 250;
+				p.hp = Math.min(p.maxHp, p.hp + 25);
+				if (p.held) {
+					const g = this.statsOf(p.held);
+					if (g.kind !== 'melee') p.held.ammo = Math.max(p.held.ammo, this.#mag(g));
+				}
+				if (this.wave % 3 === 0) {
+					const kinds: GunKind[] = ['shotgun', 'ar', 'lmg', 'smg', 'launcher', 'marksman'];
+					const kind = kinds[Math.floor(this.r() * kinds.length)];
+					const list = weaponsOfKind(kind);
+					const w = list[Math.floor(this.r() * list.length)] ?? OUT_WEAPONS[0];
+					const x = Math.max(80, Math.min(this.w - 80, p.x + (this.r() < 0.5 ? -160 : 160)));
+					this.pickups.push({ uid: this.uid++, x, y: 60, vx: 0, vy: 0, gun: { id: w.id, ammo: this.#mag(gunOf(w.id)) }, heal: 0, life: 1e9, spin: 6, onGround: false });
+				}
+				this.pickups.push({ uid: this.uid++, x: Math.max(80, Math.min(this.w - 80, p.x - 120 + this.r() * 240)), y: 60, vx: 0, vy: 0, gun: null, heal: 30, life: 30, spin: 0, onGround: false });
+				this.events.push({ t: 'clear', n: this.wave });
+				this.popups.push({ x: 0, y: 0, text: `WAVE ${this.wave} SURVIVED`, t: 0, tone: 'combo', screen: true });
+				return;
+			}
+			this.waveT -= dt;
+			if (this.waveT > 0) return;
+			this.wave++;
+			this.toSpawn = Math.min(40, 4 + this.wave * 2) + (this.wave % 5 === 0 ? 1 : 0);
+			this.totalEnemies += this.toSpawn;
+			this.#spawnT = 0.4;
+			this.events.push({ t: 'wave', n: this.wave });
+			this.popups.push({ x: 0, y: 0, text: `WAVE ${this.wave}`, t: 0, tone: 'wave', screen: true });
+			return;
+		}
+		if (this.toSpawn <= 0) return;
+		this.#spawnT -= dt;
+		if (this.#spawnT > 0 || alive >= Math.min(16, 5 + this.wave)) return;
+		this.#spawnT = Math.max(0.3, 1.3 - this.wave * 0.07) * (0.6 + this.r() * 0.8);
+		// from a side, just off screen (inside the arena)
+		const left = this.r() < 0.5;
+		const x = left ? Math.max(20, this.cam.x - 30) : Math.min(this.w - 20, this.cam.x + VW + 30);
+		this.#spawn('zombie', x, FLOOR, undefined, 'none');
+		const z = this.enemies[this.enemies.length - 1];
+		this.toSpawn--;
+		z.asleep = false;
+		z.react = 0.2 + this.r() * 0.4;
+		z.facing = left ? 1 : -1;
+		z.hp = z.maxHp = Math.round(55 + this.wave * 7);
+		const brute = this.wave % 5 === 0 && this.toSpawn === 0;
+		if (brute) {
+			z.hp = z.maxHp = 400 + this.wave * 40;
+			z.scale = 1.4;
+			z.spd = 0.8;
+			z.tag = 'BRUTE';
+		} else z.spd = this.r() < Math.min(0.45, 0.05 + this.wave * 0.04) ? 1.9 : 0.8 + this.r() * 0.4 + this.wave * 0.02;
 	}
 
 	#respawn() {
@@ -1726,7 +1807,8 @@ export class Mayhem {
 
 	#punch(f: Fighter) {
 		f.cool = 0.32;
-		if (this.#melee(f, 40, f.player ? 34 : 10, 320, 46)) this.events.push({ t: 'punch' });
+		const dmg = f.player ? 34 : f.kind === 'zombie' ? Math.round(9 * f.scale * f.scale) : 10;
+		if (this.#melee(f, 40, dmg, 320, 46)) this.events.push({ t: 'punch' });
 	}
 
 	#slash(f: Fighter, g: GunStats) {
@@ -1786,7 +1868,8 @@ export class Mayhem {
 		// walking (campers hold their spot)
 		let move = 0;
 		if (e.stun <= 0 && pAlive && e.kind !== 'camper') {
-			if (!e.held) {
+			if (e.kind === 'zombie') move = dist > 22 ? Math.sign(dx) : 0;
+			else if (!e.held) {
 				const gun = this.pickups.find((k) => k.gun && k.heal >= 0 && Math.abs(k.x - e.x) < 220 && Math.abs(k.y - e.y) < 60 && k.onGround);
 				if (gun && dist > 90) move = Math.sign(gun.x - e.x);
 				else move = dist > 26 ? Math.sign(dx) : 0;
@@ -1810,7 +1893,7 @@ export class Mayhem {
 				} else if (e.onGround && p.y > e.y + 50 && e.y < FLOOR - 1) e.drop = 0.25;
 			}
 		}
-		const sp = RUN * spec.speed * (g?.weight ?? 1);
+		const sp = RUN * spec.speed * (g?.weight ?? 1) * (e.spd ?? 1);
 		const acc = e.onGround ? 1700 : 900;
 		if (e.stun <= 0) e.vx += Math.max(-acc * dt, Math.min(acc * dt, move * sp - e.vx));
 
@@ -2345,7 +2428,7 @@ export class Mayhem {
 		// the exit
 		const ey = this.level.exitY;
 		const atExit = ey === undefined ? p.x >= this.level.exit : p.x >= this.level.exit - 6 && p.x <= this.level.exit + 54 && Math.abs(p.y - ey) < 4;
-		if (!this.complete && atExit && p.onGround) {
+		if (!this.complete && atExit && p.onGround && !this.level.sim) {
 			this.complete = true;
 			this.over = true;
 			p.vx = 0;
@@ -2459,7 +2542,7 @@ export class Mayhem {
 		if (this.combo >= 2) this.popups.push({ x: f.x, y: f.y - 124 * f.scale, text: `×${mult} COMBO`, t: 0, tone: 'combo' });
 		this.events.push({ t: 'kill', head });
 		this.#fillMadness(f, head, !!label);
-		this.#dropCash(f, head, !!label);
+		if (!this.level.sim) this.#dropCash(f, head, !!label);
 		this.kit.onKill(f);
 		if (this.r() < (f.kind === 'jugg' ? 1 : 0.12)) this.pickups.push({ uid: this.uid++, x: f.x, y: f.y - 40, vx: 0, vy: -300, gun: null, heal: f.kind === 'jugg' ? 60 : 30, life: 20, spin: 0, onGround: false });
 	}

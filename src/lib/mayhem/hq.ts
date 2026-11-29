@@ -8,14 +8,20 @@
 
 /** the HQ is 3 rooms wide and 2 floors tall; the camera shows one floor (VIEW_H tall) */
 export const HQ_W = 1440;
+/**
+ * The basement goes on past the comms room into the big Simulation room (2026-11-29, the user: "lägg till simulation
+ * room … se till att det är ett stort simulationsrum"): two rooms wide. FLOOR_W = how far each floor reaches.
+ */
+export const SIM_W = 960;
+export const FLOOR_W = [HQ_W, HQ_W + SIM_W] as const;
 export const ROOM_W = 480;
 /** feet height of the two floors, and their ceilings */
 export const FLOORS = [250, 500] as const;
 export const CEILS = [20, 282] as const;
 export const VIEW_H = 270;
 
-export type Station = 'operator' | 'levels' | 'deploy' | 'gun' | 'skills' | 'settings';
-export type RoomId = 'locker' | 'war' | 'heli' | 'armory' | 'lab' | 'comms';
+export type Station = 'operator' | 'levels' | 'deploy' | 'gun' | 'skills' | 'settings' | 'sim';
+export type RoomId = 'locker' | 'war' | 'heli' | 'armory' | 'lab' | 'comms' | 'sim';
 
 export interface Room {
 	id: RoomId;
@@ -33,8 +39,10 @@ export const ROOMS: Room[] = [
 	{ id: 'heli', floor: 0, x0: 960, x1: 1440, station: 'deploy', sx: 1250 },
 	{ id: 'armory', floor: 1, x0: 0, x1: 480, station: 'gun', sx: 230 },
 	{ id: 'lab', floor: 1, x0: 480, x1: 960, station: 'skills', sx: 735 },
-	{ id: 'comms', floor: 1, x0: 960, x1: 1440, station: 'settings', sx: 1220 }
+	{ id: 'comms', floor: 1, x0: 960, x1: 1440, station: 'settings', sx: 1220 },
+	{ id: 'sim', floor: 1, x0: 1440, x1: 2400, station: 'sim', sx: 1920 }
 ];
+export const roomW = (r: Room) => r.x1 - r.x0;
 export const ROOM_BY_ID = new Map(ROOMS.map((r) => [r.id, r]));
 
 /** ladders between the floors (x of the middle) */
@@ -51,7 +59,9 @@ export const LEDGES: Ledge[] = [
 	{ x: 880, y: 140, w: 64 }, // a high vent ledge only a double jump reaches (the secret stash)
 	{ x: 290, y: 452, w: 74 }, // ammo crates
 	{ x: 842, y: 432, w: 96 }, // the lab catwalk
-	{ x: 1330, y: 448, w: 70 } // the comms server rack
+	{ x: 1330, y: 448, w: 70 }, // the comms server rack
+	{ x: 1560, y: 420, w: 120 }, // the simulation room's observation walkways
+	{ x: 2160, y: 420, w: 120 }
 ];
 /** the secret: standing on the vent ledge opens the hidden stash (an easter egg, nothing to win) */
 export const SECRET_LEDGE = 2;
@@ -100,7 +110,7 @@ export interface Walker {
 export const floorOf = (y: number): 0 | 1 => (y > FLOORS[0] + 10 ? 1 : 0);
 export function roomAt(x: number, y: number): Room {
 	const f = floorOf(y);
-	return ROOMS.find((r) => r.floor === f && x >= r.x0 && x < r.x1) ?? ROOMS[f * 3];
+	return ROOMS.find((r) => r.floor === f && x >= r.x0 && x < r.x1) ?? ROOMS[f * 3 + (x >= HQ_W ? 3 : 0)] ?? ROOMS[f * 3];
 }
 
 export class Hq {
@@ -256,7 +266,7 @@ export class Hq {
 		// move + land
 		const py = p.y;
 		if (!p.onGround) p.vy = Math.min(900, p.vy + GRAV * (p.vy < 0 && !inp.jump && !this.target ? 1.8 : 1) * dt);
-		p.x = Math.max(14, Math.min(HQ_W - 14, p.x + p.vx * dt));
+		p.x = Math.max(14, Math.min(FLOOR_W[floorOf(p.y)] - 14, p.x + p.vx * dt));
 		if (!p.onGround) {
 			p.y += p.vy * dt;
 			const f = floorOf(py);

@@ -11,7 +11,7 @@ import type { EnemyKind } from './engine.ts';
 import type { GunKind } from './guns.ts';
 
 export const FLOOR = 500;
-export type Theme = 'office' | 'diner' | 'warehouse' | 'tower' | 'depths';
+export type Theme = 'office' | 'diner' | 'warehouse' | 'tower' | 'depths' | 'sim';
 export type KeyColour = 'red' | 'blue' | 'yellow';
 
 export interface Block {
@@ -76,6 +76,8 @@ export interface Level {
 	secret?: { x: number; y: number; to: string };
 	/** a bonus level: not in the campaign order, opens when its secret entrance is found */
 	bonus?: true;
+	/** the HQ's Simulation room: no exit, endless waves of zombies until you die (engine.ts #sim) */
+	sim?: true;
 }
 
 // ---------- helpers ----------
@@ -634,7 +636,24 @@ export const BONUS: Level[] = [
 ];
 /** every level, campaign and bonus */
 export const ALL_LEVELS = [...LEVELS, ...BONUS];
-export const LEVEL_BY_ID = new Map(ALL_LEVELS.map((l) => [l.id, l]));
+
+/**
+ * The HQ's Simulation room (2026-11-29, the user: "lägg till simulation room … simulera waves av zombies"): a holo
+ * arena with no exit. Zombies come in waves from both sides until you die; the best wave is kept per device. Not a
+ * campaign level (no records, points or burgers), so it's not in ALL_LEVELS. Never change its id.
+ */
+export const SIM_LEVEL: Level = lvl({
+	id: 'sim-zombies',
+	name: 'Zombie Waves',
+	theme: 'sim',
+	w: 1600,
+	sim: true,
+	hint: 'SIMULATION: zombies come from both sides. Survive as many waves as you can.',
+	start: 800,
+	exit: -9999,
+	platforms: [{ x: 230, y: 370, w: 220 }, { x: 690, y: 290, w: 220 }, { x: 1150, y: 370, w: 220 }]
+});
+export const LEVEL_BY_ID = new Map([...ALL_LEVELS, SIM_LEVEL].map((l) => [l.id, l]));
 /** the campaign level that hides a bonus level's entrance */
 export const secretOf = (bonusId: string) => LEVELS.find((l) => l.secret?.to === bonusId) ?? null;
 

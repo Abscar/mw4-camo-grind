@@ -13,9 +13,9 @@ const run = (hq, secs, inp = HQ_NO_INPUT) => {
 	return ev;
 };
 
-test('six rooms, one station each, the stations inside their rooms and clear of the ladders', () => {
-	assert.equal(ROOMS.length, 6);
-	assert.deepEqual(ROOMS.map((r) => r.station).sort(), ['deploy', 'gun', 'levels', 'operator', 'settings', 'skills']);
+test('seven rooms, one station each, the stations inside their rooms and clear of the ladders', () => {
+	assert.equal(ROOMS.length, 7);
+	assert.deepEqual(ROOMS.map((r) => r.station).sort(), ['deploy', 'gun', 'levels', 'operator', 'settings', 'sim', 'skills']);
 	for (const r of ROOMS) {
 		assert.ok(r.sx > r.x0 + 40 && r.sx < r.x1 - 40, r.id);
 		for (const lx of LADDERS) assert.ok(Math.abs(lx - r.sx) > 100, `${r.id} too near a ladder`);
@@ -117,4 +117,21 @@ test('the walls of the HQ hold you in', () => {
 	hq.teleport('heli');
 	run(hq, 6, { ...HQ_NO_INPUT, right: true });
 	assert.ok(hq.p.x <= HQ_W - 14);
+});
+
+test('the basement goes on into the big simulation room; the top floor stops at the helipad wall', () => {
+	const hq = new Hq('comms');
+	run(hq, 9, { ...HQ_NO_INPUT, right: true });
+	assert.equal(hq.room, 'sim');
+	assert.ok(hq.p.x > HQ_W + 600);
+	const sim = ROOMS.find((r) => r.id === 'sim');
+	assert.ok(sim.x1 - sim.x0 >= 2 * (HQ_W / 3), 'the simulation room is big');
+	const top = new Hq('heli');
+	run(top, 6, { ...HQ_NO_INPUT, right: true });
+	assert.equal(top.room, 'heli');
+	assert.ok(top.p.x <= HQ_W - 14);
+	const go = new Hq('locker');
+	go.goTo('sim');
+	const ev = run(go, 25);
+	assert.ok(ev.some((e) => e.t === 'arrive' && e.station === 'sim'));
 });

@@ -174,6 +174,67 @@ function drawWarehouse(c: Ctx) {
 	}
 }
 
+/** the HQ's Simulation room: a dark holo-deck with a glowing grid (2026-11-29) */
+function drawSim(c: Ctx) {
+	const g = c.createLinearGradient(0, 0, 0, FLOOR);
+	g.addColorStop(0, '#04070e');
+	g.addColorStop(1, '#0a1626');
+	c.fillStyle = g;
+	c.fillRect(0, 0, W, H);
+	// wall grid
+	c.strokeStyle = 'rgba(60,220,255,0.16)';
+	c.lineWidth = 1;
+	c.beginPath();
+	for (let x = 0; x <= W; x += 48) {
+		c.moveTo(x + 0.5, 34);
+		c.lineTo(x + 0.5, FLOOR);
+	}
+	for (let y = 58; y < FLOOR; y += 48) {
+		c.moveTo(0, y + 0.5);
+		c.lineTo(W, y + 0.5);
+	}
+	c.stroke();
+	// big panel seams + light strips
+	for (let x = 0; x < W; x += 240) {
+		c.fillStyle = 'rgba(0,0,0,0.45)';
+		c.fillRect(x, 34, 3, FLOOR - 34);
+		const ls = c.createLinearGradient(0, 60, 0, FLOOR - 40);
+		ls.addColorStop(0, 'rgba(60,220,255,0)');
+		ls.addColorStop(0.5, 'rgba(60,220,255,0.35)');
+		ls.addColorStop(1, 'rgba(60,220,255,0)');
+		c.fillStyle = ls;
+		c.fillRect(x + 118, 60, 3, FLOOR - 100);
+	}
+	c.save();
+	c.font = '900 26px Bahnschrift, Arial Black, sans-serif';
+	c.textAlign = 'center';
+	c.shadowColor = '#3cdcff';
+	c.shadowBlur = 16;
+	c.fillStyle = 'rgba(170,240,255,0.55)';
+	c.fillText('SIMULATION ACTIVE', W / 2, 92);
+	c.font = '700 11px Bahnschrift, Arial, sans-serif';
+	c.fillStyle = 'rgba(120,220,255,0.45)';
+	c.fillText('ABSCAR HQ // HOLO-DECK 01 // HOSTILES: UNDEAD', W / 2, 112);
+	c.restore();
+	ceiling(c, '#05090f', '#9ef0ff');
+	// floor: a glowing perspective grid
+	c.fillStyle = '#061018';
+	c.fillRect(0, FLOOR, W, H - FLOOR);
+	c.strokeStyle = 'rgba(60,220,255,0.28)';
+	c.beginPath();
+	for (let x = -W; x <= W * 2; x += 60) {
+		c.moveTo(W / 2 + (x - W / 2) * 0.35, FLOOR);
+		c.lineTo(x, H);
+	}
+	for (let y = FLOOR + 6, k = 6; y < H; k *= 1.5, y = FLOOR + k) {
+		c.moveTo(0, y + 0.5);
+		c.lineTo(W, y + 0.5);
+	}
+	c.stroke();
+	c.fillStyle = '#3cdcff';
+	c.fillRect(0, FLOOR, W, 2);
+}
+
 // ---------- chapter 2 arenas: a tile UH tall that repeats upwards (the base picture uses it too) ----------
 const UH = 480;
 
@@ -333,6 +394,7 @@ function background(a: Arena, scale: number): HTMLCanvasElement {
 	if (a.id === 'office') drawOffice(c);
 	else if (a.id === 'diner') drawDiner(c);
 	else if (a.id === 'warehouse') drawWarehouse(c);
+	else if (a.id === 'sim') drawSim(c);
 	else drawTall(c, a.id);
 	// less flat: a haze that thickens towards the back wall, a sheen on the floor, film grain, darker corners
 	const haze = c.createLinearGradient(0, 0, 0, FLOOR);
@@ -397,6 +459,19 @@ function platform(c: Ctx, theme: Arena['id'], p: Platform) {
 		c.fillRect(p.x, p.y + 18, p.w, 5);
 		c.fillStyle = 'rgba(0,0,0,0.45)';
 		for (let x = p.x + 8; x < p.x + p.w - 4; x += 18) c.fillRect(x, p.y + 10, 3, 3);
+	} else if (theme === 'sim') {
+		// a hard-light platform
+		const g = c.createLinearGradient(0, p.y, 0, p.y + 46);
+		g.addColorStop(0, 'rgba(60,220,255,0.22)');
+		g.addColorStop(1, 'rgba(60,220,255,0)');
+		c.fillStyle = g;
+		c.fillRect(p.x, p.y + 8, p.w, 38);
+		c.fillStyle = 'rgba(20,60,80,0.85)';
+		c.fillRect(p.x, p.y, p.w, 8);
+		c.fillStyle = '#9ef0ff';
+		c.fillRect(p.x, p.y, p.w, 2);
+		c.fillStyle = 'rgba(158,240,255,0.5)';
+		for (let x = p.x + 10; x < p.x + p.w - 6; x += 20) c.fillRect(x, p.y + 4, 8, 1.5);
 	} else if (theme === 'depths') {
 		// a rusty grate with a green glow under it
 		const g = c.createLinearGradient(0, p.y, 0, p.y + 40);
