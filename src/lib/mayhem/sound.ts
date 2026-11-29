@@ -440,7 +440,12 @@ export class MayhemSound {
 				this.#burst(500, 0.6, 0.08, e.hard ? 0.2 : 0.1, 'lowpass');
 				break;
 			case 'step':
-				if (this.#ok('step', 0.12)) this.#burst(1200 + Math.random() * 600, 1, 0.035, 0.05, 'bandpass');
+				// a small, deep thump (the user: "en liten djupare tumf"): a short falling low tone + a dull muffled scuff
+				if (this.#ok('step', 0.12)) {
+					const f = 88 + Math.random() * 18;
+					this.#tone(f, 48, 0.07, 0.14);
+					this.#burst(260, 0.7, 0.045, 0.05, 'lowpass');
+				}
 				break;
 			case 'dash':
 				this.#burst(600, 1.6, 0.2, 0.22, 'bandpass', 4000);

@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-footsteps',
+		date: '2026-11-29',
+		kind: 'update',
+		title: 'Abscars Madness: deeper footsteps',
+		text: 'Footsteps in the game are now a small, deep thump instead of a bright tick.',
+		tab: 'madness'
+	},
+	{
 		id: 'header-widgets',
 		date: '2026-11-29',
 		kind: 'new',
