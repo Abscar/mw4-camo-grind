@@ -49,21 +49,23 @@ export interface Look {
 	bulk?: number;
 	/** a bare terminator-style metal endoskeleton (Abscar, the user's ask 2026-11-23) */
 	endo?: boolean;
+	/** the squad operators walk with a heavy, chest-out alpha strut (2026-11-29); enemies keep the plain walk */
+	strut?: boolean;
 }
 
 export const LOOKS: Record<string, Look> = {
 	// ---- the squad, after the user's model sheet (2026-11-22) ----
 	// Abscar = a bare terminator-style endoskeleton in chrome (the user, 2026-11-23: "gör abscar ba till ett terminator exoskeleton")
-	abscar: { head: 'endo', endo: true, skin: '#a9b1ba', top: '#a9b1ba', vest: '#7a828c', pouch: '#5a616a', accent: '#ff2a1a', pants: '#a9b1ba', knee: '#a9b1ba', boot: '#8a929c', glove: '#8a929c' },
-	phillestar: { head: 'phil', skin: '#c9ced6', top: '#1e1f24', vest: '#26272d', pouch: '#303138', accent: '#f2d02a', pants: '#1e1f24', knee: '#16171b', boot: '#1a1a1e', glove: '#1a1a1e', patch: '#f2c02a', patch2: '#d8322b', glowArm: '#9dff4a', bootTrim: true },
-	lars: { head: 'lars', skin: '#8a5a3a', top: '#18191b', vest: '#222420', pouch: '#2c2f28', accent: '#7ee236', pants: '#1c1d1f', knee: '#141516', boot: '#17171a', glove: '#2a2c2e', patch: '#7ee236', bootTrim: true },
-	jeeven: { head: 'jeeven', skin: '#e0a420', top: '#1c1c20', vest: '#26262c', pouch: '#6a5228', accent: '#e8b030', pants: '#1c1c20', knee: '#1a1a1e', boot: '#1a1a1e', glove: '#141416', coat: { col: '#1a1a1f', trim: '#e0a420', to: 34 }, bootTrim: true },
-	ingman: { head: 'ingman', skin: '#f0c8a0', top: '#5a2a8a', vest: '#2a2620', pouch: '#5e4a2c', accent: '#f2c34a', pants: '#1e1a22', knee: '#1a161e', boot: '#3a2a1c', glove: '#1e1a16', coat: { col: '#5e2c90', trim: '#f2c34a', to: 26, stars: true } },
-	aw: { head: 'aw', skin: '#f4ece6', top: '#d8d0bc', vest: '#2e2a24', pouch: '#3a352c', accent: '#1aa79a', pants: '#cfc6b0', knee: '#1e1e1e', boot: '#2a2420', glove: '#2a2622', camo: ['#1aa79a', '#bdb39a'] },
-	joker: { head: 'joker', skin: '#ece2d6', top: '#5b2a86', vest: '#3c8a3a', pouch: '#4a3a2a', accent: '#8bc34a', pants: '#2a2230', knee: '#1e1a22', boot: '#3e2a4e', glove: '#1e1a1e', coat: { col: '#5b2a86', trim: '#3a1758', to: 30, lapel: '#4a2070', inner: '#3c8a3a' } },
+	abscar: { strut: true, head: 'endo', endo: true, skin: '#a9b1ba', top: '#a9b1ba', vest: '#7a828c', pouch: '#5a616a', accent: '#ff2a1a', pants: '#a9b1ba', knee: '#a9b1ba', boot: '#8a929c', glove: '#8a929c' },
+	phillestar: { strut: true, head: 'phil', skin: '#c9ced6', top: '#1e1f24', vest: '#26272d', pouch: '#303138', accent: '#f2d02a', pants: '#1e1f24', knee: '#16171b', boot: '#1a1a1e', glove: '#1a1a1e', patch: '#f2c02a', patch2: '#d8322b', glowArm: '#9dff4a', bootTrim: true },
+	lars: { strut: true, head: 'lars', skin: '#8a5a3a', top: '#18191b', vest: '#222420', pouch: '#2c2f28', accent: '#7ee236', pants: '#1c1d1f', knee: '#141516', boot: '#17171a', glove: '#2a2c2e', patch: '#7ee236', bootTrim: true },
+	jeeven: { strut: true, head: 'jeeven', skin: '#e0a420', top: '#1c1c20', vest: '#26262c', pouch: '#6a5228', accent: '#e8b030', pants: '#1c1c20', knee: '#1a1a1e', boot: '#1a1a1e', glove: '#141416', coat: { col: '#1a1a1f', trim: '#e0a420', to: 34 }, bootTrim: true },
+	ingman: { strut: true, head: 'ingman', skin: '#f0c8a0', top: '#5a2a8a', vest: '#2a2620', pouch: '#5e4a2c', accent: '#f2c34a', pants: '#1e1a22', knee: '#1a161e', boot: '#3a2a1c', glove: '#1e1a16', coat: { col: '#5e2c90', trim: '#f2c34a', to: 26, stars: true } },
+	aw: { strut: true, head: 'aw', skin: '#f4ece6', top: '#d8d0bc', vest: '#2e2a24', pouch: '#3a352c', accent: '#1aa79a', pants: '#cfc6b0', knee: '#1e1e1e', boot: '#2a2420', glove: '#2a2622', camo: ['#1aa79a', '#bdb39a'] },
+	joker: { strut: true, head: 'joker', skin: '#ece2d6', top: '#5b2a86', vest: '#3c8a3a', pouch: '#4a3a2a', accent: '#8bc34a', pants: '#2a2230', knee: '#1e1a22', boot: '#3e2a4e', glove: '#1e1a1e', coat: { col: '#5b2a86', trim: '#3a1758', to: 30, lapel: '#4a2070', inner: '#3c8a3a' } },
 	// Meili (2026-11-28, after the user's picture): purple-skinned warrior, visored helm head, yellow fur yoke, blue
 	// pauldron colour as accent, brown kilt, scaled boots
-	meili: { head: 'breacher', skin: '#6a5498', top: '#6a5498', vest: '#d6ad48', pouch: '#5a3e2c', accent: '#3a78ac', pants: '#6a5498', knee: '#8a8a94', boot: '#6e6e78', glove: '#5a3e2c', patch: '#3a78ac', bootTrim: true },
+	meili: { strut: true, head: 'breacher', skin: '#6a5498', top: '#6a5498', vest: '#d6ad48', pouch: '#5a3e2c', accent: '#3a78ac', pants: '#6a5498', knee: '#8a8a94', boot: '#6e6e78', glove: '#5a3e2c', patch: '#3a78ac', bootTrim: true },
 	// ---- the enemies, after the user's enemy sheet (2026-11-23) ----
 	random: { head: 'rookie', skin: '#c8936a', top: '#5d6136', vest: '#6a6440', pouch: '#7a7448', accent: '#7cff5a', pants: '#5a5a34', knee: '#1c1c1c', boot: '#4a3620', glove: '#2a2a20', camo: ['#3e4224', '#7d7a4e'] },
 	sweat: { head: 'sweat', skin: '#c8936a', top: '#1a1b1e', vest: '#222428', pouch: '#2a2c30', accent: '#39ff6a', pants: '#1c1d20', knee: '#121314', boot: '#151517', glove: '#1a1a1c' },
@@ -176,6 +178,8 @@ export interface Pose {
 	lean?: number;
 	slide?: boolean;
 	lie?: boolean;
+	/** set by paintFigure while an operator struts: the small dip is not a crouch */
+	strut?: boolean;
 }
 
 function leanOf(p: Pose) {
@@ -210,6 +214,25 @@ function ik(root: P, tip: P, l1: number, l2: number, bend: number): { mid: P; ti
 	return { mid: [root[0] + Math.cos(a + b) * l1, root[1] + Math.sin(a + b) * l1], tip: t };
 }
 
+/** the strut's step rate (the plain walk uses 1.1): fewer, longer steps for the same speed */
+const STRUT_RATE = 0.84;
+
+/**
+ * The alpha strut (2026-11-29, the user: "pondus, lite sigma, alfa"): while an operator walks on the ground, the body
+ * sinks a little on every heavy footfall, leans back with the chest out and rocks with each step. Given as the same
+ * drop / lean the crouch uses, so the legs keep the feet on the floor and the gun still aims right.
+ */
+function strutPose(L: Look, p: Pose): Pose {
+	if (!L.strut || p.limp || !p.onGround || p.drop || p.lean || p.slide || p.lie) return p;
+	const moving = Math.min(1, Math.abs(p.vx) / 110);
+	if (moving < 0.05) return p;
+	const ph = p.walk * STRUT_RATE;
+	const contact = Math.pow(Math.abs(Math.sin(ph)), 4); // 1 when a foot plants
+	const drop = (0.5 + contact * 3.2) * moving;
+	const lean = (-0.11 + Math.sin(ph * 2 + 0.6) * 0.05) * moving;
+	return { ...p, drop, lean, strut: true };
+}
+
 function legTargets(p: Pose, s: 1 | -1): P {
 	if (p.limp) return [s * 5 + Math.sin(p.walk + s) * 8, -2];
 	// a dive / lying flat: legs out straight along the body, one a little bent
@@ -218,9 +241,17 @@ function legTargets(p: Pose, s: 1 | -1): P {
 	// a slide: front leg stretched out ahead, the back one tucked under
 	if (p.slide) return s > 0 ? [24, 0] : [4, 0];
 	const moving = Math.min(1, Math.abs(p.vx) / 110);
+	if (p.strut) {
+		// the alpha strut: slower, longer, heavier steps, feet a bit apart, toes barely leave the floor
+		const ph = p.walk * STRUT_RATE + (s > 0 ? 0 : Math.PI);
+		const stride = 19 * Math.max(1, Math.abs(p.vx) / 280);
+		const fx = Math.sin(ph) * stride * moving + s * (2 + 4 * (1 - moving));
+		const lift = Math.pow(Math.max(0, Math.cos(ph)), 1.6) * 4.2 * moving;
+		return [fx, -lift];
+	}
 	const ph = p.walk * 1.1 + (s > 0 ? 0 : Math.PI);
 	// crouching: feet wider apart, short steps
-	if (p.drop) return [Math.sin(ph) * 6 * moving + s * 9, -Math.max(0, Math.cos(ph)) * 3 * moving];
+	if (p.drop && !p.strut) return [Math.sin(ph) * 6 * moving + s * 9, -Math.max(0, Math.cos(ph)) * 3 * moving];
 	const stride = 13 * Math.max(1, Math.abs(p.vx) / 280);
 	const fx = Math.sin(ph) * stride * moving + s * 6 * (1 - moving);
 	const lift = Math.max(0, Math.cos(ph)) * 6 * moving;
@@ -1142,7 +1173,8 @@ export interface GunPic {
 }
 
 /** Paint a whole character at (x, y) (feet), scale s. `pic` = the player's gun picture. */
-export function paintFigure(c: Ctx, L: Look, x: number, y: number, s: number, p: Pose, seed = 1, pic: GunPic | null = null) {
+export function paintFigure(c: Ctx, L: Look, x: number, y: number, s: number, p0: Pose, seed = 1, pic: GunPic | null = null) {
+	const p = strutPose(L, p0);
 	c.save();
 	c.translate(x, y);
 	c.scale(s * p.facing, s);
@@ -1176,6 +1208,12 @@ export function paintFigure(c: Ctx, L: Look, x: number, y: number, s: number, p:
 	} else if (!p.gun) {
 		handF = p.punch > 0 ? [shF[0] + 25, shF[1] + 1] : [shF[0] + 9, shF[1] + 15];
 		handB = [shB[0] + 4, shB[1] + 17];
+		if (p.strut && p.punch <= 0) {
+			// big, slow arm swings with the hands held a little out from the body
+			const sw = Math.sin(p.walk * STRUT_RATE) * Math.min(1, Math.abs(p.vx) / 110);
+			handF = [shF[0] + 4 - sw * 15, shF[1] + 18 - Math.abs(sw) * 2];
+			handB = [shB[0] + 2 + sw * 15, shB[1] + 18 - Math.abs(sw) * 2];
+		}
 	} else {
 		handF = [shF[0] + dx * (13 - back), shF[1] + dy * (13 - back)];
 		if (p.gun === 'melee') handB = [shB[0] - 1, shB[1] + 24];

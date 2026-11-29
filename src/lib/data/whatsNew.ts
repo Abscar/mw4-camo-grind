@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-strut',
+		date: '2026-11-29',
+		kind: 'update',
+		title: 'Abscars Madness: the alpha walk',
+		text: 'The squad operators now walk with pondus: chest out, heavy steps, big arm swings. Enemies keep the old walk.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-footsteps',
 		date: '2026-11-29',
 		kind: 'update',
