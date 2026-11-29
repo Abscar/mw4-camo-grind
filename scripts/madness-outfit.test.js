@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
 	applyOutfit,
+	buyGear,
+	cleanBarber,
+	owns,
 	cleanOutfit,
 	cleanSave,
 	colourKeys,
@@ -83,4 +86,40 @@ test('an endoskeleton offers metal + glow, others the kit colours (+ coat / cape
 	assert.ok(colourKeys({ ...base, coat: { col: '#111111', to: 30 } }).includes('coat'));
 	const L = applyOutfit(endo, setColour(emptyOutfit(), 'metal', '#c9a23a'));
 	assert.equal(L.metal, '#c9a23a');
+});
+
+test('the Barbershop: free pieces are yours, priced ones are bought once with cash', () => {
+	const paid = GEAR.filter((g) => g.price);
+	assert.ok(paid.length >= 10);
+	assert.ok(GEAR.filter((g) => g.slot === 'hair' && !g.price).length >= 2, 'some free cuts');
+	for (const g of paid) assert.ok(Number.isInteger(g.price) && g.price > 0);
+	let b = cleanBarber(null);
+	assert.deepEqual(b, { own: [], spent: 0 });
+	assert.ok(owns(b, 'o-hat-burger'));
+	assert.ok(!owns(b, 'o-hair-mohawk'));
+	assert.deepEqual(buyGear(b, 'o-hair-mohawk', 100), { ok: false, why: 'cash' });
+	assert.deepEqual(buyGear(b, 'o-hat-burger', 1e6), { ok: false, why: 'owned' });
+	assert.deepEqual(buyGear(b, 'o-nope', 1e6), { ok: false, why: 'unknown' });
+	const r = buyGear(b, 'o-hair-mohawk', 1500);
+	assert.ok(r.ok);
+	b = r.barber;
+	assert.ok(owns(b, 'o-hair-mohawk'));
+	assert.equal(b.spent, 1500);
+	assert.deepEqual(buyGear(b, 'o-hair-mohawk', 1e6), { ok: false, why: 'owned' });
+});
+
+test('cleanBarber drops unknown / free ids and clamps the spend, never the whole record', () => {
+	const b = cleanBarber({ own: ['o-hair-afro', 'o-hair-afro', 'o-hat-burger', 'x', 5], spent: -40, more: 1 });
+	assert.deepEqual(b.own, ['o-hair-afro']);
+	assert.equal(b.spent, 0);
+	assert.equal(cleanBarber({ own: ['o-neck-ice'], spent: 1e12 }).spent, 1e9);
+	assert.equal(cleanBarber({ own: 'nope', spent: 'x' }).own.length, 0);
+});
+
+test('hair is a slot: worn, cleaned and put on the look', () => {
+	const o = wearGear(emptyOutfit(), 'hair', 'o-hair-afro');
+	assert.equal(o.gear.hair.id, 'o-hair-afro');
+	assert.equal(cleanOutfit(JSON.parse(JSON.stringify(o))).gear.hair.id, 'o-hair-afro');
+	assert.equal(cleanOutfit({ gear: { hair: { id: 'o-hat-burger' } } }).gear.hair, undefined);
+	assert.equal(applyOutfit(base, o).gear.hair.id, 'o-hair-afro');
 });

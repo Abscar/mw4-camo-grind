@@ -1,15 +1,13 @@
 /**
- * Abscars Madness: drawings for the five Madness minigames (madArcade.ts), our own. Each fills the whole canvas
+ * Abscars Madness: drawings for the four Madness arcade specials (madArcade.ts), our own. Each fills the whole canvas
  * (canvas pixels; `u` = one design pixel at 270 tall). Redrawn 2026-11-29 (the user: "kolla över dom visuellt och
  * snygga till ALLT"): richer scenes with light and depth, a shared title card (kicker, title, how to play, what you
  * win, a countdown ring), a shared HUD pill, result banners with rays, "+1" pops, a vignette.
- * Still parts of a scene (the kitchen, the western street, the terrain tile) are drawn once per canvas size into an
+ * Still parts of a scene (the western street, the terrain tile) are drawn once per canvas size into an
  * offscreen canvas.
  * - heli: farmland from a chopper's door (crop rows, a winding road, farmhouses, trees, a crater), the rotor's
  *   shadow sweeping over, soldiers from above (helmet, pack, rifle), tracers + muzzle flash from the door gun, a
  *   reticle that locks green over a target, the cabin frame.
- * - burger: a Burgi Burgers kitchen (subway tiles, a neon sign, steel hood, shelves, a grill), burgers with cheese
- *   drips, burnt ones smoking with embers, a red tray with a checkered liner that stacks what you catch.
  * - duel: a western street at dusk in perspective (saloon, bank, sheriff, water tower), letterbox bars, tumbleweed,
  *   outlaws with rim light, your revolver in first person, a bullet per round.
  * - trip: a flowing psychedelic sky, puffy red smoke columns, gold leaves, a smoke cloud with Abscar's red eyes and a
@@ -18,21 +16,16 @@
  */
 import { LEAF_PATHS } from '../leaf.ts';
 import {
-	BURGER_STRIKES,
-	BURGER_TARGET,
 	COL_W,
 	DUEL_ROUNDS,
 	HACK_LENGTHS,
 	HACK_TIME,
 	HELI_TARGET,
 	READY,
-	TRAY_HALF,
-	TRAY_Y,
 	TRIP_R,
 	TRIP_T,
 	TRIP_X,
 	type Arrow,
-	type BurgerRain,
 	type Duel,
 	type HackRun,
 	type HeliRun,
@@ -45,14 +38,12 @@ const FONT = 'Bahnschrift, "Arial Black", sans-serif';
 
 const INFO: Record<ArcGame['kind'], { title: string; how: string; prize: string; col: string; col2: string }> = {
 	heli: { title: 'CHOPPER GUNNER', how: `Aim with the mouse, hold to shoot · ${HELI_TARGET} soldiers`, prize: 'Full health + 3 grenades', col: '#ff5a3a', col2: '#ffd23a' },
-	burger: { title: 'BURGER RAIN', how: `Move the tray · catch ${BURGER_TARGET} burgers, dodge the burnt ones`, prize: '+$150 + 6 s god mode', col: '#ffb02e', col2: '#ffe98a' },
 	duel: { title: 'QUICK DRAW', how: 'Wait for DRAW! … then click as fast as you can', prize: 'The 3 nearest drop · the rest run', col: '#ff7a2a', col2: '#ffd9a0' },
 	trip: { title: 'HOLK TRIP', how: 'Click or jump to float up · dodge the red smoke', prize: '10 s slow-mo + full Holk Time', col: '#d04aff', col2: '#7dffb0' },
 	hack: { title: 'HACK THE ENEMY', how: 'Type the arrows: arrow keys, WASD or ◀ ▲ ▼ ▶', prize: 'Nearby enemies fight for you', col: '#00ff6a', col2: '#b6ffcc' }
 };
 const WHY: Record<string, string> = {
 	time: 'Out of time',
-	burnt: 'Three burnt burgers',
 	early: 'Drew too early!',
 	slow: 'Too slow, partner',
 	smoke: 'Lost in the smoke',
@@ -184,7 +175,6 @@ export function drawArc(c: Ctx, m: ArcGame, pw: number, ph: number) {
 	c.setTransform(1, 0, 0, 1, 0, 0);
 	c.save();
 	if (m.kind === 'heli') heli(c, m, pw, ph, u);
-	else if (m.kind === 'burger') burger(c, m, pw, ph, u);
 	else if (m.kind === 'duel') duel(c, m, pw, ph, u);
 	else if (m.kind === 'trip') trip(c, m, pw, ph, u);
 	else hack(c, m, pw, ph, u);
@@ -564,230 +554,6 @@ function heli(c: Ctx, m: HeliRun, pw: number, ph: number, u: number) {
 	c.restore();
 	vignette(c, pw, ph, 0.45);
 	hud(c, pw, u, `${Math.ceil(m.left)} s LEFT`, `${m.kills} / ${HELI_TARGET} DOWN`, m.kills / HELI_TARGET, '#ff3a2a', '#ffd23a');
-}
-
-// ---------- burger ----------
-
-function kitchen(c: Ctx, w: number, h: number, u: number) {
-	c.fillStyle = grad(c, 0, 0, 0, h, [
-		[0, '#f6efe2'],
-		[1, '#e2d6c0']
-	]);
-	c.fillRect(0, 0, w, h);
-	// subway tiles
-	c.strokeStyle = 'rgba(120,100,80,0.18)';
-	c.lineWidth = 1 * u;
-	const tw = 22 * u, thh = 11 * u;
-	for (let y = h * 0.16, row = 0; y < h * 0.9; y += thh, row++) {
-		c.beginPath();
-		c.moveTo(0, y);
-		c.lineTo(w, y);
-		c.stroke();
-		for (let x = (row % 2) * (tw / 2); x < w; x += tw) {
-			c.beginPath();
-			c.moveTo(x, y);
-			c.lineTo(x, y + thh);
-			c.stroke();
-		}
-	}
-	// a red stripe
-	c.fillStyle = '#c42a2a';
-	c.fillRect(0, h * 0.5, w, 5 * u);
-	// shelves with sauce bottles
-	for (const sx of [0.08, 0.72]) {
-		const x = sx * w, y = h * 0.38, sw = w * 0.2;
-		c.fillStyle = '#8a8f96';
-		c.fillRect(x, y, sw, 3 * u);
-		c.fillStyle = 'rgba(0,0,0,0.12)';
-		c.fillRect(x, y + 3 * u, sw, 3 * u);
-		const cols = ['#d42a1a', '#f2c230', '#3a9a3a', '#d42a1a', '#7a3a1a'];
-		for (let i = 0; i < 5; i++) {
-			const bx = x + 6 * u + i * (sw / 5.4), bh = (16 + (i % 2) * 4) * u;
-			c.fillStyle = cols[i];
-			rr(c, bx, y - bh, 9 * u, bh, 3 * u);
-			c.fill();
-			c.fillStyle = '#fff';
-			c.fillRect(bx + 2 * u, y - bh * 0.6, 5 * u, 4 * u);
-		}
-	}
-	// the steel hood
-	c.fillStyle = grad(c, 0, 0, 0, h * 0.14, [
-		[0, '#6e757d'],
-		[0.6, '#b8bfc6'],
-		[1, '#8e959c']
-	]);
-	c.fillRect(0, 0, w, h * 0.14);
-	c.fillStyle = 'rgba(0,0,0,0.25)';
-	for (let x = 10 * u; x < w; x += 14 * u) c.fillRect(x, h * 0.03, 8 * u, 2 * u);
-	c.fillStyle = 'rgba(0,0,0,0.2)';
-	c.fillRect(0, h * 0.14, w, 4 * u);
-	// the counter + grill
-	c.fillStyle = grad(c, 0, h * 0.9, 0, h, [
-		[0, '#9aa1a8'],
-		[0.12, '#5a6068'],
-		[0.2, '#7a5236'],
-		[1, '#4e3220']
-	]);
-	c.fillRect(0, h * 0.9, w, h * 0.1);
-	c.fillStyle = 'rgba(255,255,255,0.35)';
-	c.fillRect(0, h * 0.9, w, 1.5 * u);
-}
-
-function burgerPic(c: Ctx, x: number, y: number, r: number, burnt: boolean, spin: number, t: number) {
-	c.save();
-	c.translate(x, y);
-	c.rotate(spin);
-	c.fillStyle = 'rgba(0,0,0,0.18)';
-	c.beginPath();
-	c.ellipse(r * 0.15, r * 0.65, r * 0.95, r * 0.18, 0, 0, Math.PI * 2);
-	c.fill();
-	if (burnt) {
-		c.fillStyle = grad(c, 0, -r, 0, r * 0.6, [
-			[0, '#3a2a20'],
-			[1, '#0a0605']
-		]);
-		c.beginPath();
-		c.ellipse(0, -r * 0.25, r, r * 0.65, 0, Math.PI, 0);
-		c.fill();
-		c.fillStyle = '#050302';
-		c.fillRect(-r, -r * 0.25, r * 2, r * 0.42);
-		c.fillStyle = '#1e140e';
-		rr(c, -r, r * 0.17, r * 2, r * 0.36, r * 0.16);
-		c.fill();
-		// embers
-		c.fillStyle = `rgba(255,${120 + Math.floor(Math.sin(t * 12) * 60)},30,0.9)`;
-		for (const [ex, ey] of [
-			[-0.5, -0.1],
-			[0.3, 0.05],
-			[0.6, -0.15]
-		])
-			c.fillRect(ex * r, ey * r, r * 0.14, r * 0.1);
-	} else {
-		c.fillStyle = '#c8833a';
-		rr(c, -r, r * 0.2, r * 2, r * 0.36, r * 0.18);
-		c.fill();
-		c.fillStyle = '#5a2e16';
-		rr(c, -r * 1.02, -r * 0.08, r * 2.04, r * 0.32, r * 0.12);
-		c.fill();
-		// cheese with drips
-		c.fillStyle = '#ffc72a';
-		c.beginPath();
-		c.moveTo(-r, -r * 0.12);
-		c.lineTo(r, -r * 0.12);
-		c.lineTo(r * 0.8, r * 0.1);
-		c.lineTo(r * 0.55, -r * 0.02);
-		c.lineTo(r * 0.2, r * 0.22);
-		c.lineTo(-r * 0.1, -r * 0.02);
-		c.lineTo(-r * 0.6, r * 0.14);
-		c.lineTo(-r * 0.8, -r * 0.02);
-		c.closePath();
-		c.fill();
-		// lettuce wave
-		c.fillStyle = '#5cc23a';
-		c.beginPath();
-		c.moveTo(-r * 1.08, -r * 0.2);
-		for (let i = 0; i <= 8; i++) c.lineTo(-r * 1.08 + (i * r * 2.16) / 8, -r * (i % 2 ? 0.08 : 0.24));
-		c.lineTo(r * 1.08, -r * 0.28);
-		c.lineTo(-r * 1.08, -r * 0.28);
-		c.fill();
-		c.fillStyle = grad(c, 0, -r, 0, -r * 0.2, [
-			[0, '#f2b45a'],
-			[1, '#c8783a']
-		]);
-		c.beginPath();
-		c.ellipse(0, -r * 0.27, r, r * 0.66, 0, Math.PI, 0);
-		c.fill();
-		c.fillStyle = 'rgba(255,255,255,0.3)';
-		c.beginPath();
-		c.ellipse(-r * 0.35, -r * 0.65, r * 0.35, r * 0.12, -0.3, 0, Math.PI * 2);
-		c.fill();
-		c.fillStyle = '#fff6d8';
-		for (const [sx, sy] of [
-			[-0.5, -0.5],
-			[-0.1, -0.75],
-			[0.3, -0.55],
-			[0.6, -0.4],
-			[0.05, -0.4]
-		]) {
-			c.beginPath();
-			c.ellipse(sx * r, sy * r, r * 0.07, r * 0.04, 0.4, 0, Math.PI * 2);
-			c.fill();
-		}
-	}
-	c.restore();
-}
-
-function burger(c: Ctx, m: BurgerRain, pw: number, ph: number, u: number) {
-	c.drawImage(
-		cached('kitchen', pw, ph, (t) => kitchen(t, pw, ph, u)),
-		0,
-		0
-	);
-	// the neon sign flickers now and then
-	const on = Math.sin(m.t * 23) > -0.95;
-	text(c, 'BURGI BURGERS', pw / 2, ph * 0.29, 22, on ? '#ffde5a' : '#8a6a2a', u, { glow: on ? '#ff5a1a' : undefined, stroke: 3 });
-	// grill flames along the counter
-	for (let i = 0; i < 18; i++) {
-		const x = (i + 0.5) * (pw / 18), hgt = (6 + Math.sin(m.t * 9 + i * 1.7) * 3) * u;
-		c.fillStyle = 'rgba(255,120,20,0.7)';
-		c.beginPath();
-		c.moveTo(x - 6 * u, ph * 0.9);
-		c.quadraticCurveTo(x, ph * 0.9 - hgt * 2, x + 6 * u, ph * 0.9);
-		c.fill();
-	}
-	// falling food (burnt ones smoke)
-	for (const f of m.items) {
-		const x = f.x * pw, y = f.y * ph;
-		if (f.burnt)
-			for (let k = 0; k < 3; k++) {
-				const a = (m.t * 2 + k * 0.33) % 1;
-				c.fillStyle = `rgba(70,70,74,${0.35 * (1 - a)})`;
-				c.beginPath();
-				c.arc(x + Math.sin(m.t * 5 + k) * 4 * u, y - 14 * u - a * 22 * u, (4 + a * 6) * u, 0, Math.PI * 2);
-				c.fill();
-			}
-		burgerPic(c, x, y, 13 * u, f.burnt, f.spin * m.t, m.t);
-	}
-	// the tray: red plastic, a checkered liner, the burgers caught so far
-	const tx = m.tray * pw, ty = TRAY_Y * ph, tw = TRAY_HALF * pw;
-	c.fillStyle = 'rgba(0,0,0,0.2)';
-	c.beginPath();
-	c.ellipse(tx, ph * 0.905, tw * 1.05, 4 * u, 0, 0, Math.PI * 2);
-	c.fill();
-	c.fillStyle = grad(c, 0, ty, 0, ty + 10 * u, [
-		[0, '#e8402a'],
-		[1, '#9a1a10']
-	]);
-	rr(c, tx - tw - 4 * u, ty, tw * 2 + 8 * u, 9 * u, 4 * u);
-	c.fill();
-	c.save();
-	rr(c, tx - tw + 2 * u, ty - 2 * u, tw * 2 - 4 * u, 5 * u, 2 * u);
-	c.clip();
-	for (let i = 0; i < 30; i++) {
-		c.fillStyle = i % 2 ? '#fff' : '#d8382a';
-		c.fillRect(tx - tw + 2 * u + i * 5 * u, ty - 2 * u, 5 * u, 5 * u);
-	}
-	c.restore();
-	for (let i = 0; i < Math.min(m.caught, 5); i++) burgerPic(c, tx + (i % 2 ? 4 : -4) * u, ty - 9 * u - i * 7 * u, 9 * u, false, (i % 2 ? 0.08 : -0.06), m.t);
-	vignette(c, pw, ph, 0.3, '60,30,10');
-	hud(c, pw, u, `${Math.ceil(m.left)} s LEFT`, `${m.caught} / ${BURGER_TARGET} BURGERS`, m.caught / BURGER_TARGET, '#e09a3a', '#ffd23a');
-	// strikes: burnt burgers, crossed when caught
-	for (let i = 0; i < BURGER_STRIKES; i++) {
-		const x = pw * 0.44 - 22 * u + i * 22 * u, y = 44 * u;
-		c.globalAlpha = i < m.strikes ? 1 : 0.35;
-		burgerPic(c, x, y, 7 * u, true, 0, 0);
-		c.globalAlpha = 1;
-		if (i < m.strikes) {
-			c.strokeStyle = '#ff3a2a';
-			c.lineWidth = 2.5 * u;
-			c.beginPath();
-			c.moveTo(x - 7 * u, y - 7 * u);
-			c.lineTo(x + 7 * u, y + 5 * u);
-			c.moveTo(x + 7 * u, y - 7 * u);
-			c.lineTo(x - 7 * u, y + 5 * u);
-			c.stroke();
-		}
-	}
 }
 
 // ---------- duel ----------

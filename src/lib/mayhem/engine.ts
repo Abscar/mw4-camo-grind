@@ -123,15 +123,14 @@ export const MADNESS_COOLDOWN = 45;
  * only with somebody on screen); `nextSpecial` set beforehand forces one (tests, check scripts).
  */
 export type SpecialKind = 'car' | 'showdown' | 'drift' | 'breach' | 'smoke' | 'squad' | 'munchies' | MiniKind | ArcKind;
-export const SPECIALS: readonly SpecialKind[] = ['car', 'showdown', 'drift', 'breach', 'smoke', 'squad', 'munchies', 'drive', 'slot', 'roll', ...ARC_KINDS];
+export const SPECIALS: readonly SpecialKind[] = ['car', 'showdown', 'drift', 'breach', 'smoke', 'squad', 'munchies', 'slot', 'roll', ...ARC_KINDS];
 /**
- * The five arcade specials (madArcade.ts, 2026-11-29, "kom på 5 andra idéer … Bygg alla 5"), each with its own
- * reward: heli = full health + grenades, burger = cash + god mode, duel = the nearest drop dead and the rest are
- * stunned, trip = full Holk + the world in slow motion, hack = enemies near you fight for you.
+ * The arcade specials (madArcade.ts, 2026-11-29, "kom på 5 andra idéer … Bygg alla 5"), each with its own
+ * reward: heli = full health + grenades, duel = the nearest drop dead and the rest are stunned, trip = full Holk +
+ * the world in slow motion, hack = enemies near you fight for you. (The burger rain and the Drive-Thru Rush were
+ * REMOVED 2026-11-29, the user: "ta bort dem helt". Don't bring them back.)
  */
 const ARCS: readonly SpecialKind[] = ARC_KINDS;
-export const GOD_T = 6;
-export const BURGER_CASH = 150;
 export const SLOWMO_T = 10;
 export const SLOWMO = 0.4;
 export const HACK_T = 15;
@@ -139,7 +138,7 @@ export const HACK_R = 700;
 export const HELI_NADES = 3;
 export const DUEL_KILLS = 3;
 export const DUEL_SCARE_R = 600;
-const MINIS: readonly SpecialKind[] = ['drive', 'slot', 'roll'];
+const MINIS: readonly SpecialKind[] = ['slot', 'roll'];
 /**
  * Munchies (2026-11-29, from the user's list of ideas): the world keeps going, burgers rain from the top of the screen
  * for `t` seconds; eat as many as you can (they count even at full health). Every burger makes you a bit bigger and
@@ -882,15 +881,13 @@ export class Mayhem {
 	#munchGun: Held | null | undefined = undefined;
 	/** seconds of super speed + fire bullets left (the car run's reward) */
 	boostT = 0;
-	/** the arcade specials' rewards: nothing hurts you (burger), the world in slow motion (trip), enemies on your side (hack) */
-	godT = 0;
+	/** the arcade specials' rewards: the world in slow motion (trip), enemies on your side (hack) */
 	slowmoT = 0;
 	hackT = 0;
 	/** the reward timers running now, for the HUD */
 	get buffs() {
-		const out: { id: 'boost' | 'god' | 'slowmo' | 'hack'; left: number; max: number }[] = [];
+		const out: { id: 'boost' | 'slowmo' | 'hack'; left: number; max: number }[] = [];
 		if (this.boostT > 0) out.push({ id: 'boost', left: this.boostT, max: Math.max(BOOST_T, this.boostT) });
-		if (this.godT > 0) out.push({ id: 'god', left: this.godT, max: GOD_T });
 		if (this.slowmoT > 0) out.push({ id: 'slowmo', left: this.slowmoT, max: SLOWMO_T });
 		if (this.hackT > 0) out.push({ id: 'hack', left: this.hackT, max: HACK_T });
 		return out;
@@ -1580,10 +1577,6 @@ export class Mayhem {
 				this.parts.push({ x: p.x - Math.sign(p.vx) * 8, y: p.y - 6 - this.r() * 30, vx: -p.vx * 0.15, vy: -40 - this.r() * 50, life: 0.4, max: 0.4, kind: 'flame', r: 2.5 + this.r() * 3 });
 			if (this.boostT === 0) this.popups.push({ x: p.x, y: p.y - 120, text: 'BOOST OVER', t: 0, tone: 'info' });
 		}
-		if (this.godT > 0) {
-			this.godT = Math.max(0, this.godT - dt);
-			this.player.safeT = Math.max(this.player.safeT, this.godT);
-		}
 		if (this.slowmoT > 0) this.slowmoT = Math.max(0, this.slowmoT - dt);
 		if (this.hackT > 0) this.hackT = Math.max(0, this.hackT - dt);
 		if (this.player.hp > 0 && !this.complete) this.time += dt;
@@ -1796,7 +1789,6 @@ export class Mayhem {
 		this.#specialWait = 0;
 		this.madnessCard = -1;
 		this.boostT = 0;
-		this.godT = 0;
 		this.stamina = this.staminaMax;
 		this.winded = false;
 		this.kit.reset();
@@ -3701,7 +3693,7 @@ export class Mayhem {
 		}
 		if (MINIS.includes(kind)) {
 			this.special = { kind, phase: 'arrive', t: 0, carX: p.x, run: null, mini: null };
-			const title = kind === 'drive' ? 'DRIVE-THRU RUSH!' : kind === 'slot' ? 'MADNESS SLOT!' : 'WHO MEKKAR FASTEST?';
+			const title = kind === 'slot' ? 'MADNESS SLOT!' : 'WHO MEKKAR FASTEST?';
 			this.popups.push({ x: 0, y: 0, text: title, t: 0, tone: 'madness', screen: true });
 			return;
 		}
@@ -3923,7 +3915,7 @@ export class Mayhem {
 			return;
 		}
 		if (m.kind === 'roll' && m.won) this.holk = 100;
-		this.#endSpecial(m.won, m.kind === 'drive' ? 'TOO SLOW!' : 'OUT-ROLLED!');
+		this.#endSpecial(m.won, 'OUT-ROLLED!');
 	}
 
 	/** what the Madness Slot pays (three of a kind = big): also used by the tests */
@@ -4100,12 +4092,6 @@ export class Mayhem {
 				p.hp = p.maxHp;
 				this.grenades += HELI_NADES;
 				return say(`FULL HEALTH + ${HELI_NADES} GRENADES!`);
-			case 'burger':
-				this.cash += BURGER_CASH;
-				this.events.push({ t: 'cash', n: BURGER_CASH });
-				this.godT = GOD_T;
-				p.safeT = Math.max(p.safeT, GOD_T);
-				return say(`+${BURGER_CASH} + GOD MODE!`);
 			case 'duel': {
 				// the nearest drop dead, the rest of the room runs
 				const alive = near();

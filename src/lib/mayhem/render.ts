@@ -1893,7 +1893,7 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	}
 	// the drift run fills the screen too
 	if (g.special?.drift) {
-		drawDrift(c, g.special.drift, v.pw, v.ph);
+		drawDrift(c, g.special.drift, v.pw, v.ph, v.shake !== false);
 		return;
 	}
 	if (g.special?.room) {

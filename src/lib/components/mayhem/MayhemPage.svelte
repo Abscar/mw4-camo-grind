@@ -16,7 +16,7 @@
 	import BrawlSettingsBox from './BrawlSettings.svelte';
 	import MadnessWorkshop from './MadnessWorkshop.svelte';
 	import MadnessSimLab from './MadnessSimLab.svelte';
-	import { labHomeLevel, type LabGame, type LabSettings } from '#lib/mayhem/simLab.ts';
+	import { labDefaults, labHomeLevel, type LabGame, type LabSettings } from '#lib/mayhem/simLab.ts';
 	import { WS_TEXT } from '#lib/i18n/workshop.ts';
 	import { DAILY_CAP, MAX_LV as GYM_MAX_LV, addRep, cleanGym, gymPerks, liveStreak, repsLeft, strength, streakMult } from '#lib/mayhem/gym.ts';
 	import type { GymInfo } from '#lib/mayhem/gymArt.ts';
@@ -45,7 +45,7 @@
 	import { ACTIONS, bind, cleanSettings, DEFAULT_KEYS, DEFAULT_SETTINGS, inputOf, keyLabel, keyMap, PACE, SPEEDS, unbind, type Action, type Settings } from '#lib/mayhem/controls.ts';
 	import { LOOKS, type GunPic } from '#lib/mayhem/painter.ts';
 	import MadnessCustomize from './MadnessCustomize.svelte';
-	import { applyOutfit, cleanSave, emptyOutfit, isPlain, OUTFIT_KEY, type Outfit, type OutfitSave } from '#lib/mayhem/outfit.ts';
+	import { applyOutfit, buyGear, cleanBarber, cleanSave, emptyOutfit, isPlain, OUTFIT_KEY, type Outfit, type OutfitSave } from '#lib/mayhem/outfit.ts';
 	import { baseLook, setOutfits } from '#lib/mayhem/myLook.ts';
 	import { outfitText } from '#lib/i18n/outfit.ts';
 	import { MayhemSound } from '#lib/mayhem/sound.ts';
@@ -63,8 +63,8 @@
 
 	const KEY = 'mw4-camo-grind:mayhem';
 	/** `cash` = every dollar ever looted on this device, `spent` = dollars spent on Armory attachments (wallet = cash − spent); `parts` = the old Gun Parts (no longer used) */
-	type Camp = { done?: Record<string, LevelRecord>; skills?: SkillId[]; armory?: unknown; parts?: number; cash?: number; spent?: number; found?: string[]; simBest?: number; kills?: number; ws?: unknown; cave?: CaveSave; homeBest?: number; gym?: unknown };
-	type Saved = { op?: SquadOp; gun?: string; mute?: boolean; level?: string; camp?: Camp; settings?: unknown; hq?: { seen?: string[]; secret?: boolean }; reset?: number };
+	type Camp = { done?: Record<string, LevelRecord>; skills?: SkillId[]; armory?: unknown; parts?: number; cash?: number; spent?: number; found?: string[]; simBest?: number; kills?: number; ws?: unknown; cave?: CaveSave; homeBest?: number; gym?: unknown; barber?: unknown };
+	type Saved = { op?: SquadOp; gun?: string; mute?: boolean; level?: string; camp?: Camp; settings?: unknown; hq?: { seen?: string[]; secret?: boolean }; reset?: number; czIntro?: number };
 	function readSaved(): Saved {
 		try {
 			const v = JSON.parse(localStorage.getItem(KEY) ?? '{}');
@@ -185,7 +185,16 @@
 		else if (!r.capped) sfx.play({ t: 'land', hard: false });
 		return r;
 	}
-	const wallet = $derived(Math.max(0, looted - spent - ws.spent));
+	// the HQ Barbershop (outfit.ts): pieces bought with looted cash come off the wallet too
+	const barber = $derived(cleanBarber(camp.barber));
+	const wallet = $derived(Math.max(0, looted - spent - ws.spent - barber.spent));
+	function barberBuy(id: string): boolean {
+		const r = buyGear(barber, id, wallet);
+		if (!r.ok) return false;
+		setCamp({ barber: r.barber });
+		sfx.play({ t: 'switch' });
+		return true;
+	}
 	/** burger items for the HQ (the Workshop's Burgi tab), kept with your BurgiShop items */
 	const burgersOwned = $derived(burgerIdsIn(squad.shop?.own));
 	let wsNow = $state(Date.now());
@@ -324,6 +333,12 @@
 		}
 		op = saved.op && SQUAD_OPS.includes(saved.op) ? saved.op : (squad.me?.op ?? 'abscar');
 		outfits = readOutfits();
+		// the very first start opens the Barbershop: make your operator yours first (once per device)
+		if (!saved.czIntro) {
+			czIntro = true;
+			goHq = { n: ++goN, id: 'barber' };
+			station = 'barber';
+		}
 		settings = cleanSettings(saved.settings);
 		sfx.volume = settings.volume;
 		sfx.muted = !!saved.mute;
@@ -375,7 +390,16 @@
 	let simResult = $state<{ wave: number; kills: number; score: number; record: boolean; best: number } | null>(null);
 	/** a Simulation-room lab run (simLab.ts): its game and settings (null = a normal run). Nothing pays, no records */
 	let lab = $state.raw<{ game: LabGame; s: LabSettings } | null>(null);
+	/** the sim room's Fight practice: the Madness Brawl against a dummy, over the sim room (no level) */
+	let practice = $state<{ n: number; dummy: LabSettings['dummy']; foe: LabSettings['foe']; refill: boolean; rage: boolean } | null>(null);
+	let practiceN = 0;
 	function startLab(g: LabGame, s: LabSettings | null) {
+		if (g === 'fight') {
+			const d = s ?? labDefaults('fight');
+			sfx.unlock();
+			practice = { n: ++practiceN, dummy: d.dummy, foe: d.foe, refill: d.refill, rage: d.rage };
+			return;
+		}
 		begin(g === 'home' ? HOME_LEVEL.id : SIM_LEVEL.id, s ? { game: g, s } : null);
 	}
 	let stBack: HTMLButtonElement | undefined = $state();
@@ -386,7 +410,11 @@
 	}
 	function closeStation() {
 		station = null;
-		customizing = false;
+		if (czIntro) {
+			czIntro = false;
+			saved = { ...saved, czIntro: 1 };
+			writeSaved(saved);
+		}
 		listening = null;
 		stage?.focus();
 	}
@@ -395,9 +423,17 @@
 		saved = { ...saved, op: o };
 		writeSaved(saved);
 	}
-	// ---- Customize your character (outfit.ts): per operator, per device ----
+	// ---- Customize your character (outfit.ts): the Barbershop's station, per operator, per device ----
 	let outfits = $state<OutfitSave>({ v: 1, by: {} });
-	let customizing = $state(false);
+	/** the first-start welcome in the Barbershop is on screen */
+	let czIntro = $state(false);
+	/** send the HQ walker somewhere (n changes = go): the Barbershop on the first start / from the Locker */
+	let goHq = $state<{ n: number; id: RoomId } | null>(null);
+	let goN = 0;
+	function toBarber() {
+		closeStation();
+		goHq = { n: ++goN, id: 'barber' };
+	}
 	const playerLook = $derived(applyOutfit(baseLook(op), outfits.by[op] ?? emptyOutfit()));
 	function readOutfits(): OutfitSave {
 		let raw: unknown = null;
@@ -653,6 +689,7 @@
 		secretResult = null;
 		screen = 'menu';
 		paused = false;
+		sfx.drift(null);
 		cancelAnimationFrame(raf);
 	}
 
@@ -664,7 +701,10 @@
 	}
 
 	function frame(now: number) {
-		if (!game || screen === 'menu') return;
+		if (!game || screen === 'menu') {
+			sfx.drift(null);
+			return;
+		}
 		const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60;
 		last = now;
 		if (!paused && !brawl && !caveScreen) {
@@ -676,6 +716,9 @@
 			if (game.cave) for (const e of game.cave.events.splice(0)) onCave(e);
 			if (game.home?.events.some((e) => e.t === 'late')) setTimeout(() => homeFinish(false), 1500);
 		}
+		// the drift run's engine + tyre squeal follow the car (silent while paused)
+		const dr = game.special?.drift;
+		sfx.drift(!paused && !brawl && !caveScreen && dr && !dr.ended ? dr : null);
 		draw();
 		raf = requestAnimationFrame(frame);
 	}
@@ -976,6 +1019,7 @@
 	onDestroy(() => {
 		// (onDestroy also runs while prerendering, where there are no frames)
 		if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf);
+		sfx.drift(null);
 		ro?.disconnect();
 	});
 
@@ -988,6 +1032,7 @@
 		if (screen !== 'play' || game?.over || brawl) return;
 		paused = on;
 		if (on) {
+			sfx.drift(null);
 			Object.assign(input, { left: false, right: false, jump: false, down: false, fire: false, pick: false, throw: false, holk: false, dash: false, nade: false, knife: false, gadget: false, sprint: false, dive: false });
 			sprintOn = false;
 		}
@@ -1004,9 +1049,9 @@
 		const el = e.target as HTMLElement | null;
 		return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
 	}
-	/** during an arcade special (madArcade.ts) an unbound ↑ is jump (the hack game asks for arrow keys) */
+	/** during an arcade or minigame special an unbound ↑ is jump (the hack game and the joint roll ask for arrow keys) */
 	function arcKey(code: string): keyof Input | null {
-		return code === 'ArrowUp' && !keymap.get(code) && game?.special?.arc ? 'jump' : null;
+		return code === 'ArrowUp' && !keymap.get(code) && (game?.special?.arc || game?.special?.mini) ? 'jump' : null;
 	}
 	function keydown(e: KeyboardEvent) {
 		if (!active) return;
@@ -1563,6 +1608,7 @@
 					pickLabel={keyLabel(settings.keys.pick[0] || settings.keys.pick[1])}
 					stats={{ cleared, total: LEVELS.length, free, levelName: `${noOf(level)}. ${level.name}` }}
 					startAt={hqAt}
+					go={goHq}
 					deco={hqDeco}
 					mates={hqMates}
 					seen={saved.hq?.seen ?? []}
@@ -1722,10 +1768,23 @@
 				<p class="mh-note">{M.sim.intro}</p>
 				<p class="mh-note">{M.sim.soon}</p>
 				<MadnessSimLab {simBest} onstart={startLab} />
-			{:else if station === 'operator' && customizing}
-				<MadnessCustomize {op} outfit={outfits.by[op]} onchange={changeOutfit} onback={() => (customizing = false)} />
+			{:else if station === 'barber'}
+				<MadnessCustomize {op} outfit={outfits.by[op]} {wallet} {barber} intro={czIntro} onchange={changeOutfit} onbuy={barberBuy} onback={closeStation} />
+				{#if czIntro}
+					<div class="mh-box">
+						<h3 class="mh-h3 font-head">{M.pickOp}</h3>
+						<div class="mh-ops" role="radiogroup" aria-label={M.pickOp}>
+							{#each SQUAD_OPS as o (o)}
+								<button type="button" class="mh-op" role="radio" aria-checked={op === o} onclick={() => pickOp(o)}>
+									<SquadAvatar name={OP_NAMES[o]} op={o} size={44} />
+									<span>{OP_NAMES[o]}</span>
+								</button>
+							{/each}
+						</div>
+					</div>
+				{/if}
 			{:else if station === 'operator'}
-				<button type="button" class="mh-btn primary mh-czopen" onclick={() => (customizing = true)}>🎨 {outfitText.open}</button>
+				<button type="button" class="mh-btn primary mh-czopen" onclick={toBarber}>💈 {outfitText.open}</button>
 				<p class="mh-note">{outfitText.openHint}</p>
 				<div class="mh-box">
 					<h3 class="mh-h3 font-head">{M.pickOp}</h3>
@@ -1852,9 +1911,34 @@
 			{/if}
 		</div>
 	{/if}
+	<!-- the sim room's Fight practice (over everything, outside the station panel) -->
+	{#if practice}
+		{#key practice.n}
+			<div class="mh-practice">
+				<div class="mh-practice-box">
+					<MadnessFight op={op} name={OP_NAMES[op] ?? op} kind={practice.foe} tag={FIGHT_TEXT.practice.tag} keys={settings.keys} {sfx} {touchy} shake={settings.shake} opts={settings.brawl} onopts={(b) => saveSettings({ ...settings, brawl: b })} {practice} onend={() => (practice = null)} />
+				</div>
+			</div>
+		{/key}
+	{/if}
 </section>
 
 <style>
+	/* the sim room's Fight practice covers the whole screen */
+	.mh-practice {
+		position: fixed;
+		inset: 0;
+		z-index: 1000;
+		display: grid;
+		place-items: center;
+		background: #07050a;
+	}
+	/* the same 16:9 box as the game's stage, so the fight's buttons sit where they do in a real brawl */
+	.mh-practice-box {
+		position: relative;
+		width: min(100vw, calc(100dvh * 16 / 9));
+		aspect-ratio: 16 / 9;
+	}
 	.mh {
 		--mh-ink: #e9fbd8;
 		--mh-lime: #9dff2e;
@@ -2247,13 +2331,6 @@
 		inset: 0 auto 0 0;
 		background: linear-gradient(90deg, #c41a0a, #ff6a14 55%, #ffd23a);
 		transition: width 0.3s linear;
-	}
-	.mh-boost[data-buff='god'] {
-		border-color: #ffe98a;
-		box-shadow: 0 0 8px rgba(255, 230, 120, 0.7);
-	}
-	.mh-boost[data-buff='god'] i {
-		background: linear-gradient(90deg, #b8901a, #ffe98a);
 	}
 	.mh-boost[data-buff='slowmo'] {
 		border-color: #8ad0ff;

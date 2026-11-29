@@ -1,9 +1,8 @@
 /**
  * Abscars Madness: more Madness specials (2026-11-29, the user picked from a list: "gör 2. 3. 8. och sedan en 'Who
- * Mekkar Fastest?' där vi simulerar att rulla en joint"). Three full-screen minigames, pure and seeded (drawn by
+ * Mekkar Fastest?' där vi simulerar att rulla en joint"). Two full-screen minigames, pure and seeded (drawn by
  * madMinisArt.ts, run by engine.ts `special.mini`):
- * - `DriveThru` (Burgi Drive-Thru Rush): cars pull up with an order; serve it item by item (◀ burger, ▼ fries,
- *   ▶ soda, ▲ shake, or tap the buttons) before their patience runs out. Serve SERVE_WIN cars in DRIVE_T = a win.
+ * (The Burgi Drive-Thru Rush was REMOVED 2026-11-29, the user: "ta bort dem helt". Don't bring it back.)
  * - `SlotSpin` (Madness Slot): a one-armed bandit; pull, then stop the reels one by one. Three of a kind = the big
  *   prize of that symbol, a pair = the small one, nothing = a little cash. Always pays something.
  * - `RollRace` ("Who Mekkar Fastest?"): roll one faster than a couch buddy: grind (alternate ◀ ▶), fill the paper
@@ -13,7 +12,7 @@
  */
 import { seeded } from './breach.ts';
 
-export type MiniKind = 'drive' | 'slot' | 'roll';
+export type MiniKind = 'slot' | 'roll';
 export interface MiniInput {
 	left: boolean;
 	right: boolean;
@@ -51,131 +50,6 @@ abstract class Mini {
 		this.#prev = { ...i };
 	}
 	protected abstract tick(dt: number, i: MiniInput): void;
-}
-
-// ===================== Burgi Drive-Thru Rush =====================
-
-export const ITEMS = ['burger', 'fries', 'soda', 'shake'] as const;
-export type Item = (typeof ITEMS)[number];
-/** which arrow serves which item (same order as the on-screen buttons, left to right) */
-export const ITEM_KEY: Record<Item, 'left' | 'down' | 'right' | 'up'> = { burger: 'left', fries: 'down', soda: 'right', shake: 'up' };
-/** the on-screen buttons: centre x (share of the screen), the row's y and half sizes */
-export const BTN_X = [0.2, 0.4, 0.6, 0.8] as const;
-export const BTN_Y = 0.86;
-export const BTN_HW = 0.085;
-export const BTN_HH = 0.1;
-export const DRIVE_T = 30;
-export const SERVE_WIN = 5;
-/** what a served order pays, plus a tip for every second of patience left */
-export const ORDER_CASH = 15;
-export const TIP = 3;
-const PATIENCE = 8;
-const WRONG_COST = 1.5;
-const PULL_IN = 0.8;
-const PULL_OUT = 0.7;
-
-export interface Car {
-	order: Item[];
-	served: number;
-	patience: number;
-	max: number;
-	/** 0 → 1 pulling in, then at the window; leaving: 0 → 1 driving off */
-	inT: number;
-	outT: number;
-	happy: boolean | null;
-	tone: number;
-	/** a short shake after a wrong item */
-	wrongT: number;
-}
-
-export class DriveThru extends Mini {
-	readonly kind = 'drive' as const;
-	car: Car;
-	servedCars = 0;
-	missed = 0;
-	cash = 0;
-	/** the last button pressed (art: it lights up) */
-	lit: Item | null = null;
-	litT = 0;
-	done = false;
-	hold = 0;
-
-	constructor(seed: number) {
-		super(seed);
-		this.car = this.#newCar();
-	}
-
-	#newCar(): Car {
-		const n = 2 + Math.floor(this.r() * (this.servedCars > 2 ? 3 : 2));
-		const order: Item[] = [];
-		for (let k = 0; k < n; k++) order.push(ITEMS[Math.floor(this.r() * ITEMS.length)]);
-		const max = Math.max(5, PATIENCE - this.servedCars * 0.35);
-		return { order, served: 0, patience: max, max, inT: 0, outT: 0, happy: null, tone: Math.floor(this.r() * 6), wrongT: 0 };
-	}
-
-	/** which item a tap at (ax, ay) is on */
-	static buttonAt(ax: number, ay: number): Item | null {
-		if (Math.abs(ay - BTN_Y) > BTN_HH) return null;
-		const k = BTN_X.findIndex((x) => Math.abs(ax - x) <= BTN_HW);
-		return k < 0 ? null : ITEMS[k];
-	}
-
-	protected tick(dt: number, i: MiniInput) {
-		this.litT = Math.max(0, this.litT - dt);
-		const c = this.car;
-		c.wrongT = Math.max(0, c.wrongT - dt);
-		if (this.done) {
-			this.hold += dt;
-			if (c.happy !== null) c.outT = Math.min(1, c.outT + dt / PULL_OUT);
-			if (this.hold >= 1.8) this.ended = true;
-			return;
-		}
-		if (this.t >= DRIVE_T) {
-			this.done = true;
-			this.won = this.servedCars >= SERVE_WIN;
-			this.sfx(this.won ? 'win' : 'lose');
-			return;
-		}
-		if (c.happy !== null) {
-			c.outT += dt / PULL_OUT;
-			if (c.outT >= 1) this.car = this.#newCar();
-			return;
-		}
-		if (c.inT < 1) {
-			c.inT = Math.min(1, c.inT + dt / PULL_IN);
-			if (c.inT >= 1) this.sfx('honk');
-			return;
-		}
-		c.patience -= dt;
-		if (c.patience <= 0) {
-			c.happy = false;
-			this.missed++;
-			this.sfx('bad');
-			return;
-		}
-		let item: Item | null = null;
-		for (const it of ITEMS) if (this.pressed(i, ITEM_KEY[it])) item = it;
-		if (!item && this.pressed(i, 'fire')) item = DriveThru.buttonAt(i.ax, i.ay);
-		if (!item) return;
-		this.lit = item;
-		this.litT = 0.18;
-		if (item === c.order[c.served]) {
-			c.served++;
-			this.sfx('good');
-			if (c.served >= c.order.length) {
-				c.happy = true;
-				this.servedCars++;
-				const n = ORDER_CASH + Math.round(c.patience * TIP);
-				this.cash += n;
-				this.events.push({ t: 'cash', n });
-				this.sfx('serve');
-			}
-		} else {
-			c.patience -= WRONG_COST;
-			c.wrongT = 0.35;
-			this.sfx('wrong');
-		}
-	}
 }
 
 // ===================== Madness Slot =====================
@@ -415,7 +289,7 @@ export class RollRace extends Mini {
 	}
 }
 
-export type AnyMini = DriveThru | SlotSpin | RollRace;
+export type AnyMini = SlotSpin | RollRace;
 export function makeMini(kind: MiniKind, seed: number): AnyMini {
-	return kind === 'drive' ? new DriveThru(seed) : kind === 'slot' ? new SlotSpin(seed) : new RollRace(seed);
+	return kind === 'slot' ? new SlotSpin(seed) : new RollRace(seed);
 }

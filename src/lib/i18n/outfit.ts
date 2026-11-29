@@ -2,11 +2,14 @@
 import type { ColourKey, GearSlot } from '#lib/mayhem/outfit.ts';
 
 export const outfitText = {
-	open: 'Customize your character',
-	openHint: 'Colours, hats, shades, chains and back gear, free.',
+	open: 'Go to the Barbershop',
+	openHint: 'Customize your character in the Barbershop, at the far end of the basement past the Gym: haircuts, colours, hats, shades, chains and back gear.',
 	title: 'Customize your character',
-	back: 'Locker',
-	tabs: { colours: 'Colours', hat: 'Hat', face: 'Face', neck: 'Neck', back: 'Back' } satisfies Record<'colours' | GearSlot, string>,
+	back: 'Back to HQ',
+	done: 'Done: to the HQ',
+	introTitle: 'Welcome to the squad!',
+	introText: 'First things first: make your operator yours. You can come back to the Barbershop in the basement any time.',
+	tabs: { colours: 'Colours', hair: 'Hair', hat: 'Hat', face: 'Face', neck: 'Neck', back: 'Back' } satisfies Record<'colours' | GearSlot, string>,
 	col: {
 		skin: 'Skin',
 		top: 'Jacket',
@@ -25,6 +28,13 @@ export const outfitText = {
 	ownColour: 'Any colour…',
 	resetColour: 'Original colour',
 	none: 'Nothing',
+	ownHair: 'Own hair',
+	owned: '✓ Yours',
+	buy: 'Buy & wear',
+	cancel: 'Not now',
+	tryingOn: 'Trying it on: buy it to keep it.',
+	needMore: (m: string) => `Need ${m} more`,
+	walletHelp: 'Your cash: loot it from the enemies you kill.',
 	move: 'Move it',
 	up: 'Up',
 	down: 'Down',
@@ -37,7 +47,7 @@ export const outfitText = {
 	turn: 'Turn around',
 	resetAll: 'Reset this operator',
 	resetSure: 'Sure? Tap again',
-	saved: 'Saved on this device. You wear it in every level and in the HQ.',
+	saved: 'Saved on this device. You wear it in every level and in the HQ. Bought pieces are yours for every operator.',
 	wearing: (n: number) => (n ? `${n} piece${n === 1 ? '' : 's'} on` : 'No gear on'),
 	gearCount: (n: number) => `${n} pieces`
 };

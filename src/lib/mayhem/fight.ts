@@ -206,6 +206,63 @@ export interface FightState {
 	callouts: Callout[];
 	events: FEvent[];
 	stats: { hits: number; best: number; blocked: number };
+	/** practice mode (the Simulation room): a dummy that never fights back, endless clock */
+	practice?: Practice | null;
+}
+
+/** what the practice dummy does: stands, crouches or hops (it never attacks or blocks) */
+export type DummyMode = 'stand' | 'crouch' | 'jump';
+export const DUMMY_MODES: readonly DummyMode[] = ['stand', 'crouch', 'jump'];
+export interface Practice {
+	dummy: DummyMode;
+	/** the dummy's health comes back after each combo (and it can't be knocked out) */
+	refill: boolean;
+	/** your Holk Rage is always ready */
+	rage: boolean;
+	lastHits: number;
+	lastDmg: number;
+	bestHits: number;
+	bestDmg: number;
+	/** frames the dummy has been back on its feet with no combo going */
+	calm: number;
+}
+export function newPractice(o: { dummy?: DummyMode; refill?: boolean; rage?: boolean } = {}): Practice {
+	return { dummy: o.dummy ?? 'stand', refill: o.refill ?? true, rage: o.rage ?? true, lastHits: 0, lastDmg: 0, bestHits: 0, bestDmg: 0, calm: 0 };
+}
+/** the dummy's keys: nothing, holding down, or a hop now and then. Never back (that would block), never a button */
+export function dummyInput(st: FightState): FIn {
+	const out: FIn = { ...NO_FIN };
+	const m = st.practice?.dummy ?? 'stand';
+	if (st.phase !== 'fight') return out;
+	if (m === 'crouch') out.down = true;
+	else if (m === 'jump') out.up = st.frame % 70 < 2;
+	return out;
+}
+/** practice bookkeeping each step: last / best combo, the dummy's refill, your health and rage */
+function practiceStep(st: FightState) {
+	const p = st.practice;
+	if (!p) return;
+	const [me, d] = st.f;
+	me.hp = me.maxHp;
+	me.trail = me.maxHp;
+	if (p.rage) {
+		me.rage = true;
+		if (me.rageUsed && neutral(me)) me.rageUsed = false;
+	}
+	if (d.combo > 0) {
+		p.lastHits = d.combo;
+		p.lastDmg = d.comboDmg;
+		p.bestHits = Math.max(p.bestHits, d.combo);
+		p.bestDmg = Math.max(p.bestDmg, d.comboDmg);
+		p.calm = 0;
+	} else if (neutral(d)) {
+		p.calm++;
+		if (p.refill && p.calm >= 45 && d.hp < d.maxHp) {
+			d.hp = d.maxHp;
+			d.trail = d.maxHp;
+			d.rage = false;
+		}
+	} else p.calm = 0;
 }
 
 export interface FighterSpec {
@@ -461,6 +518,8 @@ function landHit(st: FightState, ai: 0 | 1) {
 	const scale = Math.max(0.4, 1 - Math.max(0, d.combo - 1) * 0.12) * (juggle ? 0.75 : 1);
 	const dmg = Math.max(1, Math.round(m.dmg * a.dmgMult * scale * (counter && !armored ? 1.25 : 1)));
 	d.hp = Math.max(0, d.hp - dmg);
+	// practice with refill: the dummy can't be knocked out (the combo keeps counting)
+	if (st.practice?.refill && ai === 0) d.hp = Math.max(1, d.hp);
 	d.combo++;
 	d.comboDmg += dmg;
 	d.flash = 6;
@@ -699,6 +758,7 @@ export function fightStep(st: FightState, you: FIn, them: FIn) {
 	physics(st, 1);
 	separate(st);
 	face(st);
+	if (st.phase === 'fight') practiceStep(st);
 
 	if (st.phase === 'fight') {
 		const [a, b] = st.f;

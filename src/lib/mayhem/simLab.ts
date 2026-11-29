@@ -4,14 +4,20 @@
  * … trycka på en knapp så blir det ihop det spelet"). Three simulations with knobs: Zombie Waves, the Madness Lab (the
  * holo-deck zombies with the Madness specials on repeat, pick which one) and Run Home (clock, dogs, traps). Settings can
  * be saved as named presets per device and started with one tap. Nothing in the lab pays or keeps records.
+ * Fight practice (the user: "ett practice mode när man bara kan stå och slå på en gubbe som inte slår tillbaka"): the
+ * Madness Brawl against a dummy that reacts like a real fighter but never attacks or blocks (fight.ts `practice`).
  * Pure; the engine reads `Mayhem.lab`; scripts/madness-simlab.test.js.
  */
 import type { SpecialKind } from './engine.ts';
 import { HOME_LEVEL } from './homeRun.ts';
 import type { Level } from './levels.ts';
+import { DUMMY_MODES, type DummyMode } from './fight.ts';
 
-export type LabGame = 'zombies' | 'madness' | 'home';
-export const LAB_GAMES: readonly LabGame[] = ['zombies', 'madness', 'home'];
+export type LabGame = 'zombies' | 'madness' | 'home' | 'fight';
+export const LAB_GAMES: readonly LabGame[] = ['zombies', 'madness', 'home', 'fight'];
+/** the practice dummy's body + look (fight.ts SKILL kinds) */
+export const DUMMY_FOES = ['random', 'shotty', 'camper', 'sweat', 'jugg'] as const;
+export type DummyFoe = (typeof DUMMY_FOES)[number];
 export type LabFill = 'normal' | 'fast' | 'instant';
 export type LabDogs = 'off' | 'normal' | 'big';
 
@@ -38,6 +44,11 @@ export interface LabSettings {
 	clock: number;
 	dogs: LabDogs;
 	traps: boolean;
+	/** fight practice: what the dummy does, who it is, health back after each combo, Holk Rage always ready */
+	dummy: DummyMode;
+	foe: DummyFoe;
+	refill: boolean;
+	rage: boolean;
 }
 
 /** the choices the panel offers (the values a saved preset is clamped to) */
@@ -49,10 +60,12 @@ export const LAB_CHOICES = {
 	cool: [45, 10, 0],
 	clock: [45, 75, 120, 0],
 	fill: ['normal', 'fast', 'instant'] as LabFill[],
-	dogs: ['off', 'normal', 'big'] as LabDogs[]
+	dogs: ['off', 'normal', 'big'] as LabDogs[],
+	dummy: DUMMY_MODES,
+	foe: DUMMY_FOES
 } as const;
 
-const BASE: LabSettings = { god: false, ammo: false, pace: 1, wave: 1, horde: 1, zspeed: 1, special: 'random', fill: 'normal', cool: 45, clock: 75, dogs: 'normal', traps: true };
+const BASE: LabSettings = { god: false, ammo: false, pace: 1, wave: 1, horde: 1, zspeed: 1, special: 'random', fill: 'normal', cool: 45, clock: 75, dogs: 'normal', traps: true, dummy: 'stand', foe: 'random', refill: true, rage: true };
 
 export function labDefaults(game: LabGame): LabSettings {
 	if (game === 'madness') return { ...BASE, god: true, fill: 'instant', cool: 0 };
@@ -88,7 +101,11 @@ export function cleanSettings(game: LabGame, raw: unknown, specials: readonly Sp
 		cool: near(C.cool, r.cool, d.cool),
 		clock: near(C.clock, r.clock, d.clock),
 		dogs: oneOf(C.dogs, r.dogs, d.dogs),
-		traps: typeof r.traps === 'boolean' ? r.traps : d.traps
+		traps: typeof r.traps === 'boolean' ? r.traps : d.traps,
+		dummy: oneOf(C.dummy, r.dummy, d.dummy),
+		foe: oneOf(C.foe, r.foe, d.foe),
+		refill: typeof r.refill === 'boolean' ? r.refill : d.refill,
+		rage: typeof r.rage === 'boolean' ? r.rage : d.rage
 	};
 }
 

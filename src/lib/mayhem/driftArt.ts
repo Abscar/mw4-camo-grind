@@ -3,6 +3,9 @@
  * asphalt loop with red/white kerbs and a dashed middle line, floodlights, tyre marks, smoke, the black car with
  * flames (seen from above) and its headlights; on top the time, the score, the drift you're on and its multiplier.
  * Everything in canvas pixels (it fills the whole canvas), the camera follows the car.
+ * 2026-11-29: the camera comes from Drift (look-ahead, pulls back with speed, shake), tyre marks are drawn as
+ * unbroken rubber strokes (a dark core + a softer edge, darker the harder it slid, older ones a little lighter),
+ * smoke puffs linger and roll, sparks fly off the wall.
  */
 import { DRIFT_T, GOAL, HALF, TRACK, WALL, type Drift } from './drift.ts';
 
@@ -74,15 +77,62 @@ function car(c: Ctx, d: Drift) {
 	c.restore();
 }
 
-export function drawDrift(c: Ctx, d: Drift, pw: number, ph: number) {
+/** the rubber: each back wheel's marks as strokes, in short runs so the darkness can follow how hard it slid */
+function tyreMarks(c: Ctx, d: Drift) {
+	const n = d.marks.length;
+	if (n < 2) return;
+	c.lineCap = 'round';
+	c.lineJoin = 'round';
+	for (const pass of [0, 1]) {
+		c.lineWidth = pass ? 2.6 : 5.2;
+		for (const side of [-1, 1]) {
+			let prev: (typeof d.marks)[number] | null = null;
+			let run = 0, sum = 0, startI = 0;
+			c.beginPath();
+			const flush = (i: number) => {
+				if (run > 0) {
+					const age = i / n;
+					const a = (sum / run) * (0.55 + 0.45 * age);
+					c.strokeStyle = pass ? `rgba(6,6,8,${0.62 * a})` : `rgba(10,10,12,${0.22 * a})`;
+					c.stroke();
+				}
+				c.beginPath();
+				run = 0;
+				sum = 0;
+				startI = i;
+			};
+			for (let i = 0; i < n; i++) {
+				const m = d.marks[i];
+				if (m.side !== side) continue;
+				if (!prev || m.gap || Math.hypot(m.x - prev.x, m.y - prev.y) > 40) {
+					flush(i);
+					c.moveTo(m.x, m.y);
+				} else {
+					c.lineTo(m.x, m.y);
+					run++;
+					sum += m.a;
+					if (run >= 10 && i - startI > 0) {
+						flush(i);
+						c.moveTo(m.x, m.y);
+					}
+				}
+				prev = m;
+			}
+			flush(n);
+		}
+	}
+}
+
+export function drawDrift(c: Ctx, d: Drift, pw: number, ph: number, shake = true) {
 	const u = ph / 270;
-	const z = pw / 560;
+	// at least 560 × 315 world units in view, pulled back as it speeds up
+	const z = Math.min(pw / 560, ph / 315) * d.zoom;
 	c.setTransform(1, 0, 0, 1, 0, 0);
 	c.fillStyle = '#0d140f';
 	c.fillRect(0, 0, pw, ph);
-	// the camera: a bit ahead of the car, where it's going
-	const lead = 0.35;
-	const camX = d.x + d.vx * lead, camY = d.y + d.vy * lead;
+	// the camera (Drift steps it), plus a shake when it hits the wall
+	const sh = shake ? d.shake * d.shake * 7 : 0;
+	const camX = d.camX + Math.sin(d.t * 71) * sh, camY = d.camY + Math.cos(d.t * 63) * sh;
 	c.setTransform(z, 0, 0, z, pw / 2 - camX * z, ph / 2 - camY * z);
 	// gravel speckles
 	c.fillStyle = 'rgba(255,255,255,0.04)';
@@ -130,21 +180,32 @@ export function drawDrift(c: Ctx, d: Drift, pw: number, ph: number) {
 		c.fillRect(j * 6 - 6, i, 6, 8);
 	}
 	c.restore();
-	// tyre marks
-	c.fillStyle = 'rgba(0,0,0,0.5)';
-	for (const m of d.marks) c.fillRect(m.x - 1.6, m.y - 1.6, 3.2, 3.2);
-	// smoke off the back while sliding
-	if (d.drifting) {
-		const fx = Math.cos(d.h), fy = Math.sin(d.h);
-		for (let i = 0; i < 6; i++) {
-			const k = i / 6;
-			c.fillStyle = `rgba(220,220,230,${0.18 * (1 - k)})`;
+	tyreMarks(c, d);
+	car(c, d);
+	// smoke rolling off the back wheels, over the car
+	for (const p of d.puffs) {
+		const k = p.life / p.max;
+		// soft at the edge, so it reads as smoke, not a disc
+		const al = 0.26 * k * (2 - k);
+		const gr = c.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r);
+		gr.addColorStop(0, `rgba(225,225,235,${al})`);
+		gr.addColorStop(0.55, `rgba(215,215,225,${al * 0.6})`);
+		gr.addColorStop(1, 'rgba(210,210,220,0)');
+		c.fillStyle = gr;
+		c.fillRect(p.x - p.r, p.y - p.r, p.r * 2, p.r * 2);
+	}
+	// sparks off the wall
+	if (d.sparks.length) {
+		c.lineCap = 'round';
+		c.lineWidth = 1.6;
+		for (const p of d.sparks) {
+			c.strokeStyle = p.life > 0.2 ? '#fff4b0' : '#ff9a3a';
 			c.beginPath();
-			c.arc(d.x - fx * (16 + i * 9) + Math.sin(d.t * 20 + i) * 4, d.y - fy * (16 + i * 9) + Math.cos(d.t * 17 + i) * 4, 6 + i * 3, 0, Math.PI * 2);
-			c.fill();
+			c.moveTo(p.x, p.y);
+			c.lineTo(p.x - p.vx * 0.03, p.y - p.vy * 0.03);
+			c.stroke();
 		}
 	}
-	car(c, d);
 	// floodlight pools
 	c.save();
 	c.globalCompositeOperation = 'lighter';

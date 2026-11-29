@@ -55,7 +55,7 @@ export interface Look {
 	/** an endoskeleton's metal colour (Customize your character, outfit.ts; default chrome) */
 	metal?: string;
 	/** worn gear from Customize your character (outfit.ts ids, drawn by outfitArt.ts), nudged by x / y */
-	gear?: Partial<Record<'hat' | 'face' | 'neck' | 'back', { id: string; col: string; x: number; y: number }>>;
+	gear?: Partial<Record<'hair' | 'hat' | 'face' | 'neck' | 'back', { id: string; col: string; x: number; y: number }>>;
 }
 
 export const LOOKS: Record<string, Look> = {

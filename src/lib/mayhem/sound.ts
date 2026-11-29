@@ -376,6 +376,90 @@ export class MayhemSound {
 		}
 	}
 
+	/** the drift run's running sounds (2026-11-29, the user: "lägg till lite billjud också och lite sladdljud"): an
+	 *  engine (two detuned saws + a rumble through a lowpass, revving through gears with the speed, higher while the
+	 *  wheels spin in a slide) and a tyre squeal (looped noise through a narrow band, wobbling a little), both following
+	 *  the car every frame. `null` (no drift run, paused, muted) fades them out and then stops them. */
+	#car: { eng: OscillatorNode[]; lp: BiquadFilterNode; engGain: GainNode; skidBp: BiquadFilterNode; skidBp2: BiquadFilterNode; skidGain: GainNode; noise: AudioBufferSourceNode } | null = null;
+	drift(d: { speed: number; skid: number; drifting: boolean; finished: boolean } | null) {
+		const ctx = this.#ctx;
+		if (!ctx) return;
+		const now = ctx.currentTime;
+		const on = !!d && !this.muted && ctx.state === 'running';
+		if (!on) {
+			const car = this.#car;
+			if (car) {
+				car.engGain.gain.setTargetAtTime(0, now, 0.08);
+				car.skidGain.gain.setTargetAtTime(0, now, 0.05);
+				for (const o of car.eng) o.stop(now + 0.5);
+				car.noise.stop(now + 0.5);
+				this.#car = null;
+			}
+			return;
+		}
+		let car = this.#car;
+		if (!car) {
+			const engGain = ctx.createGain();
+			engGain.gain.value = 0;
+			const lp = ctx.createBiquadFilter();
+			lp.type = 'lowpass';
+			lp.Q.value = 4;
+			lp.frequency.value = 600;
+			lp.connect(engGain).connect(this.#out!);
+			const eng = [
+				['sawtooth', 1, 0.5],
+				['sawtooth', 1.007, 0.35],
+				['square', 0.5, 0.4]
+			].map(([w, mul, v]) => {
+				const o = ctx.createOscillator();
+				o.type = w as OscillatorType;
+				o.frequency.value = 60 * (mul as number);
+				const g = ctx.createGain();
+				g.gain.value = v as number;
+				o.connect(g).connect(lp);
+				o.start();
+				return o;
+			});
+			const skidGain = ctx.createGain();
+			skidGain.gain.value = 0;
+			const noise = ctx.createBufferSource();
+			noise.buffer = this.#noise;
+			noise.loop = true;
+			const skidBp = ctx.createBiquadFilter();
+			skidBp.type = 'bandpass';
+			skidBp.Q.value = 9;
+			skidBp.frequency.value = 1800;
+			const skidBp2 = ctx.createBiquadFilter();
+			skidBp2.type = 'bandpass';
+			skidBp2.Q.value = 2;
+			skidBp2.frequency.value = 900;
+			noise.connect(skidBp).connect(skidGain);
+			noise.connect(skidBp2).connect(skidGain);
+			skidGain.connect(this.#out!);
+			noise.start();
+			car = this.#car = { eng, lp, engGain, skidBp, skidBp2, skidGain, noise };
+		}
+		const d2 = d!;
+		// the engine: revs climb through a gear and drop at the change; a slide spins the wheels (higher revs)
+		const sp = Math.min(1, d2.speed / 300);
+		const gears = 4;
+		const inGear = sp >= 0.98 ? 1 : (sp * gears) % 1;
+		const gear = Math.min(gears - 1, Math.floor(sp * gears));
+		let rpm = 0.25 + 0.55 * inGear + gear * 0.05;
+		if (d2.skid > 0.2) rpm = Math.min(1.1, rpm + 0.25 * d2.skid);
+		if (d2.finished) rpm = 0.2 + sp * 0.3;
+		const base = 45 + rpm * 120;
+		car.eng[0].frequency.setTargetAtTime(base, now, 0.06);
+		car.eng[1].frequency.setTargetAtTime(base * 1.007, now, 0.06);
+		car.eng[2].frequency.setTargetAtTime(base * 0.5, now, 0.06);
+		car.lp.frequency.setTargetAtTime(300 + rpm * 1500, now, 0.08);
+		car.engGain.gain.setTargetAtTime(d2.finished ? 0.07 : 0.1 + rpm * 0.06, now, 0.1);
+		// the squeal: louder and a little higher the harder it slides, wobbling so it doesn't sound like a whistle
+		const wob = Math.sin(now * 23) * 60 + Math.sin(now * 7.3) * 90;
+		car.skidBp.frequency.setTargetAtTime(1500 + d2.skid * 700 + wob, now, 0.03);
+		car.skidGain.gain.setTargetAtTime(d2.skid > 0.05 ? 0.12 + 0.5 * d2.skid : 0, now, d2.skid > 0.05 ? 0.04 : 0.09);
+	}
+
 	play(e: GameEvent) {
 		if (this.muted || !this.#ctx || this.#ctx.state !== 'running') return;
 		switch (e.t) {
@@ -619,7 +703,7 @@ export class MayhemSound {
 				break;
 			case 'special':
 				// the arcade specials: a rising siren
-				if (e.k === 'heli' || e.k === 'burger' || e.k === 'duel' || e.k === 'trip' || e.k === 'hack') {
+				if (e.k === 'heli' || e.k === 'duel' || e.k === 'trip' || e.k === 'hack') {
 					this.#tone(300, 900, 0.5, 0.18, 'sawtooth');
 					break;
 				}
@@ -639,7 +723,7 @@ export class MayhemSound {
 					break;
 				}
 				if (e.k === 'breach') break; // the breach has its own sounds ('breach' charge)
-				if (e.k === 'squad' || e.k === 'drive' || e.k === 'slot' || e.k === 'roll') {
+				if (e.k === 'squad' || e.k === 'slot' || e.k === 'roll') {
 					// a short fanfare for the title card
 					[523, 659, 784].forEach((f, i) => this.#tone(f, f, 0.12, 0.16, 'square', i * 0.09));
 					break;

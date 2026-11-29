@@ -23,6 +23,46 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-barbershop',
+		date: '2026-11-29',
+		kind: 'new',
+		title: 'Madness: the HQ Barbershop',
+		text: 'A Barbershop past the Gym: 10 haircuts and new bling to buy with your loot. New players start there to make their operator theirs.',
+		tab: 'madness'
+	},
+	{
+		id: 'madness-fight-practice',
+		date: '2026-11-29',
+		kind: 'new',
+		title: 'Madness: Fight practice + Madness Bar',
+		text: 'Sim room: practise Brawl combos on a dummy that never hits back or blocks, and play any Madness-bar minigame on its own with one tap.',
+		tab: 'madness'
+	},
+	{
+		id: 'madness-drift-polish',
+		date: '2026-11-29',
+		kind: 'update',
+		title: 'Madness drift: camera, sound, tyre marks',
+		text: 'The drift camera looks ahead and pulls back at speed. The car has an engine and squealing tyres, and leaves real rubber trails and smoke.',
+		tab: 'madness'
+	},
+	{
+		id: 'madness-slot-redraw',
+		date: '2026-11-29',
+		kind: 'update',
+		title: 'Madness Slot: a real casino machine',
+		text: 'The Madness Slot is redrawn: chasing bulbs, curved reels, a lever that swings, an LED screen, a paytable and a coin shower on a jackpot.',
+		tab: 'madness'
+	},
+	{
+		id: 'madness-drive-burger-gone',
+		date: '2026-11-29',
+		kind: 'update',
+		title: 'Madness: two specials removed',
+		text: 'The Drive-Thru Rush and the burger rain are gone from the Madness bar.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-bar-cards',
 		date: '2026-11-29',
 		kind: 'update',

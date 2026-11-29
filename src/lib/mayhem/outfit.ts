@@ -5,7 +5,10 @@
  * Opened from the Locker in the HQ. Per operator you pick colours for the body parts and wear one piece of gear in each
  * of four slots (hat, face, neck, back); every piece can be nudged up / down / left / right and recoloured.
  * The gear is our own, drawn in outfitArt.ts after the BurgiShop / BurgiDrip vibe (burgers, fries, gold, leaves),
- * no brand names or logos. Everything is free.
+ * no brand names or logos.
+ * 2026-11-29 later: moved into its own Barbershop room in the HQ (the user: "en liten barbershop i headquartersen …
+ * köpa till saker och cosmetics"), with a Hair slot and pieces you buy with looted cash (`price`). What you bought is
+ * kept in the Madness save (`camp.barber`, see cleanBarber) because the wallet lives there.
  *
  * Saved per device under `mw4-camo-grind:madness-outfit` as `{ v: 1, by: { <op>: Outfit } }` (not synced).
  * Gear ids start with "o-" and are never renamed or reused. Pure (type-only imports): scripts/madness-outfit.test.js.
@@ -14,7 +17,7 @@ import type { Look } from './painter.ts';
 
 export const OUTFIT_KEY = 'mw4-camo-grind:madness-outfit';
 
-export const GEAR_SLOTS = ['hat', 'face', 'neck', 'back'] as const;
+export const GEAR_SLOTS = ['hair', 'hat', 'face', 'neck', 'back'] as const;
 export type GearSlot = (typeof GEAR_SLOTS)[number];
 
 export interface GearItem {
@@ -23,11 +26,24 @@ export interface GearItem {
 	name: string;
 	/** the colour it comes in (the part you can recolour) */
 	col: string;
+	/** looted cash it costs in the Barbershop (omitted = free) */
+	price?: number;
 }
 
-const g = (id: string, slot: GearSlot, name: string, col: string): GearItem => ({ id, slot, name, col });
+const g = (id: string, slot: GearSlot, name: string, col: string, price?: number): GearItem => ({ id, slot, name, col, ...(price ? { price } : {}) });
 
 export const GEAR: GearItem[] = [
+	// hair (the Barbershop's cuts; drawn over the operator's own head, under a hat)
+	g('o-hair-buzz', 'hair', 'Buzz Cut', '#2a1c12'),
+	g('o-hair-fade', 'hair', 'Fresh Fade', '#1a1410'),
+	g('o-hair-slick', 'hair', 'Slick Back', '#20160e', 900),
+	g('o-hair-mohawk', 'hair', 'Mohawk', '#d8322b', 1500),
+	g('o-hair-spikes', 'hair', 'Spikes', '#f2c02a', 1800),
+	g('o-hair-bun', 'hair', 'Top Knot', '#3a2414', 2000),
+	g('o-hair-afro', 'hair', 'Afro', '#2a1a10', 2500),
+	g('o-hair-mullet', 'hair', 'Mullet', '#8a5a2a', 3000),
+	g('o-hair-dreads', 'hair', 'Dreads', '#2e2014', 3500),
+	g('o-hair-gold', 'hair', 'Golden Flat-top', '#f2c02a', 7500),
 	// hats
 	g('o-hat-burger', 'hat', 'Burger Bun Cap', '#d08a3a'),
 	g('o-hat-snap', 'hat', 'BURGI Snapback', '#d8322b'),
@@ -38,6 +54,7 @@ export const GEAR: GearItem[] = [
 	g('o-hat-bucket', 'hat', 'Bucket Hat', '#c9b48a'),
 	g('o-hat-ranch', 'hat', 'Ranch Hat', '#7a4e2a'),
 	g('o-hat-halo', 'hat', 'Halo', '#ffe680'),
+	g('o-hat-top', 'hat', 'Burger Baron Top Hat', '#1a1a1e', 4000),
 	// face
 	g('o-face-shades', 'face', 'Night Shades', '#141418'),
 	g('o-face-pixel', 'face', 'Pixel Shades', '#0c0c0e'),
@@ -46,19 +63,23 @@ export const GEAR: GearItem[] = [
 	g('o-face-mask', 'face', 'Gas Mask', '#3a3f36'),
 	g('o-face-clown', 'face', 'Clown Nose', '#ff2a2a'),
 	g('o-face-stache', 'face', 'Grill Stache', '#4a2e1a'),
+	g('o-face-monocle', 'face', 'Gold Monocle', '#f2c02a', 3000),
+	g('o-face-beard', 'face', 'Big Beard', '#3a2414', 2500),
 	// neck
 	g('o-neck-burger', 'neck', 'Burger Chain', '#f2c02a'),
 	g('o-neck-cuban', 'neck', 'Thick Gold Chain', '#f2c02a'),
 	g('o-neck-leaf', 'neck', 'Leaf Pendant', '#5ad23a'),
 	g('o-neck-kicks', 'neck', 'Hung Kicks', '#f4f4f4'),
 	g('o-neck-scarf', 'neck', 'Scarf', '#e8b030'),
+	g('o-neck-ice', 'neck', 'Iced-out Chain', '#dff4ff', 8000),
 	// back
 	g('o-back-cape', 'back', 'Cape', '#8a1e2a'),
 	g('o-back-pack', 'back', 'Burger Backpack', '#d08a3a'),
 	g('o-back-jet', 'back', 'Soda Jetpack', '#d8322b'),
 	g('o-back-wings', 'back', 'Wings', '#f4f4f8'),
 	g('o-back-sword', 'back', 'Sheathed Blade', '#2a2a30'),
-	g('o-back-quiver', 'back', 'Fry Quiver', '#d8322b')
+	g('o-back-quiver', 'back', 'Fry Quiver', '#d8322b'),
+	g('o-back-grill', 'back', 'Backyard Grill', '#b8261a', 6000)
 ];
 export const GEAR_BY_ID = new Map(GEAR.map((x) => [x.id, x]));
 
@@ -241,3 +262,28 @@ export const SWATCHES = [
 	'#e0a420', // amber
 	'#c8936a' // tan
 ];
+
+// ---------- the Barbershop: buying pieces with looted cash ----------
+
+/** what you bought in the Barbershop: piece ids + the cash it cost (kept in the Madness save as camp.barber) */
+export interface Barber {
+	own: string[];
+	spent: number;
+}
+/** read the saved Barbershop: unknown ids are left out, the spend is clamped (never the whole record dropped) */
+export function cleanBarber(raw: unknown): Barber {
+	const r = raw && typeof raw === 'object' ? (raw as { own?: unknown; spent?: unknown }) : {};
+	const own = Array.isArray(r.own) ? [...new Set(r.own.filter((id): id is string => typeof id === 'string' && !!GEAR_BY_ID.get(id)?.price))] : [];
+	const sp = typeof r.spent === 'number' && Number.isFinite(r.spent) ? Math.max(0, Math.min(1e9, Math.round(r.spent))) : 0;
+	return { own, spent: sp };
+}
+/** you may wear it: free, or bought */
+export const owns = (b: Barber, id: string) => !GEAR_BY_ID.get(id)?.price || b.own.includes(id);
+/** buy a piece: the new Barbershop record, or why not */
+export function buyGear(b: Barber, id: string, wallet: number): { ok: true; barber: Barber } | { ok: false; why: 'unknown' | 'owned' | 'cash' } {
+	const item = GEAR_BY_ID.get(id);
+	if (!item?.price) return { ok: false, why: item ? 'owned' : 'unknown' };
+	if (b.own.includes(id)) return { ok: false, why: 'owned' };
+	if (wallet < item.price) return { ok: false, why: 'cash' };
+	return { ok: true, barber: { own: [...b.own, id], spent: b.spent + item.price } };
+}

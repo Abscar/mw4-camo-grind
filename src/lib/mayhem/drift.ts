@@ -5,6 +5,12 @@
  * angle and the faster, the more, and a drift held longer climbs a multiplier (×1 … ×5). Straighten out for a moment
  * and the points are banked; hit the wall and the drift you were on is lost. 30 seconds; reach GOAL for super speed +
  * fire bullets, and the score pays cash. Pure and seeded; driftArt.ts draws it, engine.ts `special` runs it.
+ *
+ * Polish 2026-11-29 (the user: "kameran hänger inte riktigt med … lägg ner lite mer energi på däckspåren"): a real
+ * camera (`camX/camY/zoom`, stepped here so it's testable): it looks ahead where the car is going with a smoothed
+ * lead, pulls back as the speed climbs, never lets the car get near the edge, and shakes on a wall hit. Tyre marks
+ * are kept per back wheel as unbroken strokes (`marks` with a `side` and a `gap` where a slide starts) that
+ * darken with the angle; smoke puffs and wall sparks live on as their own particles.
  */
 
 export const DRIFT_T = 30;
@@ -23,6 +29,15 @@ const MIN_ANGLE = 0.26;
 const BANK_AFTER = 0.6;
 const MULT_EVERY = 1.1;
 const HOLD = 1.6;
+/** the camera: look-ahead (seconds of velocity, capped), how quickly it eases, how much it pulls back at full speed */
+const LEAD = 0.42;
+const LEAD_MAX = 120;
+const LEAD_EASE = 3.2;
+const ZOOM_OUT = 0.24;
+/** tyre-mark points kept (both wheels together) */
+const MAX_MARKS = 3600;
+
+export type DriftMark = { x: number; y: number; a: number; side: number; gap: boolean };
 
 export type DriftEvent = { t: 'bank'; n: number } | { t: 'wall' } | { t: 'end' } | { t: 'mult'; n: number };
 
@@ -69,16 +84,80 @@ export class Drift {
 	finished = false;
 	ended = false;
 	hold = 0;
-	/** tyre marks (pairs of points, newest last) for the art */
-	marks: { x: number; y: number; a: number }[] = [];
+	/** tyre marks from the back wheels, newest last: `side` -1/1, `gap` = a new stroke starts here, `a` = how hard it slid (0 … 1) */
+	marks: DriftMark[] = [];
+	/** smoke puffs and wall sparks, aging out */
+	puffs: { x: number; y: number; vx: number; vy: number; r: number; life: number; max: number }[] = [];
+	sparks: { x: number; y: number; vx: number; vy: number; life: number }[] = [];
+	/** the camera: where it looks (world units), how far it's zoomed (1 = normal, smaller = pulled back), its shake */
+	camX = TRACK[0].x;
+	camY = TRACK[0].y;
+	zoom = 1;
+	shake = 0;
+	/** how hard the tyres are sliding right now (0 … 1), for the skid sound */
+	skid = 0;
+	#leadX = 0;
+	#leadY = 0;
+	#wasSliding = false;
+	#puffT = 0;
+	#rng: number;
 	events: DriftEvent[] = [];
 	drifting = false;
 	angle = 0;
 	steer = 0;
 
-	constructor(_seed = 1) {
+	constructor(seed = 1) {
 		const a = TRACK[0], b = TRACK[1];
 		this.h = Math.atan2(b.y - a.y, b.x - a.x);
+		this.#rng = seed >>> 0 || 1;
+	}
+
+	#r() {
+		this.#rng = (Math.imul(this.#rng, 1664525) + 1013904223) >>> 0;
+		return this.#rng / 2 ** 32;
+	}
+
+	/** the camera follows: a smoothed look-ahead, pulled back with speed, the car kept well inside the view */
+	#camera(dt: number) {
+		const sp = this.speed;
+		// look ahead along the velocity, at most LEAD_MAX, eased so a spin or a wall bounce doesn't jerk it around
+		let lx = this.vx * LEAD, ly = this.vy * LEAD;
+		const ll = Math.hypot(lx, ly);
+		if (ll > LEAD_MAX) {
+			lx *= LEAD_MAX / ll;
+			ly *= LEAD_MAX / ll;
+		}
+		const k = 1 - Math.exp(-LEAD_EASE * dt);
+		this.#leadX += (lx - this.#leadX) * k;
+		this.#leadY += (ly - this.#leadY) * k;
+		// the camera sits on the car + the lead (no lag on the car itself, so it can never run away from it)
+		this.camX = this.x + this.#leadX;
+		this.camY = this.y + this.#leadY;
+		// pull back as it speeds up
+		const want = 1 - ZOOM_OUT * Math.min(1, sp / VMAX);
+		this.zoom += (want - this.zoom) * (1 - Math.exp(-2.5 * dt));
+		this.shake = Math.max(0, this.shake - dt * 3);
+	}
+
+	/** smoke, sparks: move and fade */
+	#particles(dt: number) {
+		for (const p of this.puffs) {
+			p.x += p.vx * dt;
+			p.y += p.vy * dt;
+			p.vx *= Math.exp(-1.5 * dt);
+			p.vy *= Math.exp(-1.5 * dt);
+			p.r += dt * 26;
+			p.life -= dt;
+		}
+		this.puffs = this.puffs.filter((p) => p.life > 0);
+		for (const p of this.sparks) {
+			p.x += p.vx * dt;
+			p.y += p.vy * dt;
+			p.vx *= Math.exp(-4 * dt);
+			p.vy *= Math.exp(-4 * dt);
+			p.life -= dt;
+		}
+		this.sparks = this.sparks.filter((p) => p.life > 0);
 	}
 
 	get speed() {
@@ -124,6 +203,10 @@ export class Drift {
 				this.vx *= 0.3;
 				this.vy *= 0.3;
 			}
+			this.#wasSliding = false;
+			this.skid = 0;
+			this.#particles(dt);
+			this.#camera(dt);
 			if (this.hold >= HOLD) this.ended = true;
 			return;
 		}
@@ -168,6 +251,12 @@ export class Drift {
 				this.vy *= 0.8;
 			}
 			if (vn > 40) {
+				this.shake = Math.min(1, this.shake + vn / 220);
+				for (let i = 0; i < Math.min(18, 4 + vn / 12); i++) {
+					const a = Math.atan2(-ny, -nx) + (this.#r() - 0.5) * 2.2;
+					const v = 60 + this.#r() * 160;
+					this.sparks.push({ x: this.x + nx * 10, y: this.y + ny * 10, vx: Math.cos(a) * v + this.vx * 0.3, vy: Math.sin(a) * v + this.vy * 0.3, life: 0.25 + this.#r() * 0.35 });
+				}
 				if (this.combo > 0) {
 					this.combo = 0;
 					this.mult = 1;
@@ -190,13 +279,35 @@ export class Drift {
 				this.events.push({ t: 'mult', n: m });
 			}
 			this.combo += speed * Math.min(1.2, this.angle) * dt * this.mult * 0.9;
-			// tyre marks from the back wheels
-			for (const side of [-1, 1]) this.marks.push({ x: this.x - nfx * 12 - nfy * 7 * side, y: this.y - nfy * 12 + nfx * 7 * side, a: Math.min(1, this.angle) });
-			if (this.marks.length > 900) this.marks.splice(0, this.marks.length - 900);
 		} else if (this.combo > 0) {
 			this.straight += dt;
 			if (this.straight >= BANK_AFTER) this.#bank();
 		}
+		// tyre marks from the back wheels whenever the tyres slide (also a hard handbrake below the scoring speed)
+		const sliding = onRoad ? speed > 40 && this.angle > 0.18 && this.angle < 2.8 : false;
+		if (sliding) {
+			const a = Math.min(1, (this.angle - 0.12) * 1.4) * Math.min(1, speed / 220);
+			for (const side of [-1, 1]) this.marks.push({ x: this.x - nfx * 12 - nfy * 7 * side, y: this.y - nfy * 12 + nfx * 7 * side, a, side, gap: !this.#wasSliding });
+			if (this.marks.length > MAX_MARKS) {
+				// drop from the front, and the stroke that's cut starts fresh
+				this.marks.splice(0, this.marks.length - MAX_MARKS);
+				this.marks[0].gap = true;
+				if (this.marks[1]) this.marks[1].gap = true;
+			}
+			// smoke rolls off the back wheels
+			this.#puffT -= dt;
+			if (this.#puffT <= 0) {
+				this.#puffT = 0.035;
+				const side = this.#r() < 0.5 ? -1 : 1;
+				const life = 0.7 + this.#r() * 0.6;
+				this.puffs.push({ x: this.x - nfx * 14 - nfy * 7 * side, y: this.y - nfy * 14 + nfx * 7 * side, vx: this.vx * 0.15 + (this.#r() - 0.5) * 40, vy: this.vy * 0.15 + (this.#r() - 0.5) * 40, r: 5 + this.#r() * 4, life, max: life });
+				if (this.puffs.length > 90) this.puffs.shift();
+			}
+		}
+		this.#wasSliding = sliding;
+		this.skid = sliding ? Math.min(1, (this.angle - 0.12) * 1.4) * Math.min(1, speed / 220) : 0;
+		this.#particles(dt);
+		this.#camera(dt);
 		if (this.t >= DRIFT_T) {
 			this.#bank();
 			this.finished = true;

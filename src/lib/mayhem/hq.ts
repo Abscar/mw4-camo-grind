@@ -17,9 +17,11 @@ export const SIM_W = 960;
  * The top floor goes on past the helipad into the Workshop (2026-11-29, the user: "ett rum … edit headquarters, där du
  * kommer kunna köpa upgrades"): as wide as the Simulation room under it, the workbench on the left, the vault on the right.
  */
-export const FLOOR_W = [HQ_W + SIM_W, HQ_W + SIM_W + 480] as const;
+export const FLOOR_W = [HQ_W + SIM_W, HQ_W + SIM_W + 960] as const;
 /** the basement gym past the Simulation room (2026-11-29, gym.ts): where it starts */
 export const GYM_X = HQ_W + SIM_W;
+/** the Barbershop past the gym, at the far end of the basement (2026-11-29, barberArt.ts / outfit.ts): where it starts */
+export const BARBER_X = GYM_X + 480;
 /** the vault's door in the Workshop: you can't walk past it until the vault is bought (workshop.ts) */
 export const VAULT_X = 2040;
 /** the gold pile in the vault you can jump onto: its middle and width (its height comes from your wallet) */
@@ -31,8 +33,8 @@ export const FLOORS = [250, 500] as const;
 export const CEILS = [20, 282] as const;
 export const VIEW_H = 270;
 
-export type Station = 'operator' | 'levels' | 'deploy' | 'gun' | 'skills' | 'settings' | 'sim' | 'workshop' | 'cave' | 'gym';
-export type RoomId = 'locker' | 'war' | 'heli' | 'armory' | 'lab' | 'comms' | 'sim' | 'workshop' | 'gym';
+export type Station = 'operator' | 'levels' | 'deploy' | 'gun' | 'skills' | 'settings' | 'sim' | 'workshop' | 'cave' | 'gym' | 'barber';
+export type RoomId = 'locker' | 'war' | 'heli' | 'armory' | 'lab' | 'comms' | 'sim' | 'workshop' | 'gym' | 'barber';
 
 export interface Room {
 	id: RoomId;
@@ -53,7 +55,8 @@ export const ROOMS: Room[] = [
 	{ id: 'lab', floor: 1, x0: 480, x1: 960, station: 'skills', sx: 735 },
 	{ id: 'comms', floor: 1, x0: 960, x1: 1440, station: 'settings', sx: 1220 },
 	{ id: 'sim', floor: 1, x0: 1440, x1: 2400, station: 'sim', sx: 1920 },
-	{ id: 'gym', floor: 1, x0: 2400, x1: 2880, station: 'gym', sx: 2650 }
+	{ id: 'gym', floor: 1, x0: 2400, x1: 2880, station: 'gym', sx: 2650 },
+	{ id: 'barber', floor: 1, x0: 2880, x1: 3360, station: 'barber', sx: 3150 }
 ];
 export const roomW = (r: Room) => r.x1 - r.x0;
 /** The Cave's way in (2026-11-29): a crack blown open in the Armory floor, a second station in that room */

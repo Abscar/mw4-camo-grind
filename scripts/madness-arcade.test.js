@@ -4,14 +4,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
 	ASPECT,
-	BURGER_STRIKES,
-	BURGER_TARGET,
 	DUEL_ROUNDS,
 	HACK_LENGTHS,
 	HELI_TARGET,
 	makeArc,
 	READY,
-	TRAY_Y,
 	TRIP_X
 } from '../src/lib/mayhem/madArcade.ts';
 
@@ -31,13 +28,6 @@ const bots = {
 		const s = live[0];
 		// lead a little, aim with the pointer
 		return { mx: s.x + s.vx * 0.05, my: s.y + 0.003, fire: true };
-	},
-	burger: (m) => {
-		const good = m.items.filter((f) => !f.burnt && f.y < TRAY_Y).sort((a, b) => b.y - a.y);
-		const bad = m.items.filter((f) => f.burnt && f.y < TRAY_Y && f.y > 0.55);
-		let target = good[0]?.x ?? 0.5;
-		for (const b of bad) if (Math.abs(b.x - target) < 0.12) target = target + (target > b.x ? 0.14 : -0.14);
-		return { left: m.tray > target + 0.02, right: m.tray < target - 0.02 };
 	},
 	duel: (m, tick) => ({ fire: m.phase === 'draw' && m.pt > 0.18 && tick % 2 === 0 }),
 	trip: (m, tick) => {
@@ -83,15 +73,9 @@ test('nothing counts during the title card; the result holds before it ends', ()
 	assert.ok(m.won && m.hold >= 1.4);
 });
 
-test('game details: heli target, burnt burgers, early draw, wrong code', () => {
+test('game details: heli target, early draw, wrong code', () => {
 	const h = play(makeArc('heli', 2), bots.heli);
 	assert.ok(h.kills >= HELI_TARGET);
-	// a tray that only catches burnt ones loses after three
-	const b = play(makeArc('burger', 4), (m) => {
-		const bad = m.items.filter((f) => f.burnt && f.y < TRAY_Y).sort((a, c) => c.y - a.y)[0];
-		return bad ? { left: m.tray > bad.x + 0.02, right: m.tray < bad.x - 0.02 } : {};
-	});
-	assert.ok(b.lost && b.strikes === BURGER_STRIKES && b.caught < BURGER_TARGET);
 	const d = play(makeArc('duel', 6), (m, t) => ({ fire: m.playing && t % 20 === 0 }));
 	assert.ok(d.lost && d.why === 'early');
 	const ok = play(makeArc('duel', 6), bots.duel);
@@ -108,7 +92,7 @@ test('game details: heli target, burnt burgers, early draw, wrong code', () => {
 });
 
 // ---------- in the game: a full bar sets off a forced minigame, the bot plays it through the engine's input ----------
-import { BURGER_CASH, FLOOR, GOD_T, HACK_T, HELI_NADES, MADNESS_MAX, Mayhem, NO_INPUT, SLOWMO_T, SPECIAL_DELAY, SPECIALS, VH, VW } from '../src/lib/mayhem/engine.ts';
+import { FLOOR, HACK_T, HELI_NADES, MADNESS_MAX, Mayhem, NO_INPUT, SLOWMO_T, SPECIAL_DELAY, SPECIALS, VH, VW } from '../src/lib/mayhem/engine.ts';
 import { STARTER } from '../src/lib/mayhem/guns.ts';
 
 function fullGame(kind) {
@@ -148,7 +132,8 @@ function playIn(g, bot) {
 }
 
 test('the five arcade specials are in the full bar\'s pool', () => {
-	for (const k of ['heli', 'burger', 'duel', 'trip', 'hack']) assert.ok(SPECIALS.includes(k), k);
+	for (const k of ['heli', 'duel', 'trip', 'hack']) assert.ok(SPECIALS.includes(k), k);
+	assert.ok(!SPECIALS.includes('burger'), 'the burger rain was removed');
 });
 
 test('each minigame runs inside the game and pays its reward; the world stands still meanwhile', () => {
@@ -163,12 +148,6 @@ test('each minigame runs inside the game and pays its reward; the world stands s
 	assert.equal(g.madness, 0);
 	assert.equal(g.player.hp, g.player.maxHp);
 	assert.equal(g.grenades, nades + HELI_NADES);
-	// burger: cash + god mode (nothing hurts)
-	g = fullGame('burger');
-	const cash = g.cash;
-	playIn(g, bots.burger);
-	assert.equal(g.cash, cash + BURGER_CASH);
-	assert.ok(g.godT > GOD_T - 0.1 && g.player.safeT >= g.godT - 0.01);
 	// duel: the three nearest drop dead, the rest are stunned
 	g = fullGame('duel');
 	const before = g.enemies.filter((e) => e.hp > 0).length;
@@ -199,13 +178,13 @@ test('each minigame runs inside the game and pays its reward; the world stands s
 });
 
 test('a lost minigame pays nothing but still empties the bar', () => {
-	for (const kind of ['heli', 'burger', 'duel', 'trip', 'hack']) {
+	for (const kind of ['heli', 'duel', 'trip', 'hack']) {
 		const g = fullGame(kind);
 		const cash = g.cash;
 		playIn(g, () => ({}));
 		assert.equal(g.special, null);
 		assert.equal(g.madness, 0, kind);
 		assert.equal(g.cash, cash);
-		assert.equal(g.godT + g.slowmoT + g.hackT, 0, kind);
+		assert.equal(g.slowmoT + g.hackT, 0, kind);
 	}
 });

@@ -27,6 +27,7 @@
 		pickLabel = 'E',
 		stats,
 		startAt = 'locker',
+		go = null,
 		seen = [],
 		secret = false,
 		deco = null,
@@ -46,6 +47,8 @@
 		pickLabel?: string;
 		stats: { cleared: number; total: number; free: number; levelName: string };
 		startAt?: RoomId;
+		/** jump to a room's station (fast travel); a new n = go again */
+		go?: { n: number; id: RoomId } | null;
 		seen?: string[];
 		secret?: boolean;
 		/** what the Workshop has bought (drawn in the rooms) */
@@ -89,6 +92,15 @@
 			if (grew) seenList = [...seenSet];
 			if (sec) hq.secretFound = true;
 		});
+	});
+	// the page sends you somewhere (the Barbershop on the first start, or from the Locker)
+	let goneN = 0;
+	$effect(() => {
+		const g = go;
+		if (g && g.n !== goneN) {
+			goneN = g.n;
+			untrack(() => hq.teleport(g.id));
+		}
 	});
 	// the vault door and the gold pile follow what the Workshop has bought
 	$effect(() => {
@@ -350,7 +362,7 @@
 					class:here={room === r.id}
 					class:known
 					data-room={r.id}
-					style:grid-column={r.id === 'gym' ? 5 : Math.floor(r.x0 / 480) + 1}
+					style:grid-column={r.id === 'gym' ? 5 : r.id === 'barber' ? 6 : Math.floor(r.x0 / 480) + 1}
 					style:grid-row={r.floor + 1}
 					disabled={!known}
 					aria-label={known ? M.hq.travel(M.hq.rooms[r.id], r.station ? M.hq.stations[r.station] : '') : M.hq.unknown}
@@ -620,7 +632,7 @@
 	}
 	.hq-map-g {
 		display: grid;
-		grid-template-columns: repeat(5, 44px);
+		grid-template-columns: repeat(6, 44px);
 		gap: 7px 6px;
 	}
 	/* doors between rooms and the two ladders, drawn like a map */
@@ -630,7 +642,7 @@
 		position: absolute;
 		pointer-events: none;
 	}
-	.hq-cell:not([data-room='heli']):not([data-room='workshop']):not([data-room='gym'])::before {
+	.hq-cell:not([data-room='heli']):not([data-room='workshop']):not([data-room='barber'])::before {
 		left: 100%;
 		top: 50%;
 		width: 7px;

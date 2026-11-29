@@ -1,8 +1,10 @@
 <script lang="ts">
 	/**
-	 * Abscars Madness: Customize your character (2026-11-29). Opened from the Locker station. A live preview of your
-	 * operator on the left; colours and four gear slots on the right, each piece nudged with arrow buttons and
-	 * recoloured. Data + rules in outfit.ts, drawings in outfitArt.ts; the page saves through `onchange`.
+	 * Abscars Madness: Customize your character (2026-11-29). The HQ Barbershop's station (it opens by itself the first
+	 * time you start the game). A live preview of your operator on the left; colours and five gear slots on the right
+	 * (hair, hat, face, neck, back), each piece nudged with arrow buttons and recoloured. Pieces with a price are bought
+	 * with looted cash: tap one to try it on, then buy it. Data + rules in outfit.ts, drawings in outfitArt.ts; the page
+	 * saves through `onchange` and buys through `onbuy`.
 	 */
 	import { onDestroy, onMount } from 'svelte';
 	import { contactShadow, paintFigure, type Look, type Pose } from '#lib/mayhem/painter.ts';
@@ -10,6 +12,7 @@
 	import {
 		applyOutfit,
 		colourKeys,
+		owns,
 		colourOf,
 		emptyOutfit,
 		GEAR,
@@ -20,16 +23,39 @@
 		setColour,
 		SWATCHES,
 		wearGear,
+		type Barber,
 		type ColourKey,
 		type GearSlot,
 		type Outfit
 	} from '#lib/mayhem/outfit.ts';
 	import { outfitText as T } from '#lib/i18n/outfit.ts';
 
-	let { op, outfit, onchange, onback }: { op: string; outfit: Outfit | undefined; onchange: (o: Outfit) => void; onback: () => void } = $props();
+	let {
+		op,
+		outfit,
+		wallet,
+		barber,
+		intro = false,
+		onchange,
+		onbuy,
+		onback
+	}: {
+		op: string;
+		outfit: Outfit | undefined;
+		/** looted cash you can spend */
+		wallet: number;
+		/** what you bought here */
+		barber: Barber;
+		/** the first start of the game: a welcome line, the button says "Done" */
+		intro?: boolean;
+		onchange: (o: Outfit) => void;
+		/** buy a piece (true = bought) */
+		onbuy: (id: string) => boolean;
+		onback: () => void;
+	} = $props();
 
 	type Tab = 'colours' | GearSlot;
-	const TABS: Tab[] = ['colours', 'hat', 'face', 'neck', 'back'];
+	const TABS: Tab[] = ['colours', 'hair', 'hat', 'face', 'neck', 'back'];
 	let tab = $state<Tab>('colours');
 	let colKey = $state<ColourKey | null>(null);
 	let pose = $state<'stand' | 'walk' | 'aim'>('stand');
@@ -38,7 +64,26 @@
 
 	const o = $derived(outfit ?? emptyOutfit());
 	const base = $derived(baseLook(op));
+	/** a piece you haven't bought, tried on in the preview only */
+	let trying = $state<{ slot: GearSlot; id: string } | null>(null);
+	const tryItem = $derived(trying && tab === trying.slot ? GEAR_BY_ID.get(trying.id) : undefined);
 	const look = $derived(applyOutfit(base, o));
+	const previewLook = $derived(tryItem && trying ? applyOutfit(base, wearGear(o, trying.slot, trying.id)) : look);
+	const money = (n: number) => `$${n.toLocaleString('en-US')}`;
+	function pick(slot: GearSlot, id: string) {
+		if (owns(barber, id)) {
+			trying = null;
+			save(wearGear(o, slot, id));
+		} else trying = trying?.id === id ? null : { slot, id };
+	}
+	function buy() {
+		if (!trying) return;
+		const { slot, id } = trying;
+		if (onbuy(id)) {
+			trying = null;
+			save(wearGear(o, slot, id));
+		}
+	}
 	const keys = $derived(colourKeys(base));
 	const activeKey = $derived(colKey && keys.includes(colKey) ? colKey : keys[0]);
 	const worn = $derived(tab === 'colours' ? undefined : o.gear[tab]);
@@ -85,7 +130,7 @@
 			punch: 0,
 			t
 		};
-		paintFigure(c, look, fx, fy, s, p, 7, null);
+		paintFigure(c, previewLook, fx, fy, s, p, 7, null);
 	}
 	onMount(() => {
 		raf = requestAnimationFrame(draw);
@@ -111,8 +156,8 @@
 			}
 			// zoom on where the piece sits
 			const slot = a.slot;
-			const s = slot === 'back' ? 1.25 : slot === 'neck' ? 1.9 : 2.3;
-			const focus = slot === 'back' ? -62 : slot === 'neck' ? -68 : -86;
+			const s = slot === 'back' ? 1.25 : slot === 'neck' ? 1.9 : slot === 'hair' ? 2.1 : 2.3;
+			const focus = slot === 'back' ? -62 : slot === 'neck' ? -68 : slot === 'hair' ? -88 : -86;
 			const fx = slot === 'back' ? W / 2 + 12 : W / 2;
 			paintFigure(c, L, fx, H / 2 - focus * s, s, IDLE, 7, null);
 		};
@@ -146,9 +191,15 @@
 </script>
 
 <div class="cz">
+	{#if intro}
+		<div class="cz-intro">
+			<p class="cz-intro-t font-head">{T.introTitle}</p>
+			<p>{T.introText}</p>
+		</div>
+	{/if}
 	<div class="cz-head">
-		<button type="button" class="cz-btn" onclick={onback}>← {T.back}</button>
-		<p class="cz-count">{T.wearing(wornCount)}</p>
+		<p class="cz-count">{T.wearing(wornCount)} · <span class="cz-wallet num" title={T.walletHelp}>💵 {money(wallet)}</span></p>
+		<button type="button" class="cz-btn" class:primary={intro} onclick={onback}>{intro ? T.done : T.back}</button>
 	</div>
 
 	<div class="cz-grid">
@@ -165,7 +216,7 @@
 		<div class="cz-side">
 			<div class="cz-tabs" role="tablist">
 				{#each TABS as k (k)}
-					<button type="button" class="cz-tab" role="tab" aria-selected={tab === k} data-tab={k} onclick={() => (tab = k)}>
+					<button type="button" class="cz-tab" role="tab" aria-selected={tab === k} data-tab={k} onclick={() => ((tab = k), (trying = null))}>
 						{T.tabs[k]}{#if k !== 'colours' && o.gear[k]}<span class="cz-dot" aria-hidden="true"></span>{/if}
 					</button>
 				{/each}
@@ -184,18 +235,38 @@
 			{:else}
 				{@const slot = tab}
 				<div class="cz-items" role="radiogroup" aria-label={T.tabs[slot]}>
-					<button type="button" class="cz-item" role="radio" aria-checked={!worn} onclick={() => save(wearGear(o, slot, null))}>
+					<button type="button" class="cz-item" role="radio" aria-checked={!worn && !tryItem} onclick={() => ((trying = null), save(wearGear(o, slot, null)))}>
 						<canvas class="cz-thumb" use:thumb={{ look, slot, id: null }}></canvas>
-						<span>{T.none}</span>
+						<span>{slot === 'hair' ? T.ownHair : T.none}</span>
 					</button>
 					{#each itemsOf(slot) as it (it.id)}
-						<button type="button" class="cz-item" role="radio" aria-checked={worn?.id === it.id} data-id={it.id} onclick={() => save(wearGear(o, slot, it.id))}>
+						{@const mine = owns(barber, it.id)}
+						<button
+							type="button"
+							class="cz-item"
+							class:locked={!mine}
+							class:trying={tryItem?.id === it.id}
+							role="radio"
+							aria-checked={tryItem ? tryItem.id === it.id : worn?.id === it.id}
+							data-id={it.id}
+							onclick={() => pick(slot, it.id)}
+						>
 							<canvas class="cz-thumb" use:thumb={{ look, slot, id: it.id }}></canvas>
 							<span>{it.name}</span>
+							{#if !mine && it.price}<span class="cz-price num">🔒 {money(it.price)}</span>{:else if it.price}<span class="cz-owned">{T.owned}</span>{/if}
 						</button>
 					{/each}
 				</div>
-				{#if worn}
+				{#if tryItem?.price}
+					<div class="cz-buy" aria-live="polite">
+						<p><b>{tryItem.name}</b> · <span class="num">{money(tryItem.price)}</span><br /><small>{T.tryingOn}</small></p>
+						<button type="button" class="cz-btn primary cz-buybtn" disabled={wallet < tryItem.price} onclick={buy}>
+							{wallet < tryItem.price ? T.needMore(money(tryItem.price - wallet)) : T.buy}
+						</button>
+						<button type="button" class="cz-btn" onclick={() => (trying = null)}>{T.cancel}</button>
+					</div>
+				{/if}
+				{#if worn && !tryItem}
 					<div class="cz-move">
 						<div>
 							<p class="cz-label">{T.move}</p>
@@ -250,8 +321,72 @@
 	}
 	.cz-count {
 		margin: 0;
-		opacity: 0.8;
+		opacity: 0.9;
 		font-size: 13px;
+	}
+	.cz-wallet {
+		color: #8cff6a;
+		font-weight: 700;
+	}
+	.cz-intro {
+		padding: 10px 14px;
+		border-radius: 12px;
+		background: linear-gradient(90deg, rgba(255, 79, 168, 0.18), rgba(60, 220, 255, 0.12));
+		border: 1px solid rgba(255, 122, 192, 0.45);
+	}
+	.cz-intro p {
+		margin: 0;
+		font-size: 14px;
+	}
+	.cz-intro-t {
+		font-size: 20px !important;
+		letter-spacing: 0.04em;
+		margin-bottom: 4px !important;
+	}
+	.cz-btn.primary {
+		background: var(--mh-lime, #9dff2e);
+		color: #102003;
+		border-color: #d4ff9a;
+		font-weight: 700;
+	}
+	.cz-btn:disabled {
+		opacity: 0.55;
+		cursor: default;
+	}
+	.cz-item.locked .cz-thumb {
+		opacity: 0.8;
+	}
+	.cz-item.trying {
+		border-color: #ffcf3a;
+		box-shadow: 0 0 12px rgba(255, 207, 58, 0.4);
+		background: rgba(255, 207, 58, 0.1);
+	}
+	.cz-price {
+		font-size: 11px;
+		color: #ffcf3a;
+		font-weight: 700;
+	}
+	.cz-owned {
+		font-size: 11px;
+		color: #8cff6a;
+	}
+	.cz-buy {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
+		padding: 10px;
+		border-radius: 10px;
+		background: rgba(255, 207, 58, 0.1);
+		border: 1px solid rgba(255, 207, 58, 0.45);
+	}
+	.cz-buy p {
+		margin: 0;
+		flex: 1 1 160px;
+		font-size: 14px;
+	}
+	.cz-buy small {
+		opacity: 0.75;
 	}
 	.cz-grid {
 		display: grid;

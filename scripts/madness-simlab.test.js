@@ -75,3 +75,55 @@ test('the engine: start wave, horde, god mode, endless ammo, a Madness special o
 	assert.ok(specials >= 2, `Munchies on repeat (${specials})`);
 	assert.ok(g.madness <= MADNESS_MAX && FLOOR > 0);
 });
+
+test('fight practice: the dummy never attacks or blocks, combos count, health refills, no KO with refill', async () => {
+	const { newFight, newPractice, dummyInput, fightStep, NO_FIN, withDiff } = await import('../src/lib/mayhem/fight.ts');
+	const s = cleanSettings('fight', { dummy: 'crouch', foe: 'jugg', refill: 'x', rage: false }, SPECIALS);
+	assert.equal(s.dummy, 'crouch');
+	assert.equal(s.foe, 'jugg');
+	assert.equal(s.refill, true);
+	assert.equal(s.rage, false);
+	assert.equal(cleanSettings('fight', { dummy: 'block', foe: 'boss' }, SPECIALS).dummy, 'stand');
+
+	const st = newFight({}, withDiff('random'), 0);
+	st.practice = newPractice({ dummy: 'stand', refill: true, rage: true });
+	let blocks = 0;
+	let maxCombo = 0;
+	for (let i = 0; i < 60 * 30; i++) {
+		const me = st.f[0];
+		const d = Math.abs(st.f[1].x - me.x);
+		const toward = st.f[1].x > me.x ? { right: true } : { left: true };
+		// walk in and mash a light-punch string
+		const you = d > 50 ? { ...NO_FIN, ...toward } : { ...NO_FIN, p: i % 8 === 0, h: i % 8 === 4 };
+		const them = dummyInput(st);
+		assert.ok(!them.p && !them.k && !them.h && !them.x && !them.left && !them.right, 'the dummy presses no buttons and never holds back');
+		fightStep(st, you, them);
+		for (const e of st.events) if (e.t === 'block') blocks++;
+		maxCombo = Math.max(maxCombo, st.f[1].combo);
+		assert.ok(st.f[1].state !== 'attack', 'the dummy never attacks');
+	}
+	assert.equal(blocks, 0, 'the dummy never blocks');
+	assert.ok(st.stats.hits > 20, `hits land (${st.stats.hits})`);
+	assert.equal(st.phase, 'fight', 'refill: never knocked out, no clock');
+	assert.equal(st.f[0].hp, st.f[0].maxHp);
+	assert.ok(st.practice.bestHits >= 2 && st.practice.bestDmg > 0, 'best combo kept');
+	assert.ok(st.f[0].rage, 'rage always ready');
+	// stop and let it settle: health back
+	for (let i = 0; i < 120; i++) fightStep(st, NO_FIN, dummyInput(st));
+	assert.equal(st.f[1].hp, st.f[1].maxHp, 'health refilled after the combo');
+
+	// refill off: the dummy can be knocked out
+	const ko = newFight({}, withDiff('random'), 0);
+	ko.practice = newPractice({ refill: false });
+	for (let i = 0; i < 60 * 60 && ko.winner === null; i++) {
+		const d = Math.abs(ko.f[1].x - ko.f[0].x);
+		const toward = ko.f[1].x > ko.f[0].x ? { right: true } : { left: true };
+		fightStep(ko, d > 50 ? { ...NO_FIN, ...toward } : { ...NO_FIN, p: i % 8 === 0, h: i % 8 === 4 }, dummyInput(ko));
+	}
+	assert.equal(ko.winner, 0, 'refill off: a K.O. is possible');
+	// crouching dummy holds down; hopping dummy jumps now and then
+	const cr = newFight();
+	cr.phase = 'fight';
+	cr.practice = newPractice({ dummy: 'crouch' });
+	assert.ok(dummyInput(cr).down);
+});

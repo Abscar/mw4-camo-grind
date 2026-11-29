@@ -7,7 +7,7 @@
 	 */
 	import { onDestroy, onMount, untrack } from 'svelte';
 	import { FIGHT_TEXT as T } from '#lib/i18n/mayhem.ts';
-	import { FightAi, FLOOR_Y, FPS, MOVES, NO_FIN, STAGE_H, STAGE_W, fightStep, newFight, withDiff, type FFighter, type FIn, type FightState, type Spark } from '#lib/mayhem/fight.ts';
+	import { DUMMY_MODES, FightAi, FLOOR_Y, FPS, MOVES, NO_FIN, STAGE_H, STAGE_W, dummyInput, fightStep, newFight, newPractice, withDiff, type DummyMode, type FFighter, type FIn, type FightState, type Spark } from '#lib/mayhem/fight.ts';
 	import BrawlSettingsBox from './BrawlSettings.svelte';
 	import { rng } from '#lib/mayhem/engine.ts';
 	import { keyLabel, type BrawlSettings, type Keys } from '#lib/mayhem/controls.ts';
@@ -28,14 +28,46 @@
 		opts: BrawlSettings;
 		onopts: (o: BrawlSettings) => void;
 		onend: (won: boolean, perfect: boolean) => void;
+		/** practice mode (the Simulation room): a dummy that never hits back or blocks, no clock; onend = leave */
+		practice?: { dummy: DummyMode; foe: string; refill: boolean; rage: boolean } | null;
 	}
-	let { op, name, kind, tag, keys, sfx, touchy, shake, opts, onopts, onend }: Props = $props();
+	let { op, name, kind, tag, keys, sfx, touchy, shake, opts, onopts, onend, practice = null }: Props = $props();
 
 	// a brawl is set up once from who you are and who you walked into (the page makes a new one for the next brawl)
-	const start = untrack(() => ({ kind, op, diff: opts.diff, secs: opts.secs }));
+	const prac = untrack(() => (practice ? { ...practice } : null));
+	const start = untrack(() => ({ kind: prac ? prac.foe : kind, op, diff: prac ? ('normal' as const) : opts.diff, secs: prac ? 0 : opts.secs }));
 	const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 	const skill = withDiff(start.kind, start.diff);
 	const st: FightState = newFight({}, skill, start.secs);
+	if (prac) st.practice = newPractice(prac as { dummy: DummyMode; refill: boolean; rage: boolean });
+	/** practice: the dummy's mode (a copy for the button) */
+	let dummyMode = $state<DummyMode>(prac?.dummy ?? 'stand');
+	function nextDummy() {
+		if (!st.practice) return;
+		const i = DUMMY_MODES.indexOf(st.practice.dummy);
+		st.practice.dummy = dummyMode = DUMMY_MODES[(i + 1) % DUMMY_MODES.length];
+		wrap?.focus();
+	}
+	/** practice: both fighters back to their marks (the combo records stay) */
+	function resetSpots() {
+		const fresh = newFight({}, skill, 0);
+		st.f = fresh.f;
+		st.sparks = [];
+		st.callouts = [];
+		st.slow = 0;
+		st.stop = 0;
+		if (st.practice) st.practice.calm = 0;
+		if (st.phase !== 'intro') {
+			st.phase = 'fight';
+			st.phaseT = 0;
+		}
+		wrap?.focus();
+	}
+	function leave() {
+		if (ended) return;
+		ended = true;
+		onend(false, false);
+	}
 	const ai = new FightAi(skill, rng(Date.now() & 0xffff));
 	const you: FIn = { ...NO_FIN };
 	/** a press shorter than one step still counts */
@@ -182,7 +214,7 @@
 				const inp = { ...you };
 				for (const k of Object.keys(tapped) as (keyof FIn)[]) inp[k] = true;
 				for (const k of Object.keys(tapped)) delete tapped[k as keyof FIn];
-				fightStep(st, inp, ai.input(st));
+				fightStep(st, inp, st.practice ? dummyInput(st) : ai.input(st));
 				for (const e of st.events) onEvent(e);
 			}
 		}
@@ -190,6 +222,8 @@
 		draw();
 		if (st.phase !== phase) phase = st.phase;
 		rageReady = st.f[0].rage && !st.f[0].rageUsed;
+		// practice: a knocked-out dummy (refill off) gets straight back up for the next go
+		if (st.practice && st.phase === 'over') resetSpots();
 		if (st.phase === 'over' && !ended) {
 			ended = true;
 			setTimeout(() => onend(st.winner === 0, st.perfect && st.winner === 0), 900);
@@ -571,6 +605,23 @@
 		c.textAlign = 'center';
 		c.fillStyle = hurry ? '#ff6a4a' : '#fff';
 		c.fillText(endless ? '∞' : String(Math.max(0, secs)), STAGE_W / 2, 34);
+		const pr = st.practice;
+		if (pr) {
+			c.font = '900 10px Bahnschrift, sans-serif';
+			c.fillStyle = '#9ef0ff';
+			c.fillText(T.practice.title, STAGE_W / 2, 118);
+			c.font = '800 11px Bahnschrift, sans-serif';
+			c.lineWidth = 3;
+			c.strokeStyle = '#000';
+			const l1 = T.practice.last(pr.lastHits, pr.lastDmg);
+			const l2 = T.practice.best(pr.bestHits, pr.bestDmg);
+			c.strokeText(l1, STAGE_W / 2, 133);
+			c.fillStyle = '#fff';
+			c.fillText(l1, STAGE_W / 2, 133);
+			c.strokeText(l2, STAGE_W / 2, 147);
+			c.fillStyle = '#ffe14a';
+			c.fillText(l2, STAGE_W / 2, 147);
+		}
 		// callouts by the attacker's side
 		for (const co of st.callouts) {
 			const a = co.t < 50 ? 1 : 1 - (co.t - 50) / 20;
@@ -717,9 +768,17 @@
 			<svg viewBox="0 0 20 16" aria-hidden="true"><path d="M2 2h5.5c1.4 0 2.5 1 2.5 2.3V14c0-1-.9-1.8-2-1.8H2zM18 2h-5.5C11.1 2 10 3 10 4.3V14c0-1 .9-1.8 2-1.8h6z" /></svg>
 			{T.guide.open}
 		</button>
+		{#if prac}
+			<div class="mf-prac">
+				<button type="button" class="mf-pb" onclick={nextDummy} aria-label={T.practice.dummyLabel(T.practice.modes[dummyMode])}>🎯 {T.practice.short[dummyMode]}</button>
+				<button type="button" class="mf-pb" onclick={resetSpots} aria-label={T.practice.reset} title={T.practice.reset}>↺</button>
+				<button type="button" class="mf-pb leave" onclick={leave} aria-label={T.practice.leave}>✕ {T.practice.leaveShort}</button>
+			</div>
+		{:else}
 		<button type="button" class="mf-gear" onclick={() => (cover === 'settings' ? closeCover() : openCover('settings'))} aria-label={T.set.open} title={T.set.open} aria-expanded={cover === 'settings'}>
 			<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-1.7-1L15 3.5h-4L10.7 6a7.6 7.6 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 1.7 1l.3 2.5h4l.3-2.5a7.6 7.6 0 0 0 1.7-1l2.4 1 2-3.4zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z" /></svg>
 		</button>
+		{/if}
 		<button type="button" class="mf-pause" class:touchy onclick={() => (cover ? closeCover() : openCover('pause'))} aria-label={paused ? T.resume : T.pause} title={paused ? T.resume : T.pause}>{paused ? '▶' : '❚❚'}</button>
 	{/if}
 
@@ -771,6 +830,7 @@
 					{/if}
 				</div>
 				<button type="button" class="mf-btn" bind:this={coverBtn} onclick={closeCover}>{cover === 'first' ? T.guide.go : T.guide.back}</button>
+				{#if prac && cover === 'pause'}<button type="button" class="mf-btn" onclick={leave}>✕ {T.practice.leave}</button>{/if}
 				{#if cover === 'first'}<p class="mf-later">{T.guide.later}</p>{/if}
 				{/if}
 			</div>
@@ -946,6 +1006,36 @@
 		letter-spacing: 0.08em;
 		box-shadow: 0 0 14px rgba(255, 210, 58, 0.35);
 		cursor: pointer;
+	}
+	/* practice: dummy mode, reset, leave (top left, under your bar's name) */
+	.mf-prac {
+		position: absolute;
+		top: 15.5%;
+		left: 2.6%;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+		max-width: 48%;
+		z-index: 3;
+	}
+	.mf-pb {
+		min-height: 44px;
+		min-width: 44px;
+		padding: 0 10px;
+		border-radius: 10px;
+		border: 1px solid rgba(60, 220, 255, 0.6);
+		background: rgba(4, 16, 26, 0.85);
+		color: #e8fbff;
+		font-weight: 800;
+		font-size: 13px;
+	}
+	.mf-pb.leave {
+		border-color: rgba(255, 140, 120, 0.6);
+		color: #ffd0c8;
+	}
+	.mf-pb:focus-visible {
+		outline: 2px solid #9ef0ff;
+		outline-offset: 2px;
 	}
 	.mf-gear {
 		position: absolute;

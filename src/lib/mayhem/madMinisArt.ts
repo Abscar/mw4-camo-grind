@@ -1,23 +1,21 @@
 /**
  * Abscars Madness: pictures for the minigame specials (madMinis.ts), all our own drawings, on a 480 × 270 picture
  * stretched to the canvas (like the breach):
- * - Burgi Drive-Thru: the view out of the Burgi booth's window at night, the car at the window with its order in a
- *   speech bubble, the patience bar, four big item buttons (◀ ▼ ▶ ▲).
- * - Madness Slot: a neon one-armed bandit with three reels (burger, skull, cash, gun, leaf, bomb), the lever, the prize.
+ * - Madness Slot: a casino cabinet with a bulb-lit marquee, three curved reels (burger, skull, cash, gun, leaf, bomb),
+ *   an LED display, a paytable, a lever that swings toward you and a coin shower on a jackpot.
  * - Who Mekkar Fastest?: a table seen from above with the grinder, the paper and its thin spots, the arrows to press,
  *   the lick meter; the buddy's face and progress bar racing yours.
  */
 import { BH, BW } from './breach.ts';
-import { BTN_HH, BTN_HW, BTN_X, BTN_Y, DRIVE_T, ITEMS, ROLL_KEYS, SEAL_HALF, SEAL_MID, SERVE_WIN, SPOTS, type AnyMini, type Arrow, type DriveThru, type Item, type RollRace, type SlotSpin, type Sym } from './madMinis.ts';
+import { LEAF_PATHS } from '../leaf.ts';
+import { ROLL_KEYS, SEAL_HALF, SEAL_MID, SPOTS, SYMBOLS, type AnyMini, type Arrow, type RollRace, type SlotSpin, type Sym } from './madMinis.ts';
 
 type Ctx = CanvasRenderingContext2D;
 const FONT = 'Bahnschrift, Arial Black, sans-serif';
-const KEY_GLYPH: Record<Item, string> = { burger: '◀', fries: '▼', soda: '▶', shake: '▲' };
 
 export function drawMini(c: Ctx, m: AnyMini, pw: number, ph: number) {
 	c.setTransform(pw / BW, 0, 0, ph / BH, 0, 0);
-	if (m.kind === 'drive') drive(c, m);
-	else if (m.kind === 'slot') slot(c, m);
+	if (m.kind === 'slot') slot(c, m);
 	else roll(c, m);
 }
 
@@ -42,283 +40,268 @@ function big(c: Ctx, text: string, col: string, y = 110, size = 30) {
 	c.shadowBlur = 0;
 }
 
-// ---------- food icons (our own) ----------
-export function food(c: Ctx, it: Item, x: number, y: number, s: number) {
-	c.save();
-	c.translate(x, y);
-	c.scale(s, s);
-	if (it === 'burger') {
-		c.fillStyle = '#d9962e';
-		c.beginPath();
-		c.ellipse(0, -4, 11, 6, 0, Math.PI, 0);
-		c.fill();
-		c.fillStyle = '#6bbf3a';
-		c.fillRect(-11, -4, 22, 2.5);
-		c.fillStyle = '#6a3a1e';
-		c.fillRect(-11, -1.5, 22, 4);
-		c.fillStyle = '#ffd23a';
-		c.fillRect(-10, 2.5, 20, 1.5);
-		c.fillStyle = '#d9962e';
-		c.beginPath();
-		c.roundRect(-11, 4, 22, 4, 2);
-		c.fill();
-		c.fillStyle = '#fff6d0';
-		for (const sx of [-5, 0, 5]) c.fillRect(sx, -7, 1.4, 1);
-	} else if (it === 'fries') {
-		c.fillStyle = '#ffd23a';
-		for (let k = -3; k <= 3; k++) c.fillRect(k * 2.4 - 1, -10 + Math.abs(k) * 1.2, 2, 10);
-		c.fillStyle = '#d8262c';
-		c.beginPath();
-		c.moveTo(-9, -2);
-		c.lineTo(9, -2);
-		c.lineTo(6, 9);
-		c.lineTo(-6, 9);
-		c.closePath();
-		c.fill();
-		c.fillStyle = '#fff';
-		c.font = `800 6px ${FONT}`;
-		c.textAlign = 'center';
-		c.fillText('B', 0, 6);
-	} else if (it === 'soda') {
-		c.fillStyle = '#2a7ad8';
-		c.beginPath();
-		c.moveTo(-7, -7);
-		c.lineTo(7, -7);
-		c.lineTo(5, 10);
-		c.lineTo(-5, 10);
-		c.closePath();
-		c.fill();
-		c.fillStyle = '#eee';
-		c.fillRect(-8, -9, 16, 3);
-		c.fillStyle = '#d8262c';
-		c.fillRect(1, -16, 2, 8);
-		c.fillStyle = 'rgba(255,255,255,0.4)';
-		c.fillRect(-4, -4, 2, 11);
-	} else {
-		c.fillStyle = '#ff9ac8';
-		c.beginPath();
-		c.moveTo(-7, -4);
-		c.lineTo(7, -4);
-		c.lineTo(5, 10);
-		c.lineTo(-5, 10);
-		c.closePath();
-		c.fill();
-		c.fillStyle = '#fff';
-		c.beginPath();
-		c.arc(-3, -6, 4, 0, Math.PI * 2);
-		c.arc(3, -6, 4, 0, Math.PI * 2);
-		c.arc(0, -9, 4, 0, Math.PI * 2);
-		c.fill();
-		c.fillStyle = '#d8262c';
-		c.beginPath();
-		c.arc(0, -13, 2, 0, Math.PI * 2);
-		c.fill();
-	}
-	c.restore();
+// ---------- the Madness Slot (redrawn 2026-11-29: the old one was flat; the user: "gör det") ----------
+// A casino cabinet in a dark room with bokeh lights and two dim neighbours: an arched marquee with chasing bulbs,
+// a red lacquer body with chrome trim, three reels that curve like real drums (blurred while they spin), a payline,
+// an LED display, a little paytable, a lever that swings toward you, a coin tray, and a coin shower on a jackpot.
+const hash = (n: number) => {
+	const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+	return s - Math.floor(s);
+};
+let leafPaths: Path2D[] | null = null;
+function lg(c: Ctx, x0: number, y0: number, x1: number, y1: number, stops: [number, string][]) {
+	const g = c.createLinearGradient(x0, y0, x1, y1);
+	for (const [o, col] of stops) g.addColorStop(o, col);
+	return g;
 }
-
-const CAR_COL = ['#ff7a1a', '#5ab8f0', '#9be03a', '#d9c9a0', '#7a3ad0', '#ff2a8a'];
-
-function drive(c: Ctx, g: DriveThru) {
-	// night outside, the lane, the booth's window frame
-	const sky = c.createLinearGradient(0, 0, 0, 170);
-	sky.addColorStop(0, '#0d0820');
-	sky.addColorStop(1, '#3a1840');
-	c.fillStyle = sky;
-	c.fillRect(0, 0, BW, BH);
-	c.fillStyle = '#26232a';
-	c.fillRect(0, 150, BW, 120);
-	c.fillStyle = '#ffd23a';
-	for (let x = 0; x < BW; x += 40) c.fillRect(x, 196, 20, 3);
-	// a lit Burgi sign out there
-	c.save();
-	c.shadowColor = '#ffb43a';
-	c.shadowBlur = 14;
-	c.fillStyle = '#ffb43a';
-	c.font = `800 16px ${FONT}`;
+function rg(c: Ctx, x: number, y: number, r: number, stops: [number, string][]) {
+	const g = c.createRadialGradient(x, y, 0, x, y, r);
+	for (const [o, col] of stops) g.addColorStop(o, col);
+	return g;
+}
+function outlined(c: Ctx, s: string, x: number, y: number, size: number, fill: string | CanvasGradient, stroke = '#1a0508', lw = 3) {
+	c.font = `900 ${size}px ${FONT}`;
 	c.textAlign = 'center';
-	c.fillText('BURGI DRIVE-THRU', 360, 46);
-	c.restore();
-	const car = g.car;
-	// the car: in from the left, out to the right
-	const cx = car.happy !== null ? 220 + car.outT * 360 : -160 + car.inT * 380;
-	const shake = car.wrongT > 0 ? Math.sin(g.t * 60) * 2 : 0;
-	sideCar(c, cx + shake, 182, CAR_COL[car.tone % CAR_COL.length]);
-	// the driver's order bubble
-	if (car.inT >= 1 && car.happy === null) {
-		const n = car.order.length;
-		const bw = 30 + n * 30, bx = cx - bw / 2 + 20, by = 54;
-		c.fillStyle = '#fff';
-		c.beginPath();
-		c.roundRect(bx, by, bw, 40, 10);
-		c.fill();
-		c.beginPath();
-		c.moveTo(cx + 6, by + 40);
-		c.lineTo(cx + 20, by + 40);
-		c.lineTo(cx + 4, by + 56);
-		c.fill();
-		car.order.forEach((it, k) => {
-			c.globalAlpha = k < car.served ? 0.25 : 1;
-			food(c, it, bx + 30 + k * 30, by + 22, 1);
-			if (k === car.served) {
-				c.strokeStyle = '#ff2aa8';
-				c.lineWidth = 2;
-				c.strokeRect(bx + 16 + k * 30, by + 6, 28, 28);
-			}
-			c.globalAlpha = 1;
-		});
-		// patience
-		const k = Math.max(0, car.patience / car.max);
-		c.fillStyle = 'rgba(0,0,0,0.5)';
-		c.fillRect(bx, by - 9, bw, 5);
-		c.fillStyle = k > 0.5 ? '#3bff6a' : k > 0.25 ? '#ffd23a' : '#ff3b3b';
-		c.fillRect(bx, by - 9, bw * k, 5);
-	}
-	if (car.happy !== null && car.outT < 0.6) big(c, car.happy ? 'THANKS!' : 'TOO SLOW!', car.happy ? '#3bff6a' : '#ff3b3b', 80, 18);
-	// the window frame + counter
-	c.fillStyle = '#5a2a26';
-	c.fillRect(0, 0, BW, 6);
-	c.fillRect(0, 0, 6, BH);
-	c.fillRect(BW - 6, 0, 6, BH);
-	c.fillStyle = '#8a8f96';
-	c.fillRect(0, 206, BW, 8);
-	c.fillStyle = '#3a2420';
-	c.fillRect(0, 214, BW, 56);
-	// the buttons
-	ITEMS.forEach((it, k) => {
-		const x = BTN_X[k] * BW, y = BTN_Y * BH, w = BTN_HW * BW * 2, h = BTN_HH * BH * 2;
-		const on = g.lit === it && g.litT > 0;
-		c.fillStyle = on ? '#ffd23a' : '#d8262c';
-		c.beginPath();
-		c.roundRect(x - w / 2, y - h / 2, w, h, 8);
-		c.fill();
-		c.fillStyle = 'rgba(0,0,0,0.25)';
-		c.fillRect(x - w / 2, y + h / 2 - 5, w, 5);
-		food(c, it, x - 8, y + 1, 1.05);
-		c.fillStyle = '#fff';
-		c.font = `800 12px ${FONT}`;
-		c.textAlign = 'center';
-		c.fillText(KEY_GLYPH[it], x + 22, y + 5);
-	});
-	title(c, 'DRIVE-THRU RUSH', '#ffb43a', `SERVED ${g.servedCars} / ${SERVE_WIN} · +$${g.cash}`);
-	c.fillStyle = 'rgba(0,0,0,0.5)';
-	c.fillRect(BW / 2 - 90, 10, 180, 7);
-	c.fillStyle = '#ffd23a';
-	c.fillRect(BW / 2 - 89, 11, 178 * Math.max(0, 1 - g.t / DRIVE_T), 5);
-	if (g.t < 2.5 && !g.done) big(c, 'SERVE THE ORDERS!', '#fff', 140, 14);
-	if (g.done) big(c, g.won ? 'EMPLOYEE OF THE MONTH!' : 'FIRED!', g.won ? '#3bff6a' : '#ff3b3b', 130, 24);
+	c.lineJoin = 'round';
+	c.lineWidth = lw;
+	c.strokeStyle = stroke;
+	c.strokeText(s, x, y);
+	c.fillStyle = fill;
+	c.fillText(s, x, y);
 }
+const CHROME: [number, string][] = [
+	[0, '#f6f6fa'],
+	[0.45, '#9a9ea8'],
+	[0.55, '#6a6e78'],
+	[1, '#2e3038']
+];
 
-/** a car from the side at the window (a little drift coupé), facing right */
-function sideCar(c: Ctx, x: number, y: number, col: string) {
-	c.save();
-	c.translate(x, y);
-	c.fillStyle = 'rgba(0,0,0,0.4)';
-	c.beginPath();
-	c.ellipse(0, 22, 90, 6, 0, 0, Math.PI * 2);
-	c.fill();
-	c.fillStyle = col;
-	c.beginPath();
-	c.moveTo(-88, 16);
-	c.lineTo(-88, -6);
-	c.lineTo(-40, -12);
-	c.lineTo(-20, -40);
-	c.lineTo(32, -40);
-	c.lineTo(56, -12);
-	c.lineTo(92, -6);
-	c.lineTo(96, 16);
-	c.closePath();
-	c.fill();
-	c.fillStyle = '#16202c';
-	c.beginPath();
-	c.moveTo(-14, -12);
-	c.lineTo(-6, -34);
-	c.lineTo(28, -34);
-	c.lineTo(46, -12);
-	c.closePath();
-	c.fill();
-	// the driver's face at the window
-	c.fillStyle = '#d9a77c';
-	c.beginPath();
-	c.arc(12, -22, 8, 0, Math.PI * 2);
-	c.fill();
-	c.fillStyle = '#111';
-	c.fillRect(14, -24, 2, 2);
-	c.fillRect(18, -24, 2, 2);
-	c.fillStyle = '#121214';
-	c.fillRect(-90, -16, 3, 10);
-	c.fillRect(-96, -18, 16, 3);
-	for (const wx of [-52, 58]) {
-		c.fillStyle = '#0a0a0a';
-		c.beginPath();
-		c.arc(wx, 14, 14, 0, Math.PI * 2);
-		c.fill();
-		c.fillStyle = '#b58a3a';
-		c.beginPath();
-		c.arc(wx, 14, 8, 0, Math.PI * 2);
-		c.fill();
-	}
-	c.restore();
-}
-
-// ---------- the slot ----------
-function symbol(c: Ctx, s: Sym, x: number, y: number, k: number) {
+/** a reel symbol, about 24 × 24 around (0, 0) */
+function symbol(c: Ctx, s: Sym, x: number, y: number, k: number, t: number) {
 	c.save();
 	c.translate(x, y);
 	c.scale(k, k);
-	if (s === 'burger') food(c, 'burger', 0, 0, 1.4);
-	else if (s === 'skull') {
-		c.fillStyle = '#e8e8ee';
+	c.lineJoin = 'round';
+	c.lineCap = 'round';
+	if (s === 'burger') {
+		c.strokeStyle = '#3a1a08';
+		c.lineWidth = 1;
+		c.fillStyle = lg(c, 0, 4, 0, 10, [[0, '#e09a40'], [1, '#a8641c']]);
 		c.beginPath();
-		c.arc(0, -2, 11, 0, Math.PI * 2);
+		c.roundRect(-11, 4, 22, 6, [1, 1, 4, 4]);
 		c.fill();
-		c.fillRect(-6, 6, 12, 6);
-		c.fillStyle = '#ff2020';
+		c.stroke();
+		c.fillStyle = lg(c, 0, 0, 0, 5, [[0, '#7a3e1c'], [1, '#3e1a08']]);
 		c.beginPath();
-		c.arc(-4, -2, 3, 0, Math.PI * 2);
-		c.arc(4, -2, 3, 0, Math.PI * 2);
+		c.roundRect(-12, 0, 24, 5, 2.5);
 		c.fill();
+		c.stroke();
+		c.fillStyle = '#ffc928';
+		c.beginPath();
+		c.moveTo(-11, -0.5);
+		c.lineTo(11, -0.5);
+		c.lineTo(10, 1.5);
+		c.lineTo(5, 1.5);
+		c.lineTo(3.5, 4.5);
+		c.lineTo(2, 1.5);
+		c.lineTo(-4, 1.5);
+		c.lineTo(-5.5, 3.8);
+		c.lineTo(-7, 1.5);
+		c.lineTo(-10, 1.5);
+		c.closePath();
+		c.fill();
+		c.stroke();
+		c.fillStyle = '#5cc23a';
+		c.beginPath();
+		c.moveTo(-12, -2.5);
+		c.lineTo(12, -2.5);
+		c.lineTo(12, -1);
+		for (let i = 7; i >= 0; i--) c.arc(-10.5 + i * 3, -1, 1.5, 0, Math.PI, false);
+		c.closePath();
+		c.fill();
+		c.stroke();
+		c.fillStyle = lg(c, 0, -12, 0, -2, [[0, '#ffcf7a'], [0.5, '#e8a040'], [1, '#b8701e']]);
+		c.beginPath();
+		c.moveTo(-12, -2.5);
+		c.bezierCurveTo(-12, -13, 12, -13, 12, -2.5);
+		c.closePath();
+		c.fill();
+		c.stroke();
+		c.fillStyle = 'rgba(255,255,255,0.4)';
+		c.beginPath();
+		c.ellipse(-4, -8, 4, 1.5, -0.3, 0, Math.PI * 2);
+		c.fill();
+		c.fillStyle = '#fff4d6';
+		for (const [sx, sy, r] of [[-6, -5.5, 0.4], [-1, -9, -0.2], [4, -7, 0.5], [7, -4.5, 0.2], [1, -5, -0.4]])
+			(c.beginPath(), c.ellipse(sx, sy, 1.1, 0.6, r, 0, Math.PI * 2), c.fill());
+	} else if (s === 'skull') {
+		c.fillStyle = lg(c, 0, -12, 0, 12, [[0, '#ffffff'], [1, '#aeb0bc']]);
+		c.strokeStyle = '#24242c';
+		c.lineWidth = 1.2;
+		c.beginPath();
+		c.moveTo(-10, 2);
+		c.bezierCurveTo(-13, -15, 13, -15, 10, 2);
+		c.lineTo(7, 5);
+		c.lineTo(7, 11);
+		c.lineTo(-7, 11);
+		c.lineTo(-7, 5);
+		c.closePath();
+		c.fill();
+		c.stroke();
+		c.fillStyle = '#1a0a0a';
+		c.beginPath();
+		c.ellipse(-4.5, -2, 3.6, 4, 0.15, 0, Math.PI * 2);
+		c.ellipse(4.5, -2, 3.6, 4, -0.15, 0, Math.PI * 2);
+		c.fill();
+		c.fillStyle = `rgba(255,${40 + Math.round(30 * Math.sin(t * 6))},40,1)`;
+		c.beginPath();
+		c.arc(-4.5, -1.5, 1.5, 0, Math.PI * 2);
+		c.arc(4.5, -1.5, 1.5, 0, Math.PI * 2);
+		c.fill();
+		c.fillStyle = '#1a0a0a';
+		c.beginPath();
+		c.moveTo(0, 2.2);
+		c.lineTo(-1.7, 5);
+		c.lineTo(1.7, 5);
+		c.closePath();
+		c.fill();
+		c.lineWidth = 0.8;
+		c.beginPath();
+		for (const tx of [-3.5, 0, 3.5]) (c.moveTo(tx, 6.5), c.lineTo(tx, 11));
+		c.moveTo(-7, 8.5);
+		c.lineTo(7, 8.5);
+		c.moveTo(3, -10);
+		c.lineTo(5, -7);
+		c.lineTo(4, -5);
+		c.stroke();
 	} else if (s === 'cash') {
-		c.fillStyle = '#2f8a3a';
-		c.fillRect(-14, -8, 28, 16);
-		c.fillStyle = '#9ad48a';
-		c.fillRect(-14, -2, 28, 4);
-		c.fillStyle = '#1a4a1e';
-		c.font = `900 12px ${FONT}`;
-		c.textAlign = 'center';
-		c.fillText('$', 0, 5);
-	} else if (s === 'gun') {
-		c.fillStyle = '#2a2d32';
-		c.fillRect(-14, -5, 26, 7);
-		c.fillRect(-6, 2, 6, 9);
-		c.fillRect(12, -4, 4, 3);
-		c.fillStyle = '#ffd23a';
-		c.fillRect(-12, -3, 8, 2);
-	} else if (s === 'leaf') {
-		c.fillStyle = '#5fd06a';
-		for (let i = -2; i <= 2; i++) {
+		for (const [r, dx, dy, band] of [[-0.2, -1.5, 2.5, false], [0.1, 1, -1.5, true]] as const) {
 			c.save();
-			c.rotate(i * 0.42);
+			c.translate(dx, dy);
+			c.rotate(r);
+			c.fillStyle = lg(c, 0, -8, 0, 8, [[0, '#6fd47a'], [1, '#2a7a34']]);
+			c.strokeStyle = '#103a16';
+			c.lineWidth = 1;
 			c.beginPath();
-			c.ellipse(0, -7, 3, 9, 0, 0, Math.PI * 2);
+			c.roundRect(-14, -8, 28, 16, 2);
 			c.fill();
+			c.stroke();
+			c.strokeStyle = 'rgba(255,255,255,0.4)';
+			c.beginPath();
+			c.roundRect(-12, -6, 24, 12, 1.5);
+			c.stroke();
+			c.fillStyle = '#dcf7cc';
+			c.beginPath();
+			c.ellipse(1.5, 0, 5.5, 5, 0, 0, Math.PI * 2);
+			c.fill();
+			c.fillStyle = '#1a5a22';
+			c.font = `900 9px ${FONT}`;
+			c.textAlign = 'center';
+			c.fillText('$', 1.5, 3.3);
+			if (band) {
+				c.fillStyle = lg(c, -10, 0, -6, 0, [[0, '#ffe27a'], [1, '#c48a10']]);
+				c.fillRect(-10, -8, 4, 16);
+				c.strokeStyle = '#6a4a08';
+				c.strokeRect(-10, -8, 4, 16);
+			}
 			c.restore();
 		}
-		c.fillRect(-0.7, 0, 1.4, 9);
-	} else {
-		c.fillStyle = '#16161a';
+	} else if (s === 'gun') {
+		c.strokeStyle = '#08080a';
+		c.lineWidth = 1;
+		c.fillStyle = lg(c, 0, -7, 0, 4, [[0, '#6a6e78'], [1, '#22242a']]);
 		c.beginPath();
-		c.arc(0, 2, 10, 0, Math.PI * 2);
+		c.moveTo(-9, -5);
+		c.lineTo(-16, -4);
+		c.lineTo(-16, 2);
+		c.lineTo(-13, 2);
+		c.lineTo(-9, 0);
+		c.closePath();
 		c.fill();
-		c.strokeStyle = '#c9b48a';
-		c.lineWidth = 2;
-		c.beginPath();
-		c.moveTo(4, -6);
-		c.quadraticCurveTo(10, -14, 14, -10);
 		c.stroke();
-		c.fillStyle = '#ffb43a';
 		c.beginPath();
-		c.arc(14, -11, 2.5, 0, Math.PI * 2);
+		c.roundRect(-9, -6, 19, 8, 1.5);
+		c.fill();
+		c.stroke();
+		c.fillRect(10, -4.5, 6, 3);
+		c.strokeRect(10, -4.5, 6, 3);
+		c.fillStyle = '#16161a';
+		c.fillRect(15.5, -5.2, 2, 4.4);
+		c.fillStyle = lg(c, 0, -7, 0, 4, [[0, '#6a6e78'], [1, '#22242a']]);
+		c.beginPath();
+		c.moveTo(-4, 2);
+		c.lineTo(0, 2);
+		c.lineTo(-1, 10);
+		c.lineTo(-5.5, 10);
+		c.closePath();
+		c.fill();
+		c.stroke();
+		c.fillStyle = lg(c, 3, 2, 8, 12, [[0, '#ffe27a'], [1, '#c48a10']]);
+		c.beginPath();
+		c.moveTo(3, 2);
+		c.lineTo(7.5, 2);
+		c.lineTo(8.5, 12);
+		c.lineTo(4, 12);
+		c.closePath();
+		c.fill();
+		c.stroke();
+		c.fillStyle = '#2a2c32';
+		c.fillRect(-4, -8.5, 5, 2.5);
+		c.fillStyle = '#ffd23a';
+		c.fillRect(-7, -3, 12, 1.2);
+		c.fillStyle = 'rgba(255,255,255,0.3)';
+		c.fillRect(-8, -5, 17, 1);
+	} else if (s === 'leaf') {
+		leafPaths ??= LEAF_PATHS.map((d) => new Path2D(d));
+		c.scale(1.6, 1.6);
+		c.translate(-12, -16);
+		c.fillStyle = lg(c, 12, 0, 12, 22, [[0, '#9dff8a'], [1, '#1f9a3a']]);
+		for (const p of leafPaths) c.fill(p);
+		c.strokeStyle = '#0c4a1a';
+		c.lineWidth = 0.7;
+		for (const p of leafPaths) c.stroke(p);
+		c.strokeStyle = '#6a4a1a';
+		c.lineWidth = 1.2;
+		c.beginPath();
+		c.moveTo(12, 19);
+		c.lineTo(12, 25);
+		c.stroke();
+	} else {
+		c.fillStyle = rg(c, -4, -1, 14, [[0, '#7a7a88'], [0.35, '#2a2a32'], [1, '#050506']]);
+		c.strokeStyle = '#000';
+		c.lineWidth = 1;
+		c.beginPath();
+		c.arc(0, 3, 10, 0, Math.PI * 2);
+		c.fill();
+		c.stroke();
+		c.fillStyle = 'rgba(255,255,255,0.35)';
+		c.beginPath();
+		c.ellipse(-4, -1, 3, 1.8, -0.6, 0, Math.PI * 2);
+		c.fill();
+		c.fillStyle = lg(c, 0, -9, 0, -5, [[0, '#b8bcc4'], [1, '#4a4e56']]);
+		c.beginPath();
+		c.roundRect(-3.5, -9.5, 7, 4.5, 1);
+		c.fill();
+		c.stroke();
+		c.strokeStyle = '#c9a46a';
+		c.lineWidth = 1.8;
+		c.beginPath();
+		c.moveTo(0, -9.5);
+		c.quadraticCurveTo(3, -15, 8, -13);
+		c.stroke();
+		const f = 2.6 + Math.sin(t * 30) * 1.2;
+		c.strokeStyle = '#ffe066';
+		c.lineWidth = 1;
+		c.beginPath();
+		for (let i = 0; i < 4; i++) {
+			const a = i * (Math.PI / 4) + t * 4;
+			c.moveTo(8.5 + Math.cos(a) * f, -13.5 + Math.sin(a) * f);
+			c.lineTo(8.5 - Math.cos(a) * f, -13.5 - Math.sin(a) * f);
+		}
+		c.stroke();
+		c.fillStyle = '#fff';
+		c.beginPath();
+		c.arc(8.5, -13.5, 1.3, 0, Math.PI * 2);
 		c.fill();
 	}
 	c.restore();
@@ -331,83 +314,349 @@ const PRIZE_TEXT: Record<Sym, [string, string]> = {
 	leaf: ['HOLK HEAVEN', '+50 HOLK'],
 	bomb: ['5 GRENADES', '+2 GRENADES']
 };
+const PAY_LABEL: Record<Sym, string> = { burger: 'HP', skull: 'BOOST', cash: '$$$', gun: 'GUN', leaf: 'HOLK', bomb: 'BOOM' };
 
-function slot(c: Ctx, g: SlotSpin) {
-	const bg = c.createLinearGradient(0, 0, 0, BH);
-	bg.addColorStop(0, '#1a0a24');
-	bg.addColorStop(1, '#0a0410');
-	c.fillStyle = bg;
-	c.fillRect(0, 0, BW, BH);
-	// the cabinet
-	const x0 = 120, y0 = 30, w = 240, h = 220;
-	c.fillStyle = '#5a1020';
-	c.beginPath();
-	c.roundRect(x0, y0, w, h, 16);
-	c.fill();
-	c.save();
-	c.shadowColor = '#ff2aa8';
-	c.shadowBlur = 14;
-	c.strokeStyle = '#ff2aa8';
-	c.lineWidth = 3;
-	c.beginPath();
-	c.roundRect(x0, y0, w, h, 16);
-	c.stroke();
-	c.restore();
-	c.fillStyle = '#ffd23a';
-	c.font = `800 18px ${FONT}`;
-	c.textAlign = 'center';
-	c.fillText('MADNESS SLOT', BW / 2, y0 + 28);
-	// reels
-	for (let k = 0; k < 3; k++) {
-		const rx = x0 + 22 + k * 68, ry = y0 + 46, rw = 60, rh = 96;
-		c.fillStyle = '#f2efe6';
-		c.fillRect(rx, ry, rw, rh);
-		c.save();
-		c.beginPath();
-		c.rect(rx, ry, rw, rh);
-		c.clip();
-		const strip = g.strips[k];
-		const pos = g.pos[k];
-		const base = Math.floor(pos);
-		const frac = pos - base;
-		for (let d = -2; d <= 2; d++) {
-			const sIdx = (((base + d) % strip.length) + strip.length) % strip.length;
-			const sy = ry + rh / 2 + (d - frac) * 40;
-			symbol(c, strip[sIdx], rx + rw / 2, sy, g.stopped[k] ? 1.15 : 1);
-		}
-		c.restore();
-		// the middle line
-		c.fillStyle = 'rgba(255,42,168,0.5)';
-		c.fillRect(rx, ry + rh / 2 - 1, rw, 2);
-		if (g.phase === 'spin' && g.stopped.indexOf(false) === k) {
-			c.strokeStyle = '#ffd23a';
-			c.lineWidth = 2;
-			c.strokeRect(rx - 2, ry - 2, rw + 4, rh + 4);
-		}
+/** a light bulb: lit = warm glow */
+function bulb(c: Ctx, x: number, y: number, r: number, lit: boolean) {
+	if (lit) {
+		c.fillStyle = rg(c, x, y, r * 3.2, [[0, 'rgba(255,220,120,0.55)'], [1, 'rgba(255,200,80,0)']]);
+		c.fillRect(x - r * 3.2, y - r * 3.2, r * 6.4, r * 6.4);
 	}
-	// the lever on the right
-	const lx = x0 + w + 14, pull = g.lever;
-	c.fillStyle = '#8a8f96';
-	c.fillRect(lx - 3, y0 + 60, 6, 70);
-	c.fillStyle = '#d8262c';
+	c.fillStyle = lit ? rg(c, x - r * 0.3, y - r * 0.3, r * 1.2, [[0, '#ffffff'], [0.5, '#fff0a0'], [1, '#ffb43a']]) : '#5a3418';
 	c.beginPath();
-	c.arc(lx, y0 + 50 + pull * 60, 10, 0, Math.PI * 2);
+	c.arc(x, y, r, 0, Math.PI * 2);
 	c.fill();
-	// lights along the bottom
-	for (let i = 0; i < 9; i++) {
-		c.fillStyle = Math.floor(g.t * 6 + i) % 2 ? '#ffd23a' : '#7a3a10';
+}
+
+/** a dim slot machine further down the row */
+function neighbour(c: Ctx, x: number, t: number, seed: number) {
+	c.fillStyle = 'rgba(0,0,0,0.5)';
+	c.beginPath();
+	c.ellipse(x, 238, 50, 6, 0, 0, Math.PI * 2);
+	c.fill();
+	c.fillStyle = lg(c, x - 40, 0, x + 40, 0, [[0, '#12060e'], [0.5, '#2a0c1e'], [1, '#12060e']]);
+	c.beginPath();
+	c.roundRect(x - 40, 70, 80, 166, 10);
+	c.fill();
+	c.strokeStyle = 'rgba(255,200,120,0.12)';
+	c.lineWidth = 1.5;
+	c.stroke();
+	c.fillStyle = lg(c, 0, 50, 0, 72, [[0, '#3a0a2a'], [1, '#1a0614']]);
+	c.beginPath();
+	c.moveTo(x - 36, 72);
+	c.quadraticCurveTo(x, 40, x + 36, 72);
+	c.fill();
+	const hue = seed ? '60,180,255' : '255,60,170';
+	c.fillStyle = `rgba(${hue},${0.18 + 0.06 * Math.sin(t * 2 + seed)})`;
+	c.beginPath();
+	c.roundRect(x - 28, 96, 56, 44, 4);
+	c.fill();
+	for (let i = 0; i < 3; i++) {
+		c.fillStyle = 'rgba(255,255,255,0.08)';
+		c.fillRect(x - 25 + i * 18, 99, 15, 38);
+	}
+	for (let i = 0; i < 6; i++) {
+		const on = (Math.floor(t * 3 + seed * 2) + i) % 3 === 0;
+		c.fillStyle = on ? 'rgba(255,214,120,0.55)' : 'rgba(120,70,30,0.35)';
 		c.beginPath();
-		c.arc(x0 + 24 + i * 24, y0 + h - 22, 4, 0, Math.PI * 2);
+		c.arc(x - 25 + i * 10, 152, 2, 0, Math.PI * 2);
 		c.fill();
 	}
-	title(c, 'MADNESS SLOT', '#ff2aa8');
-	if (g.phase === 'ready') big(c, 'CLICK / PRESS TO PULL', '#fff', y0 + 170, 14);
-	else if (g.phase === 'spin') big(c, 'CLICK / PRESS TO STOP', '#fff', y0 + 170, 14);
+}
+
+function slot(c: Ctx, g: SlotSpin) {
+	const t = g.t;
+	// the casino floor at night: bokeh lights, a carpet, two machines further down the row
+	c.fillStyle = lg(c, 0, 0, 0, BH, [[0, '#14061e'], [0.7, '#240a2a'], [1, '#0a0308']]);
+	c.fillRect(0, 0, BW, BH);
+	const BOKEH = ['255,60,170', '255,200,60', '80,160,255', '140,255,120'];
+	for (let i = 0; i < 14; i++) {
+		const x = hash(i) * BW, y = hash(i + 20) * 150, r = 8 + hash(i + 40) * 22;
+		const a = 0.1 + 0.06 * Math.sin(t * 1.5 + i);
+		c.fillStyle = rg(c, x, y, r, [[0, `rgba(${BOKEH[i % 4]},${a})`], [1, `rgba(${BOKEH[i % 4]},0)`]]);
+		c.fillRect(x - r, y - r, r * 2, r * 2);
+	}
+	c.fillStyle = lg(c, 0, 206, 0, BH, [[0, '#2a0614'], [1, '#100208']]);
+	c.fillRect(0, 206, BW, BH - 206);
+	c.strokeStyle = 'rgba(255,190,60,0.07)';
+	c.lineWidth = 1;
+	c.beginPath();
+	for (let x = -64; x < BW + 64; x += 24) {
+		c.moveTo(x, 206);
+		c.lineTo(x + 40, BH);
+		c.moveTo(x + 40, 206);
+		c.lineTo(x, BH);
+	}
+	c.stroke();
+	neighbour(c, 56, t, 0);
+	neighbour(c, 424, t, 1);
+	c.fillStyle = rg(c, 240, 246, 130, [[0, 'rgba(0,0,0,0.7)'], [1, 'rgba(0,0,0,0)']]);
+	c.beginPath();
+	c.ellipse(240, 246, 130, 12, 0, 0, Math.PI * 2);
+	c.fill();
+
+	// the body: red lacquer, chrome trim, bulbs down both sides
+	c.fillStyle = lg(c, 140, 0, 340, 0, [[0, '#3a0610'], [0.12, '#9a1430'], [0.5, '#c81e40'], [0.88, '#9a1430'], [1, '#3a0610']]);
+	c.beginPath();
+	c.roundRect(140, 58, 200, 186, 14);
+	c.fill();
+	c.strokeStyle = lg(c, 0, 58, 0, 244, [[0, '#ffe9a8'], [0.5, '#b8862a'], [1, '#5a3a10']]);
+	c.lineWidth = 3;
+	c.stroke();
+	for (let j = 0; j < 14; j++) for (const x of [148, 332]) bulb(c, x, 72 + j * 12, 2.4, (Math.floor(t * 8) + j) % 2 === (x < 240 ? 0 : 1));
+
+	// the marquee: an arch with chasing bulbs, MADNESS in gold
+	c.fillStyle = lg(c, 0, 0, 0, 62, [[0, '#2a0410'], [1, '#62102a']]);
+	c.beginPath();
+	c.moveTo(148, 64);
+	c.lineTo(148, 34);
+	c.quadraticCurveTo(240, -8, 332, 34);
+	c.lineTo(332, 64);
+	c.closePath();
+	c.fill();
+	c.strokeStyle = lg(c, 0, 8, 0, 64, CHROME);
+	c.lineWidth = 3;
+	c.stroke();
+	for (let i = 0; i <= 16; i++) {
+		const u = i / 16;
+		const bx = (1 - u) ** 2 * 148 + 2 * (1 - u) * u * 240 + u * u * 332;
+		const by = (1 - u) ** 2 * 34 + 2 * (1 - u) * u * -8 + u * u * 34 + 5;
+		bulb(c, bx, by, 2.2, (Math.floor(t * 10) + i) % 3 === 0);
+	}
+	outlined(c, 'MADNESS', 240, 42, 21, lg(c, 0, 24, 0, 42, [[0, '#fff6c0'], [0.5, '#ffc928'], [1, '#e0700a']]), '#3a0808', 4);
+	outlined(c, 'S  L  O  T', 240, 56, 8, '#ff8ad8', '#3a0818', 2.5);
+	symbol(c, 'skull', 174, 46, 0.5, t);
+	symbol(c, 'skull', 306, 46, 0.5, t);
+
+	// the reel window: a chrome bezel, three drums
+	c.fillStyle = lg(c, 0, 72, 0, 178, CHROME);
+	c.beginPath();
+	c.roundRect(154, 72, 172, 106, 8);
+	c.fill();
+	c.fillStyle = '#060406';
+	c.beginPath();
+	c.roundRect(158, 76, 164, 98, 5);
+	c.fill();
+	const RY = 79, RH = 92, CY = RY + RH / 2, R = 50, S = 32;
+	const next = g.phase === 'spin' ? g.stopped.indexOf(false) : -1;
+	for (let k = 0; k < 3; k++) {
+		const rx = 161 + k * 54, rw = 50;
+		const spinning = g.phase === 'spin' && !g.stopped[k];
+		c.save();
+		c.beginPath();
+		c.roundRect(rx, RY, rw, RH, 3);
+		c.clip();
+		c.fillStyle = lg(c, 0, RY, 0, RY + RH, [[0, '#bdb6a6'], [0.5, '#fffdf4'], [1, '#bdb6a6']]);
+		c.fillRect(rx, RY, rw, RH);
+		const strip = g.strips[k];
+		const base = Math.floor(g.pos[k]);
+		const frac = g.pos[k] - base;
+		for (let d = -3; d <= 3; d++) {
+			const a = ((d - frac) * S) / R;
+			if (Math.abs(a) > 1.35) continue;
+			const sym = strip[(((base + d) % strip.length) + strip.length) % strip.length];
+			const py = CY + R * Math.sin(a);
+			for (const [dy, al] of spinning ? ([[-6, 0.22], [0, 0.4], [6, 0.22]] as const) : ([[0, 1]] as const)) {
+				c.globalAlpha = al;
+				c.save();
+				c.translate(rx + rw / 2, py + dy);
+				c.scale(1, Math.cos(a));
+				symbol(c, sym, 0, 0, 1.05, t);
+				c.restore();
+			}
+		}
+		c.globalAlpha = 1;
+		// the drum's curve: dark at the top and the bottom
+		c.fillStyle = lg(c, 0, RY, 0, RY + RH, [[0, 'rgba(0,0,0,0.7)'], [0.24, 'rgba(0,0,0,0)'], [0.76, 'rgba(0,0,0,0)'], [1, 'rgba(0,0,0,0.7)']]);
+		c.fillRect(rx, RY, rw, RH);
+		// a winning symbol glows
+		if (g.phase === 'show' && g.prize?.sym && g.showing(k) === g.prize.sym) {
+			const p = 0.5 + 0.5 * Math.sin(t * 10);
+			c.fillStyle = `rgba(255,214,58,${0.1 + 0.12 * p})`;
+			c.strokeStyle = `rgba(255,214,58,${0.6 + 0.4 * p})`;
+			c.lineWidth = 2.5;
+			c.beginPath();
+			c.roundRect(rx + 2, CY - 16, rw - 4, 32, 4);
+			c.fill();
+			c.stroke();
+		}
+		c.restore();
+		// the reel that stops next
+		if (k === next) {
+			const p = 0.5 + 0.5 * Math.sin(t * 12);
+			c.strokeStyle = `rgba(255,214,58,${0.45 + 0.55 * p})`;
+			c.lineWidth = 2;
+			c.beginPath();
+			c.roundRect(rx - 1.5, RY - 1.5, rw + 3, RH + 3, 4);
+			c.stroke();
+		}
+	}
+	// the payline with arrows, then the glass
+	c.strokeStyle = 'rgba(255,40,80,0.8)';
+	c.lineWidth = 1.2;
+	c.beginPath();
+	c.moveTo(158, CY);
+	c.lineTo(322, CY);
+	c.stroke();
+	c.fillStyle = '#ff2a50';
+	for (const [x, dir] of [[151, 1], [329, -1]]) {
+		c.beginPath();
+		c.moveTo(x, CY - 5);
+		c.lineTo(x + dir * 6, CY);
+		c.lineTo(x, CY + 5);
+		c.closePath();
+		c.fill();
+	}
+	c.fillStyle = lg(c, 158, 76, 280, 174, [[0, 'rgba(255,255,255,0.13)'], [0.4, 'rgba(255,255,255,0.03)'], [0.41, 'rgba(255,255,255,0)'], [1, 'rgba(255,255,255,0)']]);
+	c.beginPath();
+	c.roundRect(158, 76, 164, 98, 5);
+	c.fill();
+
+	// the LED display
+	c.fillStyle = '#0a0204';
+	c.strokeStyle = '#6a4818';
+	c.lineWidth = 1.5;
+	c.beginPath();
+	c.roundRect(164, 183, 152, 20, 4);
+	c.fill();
+	c.stroke();
+	let msg = '', col = '#ffb43a', alpha = 1;
+	if (g.phase === 'ready') {
+		msg = 'PULL THE LEVER!';
+		alpha = 0.55 + 0.45 * Math.sin(t * 8);
+	} else if (g.phase === 'spin') msg = `CLICK · STOP REEL ${next + 1}`;
 	else if (g.prize) {
 		const p = g.prize;
-		const [b, s] = p.sym ? PRIZE_TEXT[p.sym] : ['NO MATCH', '+$25'];
-		big(c, p.big ? b : p.sym ? s : b, p.big ? '#ffd23a' : p.sym ? '#3bff6a' : '#ff8a8a', y0 + 172, p.big ? 22 : 18);
-		if (!p.sym) big(c, s, '#fff', y0 + 190, 12);
+		msg = p.big && p.sym ? PRIZE_TEXT[p.sym][0] : p.sym ? `WIN · ${PRIZE_TEXT[p.sym][1]}` : 'NO MATCH · +$25';
+		col = p.big ? '#ffe066' : p.sym ? '#5aff7a' : '#ff8a8a';
+	}
+	c.save();
+	c.globalAlpha = alpha;
+	c.shadowColor = col;
+	c.shadowBlur = 6;
+	c.fillStyle = col;
+	c.font = `900 10px ${FONT}`;
+	c.textAlign = 'center';
+	c.fillText(msg, 240, 197);
+	c.restore();
+	c.fillStyle = 'rgba(10,2,4,0.5)';
+	for (let y = 184; y < 203; y += 2) c.fillRect(165, y, 150, 0.8);
+
+	// the paytable: what three of a kind gives
+	c.fillStyle = 'rgba(0,0,0,0.35)';
+	c.strokeStyle = 'rgba(255,214,58,0.35)';
+	c.lineWidth = 1;
+	c.beginPath();
+	c.roundRect(156, 208, 168, 26, 4);
+	c.fill();
+	c.stroke();
+	SYMBOLS.forEach((sym, i) => {
+		const x = 170 + i * 28;
+		symbol(c, sym, x, 217, 0.42, t);
+		c.fillStyle = '#ffd9a0';
+		c.font = `800 5px ${FONT}`;
+		c.textAlign = 'center';
+		c.fillText(PAY_LABEL[sym], x, 230);
+	});
+
+	// the coin tray
+	c.fillStyle = lg(c, 0, 237, 0, 248, CHROME);
+	c.beginPath();
+	c.roundRect(186, 237, 108, 11, 3);
+	c.fill();
+	c.fillStyle = '#0a0608';
+	c.beginPath();
+	c.roundRect(192, 239, 96, 5, 2);
+	c.fill();
+	if (g.phase === 'show' && g.prize?.sym)
+		for (let i = 0; i < (g.prize.big ? 9 : 4); i++) {
+			c.fillStyle = '#ffd23a';
+			c.strokeStyle = '#7a4a08';
+			c.lineWidth = 0.6;
+			c.beginPath();
+			c.ellipse(204 + i * 9 + (i % 2) * 2, 241, 4, 1.6, 0, 0, Math.PI * 2);
+			c.fill();
+			c.stroke();
+		}
+
+	// the lever on the right: it swings toward you (shorter, the ball bigger), then springs back
+	const px = 352, py = 134;
+	const phi = g.lever * 2.3;
+	const ex = px + 3, ey = py - 58 * Math.cos(phi), br = 8 * (1 + 0.35 * Math.sin(phi));
+	c.fillStyle = lg(c, 340, 0, 358, 0, CHROME);
+	c.strokeStyle = '#1a1a20';
+	c.lineWidth = 1;
+	c.beginPath();
+	c.roundRect(339, 120, 18, 28, 5);
+	c.fill();
+	c.stroke();
+	c.lineCap = 'round';
+	c.strokeStyle = '#1a1a20';
+	c.lineWidth = 6;
+	c.beginPath();
+	c.moveTo(px, py);
+	c.lineTo(ex, ey);
+	c.stroke();
+	c.strokeStyle = lg(c, px - 3, 0, px + 3, 0, CHROME);
+	c.lineWidth = 3.6;
+	c.stroke();
+	c.lineCap = 'butt';
+	c.fillStyle = rg(c, ex - br * 0.3, ey - br * 0.35, br * 1.3, [[0, '#ffb0b0'], [0.3, '#e81a2a'], [1, '#4a0006']]);
+	c.strokeStyle = '#2a0004';
+	c.beginPath();
+	c.arc(ex, ey, br, 0, Math.PI * 2);
+	c.fill();
+	c.stroke();
+	c.fillStyle = 'rgba(255,255,255,0.7)';
+	c.beginPath();
+	c.ellipse(ex - br * 0.35, ey - br * 0.4, br * 0.3, br * 0.18, -0.6, 0, Math.PI * 2);
+	c.fill();
+	if (g.phase === 'ready') {
+		const b = Math.sin(t * 8) * 3;
+		outlined(c, 'PULL!', 380, 72 + b, 9, '#ffd23a', '#2a0808', 2.5);
+		c.fillStyle = '#ffd23a';
+		c.beginPath();
+		c.moveTo(374, 80 + b);
+		c.lineTo(386, 80 + b);
+		c.lineTo(380, 88 + b);
+		c.closePath();
+		c.fill();
+	}
+
+	// a jackpot: rays, the prize in big gold letters, coins raining down
+	if (g.phase === 'show' && g.prize?.sym && g.prize.big) {
+		const k = Math.min(1, g.hold * 4);
+		c.save();
+		c.translate(240, CY);
+		c.rotate(t * 0.8);
+		c.fillStyle = 'rgba(255,214,58,0.16)';
+		for (let i = 0; i < 12; i++) {
+			c.rotate(Math.PI / 6);
+			c.beginPath();
+			c.moveTo(0, 0);
+			c.lineTo(-14 * k, -170 * k);
+			c.lineTo(14 * k, -170 * k);
+			c.closePath();
+			c.fill();
+		}
+		c.restore();
+		c.save();
+		c.translate(240, CY);
+		c.scale(k, k);
+		outlined(c, PRIZE_TEXT[g.prize.sym][0], 0, 8, 22, lg(c, 0, -10, 0, 8, [[0, '#fff6c0'], [0.5, '#ffc928'], [1, '#e0700a']]), '#2a0404', 5);
+		c.restore();
+		for (let i = 0; i < 28; i++) {
+			const x = 130 + hash(i) * 220;
+			const y = -10 + ((g.hold * 170 + hash(i + 9) * 280) % 290);
+			const w = 4.5 * Math.abs(Math.cos(g.hold * 9 + i)) + 0.6;
+			c.fillStyle = lg(c, x - w, 0, x + w, 0, [[0, '#c48a10'], [0.5, '#fff0a0'], [1, '#c48a10']]);
+			c.strokeStyle = '#7a4a08';
+			c.lineWidth = 0.6;
+			c.beginPath();
+			c.ellipse(x, y, w, 4.5, 0, 0, Math.PI * 2);
+			c.fill();
+			c.stroke();
+		}
 	}
 }
 

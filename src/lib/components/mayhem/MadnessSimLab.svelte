@@ -43,23 +43,39 @@
 		fill: LAB_CHOICES.fill.map((v) => ({ v, label: L.fill[v] })),
 		cool: LAB_CHOICES.cool.map((v) => ({ v, label: L.cool(v) })),
 		clock: LAB_CHOICES.clock.map((v) => ({ v, label: L.clock(v) })),
-		dogs: LAB_CHOICES.dogs.map((v) => ({ v, label: L.dogs[v] }))
+		dogs: LAB_CHOICES.dogs.map((v) => ({ v, label: L.dogs[v] })),
+		dummy: LAB_CHOICES.dummy.map((v) => ({ v, label: L.dummy[v] })),
+		foe: LAB_CHOICES.foe.map((v) => ({ v, label: L.foe[v] })),
+		refill: [
+			{ v: true, label: L.on },
+			{ v: false, label: L.off }
+		],
+		rage: [
+			{ v: true, label: L.on },
+			{ v: false, label: L.off }
+		]
 	};
 	const ROWS: Record<LabGame, Key[]> = {
 		zombies: ['wave', 'horde', 'zspeed', 'god', 'ammo', 'fill', 'special', 'cool', 'pace'],
 		madness: ['special', 'fill', 'cool', 'god', 'ammo', 'wave', 'horde', 'zspeed', 'pace'],
-		home: ['clock', 'dogs', 'traps', 'pace']
+		home: ['clock', 'dogs', 'traps', 'pace'],
+		fight: ['dummy', 'foe', 'refill', 'rage']
 	};
 	const CARDS: { game: LabGame; icon: string; title: string; text: string }[] = [
 		{ game: 'zombies', icon: '🧟', title: M.sim.zombies, text: M.sim.zombiesText },
 		{ game: 'madness', icon: '⚡', title: L.madness, text: L.madnessText },
-		{ game: 'home', icon: '🏃', title: L.home, text: L.homeText }
+		{ game: 'home', icon: '🏃', title: L.home, text: L.homeText },
+		{ game: 'fight', icon: '🥊', title: L.fight, text: L.fightText }
 	];
+	/** the Madness Bar card: every minigame on its own, one tap = that special on repeat */
+	function bar(k: (typeof SPECIALS)[number]) {
+		onstart('madness', { ...labDefaults('madness'), special: k }, L.specials[k] ?? k);
+	}
 
 	let presets = $state<LabPreset[]>(readPresets(SPECIALS));
-	let edit = $state<Record<LabGame, LabSettings>>({ zombies: labDefaults('zombies'), madness: labDefaults('madness'), home: labDefaults('home') });
+	let edit = $state<Record<LabGame, LabSettings>>({ zombies: labDefaults('zombies'), madness: labDefaults('madness'), home: labDefaults('home'), fight: labDefaults('fight') });
 	let open = $state<LabGame | null>(null);
-	let names = $state<Record<LabGame, string>>({ zombies: '', madness: '', home: '' });
+	let names = $state<Record<LabGame, string>>({ zombies: '', madness: '', home: '', fight: '' });
 	let note = $state<{ game: LabGame; text: string } | null>(null);
 	let askDel = $state<string | null>(null);
 
@@ -92,6 +108,16 @@
 			.join(' · ');
 	}
 </script>
+
+<div class="mh-sim-card lab" data-lab="bar">
+	<p class="mh-sim-t font-head">🎰 {L.bar}</p>
+	<p class="mh-sim-x">{L.barText}</p>
+	<div class="lab-bar">
+		{#each SPECIALS as k (k)}
+			<button type="button" class="lab-play" aria-label={L.barPlay(L.specials[k] ?? k)} onclick={() => bar(k)}><b>▶ {L.specials[k] ?? k}</b></button>
+		{/each}
+	</div>
+</div>
 
 {#each CARDS as c (c.game)}
 	{@const mine = presets.filter((p) => p.game === c.game)}
@@ -312,6 +338,11 @@
 	.lab-small {
 		font-size: 12px;
 		color: #ffd23a;
+	}
+	.lab-bar {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+		gap: 6px;
 	}
 	.lab-save {
 		display: flex;

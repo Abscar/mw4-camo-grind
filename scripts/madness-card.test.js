@@ -16,7 +16,7 @@ test('every special has its own card style', () => {
 
 test('the car card only before the driving specials', () => {
 	const road = SPECIALS.filter((k) => cardStyle(k) === 'road').sort();
-	assert.deepEqual(road, ['car', 'drift', 'drive']);
+	assert.deepEqual(road, ['car', 'drift']);
 	assert.equal(cardStyle(null), 'road');
 	assert.equal(cardStyle('something-new'), 'road');
 });

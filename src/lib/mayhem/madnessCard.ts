@@ -8,15 +8,13 @@
  */
 export type CardStyle = 'road' | 'west' | 'food' | 'haze' | 'breach' | 'squad' | 'casino' | 'air' | 'hack';
 
-/** special kind → card style. The car only on the driving ones (car run = the highway run, drift, drive-thru). */
+/** special kind → card style. The car only on the driving ones (car run = the highway run, drift). The Drive-Thru Rush and the burger rain were REMOVED 2026-11-29. */
 export const CARD_STYLE: Readonly<Record<string, CardStyle>> = {
 	car: 'road',
 	drift: 'road',
-	drive: 'road',
 	showdown: 'west',
 	duel: 'west',
 	munchies: 'food',
-	burger: 'food',
 	smoke: 'haze',
 	trip: 'haze',
 	roll: 'haze',

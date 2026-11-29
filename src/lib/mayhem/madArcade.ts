@@ -7,15 +7,15 @@
  * distance compares dx × ASPECT with dy. Every game starts with READY seconds of its title card (input ignored),
  * and holds its result HOLD seconds before `ended`.
  * - heli:   a chopper's door gun over a battlefield seen from above: shoot HELI_TARGET soldiers in time.
- * - burger: catch BURGER_TARGET falling burgers on a tray; three burnt ones and it's over.
+ * (The burger rain, catching burgers on a tray, was REMOVED 2026-11-29, the user: "ta bort dem helt". Don't bring it back.)
  * - duel:   three quick draws: wait for DRAW!, then click within the window (too early = lost).
  * - trip:   a holk trip through rainbow smoke: flap up between red clouds, survive TRIP_T seconds.
  * - hack:   type the arrow codes shown (three rounds, longer each time) before the timer runs out.
  * Drawn by madArcadeArt.ts.
  */
 
-export type ArcKind = 'heli' | 'burger' | 'duel' | 'trip' | 'hack';
-export const ARC_KINDS: readonly ArcKind[] = ['heli', 'burger', 'duel', 'trip', 'hack'];
+export type ArcKind = 'heli' | 'duel' | 'trip' | 'hack';
+export const ARC_KINDS: readonly ArcKind[] = ['heli', 'duel', 'trip', 'hack'];
 export const ASPECT = 16 / 9;
 export const READY = 1.4;
 const HOLD = 1.5;
@@ -185,68 +185,6 @@ export class HeliRun extends Mini {
 			if (this.kills >= HELI_TARGET) this.win();
 		}
 		if (this.left <= 0) this.lose('time');
-	}
-}
-
-// ---------- burger: catch them on a tray ----------
-
-export const BURGER_TIME = 16;
-export const BURGER_TARGET = 10;
-export const BURGER_STRIKES = 3;
-export const TRAY_Y = 0.86;
-export const TRAY_HALF = 0.085;
-export interface Falling {
-	x: number;
-	y: number;
-	v: number;
-	burnt: boolean;
-	spin: number;
-	/** caught / missed: gone */
-	gone: boolean;
-}
-export class BurgerRain extends Mini {
-	readonly kind = 'burger';
-	tray = 0.5;
-	caught = 0;
-	strikes = 0;
-	items: Falling[] = [];
-	#spawn = 0.3;
-	get left() {
-		return Math.max(0, BURGER_TIME - (this.t - READY));
-	}
-	protected tick(dt: number, live: boolean) {
-		if (live) {
-			if (this.moved) this.tray = this.inp.mx;
-			const k = (this.inp.right ? 1 : 0) - (this.inp.left ? 1 : 0);
-			this.tray = Math.max(TRAY_HALF, Math.min(1 - TRAY_HALF, this.tray + k * 1.15 * dt));
-			this.#spawn -= dt;
-			if (this.#spawn <= 0) {
-				this.#spawn = Math.max(0.26, 0.42 - (this.t - READY) * 0.01) + this.r() * 0.1;
-				this.items.push({ x: 0.06 + this.r() * 0.88, y: -0.06, v: 0.34 + this.r() * 0.22 + (this.t - READY) * 0.012, burnt: this.r() < 0.25, spin: (this.r() - 0.5) * 6, gone: false });
-			}
-		}
-		for (const f of this.items) {
-			if (f.gone) continue;
-			const from = f.y;
-			f.y += f.v * dt;
-			if (!live) continue;
-			if (from < TRAY_Y && f.y >= TRAY_Y && Math.abs(f.x - this.tray) < TRAY_HALF + 0.02) {
-				f.gone = true;
-				this.fx.push({ x: this.tray, y: TRAY_Y - 0.08, a: 0, text: f.burnt ? 'BURNT!' : '+1', good: !f.burnt });
-				if (f.burnt) {
-					this.strikes++;
-					this.events.push({ t: 'bad' });
-					if (this.strikes >= BURGER_STRIKES) this.lose('burnt');
-				} else {
-					this.caught++;
-					this.events.push({ t: 'good' });
-					if (this.caught >= BURGER_TARGET) this.win();
-				}
-			}
-			if (f.y > 1.1) f.gone = true;
-		}
-		this.items = this.items.filter((f) => !f.gone);
-		if (live && this.left <= 0) this.lose('time');
 	}
 }
 
@@ -421,14 +359,12 @@ export class HackRun extends Mini {
 	}
 }
 
-export type ArcGame = HeliRun | BurgerRain | Duel | HolkTrip | HackRun;
+export type ArcGame = HeliRun | Duel | HolkTrip | HackRun;
 
 export function makeArc(kind: ArcKind, seed: number): ArcGame {
 	switch (kind) {
 		case 'heli':
 			return new HeliRun(seed);
-		case 'burger':
-			return new BurgerRain(seed);
 		case 'duel':
 			return new Duel(seed);
 		case 'trip':
