@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-barricades',
+		date: '2026-11-29',
+		kind: 'new',
+		title: 'Abscars Madness: barricades',
+		text: 'No more jump-dashing through the flat levels: scrap barricades block the way. Shoot, blow up or punch them down, or hide behind them.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-brawl',
 		date: '2026-11-29',
 		kind: 'new',

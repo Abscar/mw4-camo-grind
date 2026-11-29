@@ -20,7 +20,9 @@ export interface Block {
 	y: number;
 	w: number;
 	h: number;
-	kind: 'wall' | 'door' | 'cracked' | 'shelf';
+	kind: 'wall' | 'door' | 'cracked' | 'shelf' | 'barricade';
+	/** barricades: how much damage breaks it (default BARRICADE_HP) */
+	hp?: number;
 	/** doors: what opens them */
 	lock?: { kill: string } | { key: KeyColour } | { sw: string };
 }
@@ -87,6 +89,11 @@ const shelf = (id: string, x: number, y: number, w: number, h: number): Block =>
 export const CEIL = 40;
 const door = (id: string, x: number, lock: Block['lock'], ..._ignored: number[]): Block => ({ id, x, y: CEIL, w: 22, h: FLOOR - CEIL, kind: 'door', lock });
 const cracked = (id: string, x: number, ..._ignored: number[]): Block => ({ id, x, y: CEIL, w: 34, h: FLOOR - CEIL, kind: 'cracked' });
+/** a barricade (2026-11-29, the user: "outdoors or high ceilings … barriers so you can't just jump-dash through the
+ * whole level"): sandbags + scrap plates + razor wire from the ceiling to the floor. Shoot it, blow it up or hit it to
+ * break through; it's cover both ways (bullets and eyes stop at it) until it's down. */
+export const BARRICADE_HP = 450;
+const barricade = (id: string, x: number, hp = BARRICADE_HP): Block => ({ id, x, y: CEIL, w: 30, h: FLOOR - CEIL, kind: 'barricade', hp });
 const e = (kind: EnemyKind, x: number, zone?: string, y?: number, gun?: Spawn['gun']): Spawn => ({ kind, x, zone, y, gun });
 const lvl = (l: Partial<Level> & Pick<Level, 'id' | 'name' | 'theme' | 'w' | 'hint'>): Level => ({
 	ground: [[0, l.w]],
@@ -113,13 +120,13 @@ export const LEVELS: Level[] = [
 		name: 'Clock In',
 		theme: 'office',
 		w: 2600,
-		hint: 'Fight to the exit. Clear the room and the door opens.',
+		hint: 'Fight to the exit. Shoot through barricades. Clear the room and the door opens.',
 		ground: [[0, 900], [1060, 2600]],
 		platforms: [{ x: 520, y: 380, w: 200 }, { x: 1500, y: 382, w: 220 }],
 		guns: [{ kind: 'smg', x: 300 }],
-		burgers: [{ x: 1200 }],
+		burgers: [{ x: 1240 }],
 		enemies: [e('random', 600, undefined, undefined, 'none'), e('random', 760), e('random', 1300, 'a'), e('random', 1560, 'a', 382), e('random', 1700, 'a'), e('random', 2200)],
-		blocks: [door('d1', 1900, { kill: 'a' })],
+		blocks: [barricade('x1', 1150), door('d1', 1900, { kill: 'a' }), barricade('x2', 2350)],
 		checkpoints: [1100]
 	}),
 	lvl({
@@ -135,7 +142,7 @@ export const LEVELS: Level[] = [
 			{ x: 1700, y: 380, w: 240 }
 		],
 		keys: [{ colour: 'red', x: 1100, y: 150 }],
-		blocks: [door('dr', 1450, { key: 'red' }), wall('w1', 2200, 60), door('d2', 2650, { kill: 'b' })],
+		blocks: [door('dr', 1450, { key: 'red' }), barricade('x1', 2050), wall('w1', 2200, 60), door('d2', 2650, { kill: 'b' })],
 		guns: [{ kind: 'ar', x: 250 }],
 		burgers: [{ x: 1550 }],
 		enemies: [e('random', 500), e('sweat', 900, undefined, 290), e('random', 1250), e('sweat', 1800, 'b', 380), e('random', 1900, 'b'), e('sweat', 2350, 'b'), e('random', 2500, 'b')],
@@ -156,7 +163,7 @@ export const LEVELS: Level[] = [
 		secret: { x: 335, y: 170, to: 'b1' },
 		crates: [{ x: 2050 }],
 		keys: [{ colour: 'blue', x: 2440, y: 280 }],
-		blocks: [shelf('sh', 1480, 380, 120, 120), door('db', 2750, { key: 'blue' })],
+		blocks: [shelf('sh', 1480, 380, 120, 120), barricade('x1', 1800), door('db', 2750, { key: 'blue' })],
 		guns: [{ kind: 'shotgun', x: 400 }],
 		burgers: [{ x: 1700 }],
 		enemies: [e('random', 600), e('sweat', 780), e('sweat', 1150, undefined, 330), e('shotty', 1700), e('random', 1900), e('sweat', 2450, undefined, 320), e('shotty', 2900)],
@@ -169,11 +176,11 @@ export const LEVELS: Level[] = [
 		w: 2600,
 		hint: 'BOSS: the Juggernaut. Clear the office to get out.',
 		platforms: [{ x: 900, y: 380, w: 220 }, { x: 1400, y: 380, w: 220 }, { x: 1150, y: 260, w: 220 }],
-		burgers: [{ x: 1250, y: 260 }, { x: 700 }],
+		burgers: [{ x: 1250, y: 260 }, { x: 560 }],
 		guns: [{ kind: 'lmg', x: 500 }, { kind: 'launcher', x: 1260, y: 260 }],
 		barrels: [{ x: 1050 }, { x: 1700 }],
 		enemies: [e('sweat', 600), e('jugg', 1500, 'boss'), e('sweat', 1250, 'boss', 260), e('random', 1800, 'boss'), e('shotty', 1900, 'boss')],
-		blocks: [door('d1', 2200, { kill: 'boss' }, FLOOR - 160, 160)],
+		blocks: [barricade('x1', 700), door('d1', 2200, { kill: 'boss' }, FLOOR - 160, 160)],
 		checkpoints: [800]
 	}),
 	// ===================== THE DINER =====================
@@ -185,10 +192,10 @@ export const LEVELS: Level[] = [
 		hint: 'Red barrels explode. Cracked walls don’t like explosions.',
 		ground: [[0, 1500], [1640, 3000]],
 		barrels: [{ x: 1080 }, { x: 2280 }],
-		blocks: [cracked('c1', 1120), cracked('c2', 2320, 160)],
+		blocks: [cracked('c1', 1120), barricade('x1', 1850), cracked('c2', 2320, 160), barricade('x2', 2600)],
 		platforms: [{ x: 1900, y: 380, w: 200 }],
 		guns: [{ kind: 'pistol', x: 250 }, { kind: 'smg', x: 1750 }],
-		burgers: [{ x: 1300 }, { x: 2600 }],
+		burgers: [{ x: 1300 }, { x: 2420 }],
 		enemies: [e('random', 600), e('random', 800), e('shotty', 1350), e('random', 1450), e('sweat', 2000, undefined, 380), e('shotty', 2500), e('random', 2700)],
 		checkpoints: [1660]
 	}),
@@ -202,7 +209,7 @@ export const LEVELS: Level[] = [
 		platforms: [{ x: 1250, y: 320, w: 180 }, { x: 2200, y: 390, w: 160 }, { x: 2400, y: 290, w: 160 }],
 		crates: [{ x: 1000 }],
 		keys: [{ colour: 'yellow', x: 1340, y: 280 }],
-		blocks: [door('dy', 1520, { key: 'yellow' }), door('d2', 2950, { kill: 'c' })],
+		blocks: [barricade('x1', 620), door('dy', 1520, { key: 'yellow' }), barricade('x2', 2000), door('d2', 2950, { kill: 'c' })],
 		guns: [{ kind: 'ar', x: 400 }, { kind: 'marksman', x: 2480, y: 290 }],
 		burgers: [{ x: 1900 }],
 		enemies: [e('random', 500), e('shotty', 1100), e('sweat', 1500), e('sweat', 2280, 'c', 390), e('camper', 2480, 'c', 290), e('shotty', 2700, 'c'), e('random', 2800, 'c')],
@@ -227,6 +234,7 @@ export const LEVELS: Level[] = [
 			{ x: 1880, y: 260, w: 140 },
 			{ x: 2600, y: 330, w: 220 }
 		],
+		blocks: [barricade('x1', 1420), barricade('x2', 2500), barricade('x3', 3150)],
 		guns: [{ kind: 'smg', x: 300 }, { kind: 'sniper', x: 1600, y: 360 }],
 		burgers: [{ x: 1300 }, { x: 2400 }],
 		enemies: [e('random', 600), e('camper', 880, undefined, 290), e('sweat', 1300), e('camper', 1600, undefined, 360), e('shotty', 1700), e('sweat', 2400), e('camper', 2700, undefined, 330), e('shotty', 3000)],
@@ -241,9 +249,9 @@ export const LEVELS: Level[] = [
 		platforms: [{ x: 700, y: 380, w: 200 }, { x: 1250, y: 300, w: 300 }, { x: 1900, y: 380, w: 200 }],
 		barrels: [{ x: 1100 }, { x: 1650 }, { x: 2050 }],
 		guns: [{ kind: 'launcher', x: 1400, y: 300 }, { kind: 'shotgun', x: 400 }],
-		burgers: [{ x: 1000 }, { x: 1400, y: 300 }, { x: 2200 }],
+		burgers: [{ x: 820 }, { x: 1400, y: 300 }, { x: 2200 }],
 		enemies: [e('shotty', 650), e('jugg', 1300, 'boss'), e('jugg', 2000, 'boss'), e('sweat', 1350, 'boss', 300), e('shotty', 1750, 'boss')],
-		blocks: [door('d1', 2400, { kill: 'boss' }, FLOOR - 160, 160)],
+		blocks: [barricade('x1', 1000), door('d1', 2400, { kill: 'boss' }, FLOOR - 160, 160)],
 		checkpoints: [900]
 	}),
 	// ===================== THE WAREHOUSE =====================
@@ -259,7 +267,7 @@ export const LEVELS: Level[] = [
 		// the 1760 ledge sits far enough away. scripts/madness-secrets.test.js tries every spot near it.
 		platforms: [{ x: 700, y: 440, w: 180 }, { x: 1760, y: 380, w: 160 }, { x: 1950, y: 290, w: 180 }, { x: 3000, y: 380, w: 200 }, { x: 1090, y: 125, w: 60 }],
 		secret: { x: 1120, y: 125, to: 'b2' },
-		blocks: [door('da', 1000, { kill: 'a' }), door('db', 2300, { kill: 'b' }), door('dc', 3300, { kill: 'c' })],
+		blocks: [door('da', 1000, { kill: 'a' }), barricade('x1', 1600), door('db', 2300, { kill: 'b' }), door('dc', 3300, { kill: 'c' })],
 		guns: [{ kind: 'ar', x: 300 }, { kind: 'lmg', x: 2000, y: 290 }],
 		burgers: [{ x: 1400 }, { x: 2750 }],
 		enemies: [
@@ -276,7 +284,7 @@ export const LEVELS: Level[] = [
 		w: 3600,
 		hint: 'Chain the barrels. The switch opens the gate.',
 		barrels: [{ x: 900 }, { x: 960 }, { x: 2350 }],
-		blocks: [cracked('c1', 1010, 160), cracked('c2', 2400, 160), door('dg', 3000, { sw: 'g' }, FLOOR - 160, 160)],
+		blocks: [cracked('c1', 1010, 160), barricade('x1', 1350), cracked('c2', 2400, 160), door('dg', 3000, { sw: 'g' }, FLOOR - 160, 160)],
 		switches: [{ id: 'g', x: 2750, y: 250, opens: ['dg'] }],
 		platforms: [{ x: 1500, y: 380, w: 200 }, { x: 2600, y: 380, w: 140 }, { x: 2700, y: 290, w: 120 }],
 		crates: [{ x: 1800 }],
@@ -303,7 +311,7 @@ export const LEVELS: Level[] = [
 		keys: [{ colour: 'blue', x: 1550, y: 150 }],
 		lasers: [{ id: 'l1', x: 2100, top: 40 }],
 		switches: [{ id: 's1', x: 2620, y: 330, opens: ['l1'] }],
-		blocks: [door('db', 1950, { key: 'blue' }), door('d2', 3050, { kill: 'z' })],
+		blocks: [barricade('x1', 650), door('db', 1950, { key: 'blue' }), door('d2', 3050, { kill: 'z' })],
 		guns: [{ kind: 'marksman', x: 400 }],
 		burgers: [{ x: 1300, y: 280 }, { x: 2300 }],
 		enemies: [e('random', 500), e('camper', 1120, undefined, 380), e('sweat', 1320, undefined, 280), e('camper', 1560, undefined, 190), e('shotty', 1850), e('sweat', 2300, 'z'), e('camper', 2580, 'z', 380), e('shotty', 2800, 'z'), e('sweat', 2900, 'z')],
@@ -322,7 +330,7 @@ export const LEVELS: Level[] = [
 		crates: [{ x: 2200 }],
 		keys: [{ colour: 'red', x: 2560, y: 280 }],
 		platforms: [{ x: 450, y: 400, w: 140 }, { x: 600, y: 300, w: 160 }, { x: 2450, y: 320, w: 200 }, { x: 3200, y: 380, w: 240 }, { x: 3500, y: 290, w: 220 }],
-		blocks: [cracked('c1', 1700, 160), door('dr', 2900, { key: 'red' }), door('dz', 3850, { kill: 'boss' }, FLOOR - 160, 160)],
+		blocks: [barricade('x1', 1400), cracked('c1', 1700, 160), door('dr', 2900, { key: 'red' }), door('dz', 3850, { kill: 'boss' }, FLOOR - 160, 160)],
 		guns: [{ kind: 'ar', x: 300 }, { kind: 'launcher', x: 2000 }, { kind: 'lmg', x: 3300, y: 380 }],
 		burgers: [{ x: 1500 }, { x: 2700 }, { x: 3600, y: 290 }],
 		enemies: [
@@ -352,7 +360,7 @@ export const LEVELS: Level[] = [
 		guns: [{ kind: 'smg', x: 300 }],
 		burgers: [{ x: 1900 }],
 		enemies: [e('random', 520), e('sweat', 1300, undefined, 380), e('random', 1420), e('sweat', 2100, undefined, 370), e('shotty', 2250), e('random', 2780, 'a', 360), e('sweat', 2850, 'a')],
-		blocks: [door('d1', 2980, { kill: 'a' })],
+		blocks: [barricade('x1', 1950), door('d1', 2980, { kill: 'a' })],
 		checkpoints: [980, 1820, 2640]
 	}),
 	lvl({
@@ -511,7 +519,7 @@ export const LEVELS: Level[] = [
 		pads: [{ x: 880 }],
 		platforms: [{ x: 980, y: 150, w: 300 }, { x: 1750, y: 380, w: 180 }],
 		barrels: [{ x: 2640 }],
-		blocks: [cracked('c1', 2700), door('d1', 3150, { kill: 'z' })],
+		blocks: [barricade('x1', 2100), cracked('c1', 2700), door('d1', 3150, { kill: 'z' })],
 		guns: [{ kind: 'pistol', x: 250 }, { kind: 'shotgun', x: 1200, y: 150 }],
 		burgers: [{ x: 1080, y: 150 }, { x: 2000 }],
 		enemies: [

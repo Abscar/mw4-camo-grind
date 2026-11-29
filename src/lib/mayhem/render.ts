@@ -21,6 +21,7 @@ import { drawArrivingCar, drawCarRun } from './carRunArt.ts';
 import { bodyOf, CAR_ARRIVE, CEIL, FLOOR, H, PAD_W, SPIKE_H, VH, VW, W, type Arena, type Corpse, type Fighter, type Mayhem, type Platform } from './engine.ts';
 import { gunOf, type GunKind } from './guns.ts';
 import { perkOf } from './perks.ts';
+import { BARRICADE_HP } from './levels.ts';
 import { danceAround, drawClouds, drawCrate, drawFieldsBack, drawGadgetHud, drawGadgetsFront } from './gadgetArt.ts';
 import { contactShadow, gunPaint, LOOKS, paintFigure, paintRagdoll, RIG, type GunPic, type Pose } from './painter.ts';
 
@@ -778,6 +779,115 @@ function door(c: Ctx, b: { x: number; y: number; w: number; h: number; openT: nu
 	}
 }
 
+/** a barricade (2026-11-29): sandbags at the foot, bolted scrap plates and planks up to the ceiling, razor wire
+ * along it; holes and bent plates show as it takes damage, a white flash when hit */
+export function barricade(c: Ctx, b: { x: number; y: number; w: number; h: number; hp?: number; hitT?: number }, max: number, t: number) {
+	const dmg = 1 - Math.max(0, b.hp ?? max) / max;
+	let seed = Math.round(b.x * 7.31) | 0;
+	const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+	const x0 = b.x, x1 = b.x + b.w, top = b.y, foot = b.y + b.h;
+	// back frame: two posts
+	c.fillStyle = '#23272b';
+	c.fillRect(x0 + 2, top, 5, b.h);
+	c.fillRect(x1 - 7, top, 5, b.h);
+	// plates and planks stacked up from the sandbags
+	let y = foot - 62;
+	let i = 0;
+	while (y > top + 2) {
+		const ph = 46 + rnd() * 40;
+		const yy = Math.max(top, y - ph);
+		const metal = i % 3 !== 1;
+		const tilt = (rnd() - 0.5) * 0.08 + (dmg > 0.5 ? (rnd() - 0.5) * 0.12 : 0);
+		c.save();
+		c.translate((x0 + x1) / 2, (yy + y) / 2);
+		c.rotate(tilt);
+		const w = b.w + 10, h = y - yy;
+		if (metal) {
+			const g = c.createLinearGradient(-w / 2, 0, w / 2, 0);
+			g.addColorStop(0, '#4b5257');
+			g.addColorStop(0.45, '#7d868b');
+			g.addColorStop(1, '#41474b');
+			c.fillStyle = g;
+		} else c.fillStyle = '#8a6236';
+		c.fillRect(-w / 2, -h / 2, w, h);
+		c.fillStyle = metal ? 'rgba(120,60,30,0.35)' : 'rgba(0,0,0,0.25)';
+		c.fillRect(-w / 2, h / 2 - 6, w, 6);
+		if (!metal) for (let k = -h / 2 + 10; k < h / 2; k += 11) c.fillRect(-w / 2, k, w, 1.2);
+		// bolts / nails
+		c.fillStyle = metal ? '#c9ced1' : '#2a1d10';
+		for (const bx of [-w / 2 + 4, w / 2 - 6]) for (const by of [-h / 2 + 4, h / 2 - 9]) c.fillRect(bx, by, 2.5, 2.5);
+		if (i === 1) {
+			// a hazard band
+			for (let k = -w / 2; k < w / 2; k += 8) {
+				c.fillStyle = Math.round((k + w / 2) / 8) % 2 ? '#1a1a1a' : '#ffcc22';
+				c.fillRect(k, -5, 8, 10);
+			}
+		}
+		c.strokeStyle = 'rgba(0,0,0,0.55)';
+		c.lineWidth = 1.2;
+		c.strokeRect(-w / 2 + 0.6, -h / 2 + 0.6, w - 1.2, h - 1.2);
+		c.restore();
+		if (yy <= top) break; // the top plate reached the ceiling (without this it looped forever and froze the game)
+		y = yy + 4;
+		i++;
+	}
+	// bullet holes as it takes damage
+	const holes = Math.round(dmg * 26);
+	for (let k = 0; k < holes; k++) {
+		const hx = x0 + 3 + rnd() * (b.w - 6), hy = top + 20 + rnd() * (b.h - 90);
+		c.fillStyle = '#0b0c0d';
+		c.beginPath();
+		c.arc(hx, hy, 1.6 + rnd() * 1.6, 0, Math.PI * 2);
+		c.fill();
+		c.fillStyle = 'rgba(255,255,255,0.25)';
+		c.fillRect(hx - 2, hy - 2.5, 2, 1);
+	}
+	// razor wire coils down the face
+	c.strokeStyle = '#b8c0c4';
+	c.lineWidth = 1.1;
+	for (let wy = top + 30; wy < foot - 80; wy += 120) {
+		c.beginPath();
+		for (let a = 0; a <= Math.PI * 8; a += 0.35) {
+			const px = x0 - 6 + (a / (Math.PI * 8)) * (b.w + 12);
+			const py = wy + Math.sin(a) * 7;
+			if (a === 0) c.moveTo(px, py);
+			else c.lineTo(px, py);
+		}
+		c.stroke();
+		c.fillStyle = '#dfe4e6';
+		for (let a = 0; a <= Math.PI * 8; a += Math.PI) c.fillRect(x0 - 6 + (a / (Math.PI * 8)) * (b.w + 12) - 1.5, wy - 1.5, 3, 3);
+	}
+	// sandbags at the foot
+	const bw = 22, bh = 13;
+	for (let r = 0; r < 4; r++) {
+		const yy = foot - (r + 1) * (bh + 1.5);
+		const off = r % 2 ? bw / 2 : 0;
+		for (let bx = x0 - 12 - off; bx < x1 + 12; bx += bw) {
+			c.fillStyle = r % 2 ? '#8c7d5a' : '#9b8b65';
+			c.beginPath();
+			c.roundRect(bx, yy, bw - 1.5, bh, 5);
+			c.fill();
+			c.fillStyle = 'rgba(0,0,0,0.25)';
+			c.fillRect(bx + 2, yy + bh - 3, bw - 5, 2);
+			c.fillStyle = 'rgba(255,255,255,0.15)';
+			c.fillRect(bx + 3, yy + 2, bw - 8, 2);
+		}
+	}
+	// hit flash
+	if (b.hitT) {
+		c.fillStyle = `rgba(255,255,255,${Math.min(0.45, b.hitT * 4)})`;
+		c.fillRect(x0 - 6, top, b.w + 12, b.h);
+	}
+	// a little health strip once it's been hit
+	if (dmg > 0) {
+		c.fillStyle = 'rgba(0,0,0,0.6)';
+		c.fillRect(x0 - 8, foot - 84, b.w + 16, 5);
+		c.fillStyle = dmg > 0.66 ? '#ff4a2a' : '#ffcc22';
+		c.fillRect(x0 - 8, foot - 84, (b.w + 16) * (1 - dmg), 5);
+	}
+	void t;
+}
+
 function crate(c: Ctx, k: { x: number; y: number; w: number; h: number }) {
 	c.fillStyle = '#9a6a36';
 	c.fillRect(k.x, k.y, k.w, k.h);
@@ -1148,6 +1258,7 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 		if (b.gone || !inView(b.x, b.x + b.w)) continue;
 		if (b.kind === 'door') door(c, b, g.t);
 		else if (b.kind === 'cracked') cracked(c, b);
+		else if (b.kind === 'barricade') barricade(c, b, L.blocks.find((x) => x.id === b.id)?.hp ?? BARRICADE_HP, g.t);
 		else wallBlock(c, g.arena.id, b);
 	}
 	for (const sw of g.switches) if (inView(sw.x - 12, sw.x + 12)) switchBox(c, sw, g.t);

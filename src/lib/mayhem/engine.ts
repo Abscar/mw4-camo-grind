@@ -27,7 +27,7 @@
  * fireworks, a dice roll). `#shoot` starts them, the bullet loop and `#perkHit` finish them.
  */
 import { gunOf, OUT_WEAPONS, STARTER, weaponsOfKind, type GunKind, type GunStats } from './guns.ts';
-import { CEIL, FLOOR, LEVEL_BY_ID, LEVELS, type Block, type KeyColour, type Level } from './levels.ts';
+import { BARRICADE_HP, CEIL, FLOOR, LEVEL_BY_ID, LEVELS, type Block, type KeyColour, type Level } from './levels.ts';
 import { makeRag, pushRag, ragCenter, ragHit, stepRag, type Rag } from './ragdoll.ts';
 import type { SkillId } from './skills.ts';
 import { BOLT_DMG, BOLT_JUMPS, BOLT_R, BOUNCES, BURGER_DMG, BURGER_EVERY, BURGER_HEAL, BURGER_KEEP, BURGERS, BURN_DPS, BURN_SPREAD, BURN_T, CANNON_KICK, DICE_EVERY, DICE_FACES, FIREWORK_COLOURS, FIREWORK_FAN, FIREWORK_N, FIREWORK_T, FIVE_EVERY, FIVE_FAN, PERK_CALL, SPIN_DOWN, SPIN_UP, fanAngles, perkOf, spinRate, zigzag, type PerkId } from './perks.ts';
@@ -400,6 +400,9 @@ export interface BlockState extends Block {
 	/** 0 shut … 1 fully open (doors slide up) */
 	openT: number;
 	gone: boolean;
+	/** barricades: damage left, and a short flash when hit */
+	hp?: number;
+	hitT?: number;
 }
 export interface Crate {
 	x: number;
@@ -696,7 +699,7 @@ export class Mayhem {
 		this.w = L.w;
 		this.skills = new Set(skills);
 		this.arena = { id: L.theme, platforms: L.platforms };
-		this.blocks = L.blocks.map((b) => ({ ...b, open: false, openT: 0, gone: false }));
+		this.blocks = L.blocks.map((b) => ({ ...b, open: false, openT: 0, gone: false, hp: b.kind === 'barricade' ? (b.hp ?? BARRICADE_HP) : undefined, hitT: 0 }));
 		this.crates = L.crates.map((c) => ({ x: c.x, y: (c.y ?? FLOOR) - CRATE, w: CRATE, h: CRATE, vx: 0, vy: 0, onGround: true, gone: false }));
 		this.barrels = L.barrels.map((b) => ({ x: b.x, y: b.y ?? FLOOR, alive: true, fuse: 0 }));
 		this.lasers = L.lasers.map((l) => ({ id: l.id, x: l.x, top: l.top, bottom: l.bottom ?? FLOOR, on: true }));
@@ -1894,7 +1897,10 @@ export class Mayhem {
 			this.stats.shots++;
 		}
 		f.recoil = 1;
-		const m = this.muzzle(f);
+		let m = this.muzzle(f);
+		// a muzzle poking through a barricade or a door fires from the shoulder, so hugging one doesn't shoot past it
+		const sh = this.#shoulder(f);
+		if (!this.clearLine(sh.x, sh.y, m.x, m.y)) m = { x: sh.x, y: sh.y };
 		const err = f.player ? 0 : (this.r() - 0.5) * f.err;
 		const base = g.speed * (f.player ? MY_BULLET : THEIR_BULLET);
 		const n = f.player ? (f.held.n = (f.held.n ?? 0) + 1) : 0;
@@ -1975,7 +1981,31 @@ export class Mayhem {
 			e.asleep = false;
 			this.#damage(e, dmg, false, f, f.facing * knock, -260);
 		}
+		// the player's fists and blades chip at a barricade in front
+		if (f.player)
+			for (const b of this.blocks) {
+				if (b.kind !== 'barricade' || b.gone) continue;
+				const near = f.facing > 0 ? b.x - f.x : f.x - (b.x + b.w);
+				if (near > range + BODY.half || near < -b.w - BODY.half) continue;
+				this.#hitBarricade(b, dmg, f.facing > 0 ? b.x : b.x + b.w, s.y);
+				any = true;
+			}
 		return any;
+	}
+
+	/** damage a barricade; at 0 it comes down (2026-11-29) */
+	#hitBarricade(b: BlockState, dmg: number, x: number, y: number) {
+		if (b.gone || b.hp === undefined) return;
+		b.hp -= dmg;
+		b.hitT = 0.12;
+		for (let i = 0; i < 3; i++) this.parts.push({ x, y, vx: (this.r() - 0.5) * 260, vy: -this.r() * 240, life: 0.5, max: 0.5, kind: 'debris', r: 1.5 + this.r() * 2 });
+		if (b.hp > 0) return;
+		b.gone = true;
+		this.shake = Math.max(this.shake, 7);
+		this.#noise(b.x + b.w / 2, FLOOR - 60, 520);
+		this.events.push({ t: 'door' });
+		this.popups.push({ x: b.x + b.w / 2, y: FLOOR - 170, text: 'BARRICADE DOWN', t: 0, tone: 'info' });
+		for (let i = 0; i < 34; i++) this.parts.push({ x: b.x + this.r() * b.w, y: b.y + this.r() * b.h, vx: (this.r() - 0.5) * 520, vy: -this.r() * 420, life: 1.2, max: 1.2, kind: 'debris', r: 2 + this.r() * 3.5 });
 	}
 
 	#punch(f: Fighter) {
@@ -2525,6 +2555,7 @@ export class Mayhem {
 			}
 			if (b.open && b.openT < 1) b.openT = Math.min(1, b.openT + dt * 1.6);
 		}
+		for (const b of this.blocks) if (b.hitT) b.hitT = Math.max(0, b.hitT - dt);
 		if (!alive) return;
 		// key cards
 		for (const k of this.keys) {
@@ -2890,6 +2921,13 @@ export class Mayhem {
 				c.still = false;
 			}
 		}
+		// barricades take a beating
+		for (const b of this.blocks) {
+			if (b.kind !== 'barricade' || b.gone) continue;
+			const nx = Math.max(b.x, Math.min(x, b.x + b.w)), ny = Math.max(b.y, Math.min(y, b.y + b.h));
+			const d = Math.hypot(nx - x, ny - y);
+			if (d < R + 10) this.#hitBarricade(b, 320 * size * (1 - (d / (R + 10)) * 0.5), nx, ny);
+		}
 		// cracked walls break, other barrels go off
 		for (const b of this.blocks) {
 			if (b.kind !== 'cracked' || b.gone) continue;
@@ -3066,6 +3104,13 @@ export class Mayhem {
 			}
 			// walls, the floor
 			if (b.life > 0 && (inSolid(b.x, b.y) || (b.y >= FLOOR && this.#onGroundAt(b.x)))) {
+				// your bullets, knives and thrown guns chew through a barricade (rockets blow up as usual)
+				if (b.mine && b.kind !== 'rocket')
+					for (const bl of this.blocks)
+						if (bl.kind === 'barricade' && !bl.gone && b.x > bl.x && b.x < bl.x + bl.w && b.y > bl.y && b.y < bl.y + bl.h) {
+							this.#hitBarricade(bl, b.kind === 'thrown' ? 30 : b.dmg, b.x, b.y);
+							break;
+						}
 				if (b.kind === 'rocket') this.#rocketBoom(b, b.x - Math.sign(b.vx) * 6, Math.min(b.y, FLOOR - 4));
 				else if (b.perk === 'burger') {
 					if (this.r() < BURGER_KEEP.floor) this.#burgerDrop(b.x - Math.sign(b.vx) * 4, b.y - 4);
