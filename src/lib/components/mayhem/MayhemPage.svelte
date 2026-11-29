@@ -12,10 +12,11 @@
 	import type { HqEvent, RoomId, Station } from '#lib/mayhem/hq.ts';
 	import MadnessHQ from './MadnessHQ.svelte';
 	import MadnessGamble from './MadnessGamble.svelte';
+	import MadnessFight from './MadnessFight.svelte';
 	import { ARMORY_CAMOS, bestCamo, heldGun } from '#lib/armory.ts';
 	import { camoLook } from '#lib/data/weaponLooks.ts';
 	import type { IconCamo } from '#lib/data/camos.ts';
-	import { mayhemText as M } from '#lib/i18n/mayhem.ts';
+	import { FIGHT_TEXT, mayhemText as M } from '#lib/i18n/mayhem.ts';
 	import { t } from '#lib/i18n/en.ts';
 	import { BOOST_T, H, MADNESS_MAX, Mayhem, NO_INPUT, VH, VW, W, type GameEvent, type Input } from '#lib/mayhem/engine.ts';
 	import { gunOf, OUT_WEAPONS, STARTER } from '#lib/mayhem/guns.ts';
@@ -245,6 +246,16 @@
 	let screen = $state<Screen>('menu');
 	let paused = $state(false);
 	let game: Mayhem | null = null;
+	/** a Madness Brawl on screen (MadnessFight): the level holds still until it's settled */
+	let brawl = $state<{ n: number; kind: string; tag: string } | null>(null);
+	let brawlN = 0;
+	function endBrawl(won: boolean, perfect: boolean) {
+		game?.endBrawl(won, perfect);
+		brawl = null;
+		last = 0;
+		Object.assign(input, { left: false, right: false, jump: false, down: false, fire: false, pick: false, throw: false, dash: false, sprint: false });
+		stage?.focus();
+	}
 	const sfx = new MayhemSound();
 	let muted = $state(false);
 	// ---------- the headquarters (MadnessHQ.svelte): its stations open a panel ----------
@@ -470,6 +481,7 @@
 
 	function toMenu(at: RoomId = 'heli') {
 		hqAt = at;
+		brawl = null;
 		station = null;
 		secretResult = null;
 		screen = 'menu';
@@ -488,7 +500,7 @@
 		if (!game || screen === 'menu') return;
 		const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60;
 		last = now;
-		if (!paused) {
+		if (!paused && !brawl) {
 			input.aimX = game.cam.x + mfx * VW;
 			input.aimY = game.cam.y + mfy * VH;
 			game.step(dt, input);
@@ -516,6 +528,12 @@
 		if (e.t === 'complete') setTimeout(finish, 1500);
 		if (e.t === 'simOver') setTimeout(simFinish, 1200);
 		if (e.t === 'cash') bankCash(e.n);
+		if (e.t === 'brawl' && game?.brawl) {
+			const en = game.brawl;
+			Object.assign(input, { left: false, right: false, jump: false, down: false, fire: false, pick: false, throw: false, dash: false, sprint: false, dive: false, slide: false });
+			sprintOn = false;
+			brawl = { n: ++brawlN, kind: en.kind, tag: en.tag || en.kind.toUpperCase() };
+		}
 	}
 
 	function finish() {
@@ -648,7 +666,7 @@
 			cash: wallet,
 			cp: g.checkpoint,
 			dead: p.hp <= 0,
-			hint: !g.special?.run && settings.hints && g.time < (g.level.id === LEVELS[0].id ? 12 : 8) ? (g.level.id === LEVELS[0].id ? `${g.level.hint} ${M.hud.stealthTip}` : g.level.hint) : ''
+			hint: g.special?.run ? '' : settings.hints && g.time < (g.level.id === LEVELS[0].id ? 12 : 8) ? (g.level.id === LEVELS[0].id ? `${g.level.hint} ${M.hud.stealthTip}` : g.level.hint) : !p.held && p.hp > 0 && !g.carry ? FIGHT_TEXT.hint : ''
 		};
 		for (const k of Object.keys(next) as (keyof typeof next)[]) if (h[k] !== next[k]) (h as Record<string, unknown>)[k] = next[k];
 	}
@@ -704,7 +722,7 @@
 	});
 
 	function pause(on: boolean) {
-		if (screen !== 'play' || game?.over) return;
+		if (screen !== 'play' || game?.over || brawl) return;
 		paused = on;
 		if (on) {
 			Object.assign(input, { left: false, right: false, jump: false, down: false, fire: false, pick: false, throw: false, holk: false, dash: false, nade: false, knife: false, gadget: false, sprint: false, dive: false });
@@ -747,6 +765,8 @@
 			}
 			return;
 		}
+		// the brawl screen reads its own keys
+		if (brawl) return;
 		const act = keymap.get(e.code);
 		if (e.code === 'Escape' || act === 'pause') {
 			e.preventDefault();
@@ -1029,7 +1049,13 @@
 					<button type="button" class="mh-tool" onclick={toggleFull} aria-label={full ? M.exitFull : M.fullscreen} title={full ? M.exitFull : M.fullscreen}>⛶</button>
 				</div>
 
-				{#if touchy}
+				{#if brawl}
+					{#key brawl.n}
+						<MadnessFight op={op} name={OP_NAMES[op] ?? op} kind={brawl.kind} tag={brawl.tag} keys={settings.keys} {sfx} {touchy} shake={settings.shake} onend={endBrawl} />
+					{/key}
+				{/if}
+
+				{#if touchy && !brawl}
 					<div class="mh-touch">
 						<div class="mh-pad">
 							<button type="button" class="mh-tb" aria-label={M.touch.left} {...hold('left')}>◀</button>

@@ -1,0 +1,217 @@
+// Madness Brawl (fight.ts): the fighting-game duel that starts when you walk unarmed into an enemy.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { FightAi, INTRO_F, MOVES, NO_FIN, ROUND_SECS, FPS, SKILL, fightStep, newFight } from '../src/lib/mayhem/fight.ts';
+import { rng } from '../src/lib/mayhem/engine.ts';
+
+const idle = { ...NO_FIN };
+function skipIntro(st) {
+	for (let i = 0; i < INTRO_F + 1; i++) fightStep(st, idle, idle);
+	assert.equal(st.phase, 'fight');
+}
+function run(st, you, them, n) {
+	const ev = [];
+	for (let i = 0; i < n; i++) {
+		fightStep(st, typeof you === 'function' ? you(i) : you, typeof them === 'function' ? them(i) : them);
+		ev.push(...st.events);
+	}
+	return ev;
+}
+/** presses one button for a frame then lets go */
+const tap = (keys) => (i) => (i === 0 ? { ...NO_FIN, ...keys } : idle);
+function close(st, gap = 40) {
+	st.f[0].x = 300;
+	st.f[1].x = 300 + gap;
+}
+
+test('a jab lands on a standing enemy and hurts', () => {
+	const st = newFight();
+	skipIntro(st);
+	close(st);
+	const ev = run(st, tap({ p: true }), idle, 30);
+	assert.ok(ev.some((e) => e.t === 'hit' && e.by === 0));
+	assert.equal(st.f[1].hp, 100 - MOVES.jab.dmg);
+});
+
+test('P P P chains into a 3-hit combo with scaling', () => {
+	const st = newFight();
+	skipIntro(st);
+	close(st);
+	const presses = new Set([0, 10, 24]);
+	const ev = run(st, (i) => (presses.has(i) ? { ...NO_FIN, p: true } : idle), idle, 60);
+	const hits = ev.filter((e) => e.t === 'hit' && e.by === 0);
+	assert.equal(hits.length, 3, 'three hits');
+	assert.equal(Math.max(...hits.map((h) => h.combo)), 3);
+	assert.ok(st.callouts.some((c) => c.text === '3 HITS') || st.stats.best === 3);
+	assert.ok(st.f[1].hp < 100 - MOVES.jab.dmg - MOVES.jab2.dmg);
+});
+
+test('holding back blocks a mid, crouching ducks a high, a low beats a standing guard', () => {
+	// mid kick vs standing guard (the enemy faces left, so back = right)
+	let st = newFight();
+	skipIntro(st);
+	close(st);
+	let ev = run(st, tap({ k: true }), { ...NO_FIN, right: true }, 30);
+	assert.ok(ev.some((e) => e.t === 'block'), 'kick blocked');
+	assert.equal(st.f[1].hp, 100);
+	// high jab vs crouch: whiff
+	st = newFight();
+	skipIntro(st);
+	close(st);
+	ev = run(st, (i) => (i === 4 ? { ...NO_FIN, p: true } : idle), { ...NO_FIN, down: true }, 30);
+	assert.equal(st.f[1].hp, 100, 'ducked');
+	// sweep vs standing guard: hits and knocks down
+	st = newFight();
+	skipIntro(st);
+	close(st);
+	ev = run(st, (i) => (i < 6 ? { ...NO_FIN, down: true, k: i === 1 } : idle), { ...NO_FIN, right: true }, 30);
+	assert.ok(st.f[1].hp < 100, 'sweep hits through a standing guard');
+	assert.ok(['air', 'down'].includes(st.f[1].state));
+	// sweep vs low guard: blocked
+	st = newFight();
+	skipIntro(st);
+	close(st);
+	ev = run(st, (i) => (i < 6 ? { ...NO_FIN, down: true, k: i === 1 } : idle), { ...NO_FIN, right: true, down: true }, 30);
+	assert.equal(st.f[1].hp, 100, 'low guard blocks it');
+});
+
+test('a throw beats blocking, is ducked by crouching', () => {
+	let st = newFight();
+	skipIntro(st);
+	close(st, 30);
+	run(st, tap({ p: true, k: true }), { ...NO_FIN, right: true }, 50);
+	assert.equal(st.f[1].hp, 100 - MOVES.throw.dmg);
+	st = newFight();
+	skipIntro(st);
+	close(st, 30);
+	run(st, tap({ p: true, k: true }), { ...NO_FIN, down: true }, 50);
+	assert.equal(st.f[1].hp, 100);
+});
+
+test('the uppercut launches and you can juggle', () => {
+	const st = newFight();
+	skipIntro(st);
+	close(st);
+	run(st, (i) => (i < 3 ? { ...NO_FIN, down: true, h: i === 1 } : idle), idle, 18);
+	assert.equal(st.f[1].state, 'air');
+	// jab them in the air
+	const ev = run(st, (i) => (i % 8 === 0 ? { ...NO_FIN, p: true } : idle), idle, 40);
+	assert.ok(ev.filter((e) => e.t === 'hit' && e.by === 0).length >= 1, 'juggle hit');
+});
+
+test('rage only once under 30 %', () => {
+	const st = newFight();
+	skipIntro(st);
+	close(st);
+	const ev0 = run(st, tap({ p: true, h: true }), idle, 40);
+	assert.ok(!ev0.some((e) => e.t === 'rage'), 'no rage at full health');
+	const st2 = newFight();
+	skipIntro(st2);
+	close(st2);
+	st2.f[0].hp = 25;
+	st2.f[0].rage = true;
+	const ev = run(st2, tap({ p: true, h: true }), idle, 40);
+	assert.ok(ev.some((e) => e.t === 'rage'));
+	assert.ok(st2.f[1].hp <= 100 - 30);
+	assert.equal(st2.f[0].rage, false);
+});
+
+test('a KO ends the round, the clock ends it too', () => {
+	const st = newFight();
+	skipIntro(st);
+	close(st);
+	st.f[1].hp = 3;
+	run(st, tap({ p: true }), idle, 400);
+	assert.equal(st.winner, 0);
+	assert.equal(st.phase, 'over');
+	const t = newFight();
+	skipIntro(t);
+	t.f[0].hp = 50;
+	run(t, idle, idle, ROUND_SECS * FPS + 400);
+	assert.equal(t.timeUp, true);
+	assert.equal(t.winner, 1);
+});
+
+test('the AI fights back: every fight ends, the tough enemies beat a button masher sometimes', () => {
+	for (const kind of Object.keys(SKILL)) {
+		let wins = 0;
+		let theirHits = 0;
+		for (let seed = 1; seed <= 6; seed++) {
+			const r = rng(seed * 97);
+			const st = newFight({}, SKILL[kind]);
+			const ai = new FightAi(SKILL[kind], r);
+			const mash = rng(seed);
+			let n = 0;
+			while (st.phase !== 'over' && n++ < 8000) {
+				const m = mash();
+				const you = { ...NO_FIN, right: m < 0.3, left: m > 0.9, p: m > 0.55 && m < 0.7, k: m > 0.7 && m < 0.8, h: m > 0.8 && m < 0.84, down: m > 0.84 && m < 0.9 };
+				fightStep(st, you, ai.input(st));
+				theirHits += st.events.filter((e) => e.t === 'hit' && e.by === 1).length;
+			}
+			assert.equal(st.phase, 'over', `${kind} fight ends`);
+			assert.ok(Number.isFinite(st.f[0].x) && Number.isFinite(st.f[1].x));
+			if (st.winner === 0) wins++;
+		}
+		assert.ok(theirHits > 6, `${kind} lands hits`);
+		if (kind === 'sweat' || kind === 'jugg') assert.ok(wins < 6, `${kind}: the masher doesn't always win (${wins}/6)`);
+	}
+});
+
+test('an attack has to finish: holding back mid-move does not block, the hit lands (and counters in start-up)', () => {
+	const st = newFight();
+	skipIntro(st);
+	close(st);
+	// you throw a haymaker (slow), then hold back right away; the enemy jabs you during your start-up
+	const ev = run(st, (i) => (i === 0 ? { ...NO_FIN, h: true } : { ...NO_FIN, left: true }), (i) => (i === 3 ? { ...NO_FIN, p: true } : idle), 30);
+	assert.ok(ev.some((e) => e.t === 'hit' && e.by === 1 && e.counter), 'counter hit, not blocked');
+	assert.ok(!ev.some((e) => e.t === 'block' && e.by === 1));
+	// a whiffed sweep: recovery can't be cancelled into a block either
+	const t = newFight();
+	skipIntro(t);
+	t.f[0].x = 200;
+	t.f[1].x = 380;
+	run(t, (i) => (i < 3 ? { ...NO_FIN, down: true, k: i === 1 } : { ...NO_FIN, left: true }), idle, 10);
+	assert.equal(t.f[0].state, 'attack', 'still in the sweep');
+	assert.equal(t.f[0].guard, false);
+});
+
+test('in a level: empty-handed + walking into an enemy starts a brawl; winning KOs them, losing downs you', async () => {
+	const { Mayhem, FLOOR: FL, NO_INPUT } = await import('../src/lib/mayhem/engine.ts');
+	const { STARTER } = await import('../src/lib/mayhem/guns.ts');
+	const setup = () => {
+		const g = new Mayhem('o1', STARTER, [], 3);
+		const e = g.enemies[0];
+		g.enemies = [e];
+		g.pickups = [];
+		g.player.x = 300;
+		g.player.y = FL;
+		Object.assign(e, { x: 380, y: FL, home: 380, vx: 0, vy: 0, asleep: true, facing: 1, onGround: true, entering: false });
+		return { g, e };
+	};
+	// with a gun: no brawl
+	let { g, e } = setup();
+	for (let i = 0; i < 40; i++) g.step(1 / 60, { ...NO_INPUT, right: true, aimX: 900, aimY: FL - 60 });
+	assert.equal(g.brawl, null, 'armed = no brawl');
+	({ g, e } = setup());
+	g.player.held = null;
+	let started = false;
+	for (let i = 0; i < 60 && !g.brawl; i++) {
+		g.step(1 / 60, { ...NO_INPUT, right: true, aimX: 900, aimY: FL - 60 });
+		started ||= g.events.some((x) => x.t === 'brawl');
+	}
+	assert.equal(g.brawl, e);
+	assert.ok(started);
+	const x = e.x;
+	g.step(1 / 60, { ...NO_INPUT, right: true, aimX: 900, aimY: FL - 60 });
+	assert.equal(e.x, x, 'the level holds still during the brawl');
+	const kills = g.stats.kills;
+	g.endBrawl(true);
+	assert.equal(g.brawl, null);
+	assert.ok(e.hp <= 0 && g.stats.kills === kills + 1, 'KO counts as a kill');
+	// losing
+	({ g, e } = setup());
+	g.player.held = null;
+	for (let i = 0; i < 60 && !g.brawl; i++) g.step(1 / 60, { ...NO_INPUT, right: true, aimX: 900, aimY: FL - 60 });
+	g.endBrawl(false);
+	assert.ok(g.player.hp <= 0, 'you go down');
+});

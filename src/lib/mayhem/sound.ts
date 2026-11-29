@@ -320,6 +320,62 @@ export class MayhemSound {
 		}
 	}
 
+	/** Madness Brawl (fight.ts): punches, blocks, whiffs, the bell and the K.O. — all synth */
+	fight(k: 'hit' | 'heavy' | 'counter' | 'block' | 'whiff' | 'throw' | 'land' | 'bell' | 'fight' | 'ko' | 'rage' | 'start') {
+		if (this.muted || !this.#ctx || this.#ctx.state !== 'running') return;
+		switch (k) {
+			case 'hit':
+				this.#burst(500 + Math.random() * 200, 1, 0.07, 0.42);
+				this.#tone(170, 70, 0.09, 0.4);
+				break;
+			case 'heavy':
+			case 'counter':
+				this.#burst(320, 0.8, 0.14, 0.6, 'lowpass');
+				this.#tone(120, 40, 0.2, 0.55);
+				this.#burst(2600, 0.8, 0.05, 0.3, 'highpass');
+				if (k === 'counter') this.#tone(1300, 1700, 0.12, 0.12, 'square', 0.02);
+				break;
+			case 'block':
+				this.#burst(1800, 3, 0.06, 0.28);
+				this.#tone(700, 500, 0.06, 0.12, 'square');
+				break;
+			case 'whiff':
+				if (this.#ok('fwhiff', 0.08)) this.#burst(900, 1.4, 0.12, 0.12, 'bandpass', 2400);
+				break;
+			case 'throw':
+				this.#burst(1100, 0.8, 0.15, 0.16, 'bandpass', 1600);
+				break;
+			case 'land':
+				this.#tone(95, 35, 0.35, 0.55);
+				this.#burst(260, 0.6, 0.25, 0.4, 'lowpass');
+				break;
+			case 'bell':
+				[0, 0.22].forEach((at) => {
+					this.#tone(1560, 1540, 0.9, 0.16, 'sine', at);
+					this.#tone(3120, 3100, 0.6, 0.06, 'sine', at);
+				});
+				break;
+			case 'fight':
+				this.#tone(220, 440, 0.25, 0.25, 'sawtooth');
+				this.#tone(330, 660, 0.3, 0.18, 'square', 0.05);
+				this.#burst(3000, 0.7, 0.3, 0.2, 'highpass');
+				break;
+			case 'ko':
+				this.#tone(300, 60, 1.2, 0.35, 'sawtooth');
+				this.#tone(150, 30, 1.4, 0.4);
+				this.#burst(200, 0.5, 1, 0.5, 'lowpass');
+				break;
+			case 'rage':
+				this.#tone(120, 520, 0.6, 0.3, 'sawtooth');
+				this.#tone(180, 780, 0.6, 0.2, 'square', 0.05);
+				break;
+			case 'start':
+				this.#tone(200, 900, 0.35, 0.2, 'sawtooth');
+				this.#burst(2400, 0.7, 0.3, 0.25, 'highpass');
+				break;
+		}
+	}
+
 	play(e: GameEvent) {
 		if (this.muted || !this.#ctx || this.#ctx.state !== 'running') return;
 		switch (e.t) {

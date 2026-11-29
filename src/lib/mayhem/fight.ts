@@ -1,0 +1,867 @@
+/**
+ * Madness Brawl (2026-11-29, the user: "om man får slut på skott och slänger vapnet och går fram till någon så inleds en
+ * 'tekken' fighting game style fight … best of 1 med olika kombos, blocks, hela köret"). Our own little 3D-fighter-style
+ * duel in side view, nothing taken from any real fighting game: one round, a 60 second clock, two health bars.
+ *
+ * Pure and frame based (60 steps a second, `fightStep`), so the tests can play whole fights. The page
+ * (MadnessFight.svelte) draws it and feeds the keys; the enemy is played by `FightAi`.
+ *
+ * Rules, like the genre:
+ *  - three attack buttons: P punch (fast, high), K kick (mid), H heavy (slow, big, mid)
+ *  - strings: a button pressed during a move follows up if that move lists it (`next`): P P P, P P K, K K, K H …
+ *  - ▼ + P low jab, ▼ + K sweep (low, knocks down), ▼ + H uppercut (launches: juggle them in the air)
+ *  - P + K together = throw (beats blocking, ducked by crouching); P + H = Holk Rage once you're under 30 % (once)
+ *  - hold back = block high + mid; back + down = block low (mids hit a crouching guard); highs whiff over a crouch
+ *  - tap ▶▶ to dash in, ◀◀ to back-dash; ▲ jumps (with a direction: a jump in), P / K in the air = jump kick
+ *  - hitting someone in their own start-up = COUNTER (more damage); combos scale down hit by hit
+ */
+
+export const FPS = 60;
+/** the arena in fight units (the page scales it to the screen); walls at both ends */
+export const STAGE_W = 640;
+export const STAGE_H = 360;
+export const WALL = 46;
+export const FLOOR_Y = 312;
+export const ROUND_SECS = 60;
+export const INTRO_F = 110;
+export const KO_F = 170;
+/** bodies can't overlap closer than this */
+const BODY = 30;
+const WALK_F = 2.3;
+const WALK_B = 1.8;
+const DASH_V = 7.5;
+const JUMP_V = 10.4;
+const GRAV = 0.56;
+const DOWN_F = 46;
+const GETUP_F = 16;
+/** a press waits this many frames for a second button (P + K, P + H) */
+const CHORD_F = 3;
+const TAP_F = 12;
+export const RAGE_AT = 0.3;
+
+export type FBtn = 'p' | 'k' | 'h';
+export interface FIn {
+	left: boolean;
+	right: boolean;
+	up: boolean;
+	down: boolean;
+	p: boolean;
+	k: boolean;
+	h: boolean;
+}
+export const NO_FIN: FIn = { left: false, right: false, up: false, down: false, p: false, k: false, h: false };
+
+export type Level = 'high' | 'mid' | 'low' | 'throw';
+export type PoseKey = 'jab' | 'jab2' | 'cross' | 'kick' | 'round' | 'axe' | 'heavy' | 'upper' | 'sweep' | 'lowjab' | 'throw' | 'jumpkick' | 'rage' | 'knee';
+
+export interface Move {
+	name: string;
+	level: Level;
+	start: number;
+	active: number;
+	recover: number;
+	dmg: number;
+	/** how far in front of the body it reaches */
+	reach: number;
+	hitstun: number;
+	blockstun: number;
+	/** push on hit / block, px a frame */
+	push: number;
+	/** launches into the air (up speed) */
+	launch?: number;
+	/** knocks down */
+	down?: boolean;
+	/** takes hits during start-up without flinching */
+	armor?: boolean;
+	/** steps forward during start-up, px a frame */
+	step?: number;
+	next?: Partial<Record<FBtn, string>>;
+	pose: PoseKey;
+}
+
+export const MOVES: Record<string, Move> = {
+	jab: { name: 'Jab', level: 'high', start: 6, active: 3, recover: 10, dmg: 6, reach: 44, hitstun: 16, blockstun: 10, push: 1.4, next: { p: 'jab2', k: 'jabKick' }, pose: 'jab' },
+	jab2: { name: 'Jab', level: 'high', start: 7, active: 3, recover: 11, dmg: 7, reach: 44, hitstun: 17, blockstun: 11, push: 1.6, next: { p: 'cross', k: 'jabKick' }, pose: 'jab2' },
+	cross: { name: 'Cross', level: 'mid', start: 10, active: 3, recover: 18, dmg: 12, reach: 52, hitstun: 22, blockstun: 14, push: 4.5, step: 1.2, pose: 'cross' },
+	jabKick: { name: 'Snap kick', level: 'mid', start: 10, active: 4, recover: 16, dmg: 12, reach: 58, hitstun: 22, blockstun: 13, push: 3.6, pose: 'knee' },
+	kick: { name: 'Front kick', level: 'mid', start: 10, active: 4, recover: 15, dmg: 11, reach: 60, hitstun: 20, blockstun: 12, push: 2.8, next: { k: 'round', h: 'axe' }, pose: 'kick' },
+	round: { name: 'Roundhouse', level: 'high', start: 13, active: 4, recover: 20, dmg: 16, reach: 64, hitstun: 26, blockstun: 16, push: 4, down: true, pose: 'round' },
+	axe: { name: 'Axe kick', level: 'mid', start: 15, active: 4, recover: 22, dmg: 18, reach: 60, hitstun: 28, blockstun: 16, push: 3, down: true, step: 1, pose: 'axe' },
+	heavy: { name: 'Haymaker', level: 'mid', start: 17, active: 4, recover: 24, dmg: 20, reach: 56, hitstun: 30, blockstun: 18, push: 6, step: 1.6, pose: 'heavy' },
+	upper: { name: 'Uppercut', level: 'mid', start: 13, active: 3, recover: 10, dmg: 14, reach: 46, hitstun: 30, blockstun: 16, push: 1, launch: 8.4, pose: 'upper' },
+	sweep: { name: 'Sweep', level: 'low', start: 12, active: 4, recover: 22, dmg: 10, reach: 62, hitstun: 24, blockstun: 12, push: 2, down: true, pose: 'sweep' },
+	lowjab: { name: 'Low jab', level: 'low', start: 7, active: 2, recover: 12, dmg: 5, reach: 46, hitstun: 14, blockstun: 9, push: 1.2, pose: 'lowjab' },
+	throw: { name: 'Throw', level: 'throw', start: 8, active: 3, recover: 26, dmg: 22, reach: 30, hitstun: 0, blockstun: 0, push: 0, down: true, pose: 'throw' },
+	jumpkick: { name: 'Jump kick', level: 'mid', start: 5, active: 10, recover: 6, dmg: 12, reach: 56, hitstun: 22, blockstun: 12, push: 3, pose: 'jumpkick' },
+	rage: { name: 'Holk Rage', level: 'mid', start: 14, active: 5, recover: 30, dmg: 32, reach: 66, hitstun: 40, blockstun: 24, push: 7, launch: 9, armor: true, step: 2.6, pose: 'rage' }
+};
+
+export type FState = 'idle' | 'walk' | 'crouch' | 'jump' | 'attack' | 'block' | 'hit' | 'air' | 'down' | 'getup' | 'ko' | 'dash';
+
+export interface FFighter {
+	x: number;
+	/** height above the floor */
+	y: number;
+	vx: number;
+	vy: number;
+	facing: 1 | -1;
+	hp: number;
+	maxHp: number;
+	/** the red trail behind the health bar */
+	trail: number;
+	state: FState;
+	t: number;
+	move: string | null;
+	queued: string | null;
+	hitDone: boolean;
+	/** frames left of hit / block stun */
+	stun: number;
+	low: boolean;
+	/** holding back (blocks while free to act; walking back counts) */
+	guard: boolean;
+	/** hits in the combo they're taking + its damage */
+	combo: number;
+	comboDmg: number;
+	rage: boolean;
+	rageUsed: boolean;
+	/** a press waiting for a chord, with the stick as it was when pressed */
+	pend: { b: FBtn; t: number; i: FIn } | null;
+	prev: FIn;
+	tapF: number;
+	tapB: number;
+	dmgMult: number;
+	speed: number;
+	/** heavy moves take hits without flinching (the juggernaut) */
+	heavyArmor: boolean;
+	walk: number;
+	flash: number;
+	/** counts moves started (the AI decides once per move) */
+	serial: number;
+}
+
+export interface Spark {
+	x: number;
+	y: number;
+	t: number;
+	kind: 'hit' | 'heavy' | 'block' | 'counter';
+}
+
+export type FEvent =
+	| { t: 'hit'; by: 0 | 1; heavy: boolean; counter: boolean; combo: number }
+	| { t: 'block'; by: 0 | 1 }
+	| { t: 'whiff'; by: 0 | 1 }
+	| { t: 'throw'; by: 0 | 1 }
+	| { t: 'rage'; by: 0 | 1 }
+	| { t: 'land'; heavy: boolean }
+	| { t: 'bell' }
+	| { t: 'fight' }
+	| { t: 'ko' }
+	| { t: 'time' };
+
+export interface Callout {
+	text: string;
+	side: 0 | 1 | -1;
+	t: number;
+	tone: 'combo' | 'counter' | 'rage' | 'info';
+	/** a second, smaller line (a combo's damage) */
+	sub?: string;
+}
+
+export type Phase = 'intro' | 'fight' | 'ko' | 'over';
+
+export interface FightState {
+	frame: number;
+	f: [FFighter, FFighter];
+	phase: Phase;
+	phaseT: number;
+	/** frames left on the clock */
+	timer: number;
+	/** 0 = you won, 1 = they won */
+	winner: 0 | 1 | null;
+	timeUp: boolean;
+	perfect: boolean;
+	/** frames of slow motion left (KO) and how much the camera shakes */
+	slow: number;
+	shake: number;
+	/** a short freeze on a hit (hit-stop) */
+	stop: number;
+	sparks: Spark[];
+	callouts: Callout[];
+	events: FEvent[];
+	stats: { hits: number; best: number; blocked: number };
+}
+
+export interface FighterSpec {
+	hp?: number;
+	dmg?: number;
+	speed?: number;
+	heavyArmor?: boolean;
+}
+
+function fighter(x: number, facing: 1 | -1, s: FighterSpec): FFighter {
+	const hp = s.hp ?? 100;
+	return {
+		x, y: 0, vx: 0, vy: 0, facing, hp, maxHp: hp, trail: hp, state: 'idle', t: 0, move: null, queued: null, hitDone: false,
+		stun: 0, low: false, guard: false, combo: 0, comboDmg: 0, rage: false, rageUsed: false, pend: null, prev: { ...NO_FIN }, tapF: 0, tapB: 0,
+		dmgMult: s.dmg ?? 1, speed: s.speed ?? 1, heavyArmor: !!s.heavyArmor, walk: 0, flash: 0, serial: 0
+	};
+}
+
+export function newFight(you: FighterSpec = {}, them: FighterSpec = {}): FightState {
+	return {
+		frame: 0,
+		f: [fighter(STAGE_W / 2 - 90, 1, you), fighter(STAGE_W / 2 + 90, -1, them)],
+		phase: 'intro',
+		phaseT: 0,
+		timer: ROUND_SECS * FPS,
+		winner: null,
+		timeUp: false,
+		perfect: false,
+		slow: 0,
+		shake: 0,
+		stop: 0,
+		sparks: [],
+		callouts: [],
+		events: [],
+		stats: { hits: 0, best: 0, blocked: 0 }
+	};
+}
+
+/** free to act (walk, block, start a move) */
+function neutral(f: FFighter) {
+	return f.state === 'idle' || f.state === 'walk' || f.state === 'crouch' || (f.state === 'block' && f.stun <= 0) || f.state === 'dash';
+}
+
+const grounded = (f: FFighter) => f.y <= 0;
+
+export function holdsBack(f: FFighter, i: FIn) {
+	return f.facing === 1 ? i.left && !i.right : i.right && !i.left;
+}
+export function holdsFwd(f: FFighter, i: FIn) {
+	return f.facing === 1 ? i.right && !i.left : i.left && !i.right;
+}
+
+function setState(f: FFighter, s: FState) {
+	f.state = s;
+	f.t = 0;
+}
+
+function startMove(st: FightState, i: 0 | 1, id: string) {
+	const f = st.f[i];
+	if (id === 'rage') {
+		if (!f.rage || f.rageUsed) return;
+		f.rageUsed = true;
+		f.rage = false;
+		st.events.push({ t: 'rage', by: i });
+		st.callouts.push({ text: 'HOLK RAGE!', side: i, t: 0, tone: 'rage' });
+		st.shake = Math.max(st.shake, 6);
+	}
+	f.move = id;
+	f.queued = null;
+	f.hitDone = false;
+	f.serial++;
+	f.low = false;
+	f.guard = false;
+	// in the air the jump state stays (the kick rides along); `move` says it's attacking
+	if (f.state === 'jump') f.t = 0;
+	else {
+		f.vx = 0;
+		setState(f, 'attack');
+	}
+}
+
+/** which move a fresh press starts in neutral */
+function pickMove(f: FFighter, i: FIn, b: FBtn, chord: FBtn | null): string | null {
+	const has = (x: FBtn) => b === x || chord === x;
+	if (has('p') && has('k')) return 'throw';
+	if (has('p') && has('h') && f.rage && !f.rageUsed) return 'rage';
+	if (f.state === 'jump') return 'jumpkick';
+	if (i.down) return b === 'p' ? 'lowjab' : b === 'k' ? 'sweep' : 'upper';
+	if (b === 'h' && holdsFwd(f, i)) return 'upper';
+	return b === 'p' ? 'jab' : b === 'k' ? 'kick' : 'heavy';
+}
+
+function readInput(st: FightState, idx: 0 | 1, inp: FIn) {
+	const f = st.f[idx];
+	const o = st.f[1 - idx];
+	const press = (k: keyof FIn) => inp[k] && !f.prev[k];
+	const fresh: FBtn[] = (['p', 'k', 'h'] as FBtn[]).filter((b) => press(b));
+
+	// dash taps: ▶▶ / ◀◀
+	if (f.tapF > 0) f.tapF--;
+	if (f.tapB > 0) f.tapB--;
+	const fwdPress = f.facing === 1 ? press('right') : press('left');
+	const backPress = f.facing === 1 ? press('left') : press('right');
+
+	if (f.state === 'attack' && f.move) {
+		// follow-ups: buffered from the start-up on, they fire when the active frames are done
+		const m = MOVES[f.move];
+		for (const b of fresh) if (m.next?.[b]) f.queued = m.next[b]!;
+	} else if (f.state === 'jump' && !f.move && fresh.length) {
+		startMove(st, idx, 'jumpkick');
+	} else if (neutral(f) && grounded(f)) {
+		// chords: wait a couple of frames for the second button
+		if (f.pend) {
+			const second = fresh.find((b) => b !== f.pend!.b) ?? null;
+			if (second) {
+				const id = pickMove(f, f.pend.i, f.pend.b, second);
+				f.pend = null;
+				if (id) startMove(st, idx, id);
+			} else if (--f.pend.t <= 0) {
+				const id = pickMove(f, f.pend.i, f.pend.b, null);
+				f.pend = null;
+				if (id) startMove(st, idx, id);
+			}
+		} else if (fresh.length >= 2) {
+			const id = pickMove(f, inp, fresh[0], fresh[1]);
+			if (id) startMove(st, idx, id);
+		} else if (fresh.length === 1) f.pend = { b: fresh[0], t: CHORD_F, i: { ...inp } };
+
+		if (neutral(f)) {
+			if (fwdPress) {
+				if (f.tapF > 0) {
+					setState(f, 'dash');
+					f.vx = DASH_V * f.facing * f.speed;
+					f.tapF = 0;
+				} else f.tapF = TAP_F;
+			}
+			if (backPress) {
+				if (f.tapB > 0) {
+					setState(f, 'dash');
+					f.vx = -DASH_V * 0.85 * f.facing * f.speed;
+					f.tapB = 0;
+				} else f.tapB = TAP_F;
+			}
+		}
+		if (neutral(f) && f.state !== 'dash') {
+			if (inp.up && !f.prev.up) {
+				f.vy = JUMP_V;
+				f.vx = (holdsFwd(f, inp) ? 3 : holdsBack(f, inp) ? -2.6 : 0) * f.facing * f.speed;
+				f.y = 0.01;
+				setState(f, 'jump');
+			} else {
+				const back = holdsBack(f, inp);
+				const fwd = holdsFwd(f, inp);
+				// holding back guards; while an attack is coming it plants the feet (block), otherwise you walk back guarding
+				const threat = o.move !== null && Math.abs(o.x - f.x) < MOVES[o.move].reach + 60;
+				let next: FState;
+				f.guard = back;
+				if (inp.down) next = back ? 'block' : 'crouch';
+				else if (back && threat) next = 'block';
+				else if (fwd || back) next = 'walk';
+				else next = 'idle';
+				f.low = inp.down;
+				if (next !== f.state) setState(f, next);
+				if (next === 'walk') f.vx = (fwd ? WALK_F : -WALK_B) * f.facing * f.speed;
+				else f.vx = 0;
+			}
+		}
+	}
+	f.prev = { ...inp };
+}
+
+/** during hit-stop: follow-up presses are still taken (strings feel right), nothing else moves */
+function bufferOnly(st: FightState, idx: 0 | 1, inp: FIn) {
+	const f = st.f[idx];
+	if (f.state === 'attack' && f.move) {
+		const m = MOVES[f.move];
+		for (const b of ['p', 'k', 'h'] as FBtn[]) if (inp[b] && !f.prev[b] && m.next?.[b]) f.queued = m.next[b]!;
+	}
+	f.prev = { ...f.prev, p: inp.p, k: inp.k, h: inp.h };
+}
+
+/** the target's body sits low (crouch, crouch-block, a low move) */
+function isLow(f: FFighter) {
+	if ((f.state === 'crouch' || f.state === 'block') && f.low) return true;
+	if (f.state === 'attack' && f.move && (MOVES[f.move].pose === 'sweep' || MOVES[f.move].pose === 'lowjab')) return true;
+	return false;
+}
+
+function landHit(st: FightState, ai: 0 | 1) {
+	const a = st.f[ai];
+	const d = st.f[1 - ai];
+	const m = MOVES[a.move!];
+	const dx = (d.x - a.x) * a.facing;
+	if (dx < -6 || dx > m.reach + BODY * 0.6) return;
+	// on the floor / getting up / already beaten: nothing connects
+	if (d.state === 'down' || d.state === 'getup' || d.state === 'ko') return;
+	const airborne = d.y > 0;
+	// heights
+	if (m.pose === 'jumpkick') {
+		if (Math.abs(d.y - a.y) > 70) return;
+	} else if (airborne) {
+		if (d.state === 'jump' && d.y > 46 && m.pose !== 'upper') return; // jumped over it
+		if (m.level === 'throw' || m.level === 'low') return;
+	}
+	if (m.level === 'high' && isLow(d) && !airborne) {
+		a.hitDone = true;
+		return; // ducked
+	}
+	if (m.level === 'throw' && (isLow(d) || d.state === 'hit' || (d.state === 'block' && d.stun > 0))) {
+		a.hitDone = true;
+		return;
+	}
+	a.hitDone = true;
+	const hx = (a.x + d.x) / 2;
+	const hy = FLOOR_Y - Math.max(a.y, d.y) - (m.level === 'low' ? 18 : m.pose === 'upper' ? 78 : 62);
+
+	// blocking: back held, standing for high / mid, low for low (mid breaks a crouching guard); jump kicks are mids
+	const guarding = d.state === 'block' || (d.guard && neutral(d));
+	const blocking = guarding && grounded(d) && m.level !== 'throw' && (m.level === 'low' ? d.low : !d.low || m.level === 'high');
+	if (blocking && !airborne) {
+		setState(d, 'block');
+		d.stun = m.blockstun;
+		d.vx = -m.push * a.facing * 0.9;
+		a.vx = -m.push * 0.35 * a.facing;
+		st.sparks.push({ x: hx, y: hy, t: 0, kind: 'block' });
+		st.events.push({ t: 'block', by: ai });
+		st.stop = 4;
+		if (ai === 0) st.stats.blocked++;
+		return;
+	}
+
+	// armour: big moves in start-up shrug a hit off (take the damage, keep going)
+	const armored = d.state === 'attack' && d.move && d.t < MOVES[d.move].start && (MOVES[d.move].armor || (d.heavyArmor && (d.move === 'heavy' || d.move === 'axe')));
+	const counter = d.state === 'attack' && !!d.move && d.t < MOVES[d.move].start;
+	const juggle = airborne || d.state === 'air';
+	const scale = Math.max(0.4, 1 - Math.max(0, d.combo - 1) * 0.12) * (juggle ? 0.75 : 1);
+	const dmg = Math.max(1, Math.round(m.dmg * a.dmgMult * scale * (counter && !armored ? 1.25 : 1)));
+	d.hp = Math.max(0, d.hp - dmg);
+	d.combo++;
+	d.comboDmg += dmg;
+	d.flash = 6;
+	if (ai === 0) {
+		st.stats.hits++;
+		st.stats.best = Math.max(st.stats.best, d.combo);
+	}
+	const heavy = m.dmg >= 14;
+	st.sparks.push({ x: hx, y: hy, t: 0, kind: counter ? 'counter' : heavy ? 'heavy' : 'hit' });
+	st.events.push({ t: m.level === 'throw' ? 'throw' : 'hit', by: ai, heavy, counter, combo: d.combo } as FEvent);
+	st.stop = m.launch ? 4 : heavy ? 8 : 5;
+	st.shake = Math.max(st.shake, heavy ? 7 : 3);
+	if (counter && !armored) st.callouts.push({ text: 'COUNTER!', side: ai, t: 0, tone: 'counter' });
+	if (d.combo >= 3) {
+		const old = st.callouts.findIndex((c) => c.tone === 'combo' && c.side === ai);
+		const c: Callout = { text: `${d.combo} HITS`, side: ai, t: 0, tone: 'combo', sub: `${d.comboDmg} DMG` };
+		if (old >= 0) st.callouts[old] = c;
+		else st.callouts.push(c);
+	}
+	// the rage meter: once you drop under 30 %
+	if (!d.rageUsed && d.hp > 0 && d.hp <= d.maxHp * RAGE_AT && !d.rage) {
+		d.rage = true;
+		st.callouts.push({ text: 'RAGE READY', side: (1 - ai) as 0 | 1, t: 0, tone: 'rage' });
+	}
+
+	if (d.hp <= 0) {
+		d.move = null;
+		d.queued = null;
+		setState(d, 'air');
+		d.vy = 9;
+		d.vx = 4.2 * a.facing;
+		d.y = Math.max(d.y, 0.01);
+		st.slow = 70;
+		st.stop = 14;
+		return;
+	}
+	if (armored) return;
+	d.move = null;
+	d.queued = null;
+	d.pend = null;
+	if (m.level === 'throw') {
+		// over the shoulder: they fly over you and land behind
+		setState(d, 'air');
+		d.vy = 8.4;
+		d.vx = -3.6 * a.facing;
+		d.y = 0.01;
+		return;
+	}
+	if (m.launch || juggle || m.down) {
+		setState(d, 'air');
+		d.vy = m.launch ?? (juggle ? 5.2 : 5.6);
+		d.vx = (m.launch ? 0.5 : juggle ? 1.2 : 2.6) * a.facing;
+		d.y = Math.max(d.y, 0.01);
+		return;
+	}
+	setState(d, 'hit');
+	d.stun = m.hitstun;
+	d.vx = m.push * a.facing;
+	// a hit near the wall pushes you back instead
+	if ((a.facing === 1 && d.x > STAGE_W - WALL - 4) || (a.facing === -1 && d.x < WALL + 4)) a.vx = -m.push * 0.6 * a.facing;
+}
+
+function physics(st: FightState, i: 0 | 1) {
+	const f = st.f[i];
+	f.t++;
+	if (f.flash > 0) f.flash--;
+	switch (f.state) {
+		case 'attack': {
+			const m = MOVES[f.move!];
+			if (m.step && f.t < m.start) f.vx = m.step * f.facing;
+			else if (f.t === m.start) f.vx = 0;
+			if (f.t >= m.start && f.t < m.start + m.active && !f.hitDone) landHit(st, i);
+			if (f.t === m.start + m.active && !f.hitDone) st.events.push({ t: 'whiff', by: i });
+			if (f.queued && f.t >= m.start + m.active) {
+				const q = f.queued;
+				f.queued = null;
+				startMove(st, i, q);
+				break;
+			}
+			if (f.t >= m.start + m.active + m.recover) {
+				f.move = null;
+				setState(f, 'idle');
+			}
+			f.vx *= 0.8;
+			break;
+		}
+		case 'hit':
+		case 'block':
+			if (f.state === 'block' && f.stun <= 0) {
+				f.vx *= 0.7;
+				break;
+			}
+			f.stun--;
+			f.vx *= 0.82;
+			if (f.stun <= 0) {
+				f.stun = 0;
+				if (f.state === 'hit') setState(f, 'idle');
+			}
+			break;
+		case 'dash':
+			f.vx *= 0.86;
+			if (f.t > 14) setState(f, 'idle');
+			break;
+		case 'jump':
+		case 'air':
+			f.vy -= GRAV;
+			f.y += f.vy;
+			if (f.move) {
+				const m = MOVES[f.move];
+				if (f.t >= m.start && f.t < m.start + m.active && !f.hitDone) landHit(st, i);
+			}
+			if (f.y <= 0) {
+				f.y = 0;
+				f.vy = 0;
+				f.move = null;
+				if (f.state === 'air') {
+					if (f.hp <= 0) setState(f, 'ko');
+					else setState(f, 'down');
+					st.events.push({ t: 'land', heavy: true });
+					st.shake = Math.max(st.shake, 4);
+				} else {
+					setState(f, 'idle');
+					st.events.push({ t: 'land', heavy: false });
+				}
+				f.vx = 0;
+			}
+			break;
+		case 'down':
+			f.vx *= 0.8;
+			if (f.t >= DOWN_F) setState(f, 'getup');
+			break;
+		case 'getup':
+			if (f.t >= GETUP_F) {
+				setState(f, 'idle');
+			}
+			break;
+		case 'ko':
+			f.vx *= 0.85;
+			break;
+		default:
+			break;
+	}
+	// combos end once they can act again
+	if (neutral(f) || f.state === 'getup') {
+		f.combo = 0;
+		f.comboDmg = 0;
+	}
+	if (f.state === 'walk') f.walk += Math.abs(f.vx) * 0.09;
+	f.x += f.vx;
+	f.x = Math.max(WALL, Math.min(STAGE_W - WALL, f.x));
+	if (f.trail > f.hp) f.trail = Math.max(f.hp, f.trail - (f.flash > 0 ? 0 : 0.45));
+}
+
+function separate(st: FightState) {
+	const [a, b] = st.f;
+	if (a.state === 'down' || b.state === 'down' || a.state === 'ko' || b.state === 'ko') return;
+	// a jump over the other one: let it pass in the air
+	if (Math.abs(a.y - b.y) > 60) return;
+	const dx = b.x - a.x;
+	if (Math.abs(dx) >= BODY) return;
+	const push = (BODY - Math.abs(dx)) / 2;
+	const s = dx === 0 ? (a.facing === 1 ? 1 : -1) : Math.sign(dx);
+	a.x -= push * s;
+	b.x += push * s;
+	for (const f of st.f) f.x = Math.max(WALL, Math.min(STAGE_W - WALL, f.x));
+	// pinned at a wall: the other one moves
+	if (Math.abs(b.x - a.x) < BODY - 1) {
+		if (a.x <= WALL || a.x >= STAGE_W - WALL) b.x = a.x + s * BODY;
+		else a.x = b.x - s * BODY;
+	}
+}
+
+function face(st: FightState) {
+	const [a, b] = st.f;
+	for (const [f, o] of [[a, b], [b, a]] as const) {
+		if ((f.state === 'idle' || f.state === 'walk' || f.state === 'crouch' || f.state === 'block' || f.state === 'getup') && grounded(f)) {
+			const want = o.x >= f.x ? 1 : -1;
+			if (want !== f.facing && Math.abs(o.x - f.x) > 4) f.facing = want;
+		}
+	}
+}
+
+function endRound(st: FightState, winner: 0 | 1, timeUp: boolean) {
+	st.phase = 'ko';
+	st.phaseT = 0;
+	st.winner = winner;
+	st.timeUp = timeUp;
+	const w = st.f[winner];
+	st.perfect = !timeUp && w.hp >= w.maxHp;
+	st.events.push({ t: timeUp ? 'time' : 'ko' });
+	st.callouts.length = 0;
+}
+
+/** one 60th of a second. `you` = your keys, `them` = the AI's. */
+export function fightStep(st: FightState, you: FIn, them: FIn) {
+	st.events = [];
+	st.frame++;
+	st.phaseT++;
+	if (st.shake > 0) st.shake = Math.max(0, st.shake - 0.5);
+	for (const s of st.sparks) s.t++;
+	st.sparks = st.sparks.filter((s) => s.t < 18);
+	for (const c of st.callouts) c.t++;
+	st.callouts = st.callouts.filter((c) => c.t < 70);
+
+	if (st.phase === 'intro') {
+		if (st.phaseT === 1) st.events.push({ t: 'bell' });
+		if (st.phaseT === 60) st.events.push({ t: 'fight' });
+		if (st.phaseT >= INTRO_F) {
+			st.phase = 'fight';
+			st.phaseT = 0;
+		}
+		for (const f of st.f) f.prev = { ...NO_FIN };
+		return;
+	}
+	if (st.phase === 'over') return;
+	// hit-stop: everything holds for a few frames on a hit (the input is still read so presses aren't lost)
+	if (st.stop > 0) {
+		st.stop--;
+		if (st.phase === 'fight') {
+			bufferOnly(st, 0, you);
+			bufferOnly(st, 1, them);
+		}
+		return;
+	}
+	// KO slow motion: only every third frame moves
+	if (st.slow > 0) {
+		st.slow--;
+		if (st.slow % 3) return;
+	}
+	if (st.phase === 'fight') {
+		readInput(st, 0, you);
+		readInput(st, 1, them);
+		if (st.timer > 0) st.timer--;
+	}
+	physics(st, 0);
+	physics(st, 1);
+	separate(st);
+	face(st);
+
+	if (st.phase === 'fight') {
+		const [a, b] = st.f;
+		if (a.hp <= 0 || b.hp <= 0) endRound(st, a.hp <= 0 && b.hp > 0 ? 1 : 0, false);
+		else if (st.timer <= 0) {
+			// the clock ran out: more health (as a share) wins; a tie goes to you
+			endRound(st, b.hp / b.maxHp > a.hp / a.maxHp ? 1 : 0, true);
+		}
+	} else if (st.phase === 'ko' && st.phaseT >= KO_F && st.slow <= 0) {
+		st.phase = 'over';
+		st.phaseT = 0;
+	}
+}
+
+// ---------------------------------------------------------------- the enemy
+
+export interface AiSkill {
+	/** frames before it can react to a move */
+	react: number;
+	/** chance to block a move it sees coming */
+	block: number;
+	/** how often it attacks */
+	aggro: number;
+	/** chance to follow a launch / hit with a combo */
+	combo: number;
+}
+
+export const SKILL: Record<string, AiSkill & FighterSpec> = {
+	random: { react: 11, block: 0.38, aggro: 0.6, combo: 0.5, hp: 100, dmg: 1 },
+	shotty: { react: 10, block: 0.48, aggro: 0.72, combo: 0.62, hp: 100, dmg: 1.05 },
+	camper: { react: 10, block: 0.58, aggro: 0.6, combo: 0.55, hp: 100, dmg: 1 },
+	sweat: { react: 7, block: 0.68, aggro: 0.75, combo: 0.85, hp: 100, dmg: 1.05 },
+	jugg: { react: 13, block: 0.35, aggro: 0.5, combo: 0.3, hp: 170, dmg: 1.3, speed: 0.72, heavyArmor: true }
+};
+
+type Step = Partial<FIn> & { n: number };
+
+const STRINGS: Record<string, Step[]> = {
+	triple: [{ p: true, n: 1 }, { n: 5 }, { p: true, n: 1 }, { n: 6 }, { p: true, n: 1 }, { n: 10 }],
+	jjk: [{ p: true, n: 1 }, { n: 5 }, { p: true, n: 1 }, { n: 6 }, { k: true, n: 1 }, { n: 10 }],
+	kk: [{ k: true, n: 1 }, { n: 8 }, { k: true, n: 1 }, { n: 14 }],
+	kh: [{ k: true, n: 1 }, { n: 8 }, { h: true, n: 1 }, { n: 16 }],
+	heavy: [{ h: true, n: 1 }, { n: 20 }],
+	lowjab: [{ down: true, n: 1 }, { down: true, p: true, n: 1 }, { down: true, n: 8 }],
+	sweep: [{ down: true, n: 1 }, { down: true, k: true, n: 1 }, { down: true, n: 14 }],
+	upper: [{ down: true, n: 1 }, { down: true, h: true, n: 1 }, { n: 22 }],
+	throw: [{ p: true, k: true, n: 1 }, { n: 20 }],
+	rage: [{ p: true, h: true, n: 1 }, { n: 30 }],
+	juggle: [{ p: true, n: 1 }, { n: 5 }, { p: true, n: 1 }, { n: 6 }, { k: true, n: 1 }, { n: 12 }]
+};
+
+/** plays the enemy: reacts to what you do with its own reaction time, attacks in strings, punishes, juggles */
+export class FightAi {
+	#plan: Step[] = [];
+	#hold: Partial<FIn> | null = null;
+	#holdN = 0;
+	#seen = -1;
+	#punished = -1;
+	#think = 30;
+	#youBlocks = 0;
+	#r: () => number;
+	skill: AiSkill;
+	constructor(skill: AiSkill, r: () => number) {
+		this.skill = skill;
+		this.#r = r;
+	}
+
+	#dir(me: FFighter, fwd: boolean): Partial<FIn> {
+		const right = (me.facing === 1) === fwd;
+		return right ? { right: true } : { left: true };
+	}
+
+	#go(name: string) {
+		this.#plan = STRINGS[name].map((s) => ({ ...s }));
+	}
+
+	input(st: FightState): FIn {
+		const me = st.f[1];
+		const you = st.f[0];
+		const out: FIn = { ...NO_FIN };
+		if (st.phase !== 'fight') return out;
+		const r = this.#r;
+		const S = this.skill;
+		const d = Math.abs(you.x - me.x);
+		if (you.state === 'block') this.#youBlocks = Math.min(6, this.#youBlocks + 0.02);
+		// knocked about: whatever it planned is off
+		if (me.state === 'hit' || me.state === 'air' || me.state === 'down' || me.state === 'ko' || (me.state === 'block' && me.stun > 0)) {
+			this.#plan = [];
+			if (me.state !== 'block') this.#hold = null;
+		}
+		// you whiffed or are still recovering right in front of it: punish (once per move)
+		if (you.move && you.state === 'attack' && you.serial !== this.#punished && neutral(me) && !this.#plan.length) {
+			const m = MOVES[you.move];
+			if (you.t >= m.start + m.active + S.react * 0.5 && d < 64) {
+				this.#punished = you.serial;
+				if (r() < S.combo) {
+					this.#hold = null;
+					this.#go(r() < 0.6 ? 'triple' : 'kk');
+				}
+			}
+		}
+
+		// a move of yours coming: decide once whether to block / duck it
+		if (you.move && you.serial !== this.#seen && you.t >= S.react && neutral(me) && d < MOVES[you.move].reach + 70) {
+			this.#seen = you.serial;
+			const m = MOVES[you.move];
+			if (r() < S.block) {
+				const back = this.#dir(me, false);
+				this.#plan = [];
+				if (m.level === 'low') this.#hold = { ...back, down: true };
+				else if (m.level === 'throw') this.#hold = { down: true };
+				else if (m.level === 'high' && r() < 0.4) this.#hold = { down: true };
+				else this.#hold = back;
+				this.#holdN = Math.max(8, m.start + m.active - you.t + 6);
+			}
+		}
+		if (this.#hold && this.#holdN > 0) {
+			this.#holdN--;
+			Object.assign(out, this.#hold);
+			// after a blocked move, punish while you recover
+			if (this.#holdN === 0) {
+				this.#hold = null;
+				if (you.state === 'attack' && d < 70 && r() < S.combo) this.#go(r() < 0.5 ? 'triple' : 'heavy');
+			}
+			return out;
+		}
+		// juggle you in the air
+		if (you.state === 'air' && you.hp > 0 && d < 90 && !this.#plan.length && neutral(me) && r() < S.combo) this.#go('juggle');
+
+		if (this.#plan.length) {
+			const s = this.#plan[0];
+			const { n, ...keys } = s;
+			Object.assign(out, keys);
+			if (--s.n <= 0) this.#plan.shift();
+			return out;
+		}
+		if (!neutral(me)) return out;
+
+		if (--this.#think > 0) {
+			// between decisions: close the distance or keep it
+			if (d > 74) Object.assign(out, this.#dir(me, true));
+			else if (d < 36) Object.assign(out, this.#dir(me, false));
+			return out;
+		}
+		this.#think = Math.round((d < 80 ? 4 : 10) + (1 - S.aggro) * 26 + r() * 14);
+		if (me.rage && !me.rageUsed && d < 72 && r() < 0.45) {
+			this.#go('rage');
+			return out;
+		}
+		if (you.state === 'down' || you.state === 'getup') {
+			Object.assign(out, this.#dir(me, d < 80 ? false : true));
+			return out;
+		}
+		if (d > 120) {
+			const roll = r();
+			if (roll < 0.15) this.#plan = [{ ...this.#dir(me, true), up: true, n: 2 }, { n: 12 }, { k: true, n: 1 }, { n: 20 }];
+			else if (roll < 0.4) this.#plan = [{ ...this.#dir(me, true), n: 1 }, { n: 2 }, { ...this.#dir(me, true), n: 1 }, { n: 12 }];
+			else Object.assign(out, this.#dir(me, true));
+			return out;
+		}
+		if (d > 74) {
+			Object.assign(out, this.#dir(me, true));
+			return out;
+		}
+		if (r() > S.aggro) {
+			// wait it out behind a guard
+			this.#hold = r() < 0.3 ? { ...this.#dir(me, false), down: true } : this.#dir(me, false);
+			this.#holdN = 14 + Math.floor(r() * 20);
+			return out;
+		}
+		const picks: [string, number][] = [
+			['triple', 3],
+			['jjk', 2],
+			['kk', 2],
+			['kh', 1.5],
+			['heavy', 1],
+			['lowjab', 1.2],
+			['sweep', 1.5],
+			['upper', 1.2],
+			['throw', 0.6 + this.#youBlocks]
+		];
+		let total = 0;
+		for (const [, w] of picks) total += w;
+		let x = r() * total;
+		for (const [name, w] of picks) {
+			x -= w;
+			if (x <= 0) {
+				this.#go(name);
+				break;
+			}
+		}
+		return out;
+	}
+}
+
+/** a fresh duel against an enemy kind (engine EnemyKind), with your look and a seed */
+export function fightAgainst(kind: string): { state: FightState; skill: AiSkill } {
+	const s = SKILL[kind] ?? SKILL.random;
+	return { state: newFight({}, s), skill: s };
+}

@@ -182,6 +182,11 @@ export interface Pose {
 	lie?: boolean;
 	/** set by paintFigure while an operator struts: the small dip is not a crouch */
 	strut?: boolean;
+	/**
+	 * Madness Brawl (fight.ts, 2026-11-29): exact fist / foot spots for fighting poses, in floor coordinates (feet at 0,
+	 * +x forward, before the sink / tip). hf / hb = front / back fist, ff / fb = front / back foot.
+	 */
+	strike?: { hf?: P; hb?: P; ff?: P; fb?: P };
 }
 
 function leanOf(p: Pose) {
@@ -236,6 +241,8 @@ function strutPose(L: Look, p: Pose): Pose {
 }
 
 function legTargets(p: Pose, s: 1 | -1): P {
+	const st = s > 0 ? p.strike?.ff : p.strike?.fb;
+	if (st) return st;
 	if (p.limp) return [s * 5 + Math.sin(p.walk + s) * 8, -2];
 	// a dive / lying flat: legs out straight along the body, one a little bent
 	if (p.lie) return s > 0 ? [3, -3] : [-2, -8];
@@ -1239,6 +1246,9 @@ export function paintFigure(c: Ctx, L: Look, x: number, y: number, s: number, p0
 	if (p.limp) {
 		handF = [9, -46];
 		handB = [-9, -48];
+	} else if (!p.gun && p.strike?.hf) {
+		handF = p.strike.hf;
+		handB = p.strike.hb ?? [shB[0] + 4, shB[1] + 17];
 	} else if (!p.gun) {
 		handF = p.punch > 0 ? [shF[0] + 25, shF[1] + 1] : [shF[0] + 9, shF[1] + 15];
 		handB = [shB[0] + 4, shB[1] + 17];

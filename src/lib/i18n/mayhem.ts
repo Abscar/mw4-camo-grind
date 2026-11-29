@@ -111,6 +111,7 @@ export const mayhemText = {
 		['Z', 'dive in slow motion, shooting as you fly · away from where you aim = backwards dive · into an enemy = wrestling takedown'],
 		['Mouse', 'aim'],
 		['Click', 'shoot · punch · throw an empty gun · behind an unaware enemy: takedown'],
+		['No gun', 'walk into an enemy: Madness Brawl, a one-round fight (J punch · K kick · L heavy · hold back = block)'],
 		['F', 'throwing knife (silent; a headshot or an unaware enemy = dead) · walk over it to pick it up'],
 		['E / right click', 'pick up a gun · flip a switch · grab a body (carry it as a shield, E again drops it)'],
 		['Q', 'throw your gun · throw the body you carry (it bowls enemies over)'],
@@ -224,4 +225,50 @@ export const mayhemText = {
 		sub: (n: number) => `${n} levels · puzzles · skill tree`,
 		play: 'PLAY'
 	}
+} as const;
+
+/** Madness Brawl (fight.ts / MadnessFight.svelte): the fighting-game duel when you walk unarmed into an enemy */
+export const FIGHT_TEXT = {
+	label: (tag: string) => `Madness Brawl against ${tag}: J punch, K kick, L heavy, hold back to block, Esc pauses`,
+	round: 'ROUND 1',
+	fight: 'FIGHT!',
+	vs: 'VS',
+	ko: 'K.O.',
+	time: 'TIME!',
+	perfect: 'PERFECT!',
+	youWin: 'YOU WIN',
+	youLose: 'YOU LOSE',
+	rage: 'RAGE',
+	paused: 'PAUSED',
+	pause: 'Pause the brawl',
+	resume: 'Fight on',
+	keys: [
+		['J', 'Punch'],
+		['K', 'Kick'],
+		['L', 'Heavy'],
+		['◀', 'Block'],
+		['▼+K', 'Sweep'],
+		['▼+L', 'Uppercut'],
+		['J+K', 'Throw'],
+		['▶▶', 'Dash']
+	] as [string, string][],
+	moves: [
+		['J J J', 'Jab, jab, cross (3-hit string)'],
+		['J J K', 'Jab, jab, snap kick'],
+		['K K', 'Front kick into a roundhouse (knocks down)'],
+		['K L', 'Front kick into an axe kick (knocks down)'],
+		['L', 'Haymaker: slow, hits hard'],
+		['▼ + J', 'Low jab (low)'],
+		['▼ + K', 'Sweep (low, knocks down)'],
+		['▼ + L', 'Uppercut: launches them, juggle with J J K'],
+		['J + K', 'Throw: beats a block, ducked by crouching'],
+		['J + L', 'Holk Rage: once, under 30 % health'],
+		['Hold ◀', 'Block high and mid (can’t block mid-attack)'],
+		['◀ + ▼', 'Block low · highs whiff over a crouch'],
+		['▶▶ / ◀◀', 'Dash in / back-dash · ▲ jump, J or K in the air = jump kick'],
+		['Mouse', 'Left click punch, right click kick']
+	] as [string, string][],
+	touch: { left: 'Back / block', right: 'Forward', up: 'Jump', down: 'Crouch', p: 'Punch', k: 'Kick', h: 'Heavy', throw: 'Throw', rage: 'Holk Rage' },
+	/** the HUD line when you're empty-handed */
+	hint: 'Fists only: walk into an enemy to start a Madness Brawl'
 } as const;

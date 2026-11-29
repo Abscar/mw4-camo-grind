@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-brawl',
+		date: '2026-11-29',
+		kind: 'new',
+		title: 'Abscars Madness: Madness Brawl',
+		text: 'Out of ammo? Throw the gun and walk into an enemy: a one-round fighting game starts. Combos, blocks, throws, juggles and a Holk Rage.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-skill-tree-32',
 		date: '2026-11-29',
 		kind: 'update',

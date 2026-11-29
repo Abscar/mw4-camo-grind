@@ -482,6 +482,7 @@ export type GameEvent =
 	| { t: 'madness' }
 	| { t: 'special'; k: SpecialKind }
 	| { t: 'car'; e: 'start' | 'crash' | 'win' | 'pass' }
+	| { t: 'brawl' }
 	| { t: 'slam'; big: boolean }
 	| { t: 'jump'; n: number }
 	| { t: 'wall' }
@@ -679,6 +680,9 @@ export class Mayhem {
 	pace = 1;
 	#wasHeld = false;
 	#want = 0;
+	/** the enemy you're in a Madness Brawl with (the page shows the fight; the level waits) */
+	brawl: Fighter | null = null;
+	#brawlCool = 0;
 	#startGun: string;
 	#kit: GunStats | null;
 	/** the crazy toys (gadgets.ts): one slot, rocket boots fuel, their projectiles and fields */
@@ -956,6 +960,9 @@ export class Mayhem {
 		this.#prev = { ...inp }; // a copy: the page mutates one input object in place
 		const press = (k: keyof Input) => !!inp[k] && !prev[k];
 		this.events = [];
+		// a Madness Brawl is on (fight.ts, drawn by MadnessFight): the level holds still until it's settled
+		if (this.brawl) return;
+		if (this.#brawlCool > 0) this.#brawlCool -= dt;
 		if (this.over) {
 			this.overT += dt;
 			this.#world(dt, dt);
@@ -1009,6 +1016,7 @@ export class Mayhem {
 		this.#world(wdt, pdt);
 		this.kit.world(wdt);
 		if (this.level.sim) this.#sim(wdt);
+		this.#checkBrawl();
 		this.#camera(dt, inp);
 
 		if (this.comboT > 0) {
@@ -1092,6 +1100,45 @@ export class Mayhem {
 			z.spd = 0.8;
 			z.tag = 'BRUTE';
 		} else z.spd = this.r() < Math.min(0.45, 0.05 + this.wave * 0.04) ? 1.9 : 0.8 + this.r() * 0.4 + this.wave * 0.02;
+	}
+
+	/** empty-handed (you threw your gun) and walking into an enemy starts a Madness Brawl (2026-11-29, the user's ask) */
+	#checkBrawl() {
+		const p = this.player;
+		if (this.#brawlCool > 0 || this.complete || p.hp <= 0 || p.held || this.carry || !p.onGround) return;
+		if (p.stance !== 'stand' && p.stance !== 'crouch') return;
+		for (const e of this.enemies) {
+			if (e.hp <= 0 || !e.onGround || e.entering || e.pull) continue;
+			if (Math.abs(e.x - p.x) > BODY.half * (1 + e.scale) + 8 || Math.abs(e.y - p.y) > 24) continue;
+			this.brawl = e;
+			this.carry = null;
+			p.vx = 0;
+			e.vx = 0;
+			e.asleep = false;
+			this.holkOn = false;
+			this.events.push({ t: 'brawl' });
+			return;
+		}
+	}
+
+	/** the brawl is over: you won = they're out cold (scores like a takedown), you lost = you go down */
+	endBrawl(won: boolean, perfect = false) {
+		const e = this.brawl;
+		this.brawl = null;
+		this.#brawlCool = 2.5;
+		if (!e) return;
+		const p = this.player;
+		if (won) {
+			p.safeT = Math.max(p.safeT, 1.2);
+			this.#label = perfect ? 'PERFECT K.O.' : 'K.O.';
+			if (perfect) this.score += 500;
+			this.slowT = 0.5;
+			this.shake = Math.max(this.shake, 8);
+			this.#damage(e, 9999, false, p, p.facing * 420, -320);
+		} else {
+			p.safeT = 0;
+			this.#damage(p, 9999, false, e, e.facing * 420, -320);
+		}
 	}
 
 	#respawn() {

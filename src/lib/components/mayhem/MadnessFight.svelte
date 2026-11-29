@@ -1,0 +1,835 @@
+<script lang="ts">
+	/**
+	 * Madness Brawl's screen (fight.ts has the rules): an underground side-view arena over the level, both fighters
+	 * painted by painter.ts in fighting poses, health bars, the clock, combo / counter callouts, ROUND 1 · FIGHT! · K.O.
+	 * Keys: the game's own move keys (left / right / jump / down) + J punch · K kick · L heavy (also U I O, or the mouse:
+	 * left = punch, right = kick). Esc pauses. Touch: a stick on the left, P K H + THROW (+ RAGE) on the right.
+	 */
+	import { onDestroy, onMount, untrack } from 'svelte';
+	import { FIGHT_TEXT as T } from '#lib/i18n/mayhem.ts';
+	import { FightAi, FLOOR_Y, FPS, MOVES, NO_FIN, ROUND_SECS, SKILL, STAGE_H, STAGE_W, fightStep, newFight, type FFighter, type FIn, type FightState, type Spark } from '#lib/mayhem/fight.ts';
+	import { rng } from '#lib/mayhem/engine.ts';
+	import type { Keys } from '#lib/mayhem/controls.ts';
+	import { LOOKS, contactShadow, paintFigure, type Pose } from '#lib/mayhem/painter.ts';
+	import type { MayhemSound } from '#lib/mayhem/sound.ts';
+
+	interface Props {
+		op: string;
+		name: string;
+		kind: string;
+		tag: string;
+		keys: Keys;
+		sfx: MayhemSound;
+		touchy: boolean;
+		shake: boolean;
+		onend: (won: boolean, perfect: boolean) => void;
+	}
+	let { op, name, kind, tag, keys, sfx, touchy, shake, onend }: Props = $props();
+
+	// a brawl is set up once from who you are and who you walked into (the page makes a new one for the next brawl)
+	const start = untrack(() => ({ kind, op }));
+	const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+	const skill = SKILL[start.kind] ?? SKILL.random;
+	const st: FightState = newFight({}, skill);
+	const ai = new FightAi(skill, rng(Date.now() & 0xffff));
+	const you: FIn = { ...NO_FIN };
+	/** a press shorter than one step still counts */
+	const tapped: Partial<FIn> = {};
+	const myLook = LOOKS[start.op] ?? LOOKS.abscar;
+	const theirLook = LOOKS[start.kind] ?? LOOKS.random;
+
+	let wrap: HTMLDivElement | undefined = $state();
+	let canvas: HTMLCanvasElement | undefined = $state();
+	let ctx: CanvasRenderingContext2D | null = null;
+	let paused = $state(false);
+	let ended = false;
+	// HUD copies for the DOM (screen readers + touch RAGE button)
+	let rageReady = $state(false);
+	let phase = $state(st.phase);
+	let live = $state('');
+
+	// ---------- keys ----------
+	const dir = (a: 'left' | 'right' | 'jump' | 'down') => keys[a].filter(Boolean);
+	const keyOf = $derived.by(() => {
+		const m = new Map<string, keyof FIn>();
+		for (const k of [...dir('left'), 'ArrowLeft']) m.set(k, 'left');
+		for (const k of [...dir('right'), 'ArrowRight']) m.set(k, 'right');
+		for (const k of [...dir('jump'), 'ArrowUp']) m.set(k, 'up');
+		for (const k of [...dir('down'), 'ArrowDown']) m.set(k, 'down');
+		for (const k of ['KeyJ', 'KeyU', 'Numpad1']) m.set(k, 'p');
+		for (const k of ['KeyK', 'KeyI', 'Numpad2']) m.set(k, 'k');
+		for (const k of ['KeyL', 'KeyO', 'Numpad3']) m.set(k, 'h');
+		return m;
+	});
+	function press(k: keyof FIn, on: boolean) {
+		you[k] = on;
+		if (on) tapped[k] = true;
+	}
+	function keydown(e: KeyboardEvent) {
+		if (e.code === 'Escape' || e.code === 'KeyP') {
+			e.preventDefault();
+			e.stopPropagation();
+			if (!e.repeat) setPaused(!paused);
+			return;
+		}
+		const k = keyOf.get(e.code);
+		if (!k) return;
+		e.preventDefault();
+		e.stopPropagation();
+		if (!e.repeat && !paused) press(k, true);
+	}
+	function keyup(e: KeyboardEvent) {
+		const k = keyOf.get(e.code);
+		if (!k) return;
+		e.stopPropagation();
+		you[k] = false;
+	}
+	function setPaused(on: boolean) {
+		if (st.phase === 'over') return;
+		paused = on;
+		if (on) Object.assign(you, NO_FIN);
+		last = 0;
+		if (!on) wrap?.focus();
+	}
+	function mouse(e: PointerEvent) {
+		if (touchy || e.pointerType === 'touch' || paused) return;
+		const k = e.button === 0 ? 'p' : e.button === 2 ? 'k' : null;
+		if (!k) return;
+		press(k, true);
+		setTimeout(() => (you[k] = false), 60);
+	}
+	function hold(k: keyof FIn | 'throw' | 'rage') {
+		const set = (on: boolean) => {
+			if (k === 'throw') {
+				press('p', on);
+				press('k', on);
+			} else if (k === 'rage') {
+				press('p', on);
+				press('h', on);
+			} else press(k, on);
+		};
+		return {
+			onpointerdown: (e: PointerEvent) => {
+				e.preventDefault();
+				(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+				set(true);
+			},
+			onpointerup: () => set(false),
+			onpointercancel: () => set(false),
+			onlostpointercapture: () => set(false)
+		};
+	}
+
+	// ---------- loop ----------
+	let raf = 0;
+	let last = 0;
+	let acc = 0;
+	function frame(now: number) {
+		raf = requestAnimationFrame(frame);
+		if (!paused) {
+			const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / FPS;
+			acc += dt;
+			let n = 0;
+			while (acc >= 1 / FPS && n++ < 6) {
+				acc -= 1 / FPS;
+				const inp = { ...you };
+				for (const k of Object.keys(tapped) as (keyof FIn)[]) inp[k] = true;
+				for (const k of Object.keys(tapped)) delete tapped[k as keyof FIn];
+				fightStep(st, inp, ai.input(st));
+				for (const e of st.events) onEvent(e);
+			}
+		}
+		last = now;
+		draw();
+		if (st.phase !== phase) phase = st.phase;
+		rageReady = st.f[0].rage && !st.f[0].rageUsed;
+		if (st.phase === 'over' && !ended) {
+			ended = true;
+			setTimeout(() => onend(st.winner === 0, st.perfect && st.winner === 0), 900);
+		}
+	}
+	function onEvent(e: FightState['events'][number]) {
+		switch (e.t) {
+			case 'hit':
+				sfx.fight(e.counter ? 'counter' : e.heavy ? 'heavy' : 'hit');
+				break;
+			case 'block':
+				sfx.fight('block');
+				break;
+			case 'whiff':
+				sfx.fight('whiff');
+				break;
+			case 'throw':
+				sfx.fight('throw');
+				sfx.fight('heavy');
+				break;
+			case 'land':
+				if (e.heavy) sfx.fight('land');
+				break;
+			case 'bell':
+				sfx.fight('bell');
+				live = T.round;
+				break;
+			case 'fight':
+				sfx.fight('fight');
+				live = T.fight;
+				break;
+			case 'rage':
+				sfx.fight('rage');
+				break;
+			case 'ko':
+			case 'time':
+				sfx.fight('ko');
+				live = st.winner === 0 ? T.youWin : T.youLose;
+				break;
+		}
+	}
+
+	// ---------- drawing ----------
+	let cssW = 960;
+	let cssH = 540;
+	let dpr = 1;
+	function resize() {
+		if (!wrap || !canvas) return;
+		const r = wrap.getBoundingClientRect();
+		cssW = Math.max(200, r.width);
+		cssH = Math.max(120, r.height);
+		dpr = Math.min(window.devicePixelRatio || 1, 2);
+		canvas.width = Math.round(cssW * dpr);
+		canvas.height = Math.round(cssH * dpr);
+		ctx = canvas.getContext('2d');
+	}
+
+	type P = [number, number];
+	const GUARD = { hf: [13, -74] as P, hb: [6, -71] as P, ff: [10, 0] as P, fb: [-10, 0] as P };
+	const mix = (a: P, b: P, k: number): P => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
+
+	/** a fighter's painter pose: guard stance, or the move's strike blended by how far into it they are */
+	function poseOf(f: FFighter, t: number): Pose {
+		const base: Pose = { facing: f.facing, aim: 0, walk: f.walk, onGround: f.y <= 0, vx: f.state === 'walk' ? f.vx * 40 : 0, recoil: 0, gun: null, punch: 0, t };
+		const guard = { hf: GUARD.hf, hb: GUARD.hb, ff: GUARD.ff, fb: GUARD.fb };
+		const bob = Math.sin(t * 5 + f.x) * 1.4;
+		switch (f.state) {
+			case 'idle':
+			case 'dash':
+				return { ...base, drop: 2 + bob, strike: guard };
+			case 'walk':
+				return { ...base, strike: { hf: guard.hf, hb: guard.hb } };
+			case 'crouch':
+				return { ...base, drop: 18, strike: guard };
+			case 'block':
+				return { ...base, drop: f.low ? 18 : 2, lean: -0.08, strike: { hf: [11, -84], hb: [9, -80], ff: GUARD.ff, fb: [-13, 0] } };
+			case 'hit':
+				return { ...base, lean: -0.3, strike: { hf: [10, -58], hb: [-2, -60], ff: [6, 0], fb: [-14, 0] } };
+			case 'air':
+				return { ...base, onGround: false, lean: -0.85, strike: { hf: [12, -52], hb: [-6, -56], ff: [16, -10], fb: [8, -4] } };
+			case 'down':
+			case 'ko':
+				return { ...base, onGround: true, lie: true, lean: -1.45, drop: 34 };
+			case 'getup':
+				return { ...base, drop: 20 - Math.min(18, f.t * 1.2), lean: -0.2, strike: guard };
+			case 'jump':
+				if (!f.move) return { ...base, onGround: false, strike: { hf: guard.hf, hb: guard.hb, ff: [10, -18], fb: [-4, -12] } };
+			// falls through: a jump kick
+			case 'attack': {
+				const m = MOVES[f.move!];
+				const tt = f.t;
+				const k = tt < m.start ? (tt / m.start) * 0.35 : tt < m.start + m.active ? 1 : Math.max(0, 1 - (tt - m.start - m.active) / m.recover);
+				const wind = tt < m.start ? tt / m.start : 0;
+				const s = strikeOf(m.pose, wind);
+				const out = {
+					hf: s.hf ? mix(guard.hf, s.hf, k) : guard.hf,
+					hb: s.hb ? mix(guard.hb, s.hb, k) : guard.hb,
+					ff: s.ff ? mix(guard.ff, s.ff, k) : guard.ff,
+					fb: s.fb ? mix(guard.fb, s.fb, k) : guard.fb
+				};
+				return { ...base, onGround: f.y <= 0, drop: (s.drop ?? 0) * Math.max(k, wind > 0 ? 0.6 : 0) + (f.y <= 0 ? 0 : 0), lean: (s.lean ?? 0) * k, strike: out };
+			}
+		}
+		return { ...base, strike: guard };
+	}
+	function strikeOf(pose: string, wind: number): { hf?: P; hb?: P; ff?: P; fb?: P; drop?: number; lean?: number } {
+		switch (pose) {
+			case 'jab':
+			case 'jab2':
+				return { hf: [34, -69], lean: 0.06 };
+			case 'cross':
+				return { hb: [33, -68], hf: [8, -78], lean: 0.2 };
+			case 'heavy':
+				return { hb: wind > 0 ? [-16, -72] : [35, -72], hf: [6, -80], lean: wind > 0 ? -0.15 : 0.3 };
+			case 'upper':
+				return { hf: [18, -98], hb: [4, -76], drop: wind > 0 ? 14 : 0, lean: -0.08 };
+			case 'kick':
+				return { ff: [34, -44], lean: -0.18 };
+			case 'knee':
+				return { ff: [26, -40], lean: -0.1 };
+			case 'round':
+				return { ff: [32, -68], hb: [-10, -66], lean: -0.38 };
+			case 'axe':
+				return { ff: wind > 0 ? [18, -84] : [30, -46], lean: -0.22 };
+			case 'sweep':
+				return { ff: [42, -2], fb: [-6, 0], drop: 24, lean: -0.12 };
+			case 'lowjab':
+				return { hf: [32, -54], drop: 16 };
+			case 'throw':
+				return { hf: [26, -64], hb: [24, -60], lean: 0.18 };
+			case 'jumpkick':
+				return { ff: [30, -28], fb: [-6, -20], lean: -0.25 };
+			case 'rage':
+				return { hb: wind > 0 ? [-18, -76] : [38, -70], hf: [30, -78], lean: wind > 0 ? -0.2 : 0.32 };
+		}
+		return {};
+	}
+
+	// the crowd: seeded once
+	const r0 = rng(77);
+	const crowd = Array.from({ length: 34 }, (_, i) => ({ x: (i / 34) * STAGE_W + r0() * 14, h: 34 + r0() * 22, ph: r0() * 6, fist: r0() < 0.3, row: i % 2 }));
+
+	function draw() {
+		const c = ctx;
+		if (!c || !canvas) return;
+		const t = st.frame / FPS;
+		c.setTransform(1, 0, 0, 1, 0, 0);
+		c.clearRect(0, 0, canvas.width, canvas.height);
+		const sc = Math.min(canvas.width / STAGE_W, canvas.height / STAGE_H);
+		const ox = (canvas.width - STAGE_W * sc) / 2;
+		const oy = (canvas.height - STAGE_H * sc) / 2;
+		c.fillStyle = '#07050a';
+		c.fillRect(0, 0, canvas.width, canvas.height);
+		const sh = shake && !reduce ? st.shake : 0;
+		c.setTransform(sc, 0, 0, sc, ox + (Math.random() - 0.5) * sh * sc, oy + (Math.random() - 0.5) * sh * sc);
+		backdrop(c, t);
+		// fighters (the one attacking drawn on top)
+		const order = st.f[1].state === 'attack' ? [0, 1] : [1, 0];
+		for (const i of order) {
+			const f = st.f[i];
+			contactShadow(c, f.x, FLOOR_Y, 1.55, f.y);
+			c.save();
+			if (f.flash > 0) c.filter = 'brightness(1.8) saturate(0.6)';
+			if (f.state === 'attack' && f.move === 'rage') {
+				c.shadowColor = '#7dff3a';
+				c.shadowBlur = 18;
+			}
+			paintFigure(c, i === 0 ? myLook : theirLook, f.x, FLOOR_Y - f.y, 1.55, poseOf(f, t), i === 0 ? 7 : 3);
+			c.restore();
+		}
+		for (const s of st.sparks) spark(c, s);
+		c.setTransform(sc, 0, 0, sc, ox, oy);
+		hud(c, t);
+	}
+
+	function backdrop(c: CanvasRenderingContext2D, t: number) {
+		// back wall
+		const g = c.createLinearGradient(0, 0, 0, FLOOR_Y);
+		g.addColorStop(0, '#120a16');
+		g.addColorStop(1, '#2a1620');
+		c.fillStyle = g;
+		c.fillRect(0, 0, STAGE_W, FLOOR_Y);
+		c.strokeStyle = 'rgba(255,255,255,0.04)';
+		c.lineWidth = 1;
+		for (let y = 20; y < FLOOR_Y - 60; y += 18) {
+			c.beginPath();
+			c.moveTo(0, y);
+			c.lineTo(STAGE_W, y);
+			c.stroke();
+			for (let x = (y / 18) % 2 ? 0 : 20; x < STAGE_W; x += 40) {
+				c.beginPath();
+				c.moveTo(x, y);
+				c.lineTo(x, y + 18);
+				c.stroke();
+			}
+		}
+		// neon sign
+		c.save();
+		c.font = '900 30px Bahnschrift, Impact, sans-serif';
+		c.textAlign = 'center';
+		const flick = Math.sin(t * 23) > 0.96 ? 0.4 : 1;
+		c.shadowColor = '#ff2a6a';
+		c.shadowBlur = 16;
+		c.fillStyle = `rgba(255,90,140,${flick})`;
+		c.fillText('MADNESS BRAWL', STAGE_W / 2, 66);
+		c.font = '700 11px Bahnschrift, sans-serif';
+		c.shadowColor = '#7dff3a';
+		c.fillStyle = '#b6ff8a';
+		c.fillText('NO GUNS · NO RULES · BEST OF ONE', STAGE_W / 2, 84);
+		c.restore();
+		// spotlights
+		for (const [x, a] of [
+			[150, 0.18],
+			[490, -0.18]
+		] as const) {
+			const sway = Math.sin(t * 0.7 + x) * 0.05;
+			c.save();
+			c.translate(x, -10);
+			c.rotate(a + sway);
+			const lg = c.createLinearGradient(0, 0, 0, FLOOR_Y + 30);
+			lg.addColorStop(0, 'rgba(255,240,200,0.22)');
+			lg.addColorStop(1, 'rgba(255,240,200,0)');
+			c.fillStyle = lg;
+			c.beginPath();
+			c.moveTo(-10, 0);
+			c.lineTo(10, 0);
+			c.lineTo(90, FLOOR_Y + 30);
+			c.lineTo(-90, FLOOR_Y + 30);
+			c.closePath();
+			c.fill();
+			c.restore();
+		}
+		// crowd
+		const cheer = st.stop > 0 || st.phase === 'ko' ? 1 : 0.35;
+		for (const p of crowd) {
+			const by = FLOOR_Y - 44 - p.row * 12 + Math.sin(t * (4 + cheer * 6) + p.ph) * 3 * cheer;
+			c.fillStyle = p.row ? '#0b0710' : '#140c18';
+			c.beginPath();
+			c.arc(p.x, by - p.h * 0.6, 7, 0, Math.PI * 2);
+			c.fill();
+			c.beginPath();
+			c.roundRect(p.x - 10, by - p.h * 0.6 + 6, 20, p.h, 6);
+			c.fill();
+			if (p.fist) {
+				c.lineWidth = 4;
+				c.strokeStyle = c.fillStyle;
+				c.beginPath();
+				c.moveTo(p.x + 7, by - p.h * 0.4);
+				c.lineTo(p.x + 12, by - p.h * 0.9 - Math.sin(t * 8 + p.ph) * 4 * cheer);
+				c.stroke();
+			}
+		}
+		// ring floor
+		const fg = c.createLinearGradient(0, FLOOR_Y, 0, STAGE_H);
+		fg.addColorStop(0, '#3a2a30');
+		fg.addColorStop(1, '#140c10');
+		c.fillStyle = fg;
+		c.fillRect(0, FLOOR_Y - 4, STAGE_W, STAGE_H - FLOOR_Y + 4);
+		c.strokeStyle = 'rgba(255,255,255,0.07)';
+		for (let i = -8; i <= 8; i++) {
+			c.beginPath();
+			c.moveTo(STAGE_W / 2 + i * 40, FLOOR_Y - 4);
+			c.lineTo(STAGE_W / 2 + i * 90, STAGE_H);
+			c.stroke();
+		}
+		c.fillStyle = 'rgba(255,60,110,0.55)';
+		c.fillRect(0, FLOOR_Y - 5, STAGE_W, 2);
+		// ropes
+		c.strokeStyle = 'rgba(220,40,60,0.55)';
+		c.lineWidth = 2;
+		for (const y of [FLOOR_Y - 70, FLOOR_Y - 40]) {
+			c.beginPath();
+			c.moveTo(0, y);
+			c.lineTo(STAGE_W, y + 4);
+			c.stroke();
+		}
+	}
+
+	function spark(c: CanvasRenderingContext2D, s: Spark) {
+		const k = s.t / 18;
+		const big = s.kind === 'heavy' || s.kind === 'counter';
+		const col = s.kind === 'block' ? '120,200,255' : s.kind === 'counter' ? '255,140,40' : '255,240,160';
+		c.save();
+		c.globalCompositeOperation = 'lighter';
+		c.globalAlpha = 1 - k;
+		if (s.kind === 'block') {
+			c.strokeStyle = `rgb(${col})`;
+			c.lineWidth = 3;
+			c.beginPath();
+			c.arc(s.x, s.y, 6 + k * 22, 0, Math.PI * 2);
+			c.stroke();
+		} else {
+			const n = big ? 10 : 7;
+			c.strokeStyle = `rgb(${col})`;
+			c.lineWidth = big ? 3 : 2;
+			for (let i = 0; i < n; i++) {
+				const a = (i / n) * Math.PI * 2 + s.x;
+				const r1 = 4 + k * 10;
+				const r2 = (big ? 26 : 16) * (0.6 + k);
+				c.beginPath();
+				c.moveTo(s.x + Math.cos(a) * r1, s.y + Math.sin(a) * r1);
+				c.lineTo(s.x + Math.cos(a) * r2, s.y + Math.sin(a) * r2);
+				c.stroke();
+			}
+			c.fillStyle = `rgba(${col},0.9)`;
+			c.beginPath();
+			c.arc(s.x, s.y, (big ? 9 : 6) * (1 - k), 0, Math.PI * 2);
+			c.fill();
+		}
+		c.restore();
+	}
+
+	function bar(c: CanvasRenderingContext2D, f: FFighter, left: boolean, label: string, t: number) {
+		const w = 240;
+		const x = left ? 18 : STAGE_W - 18 - w;
+		const y = 16;
+		c.fillStyle = 'rgba(0,0,0,0.65)';
+		c.beginPath();
+		c.roundRect(x - 3, y - 3, w + 6, 20, 4);
+		c.fill();
+		const hp = f.hp / f.maxHp;
+		const tr = f.trail / f.maxHp;
+		const fill = (k: number, col: string | CanvasGradient) => {
+			c.fillStyle = col;
+			const ww = w * k;
+			// like the genre: each bar stays anchored at the screen edge and drains towards the middle
+			c.fillRect(left ? x : x + w - ww, y, ww, 14);
+		};
+		fill(tr, '#d8261c');
+		const low = hp <= 0.3;
+		const hg = c.createLinearGradient(0, y, 0, y + 14);
+		hg.addColorStop(0, low ? '#ff9a3a' : '#fff27a');
+		hg.addColorStop(1, low ? '#d84a14' : '#e8b416');
+		fill(hp, hg);
+		c.strokeStyle = 'rgba(255,255,255,0.7)';
+		c.lineWidth = 1;
+		c.strokeRect(x, y, w, 14);
+		c.font = '800 13px Bahnschrift, sans-serif';
+		c.textAlign = left ? 'left' : 'right';
+		c.fillStyle = '#fff';
+		c.shadowColor = '#000';
+		c.shadowBlur = 4;
+		c.fillText(label.toUpperCase(), left ? x : x + w, y + 32);
+		if (f.rage && !f.rageUsed) {
+			c.fillStyle = `rgba(125,255,58,${0.6 + Math.sin(t * 10) * 0.4})`;
+			c.font = '900 11px Bahnschrift, sans-serif';
+			c.fillText(T.rage, left ? x + 4 : x + w - 4, y + 11.5);
+		}
+		c.shadowBlur = 0;
+		// best-of-one: one round light, lit for the winner
+		c.beginPath();
+		c.arc(left ? x + w - 6 : x + 6, y + 27, 5, 0, Math.PI * 2);
+		const won = st.winner !== null && (st.winner === 0) === left && st.phase !== 'fight';
+		c.fillStyle = won ? '#ffd23a' : 'rgba(255,255,255,0.15)';
+		c.fill();
+	}
+
+	function hud(c: CanvasRenderingContext2D, t: number) {
+		bar(c, st.f[0], true, name, t);
+		bar(c, st.f[1], false, tag, t);
+		// clock
+		const secs = Math.ceil(st.timer / FPS);
+		c.fillStyle = 'rgba(0,0,0,0.7)';
+		c.beginPath();
+		c.roundRect(STAGE_W / 2 - 24, 8, 48, 34, 6);
+		c.fill();
+		c.strokeStyle = secs <= 10 ? '#ff4a3a' : 'rgba(255,255,255,0.5)';
+		c.stroke();
+		c.font = '900 24px Bahnschrift, sans-serif';
+		c.textAlign = 'center';
+		c.fillStyle = secs <= 10 ? '#ff6a4a' : '#fff';
+		c.fillText(String(Math.max(0, Math.min(ROUND_SECS, secs))), STAGE_W / 2, 34);
+		// callouts by the attacker's side
+		for (const co of st.callouts) {
+			const a = co.t < 50 ? 1 : 1 - (co.t - 50) / 20;
+			const x = co.side === 0 ? 30 : co.side === 1 ? STAGE_W - 30 : STAGE_W / 2;
+			const y = 92 + (co.tone === 'combo' ? 0 : co.tone === 'counter' ? 24 : 48);
+			c.save();
+			c.globalAlpha = Math.max(0, a);
+			c.textAlign = co.side === 0 ? 'left' : co.side === 1 ? 'right' : 'center';
+			c.font = `900 ${co.tone === 'combo' ? 22 : 16}px Bahnschrift, Impact, sans-serif`;
+			c.fillStyle = co.tone === 'combo' ? '#ffe14a' : co.tone === 'counter' ? '#ff8a2a' : co.tone === 'rage' ? '#8dff4a' : '#fff';
+			c.strokeStyle = '#000';
+			c.lineWidth = 4;
+			c.strokeText(co.text, x, y);
+			c.fillText(co.text, x, y);
+			if (co.sub) {
+				c.font = '700 11px Bahnschrift, sans-serif';
+				c.strokeText(co.sub, x, y + 14);
+				c.fillText(co.sub, x, y + 14);
+			}
+			c.restore();
+		}
+		// big centre words
+		let big = '';
+		let small = '';
+		if (st.phase === 'intro') {
+			if (st.phaseT < 60) {
+				big = T.round;
+				small = `${name} ${T.vs} ${tag}`;
+			} else big = T.fight;
+		} else if (st.phase === 'ko' || st.phase === 'over') {
+			big = st.timeUp ? T.time : T.ko;
+			if (st.phaseT > 70 || st.phase === 'over') {
+				big = st.winner === 0 ? (st.perfect ? T.perfect : T.youWin) : T.youLose;
+			}
+		}
+		if (big) {
+			const pop = st.phase === 'intro' ? Math.min(1, ((st.phaseT % 60) + 1) / 8) : 1;
+			c.save();
+			c.textAlign = 'center';
+			c.translate(STAGE_W / 2, 172);
+			c.scale(2 - pop, 2 - pop);
+			c.font = '900 54px Bahnschrift, Impact, sans-serif';
+			c.lineWidth = 8;
+			c.strokeStyle = '#1a0408';
+			c.strokeText(big, 0, 0);
+			const g = c.createLinearGradient(0, -40, 0, 6);
+			g.addColorStop(0, '#fff6c8');
+			g.addColorStop(0.5, big === T.youLose ? '#ff5a4a' : '#ffcf3a');
+			g.addColorStop(1, big === T.youLose ? '#8a1010' : '#e85a14');
+			c.fillStyle = g;
+			c.fillText(big, 0, 0);
+			if (small) {
+				c.font = '800 16px Bahnschrift, sans-serif';
+				c.lineWidth = 4;
+				c.strokeText(small, 0, 30);
+				c.fillStyle = '#fff';
+				c.fillText(small, 0, 30);
+			}
+			c.restore();
+		}
+	}
+
+	onMount(() => {
+		resize();
+		const ro = new ResizeObserver(resize);
+		if (wrap) ro.observe(wrap);
+		window.addEventListener('keydown', keydown, true);
+		window.addEventListener('keyup', keyup, true);
+		const blur = () => setPaused(true);
+		const vis = () => document.hidden && setPaused(true);
+		window.addEventListener('blur', blur);
+		document.addEventListener('visibilitychange', vis);
+		sfx.fight('start');
+		wrap?.focus();
+		raf = requestAnimationFrame(frame);
+		// for the check scripts (read only)
+		(window as unknown as { __brawl: FightState }).__brawl = st;
+		return () => {
+			ro.disconnect();
+			window.removeEventListener('keydown', keydown, true);
+			window.removeEventListener('keyup', keyup, true);
+			window.removeEventListener('blur', blur);
+			document.removeEventListener('visibilitychange', vis);
+		};
+	});
+	onDestroy(() => {
+		if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf);
+	});
+</script>
+
+<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+<div
+	class="mf"
+	bind:this={wrap}
+	role="application"
+	aria-label={T.label(tag)}
+	tabindex="0"
+	onpointerdown={mouse}
+	oncontextmenu={(e) => e.preventDefault()}
+>
+	<canvas bind:this={canvas} aria-hidden="true"></canvas>
+	<p class="sr-only" aria-live="assertive">{live}</p>
+
+	{#if !touchy && (phase === 'intro' || phase === 'fight')}
+		<p class="mf-keys" aria-hidden="true">
+			{#each T.keys as k (k[0])}<span><b>{k[0]}</b> {k[1]}</span>{/each}
+		</p>
+	{/if}
+
+	{#if touchy && phase !== 'over'}
+		<div class="mf-touch">
+			<div class="mf-pad stick">
+				<button type="button" class="mf-b" aria-label={T.touch.left} {...hold('left')}>◀</button>
+				<button type="button" class="mf-b" aria-label={T.touch.up} {...hold('up')}>▲</button>
+				<button type="button" class="mf-b" aria-label={T.touch.down} {...hold('down')}>▼</button>
+				<button type="button" class="mf-b" aria-label={T.touch.right} {...hold('right')}>▶</button>
+			</div>
+			<div class="mf-pad">
+				<button type="button" class="mf-b atk p" aria-label={T.touch.p} {...hold('p')}>P</button>
+				<button type="button" class="mf-b atk k" aria-label={T.touch.k} {...hold('k')}>K</button>
+				<button type="button" class="mf-b atk h" aria-label={T.touch.h} {...hold('h')}>H</button>
+				<button type="button" class="mf-b sm" aria-label={T.touch.throw} {...hold('throw')}>THROW</button>
+				{#if rageReady}<button type="button" class="mf-b sm rage" aria-label={T.touch.rage} {...hold('rage')}>RAGE</button>{/if}
+			</div>
+		</div>
+	{/if}
+
+	<button type="button" class="mf-pause" class:touchy onclick={() => setPaused(!paused)} aria-label={paused ? T.resume : T.pause} title={paused ? T.resume : T.pause}>{paused ? '▶' : '❚❚'}</button>
+
+	{#if paused}
+		<div class="mf-cover">
+			<p class="mf-cover-t">{T.paused}</p>
+			<ul class="mf-list">
+				{#each T.moves as m (m[0])}<li><b>{m[0]}</b><span>{m[1]}</span></li>{/each}
+			</ul>
+			<button type="button" class="mf-btn" onclick={() => setPaused(false)}>{T.resume}</button>
+		</div>
+	{/if}
+</div>
+
+<style>
+	.mf {
+		position: absolute;
+		inset: 0;
+		z-index: 30;
+		background: #07050a;
+		outline: none;
+		touch-action: none;
+		user-select: none;
+		animation: mf-in 0.35s ease-out;
+	}
+	@keyframes mf-in {
+		from {
+			clip-path: inset(0 50% 0 50%);
+			filter: brightness(3);
+		}
+		to {
+			clip-path: inset(0 0 0 0);
+			filter: none;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.mf {
+			animation: none;
+		}
+	}
+	canvas {
+		display: block;
+		width: 100%;
+		height: 100%;
+	}
+	.mf-keys {
+		position: absolute;
+		left: 50%;
+		bottom: 6px;
+		transform: translateX(-50%);
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: 4px 12px;
+		width: max-content;
+		max-width: 96%;
+		margin: 0;
+		padding: 4px 10px;
+		border-radius: 8px;
+		background: rgba(0, 0, 0, 0.55);
+		color: #ddd;
+		font-size: 11px;
+		pointer-events: none;
+	}
+	.mf-keys b {
+		color: #ffd23a;
+		font-weight: 800;
+	}
+	.mf-touch {
+		position: absolute;
+		inset: auto 0 0 0;
+		display: flex;
+		justify-content: space-between;
+		align-items: flex-end;
+		padding: 6px;
+		pointer-events: none;
+	}
+	.mf-pad {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: flex-end;
+		gap: 5px;
+		max-width: 60%;
+		pointer-events: auto;
+	}
+	.mf-pad.stick {
+		max-width: 40%;
+		justify-content: flex-start;
+	}
+	.mf-b {
+		min-width: 44px;
+		height: 44px;
+		border-radius: 10px;
+		background: rgba(0, 0, 0, 0.5);
+		border: 1px solid rgba(255, 255, 255, 0.35);
+		color: #fff;
+		font-size: 15px;
+		font-weight: 800;
+		touch-action: none;
+	}
+	.mf-b.atk {
+		border-radius: 50%;
+		width: 48px;
+		height: 48px;
+		font-size: 17px;
+	}
+	.mf-b.p {
+		border-color: #ffd23a;
+		color: #ffd23a;
+	}
+	.mf-b.k {
+		border-color: #4ac8ff;
+		color: #4ac8ff;
+	}
+	.mf-b.h {
+		border-color: #ff5a4a;
+		color: #ff5a4a;
+	}
+	.mf-b.sm {
+		padding: 0 8px;
+		font-size: 10px;
+		letter-spacing: 0.04em;
+	}
+	.mf-b.rage {
+		border-color: #8dff4a;
+		color: #8dff4a;
+		box-shadow: 0 0 12px rgba(141, 255, 74, 0.6);
+	}
+	.mf-pause {
+		position: absolute;
+		bottom: 8px;
+		right: 8px;
+		width: 44px;
+		height: 44px;
+		border-radius: 10px;
+		background: rgba(0, 0, 0, 0.45);
+		border: 1px solid rgba(255, 255, 255, 0.3);
+		color: #fff;
+		font-size: 13px;
+	}
+	.mf-pause.touchy {
+		bottom: 6px;
+		right: 50%;
+		transform: translateX(50%);
+	}
+	.mf-cover {
+		position: absolute;
+		inset: 0;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 10px;
+		padding: 12px;
+		background: rgba(4, 2, 8, 0.86);
+		color: #fff;
+		overflow: auto;
+	}
+	.mf-cover-t {
+		margin: 0;
+		font: 900 28px Bahnschrift, Impact, sans-serif;
+		color: #ffd23a;
+		letter-spacing: 0.06em;
+	}
+	.mf-list {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+		gap: 4px 18px;
+		width: min(560px, 100%);
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		font-size: 12px;
+	}
+	.mf-list li {
+		display: flex;
+		gap: 8px;
+	}
+	.mf-list b {
+		min-width: 64px;
+		color: #ffd23a;
+	}
+	.mf-btn {
+		min-height: 44px;
+		padding: 0 22px;
+		border-radius: 10px;
+		background: #ffd23a;
+		color: #1a0e04;
+		font-weight: 900;
+		border: none;
+	}
+</style>
