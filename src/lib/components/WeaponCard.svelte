@@ -38,6 +38,19 @@
 	 * with Pyroclast Cascade drops its Prestige row. Both done = no boxes, only the name, badges and META button.
 	 */
 	const prestigeDoneHere = $derived(progress.prestigeLevel(weapon.id) >= PRESTIGE.length);
+	/**
+	 * Checkpoint pips by the name (2026-11-29, the user: "small dots showing checkpoints … a little check right
+	 * next to M4 once it's done"): HB = all of G / P / HB, DIV = maxed with Divergence unlocked (it wears it),
+	 * CAS = Pyroclast Cascade. All three = one green check.
+	 */
+	const checkpoints = $derived(
+		[
+			maxed && { id: 'hb', ink: 'text-hb-ink', label: t.weapon.checkpoints.hb },
+			ladderDone && { id: 'div', ink: 'text-div-ink', label: t.weapon.checkpoints.div },
+			prestigeDoneHere && { id: 'cas', ink: 'text-pyro-ink', label: t.weapon.checkpoints.cas }
+		].filter((c) => !!c)
+	);
+	const allDone = $derived(ladderDone && prestigeDoneHere);
 	const rows = $derived((ladderDone ? 0 : 1) + (prestigeDoneHere ? 0 : 1));
 	const look = $derived(WEAPON_LOOKS[weapon.id]);
 	const balance = $derived(BALANCE[weapon.id]);
@@ -97,10 +110,21 @@
 	>
 		<span class="flex min-w-0 items-center gap-1">
 			<span class="weapon-name block truncate font-semibold" title={weapon.name}>
-				{weapon.name}{#if maxed}<span class="ml-1 text-xs text-hb-ink" title={t.weapon.maxed}
-						><span class="maxed-mark" aria-hidden="true">◆</span><span class="sr-only">({t.weapon.maxed})</span></span
-					>{/if}
+				{weapon.name}
 			</span>
+			{#if allDone}
+				<!-- every checkpoint done: one green check instead of the pips -->
+				<span class="cp-done flex-none" title={t.weapon.checkpoints.done}
+					><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"
+						><path d="M3.8 8.4 6.7 11.2 12.2 5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg
+					><span class="sr-only">({t.weapon.checkpoints.done})</span></span
+				>
+			{:else if checkpoints.length}
+				<span class="cp-pips flex flex-none items-center gap-[3px]" title={checkpoints.map((c) => c.label).join(' · ')}>
+					{#each checkpoints as c (c.id)}<i class="cp-pip {c.ink}" data-cp={c.id} aria-hidden="true"></i>{/each}
+					<span class="sr-only">({checkpoints.map((c) => c.label).join(', ')})</span>
+				</span>
+			{/if}
 			<svg viewBox="0 0 16 16" class="open-chevron size-3.5 flex-none" aria-hidden="true" focusable="false"
 				><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg
 			>

@@ -1458,3 +1458,51 @@ html[data-squadup] .hdr-buddy .buddy {
 		animation: none;
 	}
 }
+
+/* Checkpoint pips by a weapon's name (2026-11-29): HB maxed, Divergence, Pyroclast Cascade; all three = a green check */
+.cp-pips {
+	padding: 2px 4px;
+	border-radius: 999px;
+	background: rgb(0 0 0 / 0.28);
+}
+.cp-pip {
+	display: block;
+	width: 8px;
+	height: 8px;
+	border-radius: 999px;
+	background: currentColor;
+	box-shadow: 0 0 0 1px rgb(0 0 0 / 0.45), 0 0 5px currentColor;
+}
+.cp-pip[data-cp='hb'] {
+	border-radius: 1px;
+	transform: rotate(45deg) scale(0.85);
+}
+.cp-pip[data-cp='div'] {
+	background: conic-gradient(#ff5d8f, #ffd25d, #6dffb0, #5db8ff, #c77dff, #ff5d8f);
+	box-shadow: 0 0 0 1px rgb(0 0 0 / 0.45), 0 0 5px #c77dff;
+}
+.cp-done {
+	display: grid;
+	place-items: center;
+	width: 18px;
+	height: 18px;
+	border-radius: 999px;
+	color: #fff;
+	background: radial-gradient(circle at 35% 30%, #8dff8a, #22b84a 60%, #12782e);
+	box-shadow: 0 0 0 1.5px rgb(0 0 0 / 0.55), 0 0 8px rgb(80 255 120 / 0.6);
+}
+.cp-done svg {
+	width: 13px;
+	height: 13px;
+	filter: drop-shadow(0 1px 0 rgb(0 0 0 / 0.5));
+}
+[data-theme='steel'] .cp-done {
+	background: #3fa660;
+	box-shadow: none;
+}
+[data-theme='steel'] .cp-pips {
+	background: none;
+}
+[data-theme='steel'] .cp-pip {
+	box-shadow: none;
+}

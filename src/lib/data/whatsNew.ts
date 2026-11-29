@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'weapon-checkpoints',
+		date: '2026-11-29',
+		kind: 'new',
+		title: 'Checkpoint dots by every weapon',
+		text: 'Small dots by the name show what a gun has done: maxed, Divergence, Prestige Master. All three turn into a green check.',
+		tab: 'grind'
+	},
+	{
 		id: 'prestige-done-hide',
 		date: '2026-11-28',
 		kind: 'update',

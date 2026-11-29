@@ -679,6 +679,13 @@ export const en = {
 		newBadge: 'New',
 		newBadgeLong: 'New in Season 1',
 		maxed: 'Maxed',
+		/** The pips by a weapon's name (2026-11-29). */
+		checkpoints: {
+			hb: 'Maxed: Gold, Platinum and Harmonic Break',
+			div: 'Divergence unlocked',
+			cas: 'Prestige Master: Pyroclast Cascade',
+			done: 'All done: maxed, Divergence and Prestige Master'
+		},
 		toggle: (camo: string, weapon: string) => `${camo}: ${weapon}`,
 		/** Read out after the weapon's name on the button that opens its card. */
 		openHint: 'open its card: challenges before Gold, note, buffs and nerfs',
