@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-strut-swing',
+		date: '2026-11-29',
+		kind: 'update',
+		title: 'Abscars Madness: more swagger',
+		text: 'The operators walk with more swing: the upper body sways and the shoulders roll with every step, free arms swing big.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-barricades',
 		date: '2026-11-29',
 		kind: 'new',

@@ -236,7 +236,9 @@ function strutPose(L: Look, p: Pose): Pose {
 	const ph = p.walk * STRUT_RATE;
 	const contact = Math.pow(Math.abs(Math.sin(ph)), 4); // 1 when a foot plants
 	const drop = (0.5 + contact * 3.2) * moving;
-	const lean = (-0.11 + Math.sin(ph * 2 + 0.6) * 0.05) * moving;
+	// chest out, a bounce per step and (2026-11-29, the user: "lite sving på överkroppen") the upper body swaying
+	// forward and back once per stride with the shoulders (the legs keep their feet on the floor)
+	const lean = (-0.11 + Math.sin(ph) * 0.075 + Math.sin(ph * 2 + 0.6) * 0.035) * moving;
 	return { ...p, drop, lean, strut: true };
 }
 
@@ -1242,6 +1244,14 @@ export function paintFigure(c: Ctx, L: Look, x: number, y: number, s: number, p0
 	const back = p.recoil * 3;
 	const shF: P = [6 * bulk, -RIG.shoulder + 1];
 	const shB: P = [-6.5 * bulk, -RIG.shoulder + 1.6];
+	// the strut's shoulder roll: the shoulders swing opposite ways with each stride, the leading one rides a bit higher
+	const sw = p.strut ? Math.sin(p.walk * STRUT_RATE) * Math.min(1, Math.abs(p.vx) / 110) : 0;
+	if (sw) {
+		shF[0] -= sw * 2.6;
+		shF[1] += sw * 1.1;
+		shB[0] += sw * 2.6;
+		shB[1] -= sw * 1.1;
+	}
 	let handF: P, handB: P;
 	if (p.limp) {
 		handF = [9, -46];
@@ -1253,10 +1263,9 @@ export function paintFigure(c: Ctx, L: Look, x: number, y: number, s: number, p0
 		handF = p.punch > 0 ? [shF[0] + 25, shF[1] + 1] : [shF[0] + 9, shF[1] + 15];
 		handB = [shB[0] + 4, shB[1] + 17];
 		if (p.strut && p.punch <= 0) {
-			// big, slow arm swings with the hands held a little out from the body
-			const sw = Math.sin(p.walk * STRUT_RATE) * Math.min(1, Math.abs(p.vx) / 110);
-			handF = [shF[0] + 4 - sw * 15, shF[1] + 18 - Math.abs(sw) * 2];
-			handB = [shB[0] + 2 + sw * 15, shB[1] + 18 - Math.abs(sw) * 2];
+			// big, slow, cocky arm swings: the hand swinging forward rides up in an arc, held a little out from the body
+			handF = [shF[0] + 4 - sw * 21, shF[1] + 18 - Math.max(0, -sw) * 7 - Math.abs(sw) * 1.5];
+			handB = [shB[0] + 2 + sw * 21, shB[1] + 18 - Math.max(0, sw) * 7 - Math.abs(sw) * 1.5];
 		}
 	} else {
 		handF = [shF[0] + dx * (13 - back), shF[1] + dy * (13 - back)];
