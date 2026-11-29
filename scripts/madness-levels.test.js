@@ -7,6 +7,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { FLOOR, LEVELS, levelOpen, pointsOf } from '../src/lib/mayhem/levels.ts';
 import { Mayhem, NO_INPUT, PAD_W } from '../src/lib/mayhem/engine.ts';
+import { MOVE_TECH } from '../src/lib/mayhem/skills.ts';
+// chapter 2's levels are built around the movement it needs (skills.ts CHAPTER_NEEDS): Double Jump, Dash, Wall Jump
+const TECH = MOVE_TECH;
 
 const RISE = 140;
 const ACROSS = 190;
@@ -192,7 +195,7 @@ test('level ids are unique, chapters open one level after another, points add up
 
 /** run the player with a plan of inputs from standing still; how high and far until they land again */
 function measure(plan) {
-	const g = new Mayhem('o4', undefined, [], 1);
+	const g = new Mayhem('o4', undefined, TECH, 1);
 	g.enemies = [];
 	for (let i = 0; i < 10; i++) g.step(1 / 60, { ...NO_INPUT });
 	const x0 = g.player.x, y0 = g.player.y;
@@ -217,7 +220,7 @@ test('the jumps reach what chapter 2 counts on', () => {
 });
 
 test('a jump pad throws you as high as the rule says', () => {
-	const g = new Mayhem('v3', undefined, [], 1);
+	const g = new Mayhem('v3', undefined, TECH, 1);
 	g.enemies = [];
 	const pd = g.level.pads[0];
 	g.player.x = pd.x + PAD_W / 2;
@@ -232,7 +235,7 @@ test('a jump pad throws you as high as the rule says', () => {
 
 test('the wall-jump shafts can be climbed', () => {
 	for (const [id, x, y] of [['v4', 960, -90], ['v8', 540, 0]]) {
-		const g = new Mayhem(id, undefined, [], 1);
+		const g = new Mayhem(id, undefined, TECH, 1);
 		g.enemies = [];
 		const wl = g.level.blocks.find((b) => b.id === 'sl');
 		g.player.x = x;
@@ -258,7 +261,7 @@ test('the wall-jump shafts can be climbed', () => {
 });
 
 test('moving platforms carry you; the rising sludge rises and kills', () => {
-	const g = new Mayhem('v4', undefined, [], 1);
+	const g = new Mayhem('v4', undefined, TECH, 1);
 	g.enemies = [];
 	const m = g.level.movers[0];
 	g.player.x = m.x + m.w / 2;
@@ -267,7 +270,7 @@ test('moving platforms carry you; the rising sludge rises and kills', () => {
 	assert.ok(g.player.y < m.y - 400, `rode up to ${Math.round(g.player.y)}`);
 	assert.ok(g.player.onGround);
 
-	const s = new Mayhem('v7', undefined, [], 1);
+	const s = new Mayhem('v7', undefined, TECH, 1);
 	s.enemies = [];
 	const start = s.flood;
 	let low = start;

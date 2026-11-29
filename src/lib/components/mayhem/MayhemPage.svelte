@@ -23,7 +23,7 @@
 	import { ALL_LEVELS, BONUS, CHAPTERS, chapterOf, LEVEL_BY_ID, LEVELS, levelOpen, pointsOf, secretOf, SIM_LEVEL, type Level, type LevelRecord } from '#lib/mayhem/levels.ts';
 	import { addClear, ATT_BY_ID, ATTACHMENTS, buyPart, canBuyPart, cleanArmory, costOf, equipPart, kitStats, nextRankAt, rankOf, SLOTS, takesParts, type Armory, type Mods, type Slot } from '#lib/mayhem/gunsmith.ts';
 	import { bitsOf, difficultyOf, levelMax, levelPay } from '#lib/mayhem/rewards.ts';
-	import { BRANCHES, canBuy, cleanSkills, SKILLS, skillCost, type SkillId } from '#lib/mayhem/skills.ts';
+	import { BRANCHES, canBuy, chapterMissing, cleanSkills, SKILL_BY_ID, SKILLS, skillCost, type SkillId } from '#lib/mayhem/skills.ts';
 	import { render } from '#lib/mayhem/render.ts';
 	import { ACTIONS, bind, cleanSettings, DEFAULT_KEYS, DEFAULT_SETTINGS, inputOf, keyLabel, keyMap, PACE, SPEEDS, unbind, type Action, type Settings } from '#lib/mayhem/controls.ts';
 	import { LOOKS, type GunPic } from '#lib/mayhem/painter.ts';
@@ -169,13 +169,17 @@
 		saved = { ...saved, camp: { ...camp, ...c } };
 		writeSaved(saved);
 	}
+	/** open = the one before it cleared AND (for a new chapter) the movement it's built around unlocked */
+	const isOpen = (i: number, rec: Record<string, LevelRecord> = done, have: Set<SkillId> = skillSet) =>
+		levelOpen(i, rec) && chapterMissing(chapterOf(LEVELS[i]), have).length === 0;
+	const missingNames = (l: Level) => chapterMissing(chapterOf(l), skillSet).map((id) => SKILL_BY_ID.get(id)?.name ?? id);
 	function buySkill(id: SkillId) {
 		if (canBuy(id, skillSet, free) !== 'ok') return;
 		setCamp({ skills: [...skills, id] });
 	}
 	function pickLevel(id: string) {
 		const i = LEVELS.findIndex((l) => l.id === id);
-		if (i < 0 ? !found.includes(id) : !levelOpen(i, done)) return;
+		if (i < 0 ? !found.includes(id) : !isOpen(i)) return;
 		levelId = id;
 		saved = { ...saved, level: id };
 		writeSaved(saved);
@@ -219,8 +223,9 @@
 		muted = sfx.muted;
 		const rec = saved.camp?.done ?? {};
 		const i = LEVELS.findIndex((l) => l.id === saved.level);
-		const firstNew = LEVELS.findIndex((l, j) => levelOpen(j, rec) && !rec[l.id]?.clear);
-		levelId = i >= 0 && levelOpen(i, rec) ? LEVELS[i].id : LEVELS[Math.max(0, firstNew)].id;
+		const have = new Set<SkillId>(cleanSkills(saved.camp?.skills));
+		const firstNew = LEVELS.findIndex((l, j) => isOpen(j, rec, have) && !rec[l.id]?.clear);
+		levelId = i >= 0 && isOpen(i, rec, have) ? LEVELS[i].id : LEVELS[Math.max(0, firstNew)].id;
 		squad.syncMadness(rec);
 	});
 	// pick a sensible starting gun once the tracker and shop are read
@@ -628,7 +633,7 @@
 			combo: g.combo,
 			holk: Math.round(g.holk),
 			holkOn: g.holkOn,
-			stamina: Math.round(g.stamina),
+			stamina: Math.round((g.stamina / g.staminaMax) * 100),
 			winded: g.winded,
 			stamFlash: g.staminaFlash > 0,
 			madness: Math.round(g.madness),
@@ -1036,7 +1041,7 @@
 						<div class="mh-pad">
 							<button type="button" class="mh-tb sm" aria-label={M.touch.pick} {...hold('pick')}>USE</button>
 							<button type="button" class="mh-tb sm" aria-label={M.touch.throw} {...hold('throw')}>THROW</button>
-							<button type="button" class="mh-tb sm" aria-label={M.touch.dash} {...hold('dash')}>DASH</button>
+							{#if skillSet.has('dash')}<button type="button" class="mh-tb sm" aria-label={M.touch.dash} {...hold('dash')}>DASH</button>{/if}
 						<button type="button" class="mh-tb sm dive" aria-label={M.touch.dive} {...hold('dive')}>DIVE</button>
 							<button type="button" class="mh-tb sm" aria-label={M.touch.knife} {...hold('knife')}>KNIFE</button>
 							<button type="button" class="mh-tb sm gadget" aria-label={M.touch.gadget} {...hold('gadget')}>GADGET</button>
@@ -1205,7 +1210,8 @@
 			{#if station === 'levels'}
 				<div class="mh-levels">
 					{#each LEVELS as l, i (l.id)}
-						{@const open = levelOpen(i, done)}
+						{@const open = isOpen(i)}
+						{@const needs = levelOpen(i, done) && !open ? missingNames(l) : []}
 						{@const r = done[l.id]}
 						{#if i === 0 || chapterOf(LEVELS[i - 1]) !== chapterOf(l)}
 							<div class="mh-chapter" data-ch={chapterOf(l)}>
@@ -1216,7 +1222,7 @@
 						<button type="button" class="mh-level" data-theme-l={l.theme} aria-pressed={levelId === l.id} disabled={!open} onclick={() => pickLevel(l.id)}>
 							<span class="mh-lv-no num">{shortNo(i)}</span>
 							<span class="mh-lv-name font-head">{l.name}</span>
-							<span class="mh-lv-hint">{open ? l.hint : M.locked}</span>
+							<span class="mh-lv-hint">{open ? l.hint : needs.length ? M.needsSkills(needs) : M.locked}</span>
 							<span class="mh-lv-stars" aria-label={M.starsLabel(pointsOf(r))}>
 								<i class:on={!!r?.clear} title={M.star.clear}>★</i><i class:on={!!r?.clear} title={M.star.clear}>★</i><i class:on={!!r?.all} title={M.star.all}>☠</i><i class:on={!!r?.clean} title={M.star.clean}>♥</i>
 								{#if r?.best}<em class="num">{fmtTime(r.best)}</em>{/if}
@@ -1260,7 +1266,7 @@
 				<p class="mh-note">{M.hq.deployNote}</p>
 			{:else if station === 'skills'}
 				<div class="mh-skillhead">
-					<p><b class="num">{free}</b> {M.skillPoints(free)} · {M.earned(earned, maxPoints)}</p>
+					<p><b class="num">{free}</b> {M.skillPoints(free)} · {M.earned(earned, maxPoints)} · {M.unlocked(skills.length, SKILLS.length)}</p>
 					{#if skills.length}<button type="button" class="mh-btn sm" onclick={() => setCamp({ skills: [] })}>{M.refund}</button>{/if}
 				</div>
 				<div class="mh-tree">
@@ -2807,6 +2813,7 @@
 	.mh-branch {
 		display: grid;
 		gap: 0;
+		align-content: start;
 		padding: 10px;
 		border-radius: 12px;
 		border: 1px solid color-mix(in srgb, var(--bc) 40%, transparent);

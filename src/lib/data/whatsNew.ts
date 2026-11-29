@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-skill-tree-32',
+		date: '2026-11-29',
+		kind: 'update',
+		title: 'Abscars Madness: earn your moves',
+		text: '32 skills (was 12). Double jump, dash and wall jump are unlocked in the tree now, moves chain, secret vents need a Triple Jump.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-sim-room',
 		date: '2026-11-29',
 		kind: 'new',

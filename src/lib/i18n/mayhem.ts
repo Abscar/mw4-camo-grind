@@ -8,7 +8,7 @@ export const mayhemText = {
 	chapter: (n: number, name: string) => `Chapter ${n} · ${name}`,
 	chapterNote: {
 		1: 'Fight your way through the office, the diner and the warehouse.',
-		2: 'Up a skyscraper, down into the depths: double jumps, dashes, wall jumps, lifts, springs and rising sludge. Open from the start.'
+		2: 'Up a skyscraper, down into the depths: double jumps, dashes, wall jumps, lifts, springs and rising sludge. Opens when you have Double Jump, Dash and Wall Jump from the skill tree.'
 	} as Record<number, string>,
 	menuLabel: 'Game menu',
 	tabs: { levels: 'Levels', skills: 'Skill tree', armory: 'Armory', loadout: 'Operator & gun', settings: 'Settings' },
@@ -76,6 +76,8 @@ export const mayhemText = {
 	refund: 'Refund all',
 	owned: '✔ Unlocked',
 	needsFirst: 'Unlock the one above first',
+	needsSkills: (names: string[]) => `Needs ${names.join(', ')} (skill tree)`,
+	unlocked: (n: number, total: number) => `${n} / ${total} skills`,
 	cost: (n: number) => `Unlock · ${n} point${n === 1 ? '' : 's'}`,
 	pickOp: 'Your operator',
 	pickGun: 'Starting gun',
@@ -102,7 +104,7 @@ export const mayhemText = {
 	controlsTitle: 'Controls',
 	controls: [
 		['A / D', 'run'],
-		['W / Space', 'jump · again in the air · off walls (hold = higher)'],
+		['W / Space', 'jump (hold = higher) · in the air again with Double / Triple Jump · off walls with Wall Jump · during a dash: cut it short (Dash Jump keeps the speed)'],
 		['S', 'hold: crouch (slow, low, harder to spot) · while running: slide · tap on a thin ledge: drop through · in the air: ground slam'],
 		['R', 'slide (low and fast, you can shoot; jump out of it for a hop)'],
 		['Shift', 'sprint (hold; the gun is down while you run; uses stamina)'],
@@ -112,7 +114,7 @@ export const mayhemText = {
 		['F', 'throwing knife (silent; a headshot or an unaware enemy = dead) · walk over it to pick it up'],
 		['E / right click', 'pick up a gun · flip a switch · grab a body (carry it as a shield, E again drops it)'],
 		['Q', 'throw your gun · throw the body you carry (it bowls enemies over)'],
-		['C', 'dash (on the ground and in the air)'],
+		['C', 'dash (skill; on the ground and once in the air, uses a little stamina)'],
 		['G', 'grenade (skill)'],
 		['T', 'gadget: the crazy toys in the glowing crates (walk over one to take it, E swaps) · Rocket Boots: hold jump in the air to fly'],
 		['V / X', 'Holk Time (slow motion)'],
@@ -179,7 +181,7 @@ export const mayhemText = {
 	},
 	bonus: {
 		title: (n: number, total: number) => `Bonus levels · ${n} / ${total} found`,
-		note: 'Hidden entrances in the campaign lead here. Look up, jump twice.',
+		note: 'Hidden entrances in the campaign lead here. Look way up: you’ll need a Triple Jump.',
 		clue: (no: string, name: string) => `A secret entrance hides somewhere in level ${no}${name ? ` (${name})` : ''}. Look up.`,
 		kicker: (no: string) => `Bonus level ${no}`
 	},

@@ -6,8 +6,8 @@ import { test } from 'node:test';
 import { WEAPONS } from '../src/lib/data/weapons.ts';
 import { FLOOR, Mayhem, NO_INPUT } from '../src/lib/mayhem/engine.ts';
 import { gunOf, OUT_WEAPONS, STARTER } from '../src/lib/mayhem/guns.ts';
-import { LEVELS } from '../src/lib/mayhem/levels.ts';
-import { canBuy, cleanSkills, SKILLS, skillCost } from '../src/lib/mayhem/skills.ts';
+import { ALL_LEVELS, LEVELS } from '../src/lib/mayhem/levels.ts';
+import { canBuy, chapterMissing, CHAPTER_NEEDS, cleanSkills, MOVE_TECH, SKILLS, skillCost, TREE_COST } from '../src/lib/mayhem/skills.ts';
 
 const idle = { ...NO_INPUT };
 const run = (g, secs, inp = idle) => {
@@ -286,7 +286,7 @@ test('throwing knives: silent kill on the unaware, they stick in walls and get p
 	assert.ok(c.g.enemies.includes(c.e) && c.e.hp < c.e.maxHp, 'hurt, not dead');
 });
 
-test('movement for everyone: coyote jump, held jump goes higher, double jump, dash, wall jump', () => {
+test('movement: coyote jump, held jump goes higher; double jump, dash and wall jump come from the skill tree', () => {
 	// a held jump goes higher than a tap
 	const peak = (holdFrames) => {
 		const g = empty('o2');
@@ -301,8 +301,19 @@ test('movement for everyone: coyote jump, held jump goes higher, double jump, da
 	const tapH = peak(2), holdH = peak(40);
 	assert.ok(holdH > tapH + 60, `held ${holdH} vs tap ${tapH}`);
 	assert.ok(holdH > 150 && holdH < 230, `a full jump ${holdH}`);
-	// double jump without any skill, not a third
-	const g = empty('o2');
+	// no skills: one jump, no double jump, no dash
+	const n = empty('o2');
+	run(n, 0.3);
+	run(n, 0.05, { ...idle, jump: true });
+	run(n, 0.3);
+	n.step(1 / 60, { ...idle, jump: true });
+	assert.ok(n.player.vy > -400, 'no double jump without the skill');
+	run(n, 1.5);
+	const nx = n.player.x;
+	n.step(1 / 60, { ...idle, dash: true, aimX: nx + 300 });
+	assert.ok(n.player.dashT <= 0, 'no dash without the skill');
+	// Double Jump, not a third
+	const g = empty('o2', MOVE_TECH);
 	run(g, 0.3);
 	run(g, 0.05, { ...idle, jump: true });
 	run(g, 0.3);
@@ -312,7 +323,7 @@ test('movement for everyone: coyote jump, held jump goes higher, double jump, da
 	g.step(1 / 60, { ...idle, jump: true });
 	assert.ok(!g.player.onGround && g.player.jumps === 2, 'no third jump without Triple Jump');
 	// coyote time: just off a ledge you can still jump
-	const c = empty('o1');
+	const c = empty('o1', MOVE_TECH);
 	put(c, 880);
 	run(c, 0.2);
 	for (let i = 0; i < 120 && c.player.onGround; i++) c.step(1 / 60, { ...idle, right: true });
@@ -322,7 +333,7 @@ test('movement for everyone: coyote jump, held jump goes higher, double jump, da
 	c.step(1 / 60, { ...idle, jump: true, right: true });
 	assert.ok(c.player.vy < -700 && e0 >= 0, 'coyote jump');
 	// dash, on the ground and once in the air
-	const d = empty('o2');
+	const d = empty('o2', MOVE_TECH);
 	run(d, 0.3);
 	const x0 = d.player.x;
 	d.step(1 / 60, { ...idle, dash: true, aimX: x0 + 300 });
@@ -338,7 +349,7 @@ test('movement for everyone: coyote jump, held jump goes higher, double jump, da
 	d.step(1 / 60, { ...idle, dash: true });
 	assert.ok(d.player.dashT <= 0 || d.player.onGround, 'only one air dash without Air Dash');
 	// wall jump off the wall in o2
-	const w = empty('o2');
+	const w = empty('o2', MOVE_TECH);
 	const wb = w.blocks.find((b) => b.id === 'w1');
 	put(w, wb.x - 40);
 	run(w, 0.2);
@@ -392,7 +403,7 @@ test('skills: triple jump, plating, grenades, extended mags, second wind, self r
 });
 
 test('ground slam (everyone) hurts enemies nearby, Earthquake more', () => {
-	const g = empty('o2', ['triple', 'airdash', 'dashhit', 'quake']);
+	const g = empty('o2', SKILLS.slice(0, SKILLS.findIndex((s) => s.id === 'quake') + 1).map((s) => s.id));
 	const e = new Mayhem('o2', STARTER, [], 8).enemies[0];
 	g.enemies = [e];
 	put(g, 300, 300);
@@ -448,19 +459,36 @@ test('a long seeded run with a bot keeps the world tidy on every level', () => {
 });
 
 test('the skill tree: chains, costs, cleaning', () => {
-	assert.equal(SKILLS.length, 12);
-	assert.equal(canBuy('airdash', new Set(), 10), 'locked');
-	assert.equal(canBuy('triple', new Set(), 0), 'poor');
-	assert.equal(canBuy('triple', new Set(), 1), 'ok');
-	assert.equal(canBuy('triple', new Set(['triple']), 5), 'owned');
-	assert.deepEqual(cleanSkills(['airdash', 'triple', 'nope', 7]), ['triple', 'airdash']);
-	assert.deepEqual(cleanSkills(['airdash']), [], 'a chain with a gap is dropped');
+	// 2026-11-29: 32 skills (12 + the 20 the user asked for), unique ids, every chain unbroken
+	assert.equal(SKILLS.length, 32);
+	assert.equal(new Set(SKILLS.map((s) => s.id)).size, SKILLS.length);
+	for (const s of SKILLS) if (s.needs) assert.equal(SKILLS.find((x) => x.id === s.needs).branch, s.branch, s.id);
+	assert.equal(canBuy('dash', new Set(), 10), 'locked');
+	assert.equal(canBuy('double', new Set(), 0), 'poor');
+	assert.equal(canBuy('double', new Set(), 1), 'ok');
+	assert.equal(canBuy('double', new Set(['double']), 5), 'owned');
+	assert.deepEqual(cleanSkills(['dash', 'double', 'nope', 7]), ['double', 'dash']);
+	assert.deepEqual(cleanSkills(['triple', 'airdash']), [], 'an old save whose chain grew a step before it is dropped (points come back)');
 	assert.equal(cleanSkills(null).length, 0);
-	const total = skillCost(SKILLS.map((s) => s.id));
-	assert.ok(total <= LEVELS.length * 4, `the whole tree (${total}) fits the ${LEVELS.length * 4} points the levels give`);
-	// the tree was sized for chapter 1: clearing it there still doesn't buy everything (chapter 2 adds more points)
-	const ch1 = LEVELS.filter((l) => (l.chapter ?? 1) === 1).length;
-	assert.ok(total >= ch1 * 2, 'clearing chapter 1 alone does not buy the whole tree');
+	// rarer is dearer down each branch
+	for (const b of ['move', 'gun', 'holk']) {
+		const c = SKILLS.filter((s) => s.branch === b).map((s) => s.cost);
+		assert.deepEqual(c, [...c].sort((a, b) => a - b), b);
+	}
+	// not too fast: the whole tree needs nearly every medal in the game, and more than chapter 1 can give
+	const all = ALL_LEVELS.length * 4;
+	assert.equal(TREE_COST, skillCost(SKILLS.map((s) => s.id)));
+	assert.ok(TREE_COST <= all && TREE_COST >= all * 0.85, `the whole tree (${TREE_COST}) vs ${all} points`);
+	const ch1 = ALL_LEVELS.filter((l) => (l.chapter ?? 1) === 1).length * 4;
+	assert.ok(TREE_COST > ch1, 'chapter 1 + bonus levels alone do not buy the whole tree');
+	// Triple Jump (the secret vents) is far enough up the branch that you come back for them later
+	const toTriple = skillCost(SKILLS.slice(0, SKILLS.findIndex((s) => s.id === 'triple') + 1).map((s) => s.id));
+	assert.ok(toTriple >= 8 && toTriple <= 2 * 6, `triple costs ${toTriple} points in all`);
+	// chapter 2 opens with Double Jump, Dash and Wall Jump; chapter 1 needs nothing
+	assert.deepEqual(chapterMissing(2, new Set()), CHAPTER_NEEDS[2]);
+	assert.deepEqual(chapterMissing(2, new Set(MOVE_TECH)), []);
+	assert.deepEqual(chapterMissing(1, new Set()), []);
+	for (const id of CHAPTER_NEEDS[2]) assert.ok(MOVE_TECH.includes(id));
 });
 
 test('a dash never goes through a closed door', () => {

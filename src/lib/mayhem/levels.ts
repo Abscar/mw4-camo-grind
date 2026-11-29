@@ -150,9 +150,10 @@ export const LEVELS: Level[] = [
 		ground: [[0, 1300], [1450, 3200]],
 		lasers: [{ id: 'l1', x: 900, top: 40 }, { id: 'l2', x: 960, top: 40 }],
 		switches: [{ id: 's1', x: 1150, y: 300, opens: ['l1', 'l2'] }],
-		// the secret: a vent high above the start, only a double jump reaches it (one jump ≈ 180 up, this is 250)
-		platforms: [{ x: 1080, y: 330, w: 140 }, { x: 2350, y: 320, w: 200 }, { x: 300, y: 250, w: 70 }],
-		secret: { x: 335, y: 250, to: 'b1' },
+		// the secret: a vent high above the start, only a Triple Jump reaches it (2026-11-29: a held jump ≈ 180 up,
+		// a double ≈ 290, a triple ≈ 400; this is 330)
+		platforms: [{ x: 1080, y: 330, w: 140 }, { x: 2350, y: 320, w: 200 }, { x: 300, y: 170, w: 70 }],
+		secret: { x: 335, y: 170, to: 'b1' },
 		crates: [{ x: 2050 }],
 		keys: [{ colour: 'blue', x: 2440, y: 280 }],
 		blocks: [shelf('sh', 1480, 380, 120, 120), door('db', 2750, { key: 'blue' })],
@@ -253,15 +254,17 @@ export const LEVELS: Level[] = [
 		w: 3600,
 		hint: 'Three areas, three locked doors. Clear them all.',
 		ground: [[0, 1150], [1300, 2500], [2650, 3600]],
-		// the secret: a vent high up by the first door, a double jump from the ledge before it (220 up, 210 across); the ground is too far below (330)
-		platforms: [{ x: 700, y: 390, w: 180 }, { x: 1700, y: 380, w: 200 }, { x: 1950, y: 290, w: 180 }, { x: 3000, y: 380, w: 200 }, { x: 1090, y: 170, w: 60 }],
-		secret: { x: 1120, y: 170, to: 'b2' },
+		// the secret: a vent right under the roof by the first door (2026-11-29: Triple Jump only). A held double jump
+		// rises ≈ 290, a triple ≈ 400; the vent is 315 above the (lowered) ledge before it and 375 above the floor, and
+		// the 1760 ledge sits far enough away. scripts/madness-secrets.test.js tries every spot near it.
+		platforms: [{ x: 700, y: 440, w: 180 }, { x: 1760, y: 380, w: 160 }, { x: 1950, y: 290, w: 180 }, { x: 3000, y: 380, w: 200 }, { x: 1090, y: 125, w: 60 }],
+		secret: { x: 1120, y: 125, to: 'b2' },
 		blocks: [door('da', 1000, { kill: 'a' }), door('db', 2300, { kill: 'b' }), door('dc', 3300, { kill: 'c' })],
 		guns: [{ kind: 'ar', x: 300 }, { kind: 'lmg', x: 2000, y: 290 }],
 		burgers: [{ x: 1400 }, { x: 2750 }],
 		enemies: [
-			e('random', 500, 'a'), e('sweat', 760, 'a', 390), e('shotty', 900, 'a'),
-			e('sweat', 1500, 'b'), e('sweat', 1780, 'b', 380), e('camper', 2020, 'b', 290), e('random', 2150, 'b'),
+			e('random', 500, 'a'), e('sweat', 760, 'a', 440), e('shotty', 900, 'a'),
+			e('sweat', 1500, 'b'), e('sweat', 1830, 'b', 380), e('camper', 2020, 'b', 290), e('random', 2150, 'b'),
 			e('shotty', 2800, 'c'), e('sweat', 3080, 'c', 380), e('random', 3150, 'c'), e('shotty', 3200, 'c')
 		],
 		checkpoints: [1320, 2680]

@@ -1,33 +1,52 @@
 // Abscars Madness' secret entrances + bonus levels (levels.ts `secret` / `BONUS`, engine.ts foundSecret): each
-// secret is reachable with a double jump on the real engine, never with one jump, and opens its bonus level.
+// secret is reachable with a Triple Jump on the real engine (2026-11-29: was a double jump), never with a double jump
+// (even with every other movement skill), and opens its bonus level.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Mayhem, NO_INPUT } from '../src/lib/mayhem/engine.ts';
+import { FLOOR, Mayhem, NO_INPUT } from '../src/lib/mayhem/engine.ts';
 import { ALL_LEVELS, BONUS, LEVEL_BY_ID, LEVELS, secretOf } from '../src/lib/mayhem/levels.ts';
+import { SKILLS } from '../src/lib/mayhem/skills.ts';
+
+/** every skill you can own without Triple Jump (it sits after Double Jump, Dash, Wall Jump and Dash Jump in its
+ *  branch, so Air Dash, Flow State and Holk Glide come after it), and the whole tree */
+const tripleAt = SKILLS.findIndex((s) => s.id === 'triple');
+const NO_TRIPLE = SKILLS.filter((s, i) => s.branch !== 'move' || i < tripleAt).map((s) => s.id);
+const ALL = SKILLS.map((s) => s.id);
 
 const secrets = LEVELS.filter((l) => l.secret);
 
-/** stand at (x, y) facing `dir`, then jump: hold `dir` for `hold` frames, second jump after `second` frames (0 = none) */
-function attempt(id, x, y, dir, hold, second) {
-	const g = new Mayhem(id, undefined, [], 7);
+/** stand at (x, y), hold `dir` for `hold` frames, press jump `jumps` times every `gap` frames (the first held a bit
+ *  longer), and with `dash` dash twice after the last jump, holding jump; true when it reaches the secret */
+function attempt(id, x, y, dir, hold, gap, skills, jumps, dash) {
+	const g = new Mayhem(id, undefined, skills, 7);
 	g.enemies = [];
 	// zone doors open once their area is cleared (the test has no enemies)
 	for (const b of g.blocks) if (b.kind === 'door') b.open = true;
 	Object.assign(g.player, { x, y, vx: 0, vy: 0, onGround: true });
-	for (let i = 0; i < 150 && !g.complete; i++) {
-		const inp = { ...NO_INPUT, aimX: x + dir * 300, aimY: y - 60 };
-		if (dir > 0) inp.right = i < hold;
-		if (dir < 0) inp.left = i < hold;
-		inp.jump = i < 14 || (second > 0 && i >= second && i < second + 14);
+	for (let i = 0; i < 170 && !g.complete; i++) {
+		const inp = { ...NO_INPUT, aimX: x + (dir || 1) * 300, aimY: y - 60, right: dir > 0 && i < hold, left: dir < 0 && i < hold };
+		let j = false;
+		for (let k = 0; k < jumps; k++) if (i >= k * gap && i < k * gap + (k ? 14 : 16)) j = true;
+		inp.jump = j || (dash && i > jumps * gap + 10);
+		inp.dash = dash && (i === jumps * gap + 2 || i === jumps * gap + 28);
 		g.step(1 / 60, inp);
 	}
-	return g.foundSecret;
+	return !!g.foundSecret;
 }
-/** try a spread of timings; any success counts */
-function reach(id, x, y, dir, double) {
-	for (const hold of dir ? [10, 20, 30, 40, 55, 70, 90] : [0])
-		for (const second of double ? [16, 20, 24, 28, 34, 40] : [0]) if (attempt(id, x, y, dir, hold, second)) return true;
-	return false;
+/** any of a spread of timings from (x, y) */
+function reach(id, x, y, skills, jumps, dirs = [-1, 0, 1]) {
+	for (const dir of dirs)
+		for (const hold of dir ? [10, 30, 60, 100, 140] : [0])
+			for (const gap of [14, 16, 18, 20, 24, 30, 38]) for (const dash of [false, true]) if (attempt(id, x, y, dir, hold, gap, skills, jumps, dash)) return [x, y, dir, hold, gap, dash];
+	return null;
+}
+/** every spot within 750 px of the vent you could jump from: the floor every 40 px, each ledge's ends and middle */
+function spots(l) {
+	const out = [];
+	for (const [a, b] of l.ground) for (let x = a + 20; x < b; x += 40) if (Math.abs(x - l.secret.x) < 750) out.push([x, FLOOR]);
+	for (const p of l.platforms)
+		if (p.y !== l.secret.y) for (const x of [p.x + 8, p.x + p.w / 2, p.x + p.w - 8]) if (Math.abs(x - l.secret.x) < 750) out.push([x, p.y]);
+	return out;
 }
 
 test('every secret points at a bonus level, each bonus level has exactly one entrance', () => {
@@ -50,19 +69,16 @@ test('level 3 hides a bonus entrance (the user’s example)', () => {
 	assert.equal(LEVELS[2].secret?.to, BONUS[0].id);
 });
 
-test('the level-3 vent: a double jump from the floor below reaches it, one jump does not', () => {
-	const l = LEVELS[2];
-	assert.equal(reach(l.id, l.secret.x, 500, 0, false), false, 'one jump must not be enough');
-	assert.equal(reach(l.id, l.secret.x, 500, 0, true), true, 'a double jump reaches it');
+test('every vent: a Triple Jump from the floor below reaches it', () => {
+	for (const l of secrets) assert.ok(reach(l.id, l.secret.x, FLOOR, ALL, 3, [0]), l.id);
 });
 
-test('the Loading Dock vent: a double jump from the ledge before the first door, never one jump, not from the ground', () => {
-	const l = LEVEL_BY_ID.get('w1');
-	const ledge = l.platforms.find((p) => p.x === 700);
-	const sx = ledge.x + ledge.w - 12;
-	assert.equal(reach(l.id, sx, ledge.y, 1, false), false, 'one jump from the ledge');
-	assert.equal(reach(l.id, 1130, 500, 1, true), false, 'from the ground edge');
-	assert.equal(reach(l.id, sx, ledge.y, 1, true), true, 'double jump from the ledge');
+test('every vent: never without Triple Jump, from anywhere near it, with every skill you can have before it', () => {
+	for (const l of secrets)
+		for (const [x, y] of spots(l)) {
+			const hit = reach(l.id, x, y, NO_TRIPLE, 2);
+			assert.equal(hit, null, `${l.id}: reached without Triple Jump from ${JSON.stringify(hit)}`);
+		}
 });
 
 test('stepping into the vent ends the level as a secret, not a clear', () => {

@@ -116,7 +116,14 @@ export interface Special {
 	run: CarRun | null;
 }
 
-export const STAM = { sprint: 20, slide: 20, dive: 30, regen: 32, wait: 0.7, winded: 30 } as const;
+export const STAM = { sprint: 20, slide: 20, dive: 30, dash: 12, regen: 32, wait: 0.7, winded: 30 } as const;
+/** Holk Glide: the slowest you fall while holding jump */
+export const GLIDE_V = 150;
+/** Flow State: speed per chained move, and the most moves that count */
+export const FLOW_STEP = 0.07;
+export const FLOW_MAX = 4;
+/** Flow State: how long the bonus lingers after landing (jump again in time to keep the chain) */
+const FLOW_LINGER = 0.35;
 const DIVE_VX = 560;
 const DIVE_VY = 420;
 const PRONE_T = 0.45;
@@ -222,11 +229,20 @@ export interface Fighter {
 	/** touching a wall in the air: -1 left, 1 right, 0 none */
 	wall: number;
 	slam: boolean;
+	/** the wall side last kicked off (Wall Jump can't use the same side twice before landing / the other wall) */
+	lastWall: number;
+	/** Flow State: the moves chained since leaving the ground, and how long the bonus lingers after landing */
+	flowMoves: string[];
+	flowT: number;
+	/** Slide Kick: enemies this slide already swept */
+	kicked: number[];
 	safeT: number;
 	laserCool: number;
 	quiet: number;
 	/** launched by a jump pad: the rise isn't cut short by letting go of jump */
 	boost: number;
+	/** after a Dash Jump: air steering doesn't bleed the dash's speed for a moment */
+	longT: number;
 	/** standing, crouching or sliding (the player only) */
 	stance: Stance;
 	sprint: boolean;
@@ -655,6 +671,8 @@ export class Mayhem {
 	#prev: Input = NO_INPUT;
 	/** the jump key is held (higher jumps) / where the player steers (wall slide) */
 	#held = false;
+	/** air jumps the skills allow (1 = none, 2 = Double Jump, 3 = Triple Jump) */
+	#maxJumps = 1;
 	/** settings: let go of jump early for a short hop (off = every jump is a full jump) */
 	shortHop = true;
 	/** game speed (Settings): the whole step runs on dt × pace, so everything slows evenly and jumps reach as far */
@@ -696,6 +714,9 @@ export class Mayhem {
 		this.respawnX = L.start;
 		this.respawnY = sy;
 		this.grenades = this.skills.has('frag') ? 3 : 0;
+		this.knives = this.knivesStart;
+		this.stamina = this.staminaMax;
+		if (this.skills.has('starter')) this.holk = 100;
 		for (const s of L.enemies) this.#spawn(s.kind, s.x, s.y ?? FLOOR, s.zone, s.gun);
 		this.totalEnemies = this.enemies.length;
 		for (const g of L.guns) {
@@ -803,10 +824,15 @@ export class Mayhem {
 			stepAt: 0,
 			wall: 0,
 			slam: false,
+			lastWall: 0,
+			flowMoves: [],
+			flowT: 0,
+			kicked: [],
 			safeT: 0,
 			laserCool: 0,
 			quiet: 99,
 			boost: 0,
+			longT: 0,
 			stance: 'stand',
 			sprint: false,
 			slideT: 0,
@@ -1082,14 +1108,14 @@ export class Mayhem {
 		this.corpses = this.corpses.filter((c) => c.f !== p);
 		this.windUsed = false;
 		this.grenades = this.skills.has('frag') ? 3 : 0;
-		this.knives = Math.max(this.knives, KNIVES_START);
+		this.knives = Math.max(this.knives, this.knivesStart);
 		this.slowT = 0;
 		this.heat = 0;
-		this.holk = Math.max(this.holk, 40);
+		this.holk = Math.max(this.holk, this.skills.has('starter') ? 100 : 40);
 		this.madness = Math.floor(this.madness / 2);
 		this.#specialWait = 0;
 		this.boostT = 0;
-		this.stamina = STAMINA_MAX;
+		this.stamina = this.staminaMax;
 		this.winded = false;
 		this.kit.reset();
 		this.events.push({ t: 'respawn' });
@@ -1134,7 +1160,6 @@ export class Mayhem {
 		p.aim = Math.atan2(inp.aimY - s.y, inp.aimX - s.x);
 		p.facing = inp.aimX < p.x ? -1 : 1;
 		const g = p.held ? this.statsOf(p.held) : null;
-		const speed = RUN * (g?.weight ?? 1.05) * (this.carry ? CARRY_SPEED : 1) * (this.boostT > 0 ? BOOST_SPEED : 1);
 		const want = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
 		this.#held = inp.jump;
 		this.#want = want;
@@ -1144,15 +1169,33 @@ export class Mayhem {
 		p.coyote -= dt;
 		p.buffer -= dt;
 		p.wallLock -= dt;
+		p.longT -= dt;
 		if (p.onGround) {
 			p.coyote = COYOTE;
 			p.jumps = 0;
 			p.airDash = 0;
 			p.slam = false;
+			p.lastWall = 0;
+			p.longT = 0;
+			// Flow State: the chain lingers a moment after landing, then it's gone
+			p.flowT -= dt;
+			if (p.flowT <= 0) p.flowMoves = [];
 		}
+		const flow = this.flowMult;
+		const speed = RUN * (g?.weight ?? 1.05) * (this.carry ? CARRY_SPEED : 1) * (this.boostT > 0 ? BOOST_SPEED : 1) * flow;
 		if (press('jump')) p.buffer = BUFFER;
-		const maxJumps = this.skills.has('triple') ? 3 : 2;
+		// movement tech comes from the skill tree: one jump, then Double / Triple Jump
+		const maxJumps = 1 + (this.skills.has('double') ? 1 : 0) + (this.skills.has('triple') ? 1 : 0);
+		this.#maxJumps = maxJumps;
 		const maxAir = this.skills.has('airdash') ? 2 : 1;
+		// a jump pressed during a dash cuts it short (Dash Jump: and keeps the dash's speed, a long jump)
+		if (p.dashT > 0 && p.buffer > 0 && (p.onGround || p.coyote > 0 || p.jumps < maxJumps || (p.wall && this.#canWallJump(p)))) {
+			p.dashT = 0;
+			if (this.skills.has('dashjump')) {
+				p.vx = p.dashDir * DASH_V * 0.85 * flow;
+				p.longT = 0.55;
+			} else p.vx = p.dashDir * speed * 1.1;
+		}
 
 		// --- sprint, slide, crouch, dive (+ stamina) ---
 		p.slideCool -= dt;
@@ -1180,7 +1223,7 @@ export class Mayhem {
 		// stamina: a sprint drains it, a rest refills it; empty = winded
 		if (p.sprint) {
 			this.stamina -= STAM.sprint * dt;
-			this.#stamRest = STAM.wait;
+			this.#stamRest = STAM.wait * (this.skills.has('breath') ? 0.5 : 1);
 			if (this.stamina <= 0) {
 				this.stamina = 0;
 				this.winded = true;
@@ -1189,7 +1232,7 @@ export class Mayhem {
 			}
 		} else if (p.stance !== 'dive') {
 			this.#stamRest -= dt;
-			if (this.#stamRest <= 0) this.stamina = Math.min(STAMINA_MAX, this.stamina + STAM.regen * dt);
+			if (this.#stamRest <= 0) this.stamina = Math.min(this.staminaMax, this.stamina + STAM.regen * (this.skills.has('breath') ? 2 : 1) * dt);
 		}
 		if (this.winded && this.stamina >= STAM.winded) this.winded = false;
 		if (wasSprint && !p.sprint) p.ready = READY_T;
@@ -1264,7 +1307,7 @@ export class Mayhem {
 		} else if (p.dashT > 0) {
 			p.dashT -= dt;
 			p.vy = 0;
-			p.vx = p.dashDir * DASH_V;
+			p.vx = p.dashDir * DASH_V * flow;
 			if (this.r() < 0.6) this.parts.push({ x: p.x, y: p.y, vx: 0, vy: 0, life: 0.18, max: 0.18, kind: 'ghost', r: p.dashDir });
 			if (this.skills.has('dashhit'))
 				for (const e of this.enemies) {
@@ -1284,8 +1327,8 @@ export class Mayhem {
 			if (p.onGround) acc = want === 0 ? 3800 : p.vx && Math.sign(target) !== Math.sign(p.vx) ? 5400 : 2700;
 			else acc = want === 0 ? 520 : 2000;
 			if (p.wallLock > 0 && want === p.wall) acc *= 0.2;
-			// a sprint jump keeps its speed in the air
-			if (!p.onGround && wasSprint && Math.abs(p.vx) > Math.abs(target) && Math.sign(p.vx) === want) acc = 0;
+			// a sprint jump (or a Dash Jump) keeps its speed in the air
+			if (!p.onGround && (wasSprint || p.longT > 0) && Math.abs(p.vx) > Math.abs(target) && (Math.sign(p.vx) === want || (p.longT > 0 && want === 0))) acc = 0;
 			if (!sliding) p.vx += Math.max(-acc * dt, Math.min(acc * dt, target - p.vx));
 			if (p.buffer > 0) {
 				if (p.onGround || p.coyote > 0) {
@@ -1301,15 +1344,19 @@ export class Mayhem {
 					p.coyote = 0;
 					p.jumps = 1;
 					p.buffer = 0;
+					this.#flowAdd(p, 'jump');
 					this.events.push({ t: 'jump', n: 1 });
 					for (let i = 0; i < 5; i++) this.parts.push({ x: p.x + (this.r() - 0.5) * 16, y: p.y, vx: (this.r() - 0.5) * 140, vy: -this.r() * 40, life: 0.35, max: 0.35, kind: 'smoke', r: 2.5 });
-				} else if (p.wall) {
+				} else if (p.wall && this.#canWallJump(p)) {
 					p.vy = -P_JUMP * 0.92;
-					p.vx = -p.wall * 360;
+					p.vx = -p.wall * 360 * flow;
 					p.jumps = 1;
 					p.airDash = 0;
 					p.buffer = 0;
 					p.wallLock = 0.16;
+					p.lastWall = p.wall;
+					p.longT = 0;
+					this.#flowAdd(p, 'wall');
 					this.events.push({ t: 'wall' });
 					for (let i = 0; i < 6; i++) this.parts.push({ x: p.x + p.wall * 10, y: p.y - 30 - this.r() * 40, vx: -p.wall * this.r() * 160, vy: (this.r() - 0.5) * 120, life: 0.3, max: 0.3, kind: 'debris', r: 1.6 });
 				} else if (p.jumps < maxJumps) {
@@ -1317,6 +1364,7 @@ export class Mayhem {
 					p.vy = -P_JUMP * 0.86;
 					p.buffer = 0;
 					if (want) p.vx = want * Math.max(Math.abs(p.vx), speed);
+					this.#flowAdd(p, 'air');
 					this.events.push({ t: 'jump', n: p.jumps });
 					this.parts.push({ x: p.x, y: p.y + 2, vx: 0, vy: 0, life: 0.32, max: 0.32, kind: 'ring', r: 10 });
 					for (let i = 0; i < 6; i++) this.parts.push({ x: p.x, y: p.y, vx: (this.r() - 0.5) * 180, vy: 40 + this.r() * 80, life: 0.4, max: 0.4, kind: 'smoke', r: 3 });
@@ -1330,19 +1378,27 @@ export class Mayhem {
 					p.slam = true;
 					p.vy = 1150;
 					p.vx *= 0.25;
+					p.longT = 0;
+					this.#flowAdd(p, 'slam');
 				}
 			}
-			if (press('dash') && p.dashCool <= 0 && (p.onGround || p.airDash < maxAir)) {
+			// Dash (a skill): stamina, a cooldown, one in the air (two with Air Dash)
+			if (press('dash') && this.skills.has('dash') && p.dashCool <= 0 && (p.onGround || p.airDash < maxAir) && this.#spend(STAM.dash)) {
 				p.dashT = DASH_T;
 				p.dashCool = this.skills.has('airdash') ? 0.42 : 0.65;
 				p.dashDir = (want || p.facing) as 1 | -1;
 				p.dashHit = [];
 				p.slam = false;
-				if (!p.onGround) p.airDash++;
+				p.longT = 0;
+				if (!p.onGround) {
+					p.airDash++;
+					this.#flowAdd(p, 'dash');
+				}
 				p.safeT = Math.max(p.safeT, DASH_T + 0.06);
 				this.events.push({ t: 'dash' });
 			}
 		}
+		this.#stompAndKick(p);
 		p.cool -= dt;
 		// PPSh-41: holding the trigger spins it up, letting go cools it down
 		const spinning = !!g && perkOf(p.held?.id) === 'spin' && inp.fire && (p.held?.ammo ?? 0) > 0 && !p.sprint && p.ready <= 0;
@@ -1386,7 +1442,7 @@ export class Mayhem {
 				if (press('fire') && p.cool <= 0) this.#slash(p, g);
 			} else if (p.held.ammo > 0) {
 				// an auto gun fires once it's up if fire is held; a single-shot gun needs a fresh click once it's up
-				if (armed && (g.auto ? inp.fire : press('fire')) && p.cool <= 0) this.#shoot(p, g, this.skills.has('aim') ? 1.2 : 1, steady * (this.carry ? 1.7 : 1));
+				if (armed && (g.auto ? inp.fire : press('fire')) && p.cool <= 0) this.#shoot(p, g, (this.skills.has('aim') ? 1.2 : 1) * (!p.onGround && this.skills.has('airace') ? 1.25 : 1), steady * (this.carry ? 1.7 : 1));
 			} else if (press('fire') && armed) {
 				this.events.push({ t: 'empty' });
 				this.#throw(p);
@@ -1489,6 +1545,75 @@ export class Mayhem {
 		return this.plats.some((pl) => Math.abs(f.y - pl.y) < 1 && f.x > pl.x - 4 && f.x < pl.x + pl.w + 4);
 	}
 
+	/** Flow State's speed bonus right now (1 = none) */
+	get flowMult() {
+		if (!this.skills.has('flow')) return 1;
+		return 1 + FLOW_STEP * Math.min(FLOW_MAX, Math.max(0, this.player.flowMoves.length - 1));
+	}
+	/** the stamina bar's size (Marathon: half as much again) */
+	get staminaMax() {
+		return STAMINA_MAX * (this.skills.has('marathon') ? 1.5 : 1);
+	}
+	/** throwing knives you start with and the most you carry (Knife Belt: 2 more of each) */
+	get knivesStart() {
+		return KNIVES_START + (this.skills.has('knives') ? 2 : 0);
+	}
+	get knivesMax() {
+		return KNIVES_MAX + (this.skills.has('knives') ? 2 : 0);
+	}
+
+	/** Wall Jump is a skill, and the same wall side can't be kicked off twice in a row (bounce between two walls) */
+	#canWallJump(p: Fighter) {
+		return this.skills.has('wall') && p.wall !== 0 && p.wall !== p.lastWall;
+	}
+
+	/** Flow State: a move joins the chain when it differs from the one before (the same move twice doesn't count) */
+	#flowAdd(p: Fighter, move: string) {
+		if (!this.skills.has('flow')) return;
+		if (p.flowMoves[p.flowMoves.length - 1] === move) return;
+		p.flowMoves.push(move);
+		p.flowT = FLOW_LINGER;
+		const n = Math.min(FLOW_MAX, p.flowMoves.length - 1);
+		if (n >= 2 && p.flowMoves.length - 1 <= FLOW_MAX) this.popups.push({ x: p.x, y: p.y - 112, text: `FLOW ×${n}`, t: 0, tone: 'combo' });
+	}
+
+	/** Head Stomp (landing on someone's head) and Slide Kick (sliding into their legs) */
+	#stompAndKick(p: Fighter) {
+		if (p.slideT <= 0) p.kicked = [];
+		const stomp = this.skills.has('stomp') && !p.onGround && p.vy > 200 && p.dashT <= 0;
+		const kick = this.skills.has('slidekick') && p.slideT > 0;
+		if (!stomp && !kick) return;
+		for (const e of this.enemies) {
+			if (e.hp <= 0) continue;
+			const head = e.y - BODY.top * e.scale;
+			if (stomp && Math.abs(e.x - p.x) < BODY.half * e.scale + 10 && p.y > head - 8 && p.y < head + 26) {
+				p.vy = -P_JUMP * 0.8;
+				p.jumps = Math.max(1, p.jumps - 1);
+				p.slam = false;
+				e.stun = Math.max(e.stun, 0.9);
+				e.asleep = false;
+				this.shake = Math.max(this.shake, 6);
+				this.popups.push({ x: e.x, y: head - 24, text: 'STOMP!', t: 0, tone: 'combo' });
+				this.events.push({ t: 'tackle' });
+				for (let i = 0; i < 8; i++) this.parts.push({ x: e.x, y: head, vx: (this.r() - 0.5) * 260, vy: -this.r() * 200, life: 0.4, max: 0.4, kind: 'debris', r: 1.6 });
+				this.#flowAdd(p, 'stomp');
+				this.#damage(e, e.kind === 'jugg' ? 40 : 80, false, p, 0, 200);
+				return;
+			}
+			if (kick && !p.kicked.includes(e.uid) && Math.abs(e.x - p.x) < BODY.half * e.scale + 20 && Math.abs(e.y - p.y) < 30) {
+				p.kicked.push(e.uid);
+				e.stun = Math.max(e.stun, e.kind === 'jugg' ? 0.5 : 1.1);
+				e.asleep = false;
+				e.vx = p.slideDir * 120;
+				e.vy = -260;
+				this.shake = Math.max(this.shake, 4);
+				this.popups.push({ x: e.x, y: e.y - 100 * e.scale, text: 'SWEPT!', t: 0, tone: 'combo' });
+				this.events.push({ t: 'tackle' });
+				this.#damage(e, e.kind === 'jugg' ? 20 : 40, false, p, p.slideDir * 120, -260);
+			}
+		}
+	}
+
 	/** pay stamina for a move; not enough = the bar flashes and nothing happens */
 	#spend(n: number) {
 		if (this.stamina < n) {
@@ -1496,7 +1621,7 @@ export class Mayhem {
 			return false;
 		}
 		this.stamina -= n;
-		this.#stamRest = STAM.wait;
+		this.#stamRest = STAM.wait * (this.skills.has('breath') ? 0.5 : 1);
 		return true;
 	}
 
@@ -1651,8 +1776,9 @@ export class Mayhem {
 	#throw(f: Fighter) {
 		if (!f.held) return;
 		const m = this.muzzle(f);
-		const sp = 980;
-		this.bullets.push({ x: m.x, y: m.y, vx: Math.cos(f.aim) * sp + f.vx * 0.3, vy: Math.sin(f.aim) * sp - 120, dmg: 45, mine: f.player, life: 1.6, pierce: 0, hit: [], kind: 'thrown', gun: f.held, spin: 18 * f.facing, from: f.uid });
+		const quick = f.player && this.skills.has('quickthrow');
+		const sp = quick ? 1350 : 980;
+		this.bullets.push({ x: m.x, y: m.y, vx: Math.cos(f.aim) * sp + f.vx * 0.3, vy: Math.sin(f.aim) * sp - (quick ? 80 : 120), dmg: quick ? 70 : 45, mine: f.player, life: 1.6, pierce: 0, hit: [], kind: 'thrown', gun: f.held, spin: 18 * f.facing, from: f.uid });
 		f.held = null;
 		f.cool = 0.25;
 		this.events.push({ t: 'throw' });
@@ -2160,6 +2286,11 @@ export class Mayhem {
 			if (held && Math.abs(f.vy) < 130 && !f.slam) k = 0.5; // a little hang at the top
 			if (f.slam) k = 2.4;
 			f.vy = Math.min(f.slam ? 1600 : 1000, f.vy + P_GRAV * k * dt);
+			// Holk Glide: out of air jumps, holding jump while falling drifts you down slowly
+			if (this.skills.has('glide') && this.#held && !f.slam && !f.onGround && f.vy > GLIDE_V && f.jumps >= this.#maxJumps && f.stance !== 'dive') {
+				f.vy = GLIDE_V;
+				if (this.r() < 0.35) this.parts.push({ x: f.x + (this.r() - 0.5) * 30, y: f.y - 4, vx: (this.r() - 0.5) * 40, vy: 30, life: 0.6, max: 0.6, kind: 'smoke', r: 3 + this.r() * 3 });
+			}
 			// sliding down a wall you push into
 			if (f.wall && !f.onGround && f.vy > 170 && this.#want === f.wall) {
 				f.vy = 170;
@@ -2490,8 +2621,10 @@ export class Mayhem {
 	#damage(f: Fighter, dmg: number, head: boolean, by: Fighter | null, kx: number, ky: number) {
 		if (f.hp <= 0) return;
 		if (f.player && (f.safeT > 0 || this.complete)) return;
+		// Thick Skull: headshots on you are body hits; Ketchup Armor: 15 % less
+		if (f.player && head && this.skills.has('skull')) head = false;
 		const mult = head ? (by?.player && this.skills.has('head') ? 2.5 : 2) : 1;
-		let real = dmg * mult;
+		let real = dmg * mult * (f.player && this.skills.has('armor') ? 0.85 : 1);
 		f.hurt = 0.12;
 		const hx = f.x;
 		const hy = f.y - (head ? BODY.head : 44) * f.scale;
@@ -2543,6 +2676,11 @@ export class Mayhem {
 		this.events.push({ t: 'kill', head });
 		this.#fillMadness(f, head, !!label);
 		if (!this.level.sim) this.#dropCash(f, head, !!label);
+		// Executioner: takedowns, knife kills and tackles heal
+		if (label && this.skills.has('exec') && this.player.hp > 0 && this.player.hp < this.player.maxHp) {
+			this.player.hp = Math.min(this.player.maxHp, this.player.hp + 25);
+			this.popups.push({ x: this.player.x, y: this.player.y - 110, text: '+25 HP', t: 0, tone: 'heal' });
+		}
 		this.kit.onKill(f);
 		if (this.r() < (f.kind === 'jugg' ? 1 : 0.12)) this.pickups.push({ uid: this.uid++, x: f.x, y: f.y - 40, vx: 0, vy: -300, gun: null, heal: f.kind === 'jugg' ? 60 : 30, life: 20, spin: 0, onGround: false });
 	}
@@ -2628,7 +2766,7 @@ export class Mayhem {
 	/** a killed enemy spills cash: 1–3 bundles (5 from a juggernaut), more for headshots and takedowns / knife kills */
 	#dropCash(f: Fighter, head: boolean, silent: boolean) {
 		const [lo, hi] = CASH[f.kind as EnemyKind] ?? CASH.random;
-		const total = Math.round((lo + this.r() * (hi - lo)) * (head ? 1.5 : 1) * (silent ? 2 : 1));
+		const total = Math.round((lo + this.r() * (hi - lo)) * (head ? 1.5 : 1) * (silent ? 2 : 1) * (this.skills.has('scav') ? 1.3 : 1));
 		const n = Math.min(f.kind === 'jugg' ? 5 : 3, Math.max(1, Math.round(total / 15)));
 		let left = total;
 		for (let i = 0; i < n; i++) {
@@ -2642,7 +2780,7 @@ export class Mayhem {
 		f.hp = 0;
 		if (f.held && !f.player) {
 			const g = this.statsOf(f.held);
-			const ammo = g.kind === 'melee' ? 0 : Math.max(1, Math.round(g.mag * (0.4 + this.r() * 0.6) * (this.skills.has('mags') ? 1.5 : 1)));
+			const ammo = g.kind === 'melee' ? 0 : Math.max(1, Math.round(g.mag * (0.4 + this.r() * 0.6) * (this.skills.has('mags') ? 1.5 : 1) * (this.skills.has('scav') ? 1.4 : 1)));
 			this.#dropGun(f, f.held.own ? { id: f.held.id, ammo, own: 1 } : { id: f.held.id, ammo }, kx * 0.2);
 			f.held = null;
 		}
@@ -2753,7 +2891,11 @@ export class Mayhem {
 					b.vy = -Math.abs(b.vy) * 0.35;
 					b.vx *= 0.55;
 				}
-				if (b.life <= 0) this.#boom(b.x, b.y, true, 1);
+				if (b.life <= 0) {
+					this.#boom(b.x, b.y, true, 1);
+					// Cluster Frags: three small blasts around it
+					if (b.mine && this.skills.has('cluster')) for (let i = 0; i < 3; i++) this.#boom(b.x + (i - 1) * 70, b.y - 10 - this.r() * 30, true, 0.5);
+				}
 				continue;
 			}
 			// switches and barrels take bullets
@@ -2821,7 +2963,7 @@ export class Mayhem {
 				let kx = (b.vx / sp) * (b.kind === 'thrown' ? 360 : Math.min(260, b.dmg * 3));
 				let ky = -200;
 				if (b.kind === 'thrown') {
-					f.stun = 0.9;
+					f.stun = b.mine && this.skills.has('quickthrow') ? 1.4 : 0.9;
 					f.vx += kx;
 					f.vy = -300;
 				}
@@ -2921,11 +3063,11 @@ export class Mayhem {
 				}
 				if (k.y > H + 100) k.life = 0;
 			}
-			if (k.knife && p.hp > 0 && this.knives < KNIVES_MAX && Math.abs(k.x - p.x) < 26 && k.y > p.y - BODY.top - 14 && k.y < p.y + 12) {
+			if (k.knife && p.hp > 0 && this.knives < this.knivesMax && Math.abs(k.x - p.x) < 26 && k.y > p.y - BODY.top - 14 && k.y < p.y + 12) {
 				this.knives++;
 				k.life = 0;
 				this.events.push({ t: 'pickup', id: null });
-				this.popups.push({ x: p.x, y: p.y - 110, text: `KNIFE ${this.knives}/${KNIVES_MAX}`, t: 0, tone: 'gun' });
+				this.popups.push({ x: p.x, y: p.y - 110, text: `KNIFE ${this.knives}/${this.knivesMax}`, t: 0, tone: 'gun' });
 				continue;
 			}
 			if (k.cash && p.hp > 0) {
@@ -2943,8 +3085,9 @@ export class Mayhem {
 				if (d < CASH_PULL && k.onGround && Math.abs(dy) < 60) k.x += (dx / d) * 280 * dt;
 			}
 			if (k.heal > 0 && p.hp > 0 && Math.hypot(k.x - p.x, k.y - (p.y - 20)) < 40 && p.hp < p.maxHp) {
-				p.hp = Math.min(p.maxHp, p.hp + k.heal);
-				this.popups.push({ x: p.x, y: p.y - 110, text: `+${k.heal} HP`, t: 0, tone: 'heal' });
+				const heal = k.heal * (this.skills.has('burger') ? 2 : 1);
+				p.hp = Math.min(p.maxHp, p.hp + heal);
+				this.popups.push({ x: p.x, y: p.y - 110, text: `+${heal} HP`, t: 0, tone: 'heal' });
 				this.events.push({ t: 'pickup', id: null });
 				k.life = 0;
 			}
