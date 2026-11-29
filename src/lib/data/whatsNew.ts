@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-gadgets',
+		date: '2026-11-29',
+		kind: 'new',
+		title: 'Madness: 9 crazy gadgets',
+		text: 'Glowing crates in every level: Rocket Boots, Tesla Glove, Disco Bomb, Black Hole, Burger Bazooka, a Rubber Chicken and more. T uses them.',
+		tab: 'madness'
+	},
+	{
 		id: 'choose-skins',
 		date: '2026-11-29',
 		kind: 'new',

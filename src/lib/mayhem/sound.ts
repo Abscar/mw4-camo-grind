@@ -17,6 +17,7 @@
  */
 import type { GameEvent } from './engine.ts';
 import type { GunKind } from './guns.ts';
+import type { GadgetSound } from './gadgets.ts';
 import pistolWav from '#lib/assets/mayhem/pistol.wav';
 import smgWav from '#lib/assets/mayhem/smg.wav';
 import arWav from '#lib/assets/mayhem/ar.wav';
@@ -261,6 +262,64 @@ export class MayhemSound {
 		this.#layer({ n: 'tone', wave, f: from, to, len, vol, at });
 	}
 
+	/** the gadgets' sounds (gadgets.ts), all synthesised */
+	#gadget(k: GadgetSound) {
+		switch (k) {
+			case 'get':
+				// a bright little power-up arpeggio
+				[523, 659, 784, 1047].forEach((f, i) => this.#tone(f, f, 0.09, 0.12, 'square', i * 0.06));
+				break;
+			case 'use':
+				this.#burst(900, 1.5, 0.16, 0.16, 'bandpass', 2600);
+				this.#tone(300, 600, 0.12, 0.1, 'triangle');
+				break;
+			case 'whoosh':
+				this.#burst(500, 1.2, 0.3, 0.22, 'bandpass', 3800);
+				break;
+			case 'catch':
+				this.#tone(1400, 1800, 0.08, 0.14, 'triangle');
+				this.#burst(3000, 3, 0.05, 0.12, 'highpass');
+				break;
+			case 'zap':
+				// crackling electricity: buzzing saw + bright noise
+				this.#tone(140, 90, 0.28, 0.2, 'sawtooth');
+				this.#tone(1900, 600, 0.2, 0.08, 'square');
+				this.#burst(4500, 0.7, 0.25, 0.3, 'highpass');
+				break;
+			case 'beat':
+				// four-on-the-floor: a kick, a hi-hat, and a little bass note that walks
+				if (!this.#ok('beat', 0.3)) return;
+				this.#tone(150, 45, 0.18, 0.5);
+				this.#burst(8000, 1, 0.04, 0.12, 'highpass');
+				this.#tone([110, 110, 165, 147][Math.floor(Math.random() * 4)], 100, 0.2, 0.1, 'square', 0.21);
+				break;
+			case 'squawk':
+				if (!this.#ok('squawk', 0.25)) return;
+				this.#tone(900, 1500, 0.08, 0.16, 'sawtooth');
+				this.#tone(1500, 700, 0.14, 0.14, 'sawtooth', 0.08);
+				break;
+			case 'bawk':
+				this.#tone(1200, 400, 0.4, 0.2, 'sawtooth');
+				break;
+			case 'boing':
+				if (!this.#ok('boing', 0.08)) return;
+				this.#tone(180, 520, 0.16, 0.2, 'sine');
+				break;
+			case 'suck':
+				if (!this.#ok('suck', 0.3)) return;
+				this.#tone(60, 220, 0.5, 0.3, 'sawtooth');
+				this.#burst(300, 1, 0.5, 0.2, 'lowpass', 1400);
+				break;
+			case 'puff':
+				this.#burst(900, 0.6, 0.6, 0.3, 'lowpass', 300);
+				break;
+			case 'thrust':
+				this.#burst(260, 0.7, 0.14, 0.16, 'lowpass');
+				this.#burst(1800, 0.8, 0.08, 0.05, 'bandpass');
+				break;
+		}
+	}
+
 	play(e: GameEvent) {
 		if (this.muted || !this.#ctx || this.#ctx.state !== 'running') return;
 		switch (e.t) {
@@ -414,6 +473,9 @@ export class MayhemSound {
 			case 'winded':
 				// out of breath: a short low puff
 				this.#burst(700, 0.8, 0.3, 0.1, 'bandpass', 400);
+				break;
+			case 'gadget':
+				this.#gadget(e.k);
 				break;
 			case 'slam':
 				this.#burst(160, 0.5, e.big ? 0.8 : 0.5, e.big ? 0.75 : 0.55, 'lowpass');

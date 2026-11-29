@@ -31,6 +31,7 @@ import { CEIL, FLOOR, LEVEL_BY_ID, LEVELS, type Block, type KeyColour, type Leve
 import { makeRag, pushRag, ragCenter, ragHit, stepRag, type Rag } from './ragdoll.ts';
 import type { SkillId } from './skills.ts';
 import { BOLT_DMG, BOLT_JUMPS, BOLT_R, BOUNCES, BURGER_DMG, BURGER_EVERY, BURGER_HEAL, BURGER_KEEP, BURGERS, BURN_DPS, BURN_SPREAD, BURN_T, CANNON_KICK, DICE_EVERY, DICE_FACES, FIREWORK_COLOURS, FIREWORK_FAN, FIREWORK_N, FIREWORK_T, FIVE_EVERY, FIVE_FAN, PERK_CALL, SPIN_DOWN, SPIN_UP, fanAngles, perkOf, spinRate, zigzag, type PerkId } from './perks.ts';
+import { Gadgets, type GadgetId, type GadgetSound } from './gadgets.ts';
 
 export { FLOOR, CEIL };
 /** the background tile width (render.ts repeats the arena picture every W) */
@@ -203,6 +204,10 @@ export interface Fighter {
 	tackled: boolean;
 	/** set alight by the .50 GS: seconds left (they run around in a panic) */
 	burn?: number;
+	/** gadgets (gadgets.ts): dancing to a Disco Bomb, baked in a Holk Cloud, sucked into a Black Hole (seconds left) */
+	dance?: number;
+	baked?: number;
+	pull?: number;
 }
 
 /** how a fighter's body sits: how far it sinks and how much it tips round the hip (+ = forward). The painter draws the same. */
@@ -272,6 +277,9 @@ export interface Pickup {
 	ang?: number;
 	/** loot cash from a killed enemy (walk over it; it slides to you when close) */
 	cash?: number;
+	/** a gadget crate (gadgets.ts); `uses` = what a dropped one still holds */
+	gadget?: GadgetId;
+	uses?: number;
 }
 
 export interface Corpse {
@@ -417,6 +425,7 @@ export type GameEvent =
 	| { t: 'grab' }
 	| { t: 'shield' }
 	| { t: 'winded' }
+	| { t: 'gadget'; k: GadgetSound }
 	| { t: 'slam'; big: boolean }
 	| { t: 'jump'; n: number }
 	| { t: 'wall' }
@@ -438,6 +447,7 @@ export interface Input {
 	dash: boolean;
 	nade: boolean;
 	knife: boolean;
+	gadget: boolean;
 	sprint: boolean;
 	slide: boolean;
 	dive: boolean;
@@ -445,7 +455,7 @@ export interface Input {
 	aimY: number;
 }
 
-export const NO_INPUT: Input = { left: false, right: false, jump: false, down: false, fire: false, pick: false, throw: false, holk: false, dash: false, nade: false, knife: false, sprint: false, slide: false, dive: false, aimX: W, aimY: FLOOR - 60 };
+export const NO_INPUT: Input = { left: false, right: false, jump: false, down: false, fire: false, pick: false, throw: false, holk: false, dash: false, nade: false, knife: false, gadget: false, sprint: false, slide: false, dive: false, aimX: W, aimY: FLOOR - 60 };
 
 /** A small seeded random (mulberry32), so tests can replay a run. */
 export function rng(seed: number) {
@@ -592,9 +602,12 @@ export class Mayhem {
 	#want = 0;
 	#startGun: string;
 	#kit: GunStats | null;
+	/** the crazy toys (gadgets.ts): one slot, rocket boots fuel, their projectiles and fields */
+	kit: Gadgets;
 
 	constructor(levelId: string = LEVELS[0].id, start: string = STARTER, skills: Iterable<SkillId> = [], seed = Date.now(), kit: GunStats | null = null) {
 		this.r = rng(seed);
+		this.kit = new Gadgets(this, seed);
 		this.level = LEVEL_BY_ID.get(levelId) ?? LEVELS[0];
 		const L = this.level;
 		this.w = L.w;
@@ -633,7 +646,37 @@ export class Mayhem {
 		for (const b of L.burgers) this.pickups.push({ uid: this.uid++, x: b.x, y: (b.y ?? FLOOR) - 6, vx: 0, vy: 0, gun: null, heal: 35, life: 1e9, spin: 0, onGround: true });
 		this.cam.x = Math.max(0, Math.min(this.w - VW, L.start - VW / 3));
 		this.cam.y = Math.max(this.top, Math.min(H - VH, sy - 60 - VH * 0.55));
+		this.kit.place();
 		this.popups.push({ x: 0, y: 0, text: L.name.toUpperCase(), t: 0, tone: 'wave', screen: true });
+	}
+
+	// --- for gadgets.ts ---
+	/** the next kill's popup label (TAKEDOWN …) */
+	set label(v: string) {
+		this.#label = v;
+	}
+	/** damage from the player (a kill scores like any other) */
+	hurtBy(f: Fighter, dmg: number, head: boolean, kx: number, ky: number) {
+		this.#damage(f, dmg, head, this.player, kx, ky);
+		this.#label = '';
+	}
+	/** an explosion of the player's */
+	blast(x: number, y: number, size = 1) {
+		this.#boom(x, y, true, size);
+	}
+	groundAt(x: number) {
+		return this.#onGroundAt(x);
+	}
+	noise(x: number, y: number, r: number) {
+		this.#noise(x, y, r);
+	}
+	/** a throwing knife at an angle, not taken from your own knives (the Knife Bundle) */
+	knifeAt(ang: number) {
+		const f = this.player;
+		const s = this.#shoulder(f);
+		const sp = 820;
+		this.bullets.push({ x: s.x + Math.cos(ang) * 14, y: s.y + Math.sin(ang) * 14, vx: Math.cos(ang) * sp + f.vx * 0.2, vy: Math.sin(ang) * sp - 40, dmg: 70, mine: true, life: 2, pierce: 0, hit: [], kind: 'knife', spin: 22 * f.facing, from: f.uid });
+		this.events.push({ t: 'knife' });
 	}
 
 	#mag(g: GunStats) {
@@ -860,6 +903,7 @@ export class Mayhem {
 		this.#crates(wdt);
 		this.#puzzles(dt);
 		this.#world(wdt, pdt);
+		this.kit.world(wdt);
 		this.#camera(dt, inp);
 
 		if (this.comboT > 0) {
@@ -894,6 +938,7 @@ export class Mayhem {
 		this.holk = Math.max(this.holk, 40);
 		this.stamina = STAMINA_MAX;
 		this.winded = false;
+		this.kit.reset();
 		this.events.push({ t: 'respawn' });
 	}
 
@@ -1164,8 +1209,12 @@ export class Mayhem {
 
 		if (press('knife') && this.knives > 0 && p.cool <= 0.1 && armed) this.#throwKnife(p);
 
+		// gadgets: boots, crates, the gadget key (a crate swap uses up the pick key)
+		const ate = this.kit.step(dt, inp, press, armed);
 		// pick up / swap / use a switch
-		if (press('pick')) {
+		if (ate) {
+			// the pick key swapped a gadget
+		} else if (press('pick')) {
 			if (this.carry) this.#dropBody(false);
 			else if (!this.#useSwitch()) {
 				const gt = this.#grabTarget();
@@ -1616,6 +1665,7 @@ export class Mayhem {
 		e.cool -= dt;
 		e.think -= dt;
 		e.laserCool -= dt;
+		if (this.kit.daze(e, dt)) return;
 		const pAlive = p.hp > 0 && !this.complete;
 		// unaware: patrol, and only notice the player in front of them (or right behind, running)
 		if (e.asleep) {
@@ -1636,9 +1686,11 @@ export class Mayhem {
 			if (e.asleep) return;
 		}
 		e.react -= dt;
-		const tx = p.x;
+		// a rubber chicken close by: they go for it instead
+		const lure = this.kit.lure(e);
+		const tx = lure ? lure.x : p.x;
 		// they aim at a crouching player's lowered chest, at a body lying flat; a slide or a dive is too quick, they still aim where you stood
-		const ty = p.stance === 'prone' ? bodyPoint(p, 0, -40).y : p.y - BODY.shoulder * (p.stance === 'crouch' ? LOW.crouch : 1) + 6;
+		const ty = lure ? lure.y : p.stance === 'prone' ? bodyPoint(p, 0, -40).y : p.y - BODY.shoulder * (p.stance === 'crouch' ? LOW.crouch : 1) + 6;
 		const dx = tx - e.x;
 		const dist = Math.abs(dx);
 		e.facing = dx < 0 ? -1 : 1;
@@ -2330,6 +2382,7 @@ export class Mayhem {
 		if (this.combo >= 2) this.popups.push({ x: f.x, y: f.y - 124 * f.scale, text: `×${mult} COMBO`, t: 0, tone: 'combo' });
 		this.events.push({ t: 'kill', head });
 		this.#dropCash(f, head, !!label);
+		this.kit.onKill(f);
 		if (this.r() < (f.kind === 'jugg' ? 1 : 0.12)) this.pickups.push({ uid: this.uid++, x: f.x, y: f.y - 40, vx: 0, vy: -300, gun: null, heal: f.kind === 'jugg' ? 60 : 30, life: 20, spin: 0, onGround: false });
 	}
 

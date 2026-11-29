@@ -20,6 +20,7 @@
 import { bodyOf, CEIL, FLOOR, H, PAD_W, SPIKE_H, VH, VW, W, type Arena, type Corpse, type Fighter, type Mayhem, type Platform } from './engine.ts';
 import { gunOf, type GunKind } from './guns.ts';
 import { perkOf } from './perks.ts';
+import { danceAround, drawClouds, drawCrate, drawFieldsBack, drawGadgetHud, drawGadgetsFront } from './gadgetArt.ts';
 import { contactShadow, gunPaint, LOOKS, paintFigure, paintRagdoll, RIG, type GunPic, type Pose } from './painter.ts';
 
 type Ctx = CanvasRenderingContext2D;
@@ -1018,6 +1019,8 @@ export interface View {
 	/** key labels for the body hints ("E: GRAB", "Q: THROW"); touch shows the button names */
 	grabKey?: string;
 	throwKey?: string;
+	/** the gadget key's label for the gadget readout (T, or GADGET on touch) */
+	gadgetKey?: string;
 }
 
 export function render(c: Ctx, g: Mayhem, v: View) {
@@ -1092,6 +1095,10 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 		c.restore();
 	}
 
+	// gadget crates (gadgets.ts): the name when you're close, the swap key when yours is different
+	for (const k of g.pickups)
+		if (k.gadget && k.life > 0 && inView(k.x - 30, k.x + 30)) drawCrate(c, k, g.t, Math.abs(k.x - g.player.x) < 70 && Math.abs(k.y - g.player.y) < 110, g.kit.near === k ? (v.grabKey ?? 'E') : null);
+
 	// a camper's laser while they line up a shot
 	for (const e of g.enemies) {
 		if (e.charge <= 0) continue;
@@ -1115,7 +1122,8 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 		const gy = groundUnder(f.x, f.y);
 		if (gy < H && gy - f.y < 400) contactShadow(c, f.x, gy, f.scale, gy - f.y);
 	}
-	for (const e of g.enemies) drawEnemy(c, e, g.t);
+	drawFieldsBack(c, g.kit, g.t);
+	for (const e of g.enemies) danceAround(c, e, g.t, () => drawEnemy(c, e, g.t));
 	for (const e of g.enemies) if (e.burn && inView(e.x - 30, e.x + 30)) onFire(c, e, g.t);
 	if (g.player.hp > 0) drawPlayer(c, g.player, v.op, g.t, v.gun ?? null);
 	// a secret gun lying on the floor twinkles now and then
@@ -1136,6 +1144,7 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 			c.restore();
 		} else if (perk === 'gold' && g.player.held.ammo === 1) twinkle(c, m.x - Math.cos(g.player.aim) * 14, m.y - Math.sin(g.player.aim) * 14, g.t * 1.6, '#ffd84a');
 	}
+	drawClouds(c, g.kit, g.t);
 
 	if (g.flood < Infinity && g.flood < cy + VH + 40) sludge(c, g.flood, cx - 20, cx + VW + 20, g.t);
 
@@ -1272,6 +1281,8 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 			c.restore();
 		}
 	}
+
+	drawGadgetsFront(c, g, g.t);
 
 	for (const q of g.parts) {
 		const k = Math.max(0, q.life / q.max);
@@ -1438,4 +1449,5 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 		c.restore();
 	}
 	for (const u of g.popups) if (u.screen) text(u, VW / 2, u.tone === 'wave' ? 120 : 160);
+	drawGadgetHud(c, g.kit, VW, VH, v.gadgetKey ?? 'T', g.t);
 }

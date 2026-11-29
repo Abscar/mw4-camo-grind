@@ -115,6 +115,7 @@ export const mayhemText = {
 		['Q', 'throw your gun · throw the body you carry (it bowls enemies over)'],
 		['C', 'dash (on the ground and in the air)'],
 		['G', 'grenade (skill)'],
+		['T', 'gadget: the crazy toys in the glowing crates (walk over one to take it, E swaps) · Rocket Boots: hold jump in the air to fly'],
 		['V / X', 'Holk Time (slow motion)'],
 		['Esc', 'pause']
 	] as [string, string][],
@@ -131,7 +132,7 @@ export const mayhemText = {
 		kills: (n: number, total: number) => `${n}/${total} kills`,
 		cp: (n: number, total: number) => `checkpoint ${n}/${total}`
 	},
-	touch: { left: 'Run left', right: 'Run right', jump: 'Jump', down: 'Crouch, drop down, or slide while running', sprint: 'Sprint on or off', dive: 'Dive', pick: 'Pick up, grab a body or use', throw: 'Throw a gun or a body', holk: 'Holk Time', dash: 'Dash', nade: 'Grenade', knife: 'Throwing knife' },
+	touch: { left: 'Run left', right: 'Run right', jump: 'Jump', down: 'Crouch, drop down, or slide while running', sprint: 'Sprint on or off', dive: 'Dive', pick: 'Pick up, grab a body or use', throw: 'Throw a gun or a body', holk: 'Holk Time', dash: 'Dash', nade: 'Grenade', knife: 'Throwing knife', gadget: 'Use your gadget' },
 	done: {
 		kicker: (n: string) => `Level ${n}`,
 		title: 'LEVEL CLEARED',

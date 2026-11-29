@@ -6,7 +6,7 @@
  */
 import type { Input } from './engine.ts';
 
-export type Action = 'left' | 'right' | 'jump' | 'down' | 'slide' | 'sprint' | 'dive' | 'pick' | 'throw' | 'knife' | 'dash' | 'nade' | 'holk' | 'pause';
+export type Action = 'left' | 'right' | 'jump' | 'down' | 'slide' | 'sprint' | 'dive' | 'pick' | 'throw' | 'knife' | 'gadget' | 'dash' | 'nade' | 'holk' | 'pause';
 export const ACTIONS: { a: Action; name: string }[] = [
 	{ a: 'left', name: 'Run left' },
 	{ a: 'right', name: 'Run right' },
@@ -20,6 +20,7 @@ export const ACTIONS: { a: Action; name: string }[] = [
 	{ a: 'throw', name: 'Throw gun / body' },
 	{ a: 'knife', name: 'Throwing knife' },
 	{ a: 'nade', name: 'Grenade' },
+	{ a: 'gadget', name: 'Gadget (the crazy stuff in the glowing crates)' },
 	{ a: 'holk', name: 'Holk Time' },
 	{ a: 'pause', name: 'Pause' }
 ];
@@ -37,6 +38,7 @@ export const DEFAULT_KEYS: Keys = {
 	throw: ['KeyQ', ''],
 	knife: ['KeyF', ''],
 	nade: ['KeyG', ''],
+	gadget: ['KeyT', ''],
 	holk: ['KeyV', 'KeyX'],
 	pause: ['KeyP', '']
 };

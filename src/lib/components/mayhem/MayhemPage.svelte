@@ -551,7 +551,7 @@
 		if (!game || !ctx || !canvas) return;
 		const g = game;
 		if (reduce || !settings.shake) g.shake = 0;
-		render(ctx, g, { op, scale: (cssW * dpr) / VW, pw: canvas.width, ph: canvas.height, gun: g.player.held ? gunPic(g.player.held.id) : null, grabKey: touchy ? 'PICK' : keyLabel(settings.keys.pick[0] || settings.keys.pick[1]), throwKey: touchy ? 'THROW' : keyLabel(settings.keys.throw[0] || settings.keys.throw[1]) });
+		render(ctx, g, { op, scale: (cssW * dpr) / VW, pw: canvas.width, ph: canvas.height, gun: g.player.held ? gunPic(g.player.held.id) : null, grabKey: touchy ? 'PICK' : keyLabel(settings.keys.pick[0] || settings.keys.pick[1]), throwKey: touchy ? 'THROW' : keyLabel(settings.keys.throw[0] || settings.keys.throw[1]), gadgetKey: touchy ? 'GADGET' : keyLabel(settings.keys.gadget[0] || settings.keys.gadget[1]) });
 		if (layerEl) layerEl.style.transform = `scale(${layerScale}) translate(${-g.cam.x}px, ${-g.cam.y}px)`;
 		const p = g.player;
 
@@ -657,7 +657,7 @@
 		if (screen !== 'play' || game?.over) return;
 		paused = on;
 		if (on) {
-			Object.assign(input, { left: false, right: false, jump: false, down: false, fire: false, pick: false, throw: false, holk: false, dash: false, nade: false, knife: false, sprint: false, dive: false });
+			Object.assign(input, { left: false, right: false, jump: false, down: false, fire: false, pick: false, throw: false, holk: false, dash: false, nade: false, knife: false, gadget: false, sprint: false, dive: false });
 			sprintOn = false;
 		}
 		else {
@@ -984,6 +984,7 @@
 							<button type="button" class="mh-tb sm" aria-label={M.touch.dash} {...hold('dash')}>DASH</button>
 						<button type="button" class="mh-tb sm dive" aria-label={M.touch.dive} {...hold('dive')}>DIVE</button>
 							<button type="button" class="mh-tb sm" aria-label={M.touch.knife} {...hold('knife')}>KNIFE</button>
+							<button type="button" class="mh-tb sm gadget" aria-label={M.touch.gadget} {...hold('gadget')}>GADGET</button>
 							{#if skillSet.has('frag')}<button type="button" class="mh-tb sm" aria-label={M.touch.nade} {...hold('nade')}>NADE</button>{/if}
 							<button type="button" class="mh-tb sm holk" aria-label={M.touch.holk} {...hold('holk')}>HOLK</button>
 						</div>
@@ -1768,6 +1769,10 @@
 	.mh-tb.holk {
 		border-color: var(--mh-lime);
 		color: var(--mh-lime);
+	}
+	.mh-tb.gadget {
+		border-color: #ff5cd0;
+		color: #ffb3ec;
 	}
 	.mh-tb:active {
 		background: rgba(157, 255, 46, 0.3);
