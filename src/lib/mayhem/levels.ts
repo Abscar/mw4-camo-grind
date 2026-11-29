@@ -10,6 +10,7 @@
 import type { EnemyKind } from './engine.ts';
 import type { GunKind } from './guns.ts';
 import type { CaveDef } from './caveMap.ts';
+import type { HomeDef } from './homeRun.ts';
 
 export const FLOOR = 500;
 export type Theme = 'office' | 'diner' | 'warehouse' | 'tower' | 'depths' | 'sim' | 'factory' | 'docks' | 'cave';
@@ -100,6 +101,8 @@ export interface Level {
 	sim?: true;
 	/** The Cave (caveMap.ts / cave.ts): one big connected cave with its own save instead of a level */
 	cave?: CaveDef;
+	/** Run Home (homeRun.ts): the parkour side job with the bag and the clock */
+	home?: HomeDef;
 }
 
 // ---------- helpers ----------

@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-run-home',
+		date: '2026-11-29',
+		kind: 'new',
+		title: 'Abscars Madness: Run Home',
+		text: 'New side job in the War room: run home from Becknish’s through the gardens before mum wakes up. Fences, dogs, rakes, flips. Keep the bag.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-specials-4',
 		date: '2026-11-29',
 		kind: 'new',

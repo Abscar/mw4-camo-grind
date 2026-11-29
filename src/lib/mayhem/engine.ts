@@ -38,6 +38,7 @@ import { BOLT_DMG, BOLT_JUMPS, BOLT_R, BOUNCES, BURGER_DMG, BURGER_EVERY, BURGER
 import { Gadgets, type GadgetId, type GadgetSound } from './gadgets.ts';
 import { CaveRun } from './cave.ts';
 import { Drift } from './drift.ts';
+import { HOME_LEVEL, HomeRun } from './homeRun.ts';
 import { CAVE_LEVEL } from './caveMap.ts';
 import { CarRun } from './carRun.ts';
 import { MeleeKit, meleeOf, type MeleeSound } from './melee.ts';
@@ -895,12 +896,14 @@ export class Mayhem {
 	melee: MeleeKit;
 	/** The Cave (cave.ts): items, ore, camps and the map, when this run is the cave */
 	cave: CaveRun | null = null;
+	/** Run Home (homeRun.ts): the bag, the dogs and traps, the clock */
+	home: HomeRun | null = null;
 
 	constructor(levelId: string = LEVELS[0].id, start: string = STARTER, skills: Iterable<SkillId> = [], seed = Date.now(), kit: GunStats | null = null) {
 		this.r = rng(seed);
 		this.kit = new Gadgets(this, seed);
 		this.melee = new MeleeKit(this, seed);
-		const base = LEVEL_BY_ID.get(levelId) ?? (levelId === CAVE_LEVEL.id ? CAVE_LEVEL : LEVELS[0]);
+		const base = LEVEL_BY_ID.get(levelId) ?? (levelId === CAVE_LEVEL.id ? CAVE_LEVEL : levelId === HOME_LEVEL.id ? HOME_LEVEL : LEVELS[0]);
 		// the rooms behind the level's gates, picked at random for this run (rooms.ts)
 		const built = withRooms(base, seed);
 		this.level = built.level;
@@ -963,6 +966,7 @@ export class Mayhem {
 		this.kit.place();
 		this.melee.place();
 		if (L.cave) this.cave = new CaveRun(this, L.cave);
+		if (L.home) this.home = new HomeRun(this);
 		this.popups.push({ x: 0, y: 0, text: L.name.toUpperCase(), t: 0, tone: 'wave', screen: true });
 		if (L.sim) this.waveT = 2.5;
 		this.melee.picked(this.player.held?.id);
@@ -1431,6 +1435,7 @@ export class Mayhem {
 		this.#crates(wdt);
 		this.#puzzles(dt);
 		this.cave?.step(dt);
+		this.home?.step(dt, inp);
 		this.#world(wdt, pdt);
 		this.kit.world(wdt);
 		this.melee.world(wdt);
@@ -1588,6 +1593,7 @@ export class Mayhem {
 		this.kit.reset();
 		this.melee.reset();
 		this.cave?.fit();
+		this.home?.fit();
 		this.events.push({ t: 'respawn' });
 	}
 
@@ -3229,7 +3235,7 @@ export class Mayhem {
 		// the exit
 		const ey = this.level.exitY;
 		const atExit = p.x > this.mainW ? false : ey === undefined ? p.x >= this.level.exit : p.x >= this.level.exit - 6 && p.x <= this.level.exit + 54 && Math.abs(p.y - ey) < 4;
-		if (!this.complete && atExit && p.onGround && !this.level.sim) {
+		if (!this.complete && atExit && p.onGround && !this.level.sim && (!this.home || this.home.ready())) {
 			this.complete = true;
 			this.over = true;
 			p.vx = 0;

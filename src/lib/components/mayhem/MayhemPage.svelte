@@ -20,6 +20,7 @@
 	import type { HqMate } from '#lib/mayhem/hqWorkshopArt.ts';
 	import MadnessCave from './MadnessCave.svelte';
 	import { CAVE_LEVEL } from '#lib/mayhem/caveMap.ts';
+	import { HOME_LEVEL, HOME_LIMIT } from '#lib/mayhem/homeRun.ts';
 	import { CaveRun, type CaveEvent, type CaveSave } from '#lib/mayhem/cave.ts';
 	import { ARMORY_CAMOS, bestCamo, heldGun } from '#lib/armory.ts';
 	import { camoLook } from '#lib/data/weaponLooks.ts';
@@ -54,7 +55,7 @@
 
 	const KEY = 'mw4-camo-grind:mayhem';
 	/** `cash` = every dollar ever looted on this device, `spent` = dollars spent on Armory attachments (wallet = cash − spent); `parts` = the old Gun Parts (no longer used) */
-	type Camp = { done?: Record<string, LevelRecord>; skills?: SkillId[]; armory?: unknown; parts?: number; cash?: number; spent?: number; found?: string[]; simBest?: number; kills?: number; ws?: unknown; cave?: CaveSave };
+	type Camp = { done?: Record<string, LevelRecord>; skills?: SkillId[]; armory?: unknown; parts?: number; cash?: number; spent?: number; found?: string[]; simBest?: number; kills?: number; ws?: unknown; cave?: CaveSave; homeBest?: number };
 	type Saved = { op?: SquadOp; gun?: string; mute?: boolean; level?: string; camp?: Camp; settings?: unknown; hq?: { seen?: string[]; secret?: boolean }; reset?: number };
 	function readSaved(): Saved {
 		try {
@@ -216,7 +217,7 @@
 		setCamp({ cash: looted + whole });
 	}
 	/** a level's number: "3", "2-3" in chapter 2, "B1" for a bonus level */
-	const noOf = (l: Level) => (l.cave ? '⛏' : l.sim ? 'SIM' : l.bonus ? `B${BONUS.indexOf(l) + 1}` : shortNo(LEVELS.indexOf(l)));
+	const noOf = (l: Level) => (l.home ? '🏃' : l.cave ? '⛏' : l.sim ? 'SIM' : l.bonus ? `B${BONUS.indexOf(l) + 1}` : shortNo(LEVELS.indexOf(l)));
 	/** the Simulation room's best wave on this device */
 	const simBest = $derived(typeof camp.simBest === 'number' && camp.simBest > 0 ? Math.floor(camp.simBest) : 0);
 	/** a level's medals that have been paid in burgers: this device's record OR the burger bank's (so a level
@@ -538,8 +539,9 @@
 
 	function begin(id: string = levelId) {
 		const sim = id === SIM_LEVEL.id;
-		const inCave = id === CAVE_LEVEL.id;
-		playing = LEVEL_BY_ID.get(id) ?? (inCave ? CAVE_LEVEL : LEVELS[0]);
+		const inCave = id === CAVE_LEVEL.id || id === HOME_LEVEL.id;
+		playing = LEVEL_BY_ID.get(id) ?? (id === CAVE_LEVEL.id ? CAVE_LEVEL : id === HOME_LEVEL.id ? HOME_LEVEL : LEVELS[0]);
+		homeResult = null;
 		simResult = null;
 		caveScreen = null;
 		caveResult = null;
@@ -606,6 +608,7 @@
 			for (const e of game.events) onEvent(e);
 			bankKills(game);
 			if (game.cave) for (const e of game.cave.events.splice(0)) onCave(e);
+			if (game.home?.events.some((e) => e.t === 'late')) setTimeout(() => homeFinish(false), 1500);
 		}
 		draw();
 		raf = requestAnimationFrame(frame);
@@ -646,6 +649,7 @@
 	}
 
 	function finish() {
+		if (game?.home) return homeFinish(true);
 		if (!game || screen !== 'play' || game.cave) return;
 		const g = game;
 		const id = g.level.id;
@@ -763,6 +767,22 @@
 		screen = 'done';
 	}
 
+	// ---------- Run Home (homeRun.ts): the side job's result and best time ----------
+	let homeResult = $state<{ won: boolean; time: number; flips: number; drops: number; cash: number; best: number; newBest: boolean } | null>(null);
+	const homeBest = $derived(typeof camp.homeBest === 'number' && camp.homeBest > 0 ? Math.min(camp.homeBest, 9999) : 0);
+	function homeFinish(won: boolean) {
+		if (!game?.home || screen !== 'play') return;
+		const h = game.home;
+		const time = Math.round(game.time * 10) / 10;
+		const cash = won ? h.cash(time) : 0;
+		const newBest = won && (!homeBest || time < homeBest);
+		if (cash) bankCash(cash);
+		if (newBest) setCamp({ homeBest: time });
+		homeResult = { won, time, flips: h.flips, drops: h.drops, cash, best: newBest ? time : homeBest, newBest: newBest && homeBest > 0 };
+		result = null;
+		screen = 'done';
+	}
+
 	/** the Simulation room's run is over: show the wave you reached, keep the best */
 	function simFinish() {
 		if (!game || screen !== 'play' || !game.level.sim) return;
@@ -835,7 +855,7 @@
 			cash: wallet,
 			cp: g.checkpoint,
 			dead: p.hp <= 0,
-			hint: g.takeover ? '' : settings.hints && g.time < (g.level.id === LEVELS[0].id ? 12 : 8) ? (g.level.id === LEVELS[0].id ? `${g.level.hint} ${M.hud.stealthTip}` : g.level.hint) : !p.held && p.hp > 0 && !g.carry ? FIGHT_TEXT.hint : ''
+			hint: g.takeover ? '' : settings.hints && g.time < (g.level.id === LEVELS[0].id ? 12 : 8) ? (g.level.id === LEVELS[0].id ? `${g.level.hint} ${M.hud.stealthTip}` : g.level.hint) : !p.held && p.hp > 0 && !g.carry && !g.home ? FIGHT_TEXT.hint : ''
 		};
 		for (const k of Object.keys(next) as (keyof typeof next)[]) if (h[k] !== next[k]) (h as Record<string, unknown>)[k] = next[k];
 		if (g.cave) {
@@ -1222,7 +1242,9 @@
 					</div>
 					<div class="mh-hud-c">
 						<span class="mh-wave font-head">{noOf(playing)}. {playing.name}</span>
-						{#if playing.cave}
+						{#if playing.home}
+							<span class="mh-left num">{M.home.hud}</span>
+						{:else if playing.cave}
 							<span class="mh-left num">{M.cave.hud(caveHud.pct)}</span>
 						{:else if playing.sim}
 							<span class="mh-left num">{M.sim.hud(hud.wave, hud.total - hud.kills)}</span>
@@ -1313,6 +1335,26 @@
 				{/if}
 			{/if}
 
+			{#if screen === 'done' && homeResult}
+				{@const hr = homeResult}
+				<div class="mh-cover over home">
+					<p class="mh-cover-k font-head">{M.home.kicker}</p>
+					<p class="mh-cover-t font-head" class:lime={hr.won}>{hr.won ? M.home.won : M.home.late}</p>
+					{#if hr.newBest}<p class="mh-newbest font-head">{M.home.newBest}</p>{/if}
+					<p class="mh-cover-s">{hr.won ? M.home.wonText : M.home.lateText}</p>
+					<dl class="mh-stats">
+						<div><dt>{M.home.time}</dt><dd class="num">{hr.won ? `${hr.time.toFixed(1)} s` : '–'}</dd></div>
+						<div><dt>{M.home.flips}</dt><dd class="num">{hr.flips}</dd></div>
+						<div><dt>{M.home.drops}</dt><dd class="num">{hr.drops}</dd></div>
+						{#if hr.cash}<div><dt>{M.home.cash}</dt><dd class="num cash">{M.cash.amount(hr.cash)}</dd></div>{/if}
+					</dl>
+					{#if hr.best}<p class="mh-cover-s num">{M.home.best(hr.best.toFixed(1))}</p>{/if}
+					<div class="mh-row">
+						<button type="button" class="mh-btn primary" onclick={() => begin(HOME_LEVEL.id)}>{M.home.again}</button>
+						<button type="button" class="mh-btn" onclick={() => toMenu('war')}>{M.menu}</button>
+					</div>
+				</div>
+			{/if}
 			{#if screen === 'done' && caveResult}
 				{@const cr = caveResult}
 				<div class="mh-cover over cave">
@@ -1495,6 +1537,18 @@
 							{#if !open}<span class="mh-lv-lock" aria-hidden="true">🔒</span>{/if}
 						</button>
 					{/each}
+				</div>
+				<div class="mh-chapter bonus">
+					<h3 class="font-head">{M.home.sideTitle}</h3>
+					<p>{M.home.sideNote}</p>
+				</div>
+				<div class="mh-levels">
+					<button type="button" class="mh-level side" onclick={() => begin(HOME_LEVEL.id)}>
+						<span class="mh-lv-no num">🏃</span>
+						<span class="mh-lv-name font-head">{HOME_LEVEL.name}</span>
+						<span class="mh-lv-hint">{M.home.card(HOME_LIMIT)}</span>
+						<span class="mh-lv-stars">{#if homeBest}<em class="num">{M.home.best(homeBest.toFixed(1))}</em>{:else}<em>{M.home.noBest}</em>{/if}</span>
+					</button>
 				</div>
 				<div class="mh-chapter bonus">
 					<h3 class="font-head">{M.bonus.title(found.length, BONUS.length)}</h3>

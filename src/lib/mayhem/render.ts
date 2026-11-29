@@ -23,6 +23,7 @@
 import { drawArrivingCar, drawCarRun, drawMadnessCard } from './carRunArt.ts';
 import { drawShowdownScreen, drawShowdownWorld } from './showdownArt.ts';
 import { drawDrift } from './driftArt.ts';
+import { drawBag, drawHomeBack, drawHomeHud, drawHomeProps, homeBlock, homeTable } from './homeArt.ts';
 import { bodyOf, BREACH_ARRIVE, CAR_ARRIVE, CEIL, CRUMBLE_T, CRUSHER_HEAD, FLOOR, H, PAD_W, SMOKE_ARRIVE, SPECIAL_DELAY, SPIKE_H, VH, VW, W, type Arena, type Corpse, type Fighter, type Mayhem, type Crumble, type Crusher, type Platform } from './engine.ts';
 import { gunOf, type GunKind } from './guns.ts';
 import { perkOf } from './perks.ts';
@@ -1865,6 +1866,7 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	c.fillRect(0, 0, v.pw, v.ph);
 	c.setTransform(s, 0, 0, s, -cx * s, -cy * s);
 	if (g.cave) drawCaveBack(c, g, cx, cy, VW, VH);
+	else if (g.home) drawHomeBack(c, g, cx, cy, VW, VH);
 	else {
 		const bg = background(g.arena, s);
 		for (let tx = Math.floor(cx / W) * W; tx < cx + VW; tx += W) c.drawImage(bg, tx, 0, W, H);
@@ -1884,7 +1886,7 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 		gx = Math.max(gx, b);
 	}
 	if (gx < g.w && inView(gx, g.w) && !g.cave) pit(c, gx, g.w + 60, g.arena.id, g.t);
-	for (const p of L.platforms) if (inView(p.x, p.x + p.w) && p.y > cy - 20 && p.y < cy + VH + 80) (g.cave ? cavePlank(c, p) : platform(c, g.arena.id, p));
+	for (const p of L.platforms) if (inView(p.x, p.x + p.w) && p.y > cy - 20 && p.y < cy + VH + 80) (g.cave ? cavePlank(c, p) : g.home ? homeTable(c, p) : platform(c, g.arena.id, p));
 	for (const m of g.movers)
 		if (inView(m.x, m.x + m.w)) {
 			platform(c, g.arena.id, m);
@@ -1895,7 +1897,7 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	for (const pd of L.pads ?? []) if (inView(pd.x, pd.x + PAD_W)) pad(c, pd.x, pd.y ?? FLOOR, g.t);
 	for (const sp of L.spikes ?? []) if (inView(sp.x, sp.x + sp.w)) spikes(c, sp.x, sp.w, sp.y ?? FLOOR);
 	for (let i = 0; i < g.cps.length; i++) if (inView(g.cps[i].x - 10, g.cps[i].x + 40)) flag(c, g.cps[i].x, g.checkpoint > i, g.t, g.cps[i].y);
-	if (inView(L.exit - 50, L.exit + 60)) exitDoor(c, L.exit, g.t, L.exitY ?? FLOOR);
+	if (inView(L.exit - 50, L.exit + 60) && !g.home) exitDoor(c, L.exit, g.t, L.exitY ?? FLOOR);
 	if (L.secret && inView(L.secret.x - 40, L.secret.x + 40)) secretVent(c, L.secret.x, L.secret.y, g.t);
 	g.rooms.forEach((r, i) => {
 		if (inView(r.x0, r.x1)) roomBack(c, r, i + 1);
@@ -1904,7 +1906,8 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	for (const b of g.blocks) {
 		if (b.gone || !inView(b.x - 12, b.x + b.w + 12)) continue;
 		if (g.cave && (b.kind === 'wall' || b.y > cy + VH + 20 || b.y + b.h < cy - 20)) continue;
-		if (g.cave && b.kind === 'cracked') caveCracked(c, b, g.cave.def.hard.includes(b.id), g.t);
+		if (g.home && b.kind === 'wall') homeBlock(c, b);
+		else if (g.cave && b.kind === 'cracked') caveCracked(c, b, g.cave.def.hard.includes(b.id), g.t);
 		else if (b.kind === 'door') {
 			if (isWallDoor(b)) wallDoor(c, g.arena.id, b, g.t);
 			else door(c, b, g.t);
@@ -1926,6 +1929,7 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	for (const b of g.barrels) if (b.alive && inView(b.x - 12, b.x + 12)) barrel(c, b.x, b.y, g.t, b.fuse);
 	for (const k of g.keys) if (!k.taken && inView(k.x - 12, k.x + 12)) keyCard(c, k, g.t);
 	if (g.cave) drawCaveProps(c, g, inView);
+	if (g.home) drawHomeProps(c, g, inView);
 	void CEIL;
 
 	for (const sp of g.splats) {
@@ -1984,7 +1988,20 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	if (g.special?.kind === 'breach' && g.special.phase === 'arrive') drawBreachDoor(c, g.special.carX, g.player.y, g.special.t, BREACH_ARRIVE);
 	for (const m of g.mates) drawMate(c, m, v.op, g.t, g.chutes.has(m.uid));
 	// the Showdown is seen in first person (2026-11-29, the user): no figure of you, a gun at the bottom of the screen instead
-	if (g.player.hp > 0 && !g.inCar && g.special?.kind !== 'showdown') drawPlayer(c, g.player, v.op, g.t, v.gun ?? null, g.windup >= 0 ? Math.max(0.05, g.windK()) : 0);
+	if (g.player.hp > 0 && !g.inCar && g.special?.kind !== 'showdown') {
+		// Run Home: a flip spins you round your middle; the bag swings in your other hand
+		const flip = g.home?.flipA ?? 0;
+		const pv = g.player;
+		if (flip) {
+			c.save();
+			c.translate(pv.x, pv.y - 45);
+			c.rotate(flip * pv.facing);
+			c.translate(-pv.x, -(pv.y - 45));
+		}
+		drawPlayer(c, pv, v.op, g.t, v.gun ?? null, g.windup >= 0 ? Math.max(0.05, g.windK()) : 0);
+		if (g.home?.bag) drawBag(c, pv.x - pv.facing * 10, pv.y - 34 + Math.sin(pv.walk * 3) * 2);
+		if (flip) c.restore();
+	}
 	drawMeleeFx(c, g, g.t);
 	// a secret gun lying on the floor twinkles now and then
 	for (const k of g.pickups) if (k.gun && perkOf(k.gun.id) && inView(k.x - 20, k.x + 20)) twinkle(c, k.x + 10, k.y - 14, g.t + k.uid * 0.37);
@@ -2356,5 +2373,6 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 		c.fillRect(0, 0, VW, VH);
 	}
 	drawShowdownScreen(c, g, VW, VH);
+	if (g.home) drawHomeHud(c, g, VW);
 	if (g.madnessCard >= 0) drawMadnessCard(c, g.madnessCard, VW, VH, SPECIAL_DELAY, v.shake !== false, g.nextSpecial === 'showdown' || g.nextSpecial === 'drift' ? g.nextSpecial : 'car');
 }

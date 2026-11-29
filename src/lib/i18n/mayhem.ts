@@ -212,6 +212,25 @@ export const mayhemText = {
 		deployNote: 'Pick another mission at the mission table in the War room.',
 		toMissions: 'Pick another mission'
 	},
+	home: {
+		sideTitle: 'Side job',
+		sideNote: 'Not part of the campaign: just you, a bag and a clock. Play it as often as you like.',
+		card: (s: number) => `Run home from Becknish's with the bag before mum wakes up (${s} s). Jump fences, dodge dogs and rakes, flip for style.`,
+		noBest: 'Not done yet',
+		best: (t: string) => `Best: ${t} s`,
+		hud: 'Side job · get home',
+		kicker: 'Run Home',
+		won: 'HOME SAFE!',
+		late: 'MUM WOKE UP!',
+		wonText: 'In through the door, bag in hand, nobody saw a thing.',
+		lateText: 'Too slow. She is standing in the hall. Try again.',
+		newBest: 'NEW BEST TIME!',
+		time: 'Time',
+		flips: 'Flips',
+		drops: 'Bag dropped',
+		cash: 'Cash',
+		again: 'Run it again'
+	},
 	cave: {
 		intro: 'Somebody blew a hole in the Armory floor and found a mine shaft. Below it: one huge connected cave, no levels. Find the pickaxe and the headlamp, mine ore, cook mushrooms at the camps, craft better gear, and fight your way to the crystal at the very bottom right.',
 		enter: 'Go down ▼',
