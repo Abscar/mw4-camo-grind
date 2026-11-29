@@ -3,6 +3,7 @@
  * little per weapon so two guns of one class don't feel the same. Pure, no DOM.
  */
 import { WEAPONS, WEAPON_BY_ID } from '#lib/data/weapons.ts';
+import { MELEE_BY_ID } from './melee.ts';
 
 export type GunKind = 'pistol' | 'smg' | 'ar' | 'shotgun' | 'lmg' | 'marksman' | 'sniper' | 'launcher' | 'melee';
 
@@ -63,6 +64,13 @@ const cache = new Map<string, GunStats>();
 export function gunOf(id: string): GunStats {
 	const hit = cache.get(id);
 	if (hit) return hit;
+	// our own melee weapons (melee.ts): katana, Ban Hammer …
+	const mi = MELEE_BY_ID.get(id);
+	if (mi) {
+		const g: GunStats = { ...BASE.melee, id, name: mi.name, kind: 'melee', dmg: mi.dmg, rate: mi.rate, weight: mi.weight, auto: !!mi.auto };
+		cache.set(id, g);
+		return g;
+	}
 	const w = WEAPON_BY_ID.get(id);
 	const kind = (w && CLASS_KIND[w.classId]) || 'pistol';
 	const b = BASE[kind];

@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-melee',
+		date: '2026-11-29',
+		kind: 'new',
+		title: 'Madness: a katana + 10 melee weapons',
+		text: 'Hold click with the Ninja Katana to send bullets back. Plus Ban Hammer, Chainsaw, Bat, Pan, Whip, Pitchfork, Scythe, Gloves, Plunger…',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-chapter-3',
 		date: '2026-11-29',
 		kind: 'new',

@@ -11,8 +11,9 @@
  * Pure, no DOM: the page stores it under `camp.armory` (+ `camp.spent` = dollars spent), the engine gets `kitStats()`.
  */
 import { gunOf, OUT_WEAPONS, type GunStats } from './guns.ts';
+import { MELEE_IDS } from './melee.ts';
 
-const KNOWN = new Set(OUT_WEAPONS.map((w) => w.id));
+const KNOWN = new Set([...OUT_WEAPONS.map((w) => w.id), ...MELEE_IDS]);
 
 export type Slot = 'optic' | 'muzzle' | 'barrel' | 'mag' | 'stock';
 export const SLOTS: Slot[] = ['optic', 'muzzle', 'barrel', 'mag', 'stock'];

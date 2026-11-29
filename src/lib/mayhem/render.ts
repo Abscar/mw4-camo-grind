@@ -27,6 +27,11 @@ import { perkOf } from './perks.ts';
 import { BARRICADE_HP } from './levels.ts';
 import { danceAround, drawClouds, drawCrate, drawFieldsBack, drawGadgetHud, drawGadgetsFront } from './gadgetArt.ts';
 import { contactShadow, gunPaint, LOOKS, paintFigure, paintRagdoll, RIG, type GunPic, type Pose } from './painter.ts';
+import { meleePose, type MeleeKit } from './melee.ts';
+import { drawMeleeFx, meleePic } from './meleeArt.ts';
+
+/** this frame's melee kit (the player's swing / guard pose) */
+let meleeKit: MeleeKit | null = null;
 
 type Ctx = CanvasRenderingContext2D;
 // ---------- the arenas (whole world, drawn once per scale into an offscreen canvas) ----------
@@ -695,12 +700,20 @@ function poseOf(f: Fighter, t: number): Pose {
 		pose.slide = f.stance === 'slide';
 		pose.lie = f.stance === 'dive' || f.stance === 'prone';
 	}
+	// a melee swing (melee.ts): the arm and the weapon sweep round the shoulder; a jab / thrust pushes the hand out
+	if (pose.gun === 'melee') {
+		const sw = meleePose(f, f.player ? meleeKit : null, t);
+		if (sw) {
+			pose.aim = f.aim + f.facing * sw.a;
+			if (sw.recoil !== undefined) pose.recoil = sw.recoil;
+		}
+	}
 	return pose;
 }
 
 function drawEnemy(c: Ctx, f: Fighter, t: number) {
 	const L = LOOKS[f.kind] ?? LOOKS.random;
-	paintFigure(c, L, f.x, f.y, f.scale, poseOf(f, t), f.uid);
+	paintFigure(c, L, f.x, f.y, f.scale, poseOf(f, t), f.uid, meleePic(f.held?.id));
 	if (f.hurt > 0) {
 		c.save();
 		c.globalCompositeOperation = 'lighter';
@@ -727,7 +740,7 @@ function drawEnemy(c: Ctx, f: Fighter, t: number) {
 }
 
 function drawPlayer(c: Ctx, f: Fighter, op: string, t: number, pic: GunPic | null) {
-	paintFigure(c, LOOKS[op] ?? LOOKS.abscar, f.x, f.y, 1, poseOf(f, t), 7, pic);
+	paintFigure(c, LOOKS[op] ?? LOOKS.abscar, f.x, f.y, 1, poseOf(f, t), 7, meleePic(f.held?.id) ?? pic);
 }
 
 function drawCorpse(c: Ctx, k: Corpse, op: string) {
@@ -1537,6 +1550,7 @@ export interface View {
 }
 
 export function render(c: Ctx, g: Mayhem, v: View) {
+	meleeKit = g.melee;
 	// a Madness special: the car run fills the screen
 	if (g.special?.run) {
 		drawCarRun(c, g.special.run, v.pw, v.ph, v.shake !== false);
@@ -1649,6 +1663,7 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	for (const e of g.enemies) if (e.burn && inView(e.x - 30, e.x + 30)) onFire(c, e, g.t);
 	if (g.special) drawArrivingCar(c, g.special.carX, g.player.y, g.special.t, g.special.t < CAR_ARRIVE);
 	if (g.player.hp > 0 && !g.inCar) drawPlayer(c, g.player, v.op, g.t, v.gun ?? null);
+	drawMeleeFx(c, g, g.t);
 	// a secret gun lying on the floor twinkles now and then
 	for (const k of g.pickups) if (k.gun && perkOf(k.gun.id) && inView(k.x - 20, k.x + 20)) twinkle(c, k.x + 10, k.y - 14, g.t + k.uid * 0.37);
 	// the PPSh-41 glows as it spins up; the Mosin's golden round glints in the chamber
@@ -1779,8 +1794,15 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 		} else if (b.kind === 'thrown') {
 			c.save();
 			c.translate(b.x, b.y);
-			c.rotate(g.t * (b.spin ?? 10));
-			gunShape(c, gunOf(b.gun!.id).kind);
+			const mp = meleePic(b.gun!.id);
+			if (mp) {
+				// a melee weapon in the air (a thrown Pitchfork flies point first)
+				c.rotate(b.spear ? Math.atan2(b.vy, b.vx) : g.t * (b.spin ?? 10));
+				c.drawImage(mp.img, -mp.w / 2, -mp.h / 2, mp.w, mp.h);
+			} else {
+				c.rotate(g.t * (b.spin ?? 10));
+				gunShape(c, gunOf(b.gun!.id).kind);
+			}
 			c.restore();
 		} else {
 			// a glowing tracer

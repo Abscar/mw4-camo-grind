@@ -21,6 +21,9 @@
 	import { BOOST_T, H, MADNESS_MAX, Mayhem, NO_INPUT, VH, VW, W, type GameEvent, type Input } from '#lib/mayhem/engine.ts';
 	import { gunOf, OUT_WEAPONS, STARTER } from '#lib/mayhem/guns.ts';
 	import { perkOf } from '#lib/mayhem/perks.ts';
+	import { isMelee, MELEE, meleeOf } from '#lib/mayhem/melee.ts';
+	import { meleePic } from '#lib/mayhem/meleeArt.ts';
+	import MeleeIcon from './MeleeIcon.svelte';
 	import { ALL_LEVELS, BONUS, CHAPTERS, chapterOf, LEVEL_BY_ID, LEVELS, levelOpen, pointsOf, secretOf, SIM_LEVEL, type Level, type LevelRecord } from '#lib/mayhem/levels.ts';
 	import { addClear, ATT_BY_ID, ATTACHMENTS, buyPart, canBuyPart, cleanArmory, costOf, equipPart, kitStats, nextRankAt, rankOf, SLOTS, takesParts, type Armory, type Mods, type Slot } from '#lib/mayhem/gunsmith.ts';
 	import { bitsOf, difficultyOf, levelMax, levelPay } from '#lib/mayhem/rewards.ts';
@@ -211,6 +214,8 @@
 	/** starting guns: the starter pistol, your held Camo Armory gun, and every gun you have a camo on */
 	const gunChoices = $derived.by(() => {
 		const out = OUT_WEAPONS.map((w) => ({ id: w.id, name: w.name, camo: camoFor(w.id), arm: armory[w.id] ? rankOf(armory[w.id].n) : 0 })).filter((g) => g.camo || g.arm || g.id === STARTER);
+		// melee weapons you finished a level with (melee.ts)
+		for (const m of MELEE) if (armory[m.id]) out.push({ id: m.id, name: m.name, camo: null, arm: rankOf(armory[m.id].n) });
 		out.sort((a, b) => b.arm - a.arm || (b.camo ? CAMO_RANK.indexOf(b.camo) : -1) - (a.camo ? CAMO_RANK.indexOf(a.camo) : -1));
 		return out;
 	});
@@ -413,6 +418,7 @@
 	/** the picture for a gun (null until it's ready; the painter draws a plain gun meanwhile) */
 	function gunPic(id: string): GunPic | null {
 		if (!id) return null;
+		if (isMelee(id)) return meleePic(id, () => picTick++);
 		const key = picKey(id);
 		const hit = pics.get(key);
 		if (hit && hit !== 'loading') return hit;
@@ -978,7 +984,7 @@
 				{#each drops as d (d.uid)}
 					{@const l = camoLook(d.id)}
 					<div class="mh-drop" class:empty={d.empty} use:place={d.uid}>
-						{#if l}<WeaponIcon look={l} camo={camoFor(d.id)} />{/if}
+						{#if l}<WeaponIcon look={l} camo={camoFor(d.id)} />{:else if isMelee(d.id)}<MeleeIcon id={d.id} />{/if}
 					</div>
 				{/each}
 			</div>
@@ -1364,8 +1370,9 @@
 						{@const a = armory[g.id]}
 						<button type="button" class="mh-gunpick" role="radio" aria-checked={start === g.id} onclick={() => pickStart(g.id)}>
 							{#if start === g.id}<span class="mh-gstart">{M.armory.starting}</span>{/if}
-							{#if l}<WeaponIcon look={l} camo={g.camo} />{/if}
+							{#if l}<WeaponIcon look={l} camo={g.camo} />{:else if isMelee(g.id)}<MeleeIcon id={g.id} />{/if}
 							<span class="mh-gn">{g.name}</span>
+							{#if isMelee(g.id)}<span class="mh-gc">{M.meleeWeapon.tag}</span>{/if}
 							{#if a}
 								<span class="mh-garm">{M.armory.rank(rankOf(a.n))}{#if takesParts(g.id)} · {M.armory.on(Object.keys(a.eq).length, SLOTS.length)}{/if}</span>
 							{:else}
@@ -1376,6 +1383,7 @@
 					{/each}
 				</div>
 				<p class="mh-note">{M.armory.pickHelp}</p>
+				<p class="mh-note">{M.meleeWeapon.note}</p>
 
 				<!-- step 2: that gun's attachments -->
 				{@const a = armory[start]}
@@ -1383,7 +1391,7 @@
 				<h3 class="mh-step font-head"><span>2</span>{M.armory.step2}</h3>
 				<div class="mh-armbox">
 					<div class="mh-armtop">
-						{#if l}<div class="mh-armpic"><WeaponIcon look={l} camo={camoFor(start)} /></div>{/if}
+						{#if l}<div class="mh-armpic"><WeaponIcon look={l} camo={camoFor(start)} /></div>{:else if isMelee(start)}<div class="mh-armpic"><MeleeIcon id={start} /></div>{/if}
 						<div class="mh-armtitle">
 							<h4 class="mh-armname font-head">{gunOf(start).name}{#if perkOf(start)} <span class="mh-secret" title={M.secretGun.label}>{M.secretGun.tag}</span>{/if}</h4>
 							{#if a}
@@ -1397,6 +1405,7 @@
 					{#if !a}
 						<p class="mh-armempty">{takesParts(start) ? M.armory.notYet : M.armory.melee}</p>
 					{:else if !takesParts(start)}
+						{#if meleeOf(start)}<p class="mh-armempty mh-meleeblurb">⚔ {meleeOf(start)?.blurb}</p>{/if}
 						<p class="mh-armempty">{M.armory.melee}</p>
 					{:else}
 						<div class="mh-slots">

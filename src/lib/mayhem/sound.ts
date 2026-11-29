@@ -433,6 +433,82 @@ export class MayhemSound {
 				this.#tone(1800, 1800, 0.05, 0.1, 'triangle');
 				this.#tone(2700, 2700, 0.12, 0.09, 'triangle', 0.05);
 				break;
+			case 'melee':
+				// the melee weapons (melee.ts)
+				switch (e.k) {
+					case 'swing':
+						this.#burst(700, 1.4, 0.14, 0.16, 'bandpass', 2200);
+						break;
+					case 'heavy':
+						this.#burst(300, 1, 0.3, 0.25, 'lowpass', 900);
+						this.#tone(110, 60, 0.25, 0.3);
+						break;
+					case 'slam':
+						this.#tone(90, 30, 0.6, 0.6);
+						this.#burst(250, 0.8, 0.5, 0.45, 'lowpass', 120);
+						break;
+					case 'saw':
+						this.#tone(95, 105, 0.14, 0.16, 'sawtooth');
+						this.#burst(1800, 2, 0.12, 0.08, 'bandpass');
+						break;
+					case 'sawhit':
+						this.#tone(130, 115, 0.14, 0.2, 'sawtooth');
+						this.#burst(900, 1.2, 0.13, 0.2, 'bandpass', 600);
+						break;
+					case 'deflect':
+						this.#tone(2600, 2400, 0.25, 0.14, 'triangle');
+						this.#tone(3900, 3700, 0.2, 0.07, 'sine', 0.01);
+						this.#burst(5000, 3, 0.04, 0.12, 'highpass');
+						break;
+					case 'clang':
+						this.#tone(1300, 1200, 0.3, 0.16, 'triangle');
+						this.#tone(1900, 1800, 0.25, 0.08, 'sine');
+						break;
+					case 'bonk':
+						this.#tone(520, 380, 0.35, 0.3, 'triangle');
+						this.#tone(780, 560, 0.3, 0.12, 'sine');
+						break;
+					case 'whip':
+						this.#burst(3000, 1, 0.1, 0.12, 'bandpass', 6000);
+						this.#burst(4500, 0.6, 0.05, 0.4, 'highpass');
+						break;
+					case 'yoink':
+						this.#tone(400, 1200, 0.15, 0.12, 'triangle');
+						break;
+					case 'homerun':
+						this.#burst(1200, 2, 0.05, 0.5, 'bandpass');
+						this.#tone(900, 700, 0.12, 0.2, 'triangle');
+						break;
+					case 'stab':
+						this.#burst(1600, 1.6, 0.12, 0.2, 'bandpass', 900);
+						this.#tone(220, 140, 0.1, 0.15, 'triangle');
+						break;
+					case 'reap':
+						this.#burst(800, 1, 0.4, 0.2, 'bandpass', 3000);
+						this.#tone(330, 165, 0.5, 0.12, 'sine', 0.05);
+						break;
+					case 'jab':
+						this.#tone(180, 90, 0.08, 0.3);
+						this.#burst(700, 1, 0.05, 0.2, 'lowpass');
+						break;
+					case 'upper':
+						this.#tone(140, 60, 0.2, 0.45);
+						this.#burst(500, 1, 0.15, 0.3, 'lowpass');
+						this.#tone(600, 1400, 0.25, 0.08, 'triangle', 0.05);
+						break;
+					case 'puff':
+						this.#tone(160, 90, 0.12, 0.25);
+						this.#burst(600, 0.6, 0.6, 0.18, 'lowpass', 300);
+						break;
+					case 'plunge':
+						this.#tone(300, 120, 0.12, 0.3, 'sine');
+						this.#burst(400, 2, 0.1, 0.2, 'bandpass');
+						break;
+					case 'pop':
+						this.#tone(200, 900, 0.08, 0.25, 'sine');
+						break;
+				}
+				break;
 			case 'perk':
 				// the secret gun effects (perks.ts)
 				switch (e.fx) {

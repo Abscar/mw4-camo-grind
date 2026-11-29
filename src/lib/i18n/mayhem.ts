@@ -90,6 +90,11 @@ export const mayhemText = {
 		label: 'This gun has a secret effect. Play with it to find out what it does.',
 		note: '✦ Secret = the gun does something special in your hands. You can also find them on the floor and on enemies.'
 	},
+	/** melee weapons (mayhem/melee.ts) */
+	meleeWeapon: {
+		tag: '⚔ Melee',
+		note: '⚔ Melee weapons lie in every level and some enemies carry them. Finish a level holding one and it joins your Armory.'
+	},
 	play: 'Play',
 	playAgain: 'Play again',
 	menu: 'Back to HQ',

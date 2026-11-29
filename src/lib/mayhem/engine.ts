@@ -25,6 +25,9 @@
  * Secret gun effects (2026-11-29, perks.ts): ten guns do one funny thing in the player's hands (every 5th shot five
  * bullets, bouncing trick shots, chain lightning, fire rounds, a golden last bullet, spin-up, burgers, a body cannon,
  * fireworks, a dice roll). `#shoot` starts them, the bullet loop and `#perkHit` finish them.
+ * Melee weapons (2026-11-29, melee.ts): a katana that blocks bullets back and ten more (Ban Hammer, Chainsaw, Home Run Bat,
+ * Frying Pan, Bullwhip, Pitchfork, Grim Scythe, Power Gloves, Big Holk Club, Plunger). `strike` is their hit; the kit
+ * gets the click, each enemy bullet (`block`) and each enemy's AI (`daze`).
  */
 import { gunOf, OUT_WEAPONS, STARTER, weaponsOfKind, type GunKind, type GunStats } from './guns.ts';
 import { BARRICADE_HP, CEIL, FLOOR, LEVEL_BY_ID, LEVELS, type Block, type KeyColour, type Level } from './levels.ts';
@@ -33,6 +36,7 @@ import type { SkillId } from './skills.ts';
 import { BOLT_DMG, BOLT_JUMPS, BOLT_R, BOUNCES, BURGER_DMG, BURGER_EVERY, BURGER_HEAL, BURGER_KEEP, BURGERS, BURN_DPS, BURN_SPREAD, BURN_T, CANNON_KICK, DICE_EVERY, DICE_FACES, FIREWORK_COLOURS, FIREWORK_FAN, FIREWORK_N, FIREWORK_T, FIVE_EVERY, FIVE_FAN, PERK_CALL, SPIN_DOWN, SPIN_UP, fanAngles, perkOf, spinRate, zigzag, type PerkId } from './perks.ts';
 import { Gadgets, type GadgetId, type GadgetSound } from './gadgets.ts';
 import { CarRun } from './carRun.ts';
+import { MeleeKit, meleeOf, type MeleeSound } from './melee.ts';
 
 export { FLOOR, CEIL };
 /** the background tile width (render.ts repeats the arena picture every W) */
@@ -261,6 +265,9 @@ export interface Fighter {
 	dance?: number;
 	baked?: number;
 	pull?: number;
+	/** melee.ts: dizzy from a Frying Pan, blinded by a Plunger (seconds left) */
+	dizzy?: number;
+	plunger?: number;
 }
 
 /** how a fighter's body sits: how far it sinks and how much it tips round the hip (+ = forward). The painter draws the same. */
@@ -311,6 +318,10 @@ export interface Bullet {
 	bounced?: boolean;
 	age?: number;
 	colour?: string;
+	/** melee.ts: a blinded enemy's wild shot (hits anyone), a thrown Pitchfork, a bullet sent back by a katana / bat */
+	ff?: boolean;
+	spear?: boolean;
+	deflected?: boolean;
 }
 
 export interface Pickup {
@@ -508,6 +519,7 @@ export type GameEvent =
 	| { t: 'shield' }
 	| { t: 'winded' }
 	| { t: 'gadget'; k: GadgetSound }
+	| { t: 'melee'; k: MeleeSound }
 	| { t: 'madness' }
 	| { t: 'special'; k: SpecialKind }
 	| { t: 'car'; e: 'start' | 'crash' | 'win' | 'pass' }
@@ -719,10 +731,13 @@ export class Mayhem {
 	#kit: GunStats | null;
 	/** the crazy toys (gadgets.ts): one slot, rocket boots fuel, their projectiles and fields */
 	kit: Gadgets;
+	/** the melee weapons' specials (melee.ts) */
+	melee: MeleeKit;
 
 	constructor(levelId: string = LEVELS[0].id, start: string = STARTER, skills: Iterable<SkillId> = [], seed = Date.now(), kit: GunStats | null = null) {
 		this.r = rng(seed);
 		this.kit = new Gadgets(this, seed);
+		this.melee = new MeleeKit(this, seed);
 		this.level = LEVEL_BY_ID.get(levelId) ?? LEVELS[0];
 		const L = this.level;
 		this.w = L.w;
@@ -772,8 +787,10 @@ export class Mayhem {
 		this.cam.x = Math.max(0, Math.min(this.w - VW, L.start - VW / 3));
 		this.cam.y = Math.max(this.top, Math.min(H - VH, sy - 60 - VH * 0.55));
 		this.kit.place();
+		this.melee.place();
 		this.popups.push({ x: 0, y: 0, text: L.name.toUpperCase(), t: 0, tone: 'wave', screen: true });
 		if (L.sim) this.waveT = 2.5;
+		this.melee.picked(this.player.held?.id);
 	}
 
 	// --- for gadgets.ts ---
@@ -803,6 +820,73 @@ export class Mayhem {
 		const sp = 820;
 		this.bullets.push({ x: s.x + Math.cos(ang) * 14, y: s.y + Math.sin(ang) * 14, vx: Math.cos(ang) * sp + f.vx * 0.2, vy: Math.sin(ang) * sp - 40, dmg: 70, mine: true, life: 2, pierce: 0, hit: [], kind: 'knife', spin: 22 * f.facing, from: f.uid });
 		this.events.push({ t: 'knife' });
+	}
+
+	// --- for melee.ts ---
+	/** the next kill's popup name (pays nothing extra, unlike label) */
+	set flair(v: string) {
+		this.#flair = v;
+	}
+	/**
+	 * A hit from one of the player's melee weapons: everyone within `reach` in front (all round with `round`) and
+	 * `arc` up or down from the shoulder. An unaware enemy with their back to you is a silent takedown, like a punch.
+	 * `fly` = a killed body flies and bowls others over; `flair` = the kill popup's name. Returns who got hit.
+	 */
+	strike(f: Fighter, reach: number, arc: number, dmg: number, kx: number, ky: number, o: { round?: boolean; stun?: number; fly?: number; flair?: string } = {}): Fighter[] {
+		const s = this.#shoulder(f);
+		const hits: Fighter[] = [];
+		for (const e of [...this.enemies]) {
+			if (e.hp <= 0) continue;
+			const dx = e.x - f.x;
+			const dy = e.y - BODY.shoulder * e.scale - s.y;
+			if (Math.abs(dx) > reach + BODY.half * e.scale || Math.abs(dy) > arc) continue;
+			const side = (Math.abs(dx) < 4 ? f.facing : Math.sign(dx)) as 1 | -1;
+			if (!o.round && side !== f.facing && Math.abs(dx) > 10) continue;
+			hits.push(e);
+			if (e.asleep && (e.facing === side || e.stun > 0)) {
+				this.#label = 'TAKEDOWN';
+				this.slowT = 0.5;
+				this.shake = Math.max(this.shake, 6);
+				this.events.push({ t: 'takedown' });
+				this.#damage(e, 9999, false, f, side * 260, -200);
+				continue;
+			}
+			e.vx += side * kx;
+			e.vy = Math.min(e.vy, ky);
+			e.stun = Math.max(e.stun, o.stun ?? 0.35);
+			e.asleep = false;
+			if (o.flair) this.#flair = o.flair;
+			this.#damage(e, dmg, false, f, side * kx, ky);
+			if (e.hp <= 0 && o.fly) {
+				const c = this.corpses.find((k) => k.f === e);
+				if (c) {
+					c.fly = o.fly;
+					c.hits = [];
+				}
+			}
+		}
+		this.#flair = '';
+		return hits;
+	}
+	/** a blinded enemy fires (the Plunger): a wild shot that can hit anyone, their friends too */
+	shootWild(e: Fighter) {
+		const g = e.held ? this.statsOf(e.held) : null;
+		if (!g || g.kind === 'melee') return;
+		const n = this.bullets.length;
+		this.#shoot(e, g, 1);
+		for (let i = n; i < this.bullets.length; i++) this.bullets[i].ff = true;
+	}
+	/** cracked walls within r of (x, y) break (the Ban Hammer's shockwave) */
+	crack(x: number, y: number, r: number) {
+		for (const b of this.blocks) {
+			if (b.kind !== 'cracked' || b.gone) continue;
+			const nx = Math.max(b.x, Math.min(x, b.x + b.w)), ny = Math.max(b.y, Math.min(y, b.y + b.h));
+			if (Math.hypot(nx - x, ny - y) > r) continue;
+			b.gone = true;
+			this.events.push({ t: 'door' });
+			this.popups.push({ x: b.x + b.w / 2, y: b.y + b.h - 170, text: 'WALL DOWN', t: 0, tone: 'info' });
+			for (let i = 0; i < 28; i++) this.parts.push({ x: b.x + this.r() * b.w, y: b.y + this.r() * b.h, vx: (this.r() - 0.5) * 520, vy: -this.r() * 420, life: 1.2, max: 1.2, kind: 'debris', r: 2 + this.r() * 3.5 });
+		}
 	}
 
 	#mag(g: GunStats) {
@@ -892,6 +976,11 @@ export class Mayhem {
 		if (!kind) return null;
 		const list = weaponsOfKind(kind);
 		const w = list[Math.floor(this.r() * list.length)] ?? OUT_WEAPONS[0];
+		// a random with a knife sometimes carries one of the melee weapons instead (their own dice: the level plays the same)
+		if (kind === 'melee') {
+			const blade = this.melee.enemyBlade();
+			if (blade) return { id: blade, ammo: 0 };
+		}
 		return { id: w.id, ammo: gunOf(w.id).mag };
 	}
 
@@ -1130,6 +1219,7 @@ export class Mayhem {
 		this.#puzzles(dt);
 		this.#world(wdt, pdt);
 		this.kit.world(wdt);
+		this.melee.world(wdt);
 		if (this.level.sim) this.#sim(wdt);
 		this.#checkBrawl();
 		this.#camera(dt, inp);
@@ -1280,6 +1370,7 @@ export class Mayhem {
 		this.stamina = this.staminaMax;
 		this.winded = false;
 		this.kit.reset();
+		this.melee.reset();
 		this.events.push({ t: 'respawn' });
 	}
 
@@ -1344,7 +1435,7 @@ export class Mayhem {
 			if (p.flowT <= 0) p.flowMoves = [];
 		}
 		const flow = this.flowMult;
-		const speed = RUN * (g?.weight ?? 1.05) * (this.carry ? CARRY_SPEED : 1) * (this.boostT > 0 ? BOOST_SPEED : 1) * flow;
+		const speed = RUN * (g?.weight ?? 1.05) * (this.carry ? CARRY_SPEED : 1) * (this.boostT > 0 ? BOOST_SPEED : 1) * flow * this.melee.speed();
 		if (press('jump')) p.buffer = BUFFER;
 		// movement tech comes from the skill tree: one jump, then Double / Triple Jump
 		const maxJumps = 1 + (this.skills.has('double') ? 1 : 0) + (this.skills.has('triple') ? 1 : 0);
@@ -1601,7 +1692,7 @@ export class Mayhem {
 		else if (press('throw') && p.held && armed) this.#throw(p);
 		else if (g && p.held) {
 			if (g.kind === 'melee') {
-				if (press('fire') && p.cool <= 0) this.#slash(p, g);
+				if (!this.melee.step(dt, inp, press) && press('fire') && p.cool <= 0) this.#slash(p, g);
 			} else if (p.held.ammo > 0) {
 				// an auto gun fires once it's up if fire is held; a single-shot gun needs a fresh click once it's up
 				if (armed && (g.auto ? inp.fire : press('fire')) && p.cool <= 0) this.#shoot(p, g, (this.skills.has('aim') ? 1.2 : 1) * (!p.onGround && this.skills.has('airace') ? 1.25 : 1), steady * (this.carry ? 1.7 : 1));
@@ -1928,6 +2019,7 @@ export class Mayhem {
 		if (f.player) {
 			this.events.push({ t: 'pickup', id: best.gun.id });
 			this.popups.push({ x: f.x, y: f.y - 110, text: (perkOf(best.gun.id) ? '✦ ' : '') + gunOf(best.gun.id).name, t: 0, tone: 'gun' });
+			this.melee.picked(best.gun.id);
 		}
 	}
 
@@ -1939,8 +2031,10 @@ export class Mayhem {
 		if (!f.held) return;
 		const m = this.muzzle(f);
 		const quick = f.player && this.skills.has('quickthrow');
-		const sp = quick ? 1350 : 980;
-		this.bullets.push({ x: m.x, y: m.y, vx: Math.cos(f.aim) * sp + f.vx * 0.3, vy: Math.sin(f.aim) * sp - (quick ? 80 : 120), dmg: quick ? 70 : 45, mine: f.player, life: 1.6, pierce: 0, hit: [], kind: 'thrown', gun: f.held, spin: 18 * f.facing, from: f.uid });
+		// a thrown Pitchfork flies like a spear (melee.ts)
+		const spear = this.melee.spear(f);
+		const sp = spear ? 1350 : quick ? 1350 : 980;
+		this.bullets.push({ x: m.x, y: m.y, vx: Math.cos(f.aim) * sp + f.vx * 0.3, vy: Math.sin(f.aim) * sp - (spear ? 40 : quick ? 80 : 120), dmg: spear ? 150 : quick ? 70 : 45, mine: f.player, life: 1.6, pierce: spear ? 3 : 0, hit: [], kind: 'thrown', gun: f.held, spin: spear ? 0 : 18 * f.facing, from: f.uid, spear: spear || undefined });
 		f.held = null;
 		f.cool = 0.25;
 		this.events.push({ t: 'throw' });
@@ -2128,7 +2222,8 @@ export class Mayhem {
 
 	#slash(f: Fighter, g: GunStats) {
 		f.cool = g.rate;
-		if (this.#melee(f, 58, f.player ? g.dmg : 22, 260, 60)) this.events.push({ t: 'punch' });
+		const mi = meleeOf(g.id);
+		if (this.#melee(f, mi ? Math.min(90, mi.reach * 0.85) : 58, f.player ? g.dmg : (mi?.enemy ?? 22), 260, 60)) this.events.push({ t: 'punch' });
 	}
 
 	#ai(e: Fighter, dt: number) {
@@ -2140,6 +2235,7 @@ export class Mayhem {
 		e.think -= dt;
 		e.laserCool -= dt;
 		if (this.kit.daze(e, dt)) return;
+		if (this.melee.daze(e, dt)) return;
 		const pAlive = p.hp > 0 && !this.complete;
 		// unaware: patrol, and only notice the player in front of them (or right behind, running)
 		if (e.asleep) {
@@ -3064,7 +3160,7 @@ export class Mayhem {
 		for (const b of this.bullets) {
 			const x0 = b.x;
 			const y0 = b.y;
-			if (b.kind === 'thrown' || b.kind === 'frag') b.vy += GRAV * 0.55 * dt;
+			if (b.kind === 'thrown' || b.kind === 'frag') b.vy += GRAV * (b.spear ? 0.14 : 0.55) * dt;
 			if (b.kind === 'knife') b.vy += GRAV * 0.32 * dt;
 			if (b.perk === 'burger') b.vy += GRAV * 0.45 * dt;
 			if (b.perk === 'mini') b.vy += GRAV * 0.3 * dt;
@@ -3113,6 +3209,8 @@ export class Mayhem {
 				if (b.perk === 'mini') this.#rocketBoom(b);
 				continue;
 			}
+			// the katana / pan / bat in your hands (melee.ts)
+			if ((!b.mine || b.ff) && this.melee.block(b, x0, y0)) continue;
 			// a body in your hand is a shield: enemy bullets stop in it
 			if (!b.mine && this.carry && b.kind !== 'rocket') {
 				const c = this.carry;
@@ -3130,7 +3228,7 @@ export class Mayhem {
 			}
 			for (const f of fighters) {
 				if (f.hp <= 0 || f.uid === b.from || b.hit.includes(f.uid)) continue;
-				if (b.mine === f.player) continue;
+				if (b.mine === f.player && !b.ff) continue;
 				const where = this.#touch(f, x0, y0, b.x, b.y);
 				if (!where) continue;
 				b.hit.push(f.uid);
@@ -3165,7 +3263,10 @@ export class Mayhem {
 					f.vy = -300;
 				}
 				if (b.perk && b.mine) [kx, ky] = this.#perkHit(b, f, kx, ky);
-				this.#damage(f, b.dmg, head, b.mine ? this.player : (this.enemies.find((e) => e.uid === b.from) ?? null), kx, ky);
+				const tag = this.melee.flairOf(b);
+				if (tag && !f.player) this.#flair = tag;
+				const byYou = b.mine || (b.ff && !f.player);
+				this.#damage(f, b.ff && f.player ? b.dmg * 0.25 : b.dmg, head, byYou ? this.player : (this.enemies.find((e) => e.uid === b.from) ?? null), kx, ky);
 				if (b.perk && b.mine) this.#perkAfter(b, f, head);
 				for (let i = 0; i < 4; i++) this.parts.push({ x: b.x, y: b.y, vx: (this.r() - 0.5) * 300, vy: (this.r() - 0.5) * 300, life: 0.2, max: 0.2, kind: 'spark', r: 1.5 });
 				if (b.pierce-- <= 0) {
