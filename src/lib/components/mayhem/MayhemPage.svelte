@@ -263,7 +263,8 @@
 	/** where you stand when the HQ opens: the locker room at first, the helipad after a mission */
 	let hqAt = $state<RoomId>('locker');
 	/** the level being played now (the campaign's `level`, or the Simulation room's SIM_LEVEL) */
-	let playing = $state<Level>(LEVELS[0]);
+	// raw: a deep $state proxy is a different object, so LEVELS.indexOf(playing) was -1 and the HUD crashed (shortNo)
+	let playing = $state.raw<Level>(LEVELS[0]);
 	let simResult = $state<{ wave: number; kills: number; score: number; record: boolean; best: number } | null>(null);
 	let stBack: HTMLButtonElement | undefined = $state();
 	function openStation(s: Station) {
