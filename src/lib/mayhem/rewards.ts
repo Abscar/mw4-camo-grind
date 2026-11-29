@@ -105,3 +105,15 @@ export function mergeMadness(a: MadnessBurgers | undefined, b: MadnessBurgers | 
 	for (const [id, v] of Object.entries(b)) out[id] = (out[id] ?? 0) | v;
 	return out;
 }
+
+/*
+ * Gambling a clear's burgers (2026-11-29, the user: "when the level is done you can choose to gamble your burgers,
+ * black / red or the suits, the same as on Book Of Skedd"). The card game itself is Book Of Skedd's (book.ts:
+ * drawCard, gamble, guessPays): the right colour doubles, the right suit gives 4 times, a wrong card loses it all.
+ * Only the burgers THIS clear just added can be gambled (a replay pays nothing, so it has nothing to gamble), and
+ * only in a squad (that's where the burgers live). Each guess is booked at once as a casino game
+ * (squad.recordGame), so a loss goes to the house like every other casino loss; the level's medals still pay.
+ */
+export const GAMBLE_BURGER_STEPS = 5;
+/** Whether another guess may be played: something at stake and guesses left. */
+export const canGambleBurgers = (amount: number, done: number) => amount > 0 && done < GAMBLE_BURGER_STEPS;

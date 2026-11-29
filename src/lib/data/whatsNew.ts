@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-gamble',
+		date: '2026-11-29',
+		kind: 'new',
+		title: 'Gamble your Madness burgers',
+		text: 'After clearing a level you can gamble its burgers on a card, like Book Of Skedd: colour ×2, suit ×4, wrong card and they’re gone. 🃏',
+		tab: 'madness'
+	},
+	{
 		id: 'weapon-checkpoints',
 		date: '2026-11-29',
 		kind: 'new',

@@ -11,6 +11,7 @@
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import type { HqEvent, RoomId, Station } from '#lib/mayhem/hq.ts';
 	import MadnessHQ from './MadnessHQ.svelte';
+	import MadnessGamble from './MadnessGamble.svelte';
 	import { ARMORY_CAMOS, bestCamo, heldGun } from '#lib/armory.ts';
 	import { camoLook } from '#lib/data/weaponLooks.ts';
 	import type { IconCamo } from '#lib/data/camos.ts';
@@ -339,8 +340,12 @@
 		/** burgers this clear added (0 = already paid) and what the level still holds */
 		burgers: number;
 		burgersLeft: number;
+		/** the clear's burgers were gambled: what was kept (0 = lost) */
+		gambled?: number;
 	};
 	let result = $state<Result | null>(null);
+	/** the card gamble over the result screen is open (MadnessGamble) */
+	let gambling = $state(false);
 	/** a secret entrance was found: which bonus level it opened */
 	let secretResult = $state<{ id: string; name: string; no: string; isNew: boolean } | null>(null);
 
@@ -1024,6 +1029,11 @@
 					<p class="mh-cover-s">{result.name}</p>
 					{#if result.gained > 0}<p class="mh-newbest font-head">{M.done.points(result.gained)}</p>{/if}
 					{#if result.burgers > 0}<p class="mh-burgers font-head">{squad.me ? M.done.burgers(fmt(result.burgers)) : M.done.burgersNoSquad(fmt(result.burgers))}</p>{/if}
+					{#if result.gambled !== undefined}
+						<p class="mh-gambled font-head" class:lost={result.gambled === 0}>{result.gambled > 0 ? M.done.gambleKept(fmt(result.gambled)) : M.done.gambleLost(fmt(result.burgers))}</p>
+					{:else if result.burgers > 0 && squad.me}
+						<button type="button" class="mh-btn mh-gamble-btn font-head" onclick={() => (gambling = true)}>🃏 {M.done.gambleOffer(fmt(result.burgers))}</button>
+					{/if}
 					<p class="mh-burgers-left">{result.burgersLeft > 0 ? M.done.burgersLeft(fmt(result.burgersLeft)) : M.done.burgersAll}</p>
 					{#if result.gun?.fresh}<p class="mh-armgain new">{M.done.newGun(result.gun.name)}</p>
 					{:else if result.gun?.up}<p class="mh-armgain new">{M.done.rankUp(result.gun.name, result.gun.rank)}</p>{/if}
@@ -1066,6 +1076,17 @@
 							}}>{M.done.armory}</button
 						>
 					</div>
+					{#if gambling && result.gambled === undefined}
+						{@const r = result}
+						<MadnessGamble
+							amount={r.burgers}
+							level={`${M.done.kicker(r.no)} (${r.name})`}
+							onend={(kept) => {
+								gambling = false;
+								if (result === r) result = { ...r, gambled: kept };
+							}}
+						/>
+					{/if}
 				</div>
 			{/if}
 
@@ -2531,6 +2552,21 @@
 		margin: 0 0 4px;
 		font-size: 12px;
 		opacity: 0.75;
+	}
+	.mh-gamble-btn {
+		border-color: #ffd23a;
+		color: #ffd23a;
+		background: linear-gradient(#3b1210, #1a0807);
+		box-shadow: 0 0 16px rgba(255, 210, 58, 0.3);
+	}
+	.mh-gambled {
+		margin: 0;
+		font-size: 14px;
+		font-weight: 800;
+		color: #9dff2e;
+	}
+	.mh-gambled.lost {
+		color: #ff3b2f;
 	}
 	.mh-lv-lock {
 		position: absolute;
