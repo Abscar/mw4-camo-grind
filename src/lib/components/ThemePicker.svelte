@@ -234,6 +234,10 @@
 				class="wg-entry font-head flex min-h-11 items-center gap-2.5 rounded-[calc(var(--t-radius)+2px)] px-3 text-left text-[13px] font-semibold transition-colors hover:bg-panel-2"
 				onclick={() => {
 					open = false;
+					if (headerWidgets.editing) {
+						headerWidgets.editing = false;
+						return;
+					}
 					headerWidgets.editing = true;
 					scrollTo({ top: 0, behavior: 'smooth' });
 				}}
@@ -249,7 +253,7 @@
 						/><rect x="3" y="13" width="8" height="8" rx="1.5" /></g
 					></svg
 				>
-				{t.widgets.menu}
+				{headerWidgets.editing ? t.widgets.menuDone : t.widgets.menu}
 			</button>
 		</div></div>
 		<!-- the "What to show" list (HiddenBar, 2026-11-20): reachable here before anything is hidden -->

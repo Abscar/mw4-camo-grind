@@ -168,8 +168,10 @@ export const en = {
 	},
 	widgets: {
 		menu: 'Move & resize the top…',
+		menuDone: '✔ Done arranging the top',
+		arranging: 'Arranging the top: your changes save as you go',
 		layer: 'Arrange the top of the page',
-		hint: 'Drag a box to move it, drag its yellow corner to resize. Arrow keys and + / − work too.',
+		hint: 'Drag a box anywhere, right out to the edges. Yellow corners resize it; the side bars make the squad or What’s new wider or narrower. Arrow keys and + / − work too.',
 		done: 'Done',
 		reset: 'Back to normal',
 		names: { squad: 'Squad', tv: 'TV', buddy: 'Buddy', board: 'What’s new' },

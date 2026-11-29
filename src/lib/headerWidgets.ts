@@ -16,7 +16,7 @@ export const DEFAULT_WIDTH: Record<'squad' | 'board', number> = { squad: 663, bo
 
 export const WIDGETS_KEY = 'mw4-camo-grind:widgets';
 export const S_MIN = 0.4;
-export const S_MAX = 2.5;
+export const S_MAX = 4;
 export const Y_MAX = 4000;
 /** a little above the content: the TV's antennas reach into the header's top padding */
 export const Y_MIN = -40;

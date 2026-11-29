@@ -19,6 +19,8 @@
 		S_MAX,
 		Y_MAX,
 		Y_MIN,
+		W_MIN,
+		W_MAX,
 		fitScale,
 		leftOf,
 		shareOf,
@@ -39,6 +41,8 @@
 		natH: number;
 		eff: number;
 	}
+	type Corner = 'nw' | 'ne' | 'sw' | 'se';
+	const CORNERS: Corner[] = ['nw', 'ne', 'sw', 'se'];
 
 	let wide = $state(false);
 	$effect(() => {
@@ -68,6 +72,8 @@
 			const inner = el?.querySelector<HTMLElement>(':scope > .wg-in') ?? null;
 			return { id, el, inner };
 		});
+	/** The part you actually see: the squad frame is narrower than its box (it centres itself in it). */
+	const visibleOf = (id: WidgetId, inner: HTMLElement) => (id === 'squad' ? (inner.querySelector<HTMLElement>('.squad-frame') ?? inner) : inner);
 	const shown = (el: HTMLElement | null | undefined): el is HTMLElement => !!el && !el.closest('[hidden]') && el.getClientRects().length > 0;
 
 	function metrics(h: HTMLElement) {
@@ -83,11 +89,16 @@
 	function fromGrid(h: HTMLElement): WidgetLayout {
 		const m = metrics(h);
 		const hr = h.getBoundingClientRect();
+		const row = (h.parentElement ?? h).getBoundingClientRect();
+		const rowW = (h.parentElement ?? h).clientWidth;
 		const items: WidgetLayout['items'] = {};
-		for (const { id, el } of parts(h)) {
-			if (!shown(el)) continue;
-			const r = el.getBoundingClientRect();
-			items[id] = fromRect(r.left - hr.left - m.padL, r.top - hr.top - m.padT, r.width, m.room, id);
+		for (const { id, el, inner } of parts(h)) {
+			if (!shown(el) || !inner) continue;
+			const r = visibleOf(id, inner).getBoundingClientRect();
+			// in free mode the header spans its whole row with no side padding: measure against that
+			const pos = fromRect(r.left - row.left, r.top - hr.top - m.padT, r.width, rowW, id);
+			if (FIXED_WIDTH.includes(id)) pos.w = Math.round(Math.min(W_MAX, Math.max(W_MIN, inner.getBoundingClientRect().width)));
+			items[id] = pos;
 		}
 		return { v: 1, items };
 	}
@@ -104,15 +115,18 @@
 				inner.style.width = `${w}px`;
 			}
 			const r = inner.getBoundingClientRect();
+			const v = visibleOf(id, inner).getBoundingClientRect();
 			const cur = applied[id] ?? 1;
-			const natW = r.width / cur;
-			const natH = r.height / cur;
+			const ox = (v.left - r.left) / cur;
+			const oy = (v.top - r.top) / cur;
+			const natW = v.width / cur;
+			const natH = v.height / cur;
 			const eff = fitScale(pos.s, natW, m.room);
 			const w = natW * eff;
 			const left = m.padL + leftOf(pos.x, w, m.room);
 			const top = m.padT + pos.y;
-			el.style.setProperty('--wl', `${left}px`);
-			el.style.setProperty('--wt', `${top}px`);
+			el.style.setProperty('--wl', `${left - ox * eff}px`);
+			el.style.setProperty('--wt', `${top - oy * eff}px`);
 			inner.style.setProperty('--ws', String(eff));
 			applied[id] = eff;
 			next[id] = { left, top, w, h: natH * eff, natW, natH, eff };
@@ -231,32 +245,30 @@
 		f.addEventListener('pointercancel', up);
 	}
 
-	function resizeTo(id: WidgetId, s: number) {
+	/** Resize to size s, the corner opposite the grabbed one staying put. */
+	function resizeTo(id: WidgetId, s: number, corner: Corner = 'se') {
 		if (!header) return;
 		const b = boxes[id];
 		if (!b) return;
 		const m = metrics(header);
 		const pos = posOf(id);
 		const ns = clamp(Math.round(s * 100) / 100, S_MIN, Math.min(S_MAX, m.room / b.natW));
-		// keep the left edge where it is
-		setPos(id, { ...pos, s: ns, x: shareOf(b.left - m.padL, b.natW * ns, m.room) });
+		const w = b.natW * ns;
+		const h = b.natH * ns;
+		const left = corner.includes('w') ? b.left + b.w - w : b.left;
+		const top = corner.includes('n') ? b.top + b.h - h : b.top;
+		setPos(id, { ...pos, s: ns, x: shareOf(left - m.padL, w, m.room), y: clamp(Math.round(top - m.padT), Y_MIN, Y_MAX) });
 	}
 
-	function startSize(e: PointerEvent, id: WidgetId) {
+	function drag(e: PointerEvent, onMove: (dx: number, dy: number) => void) {
 		if (e.button !== 0) return;
 		e.preventDefault();
 		e.stopPropagation();
 		const handle = e.currentTarget as HTMLElement;
 		handle.setPointerCapture(e.pointerId);
-		const b = boxes[id];
-		if (!b) return;
 		const x0 = e.clientX;
 		const y0 = e.clientY;
-		const move = (ev: PointerEvent) => {
-			const dx = ev.clientX - x0;
-			const dy = (ev.clientY - y0) * (b.w / Math.max(1, b.h));
-			resizeTo(id, (b.eff * (b.w + Math.max(dx, dy))) / b.w);
-		};
+		const move = (ev: PointerEvent) => onMove(ev.clientX - x0, ev.clientY - y0);
 		const up = () => {
 			handle.removeEventListener('pointermove', move);
 			handle.removeEventListener('pointerup', up);
@@ -266,6 +278,34 @@
 		handle.addEventListener('pointermove', move);
 		handle.addEventListener('pointerup', up);
 		handle.addEventListener('pointercancel', up);
+	}
+
+	/** A corner: bigger / smaller, keeping the shape. */
+	function startSize(e: PointerEvent, id: WidgetId, corner: Corner) {
+		const b = boxes[id];
+		if (!b) return;
+		drag(e, (dx, dy) => {
+			const gx = corner.includes('e') ? dx : -dx;
+			const gy = (corner.includes('s') ? dy : -dy) * (b.w / Math.max(1, b.h));
+			resizeTo(id, (b.eff * (b.w + (Math.abs(gx) > Math.abs(gy) ? gx : gy))) / b.w, corner);
+		});
+	}
+
+	/** A side (squad + What's new): wider / narrower, the squad re-flowing its operators. */
+	function startWidth(e: PointerEvent, id: WidgetId, side: 'e' | 'w') {
+		if (!header) return;
+		const b = boxes[id];
+		if (!b) return;
+		const m = metrics(header);
+		const pos0 = posOf(id);
+		const w0 = pos0.w ?? DEFAULT_WIDTH[id as 'squad' | 'board'];
+		drag(e, (dx) => {
+			const grow = side === 'e' ? dx : -dx;
+			const w = Math.round(clamp(w0 + grow / b.eff, W_MIN, Math.min(W_MAX, m.room / b.eff)));
+			const vis = Math.max(1, b.w + (w - w0) * b.eff);
+			const left = side === 'w' ? b.left + b.w - vis : b.left;
+			setPos(id, { ...pos0, w, x: shareOf(left - m.padL, vis, m.room) });
+		});
 	}
 
 	function onKey(e: KeyboardEvent, id: WidgetId) {
@@ -288,6 +328,11 @@
 			e.preventDefault();
 			commit();
 		}
+	}
+
+	function toBody(node: HTMLElement) {
+		document.body.appendChild(node);
+		return { destroy: () => node.remove() };
 	}
 
 	function finish() {
@@ -329,15 +374,26 @@
 					onkeydown={(e) => onKey(e, id)}
 				>
 					<span class="wg-label">{t.widgets.names[id]} · {Math.round(b.eff * 100)}%</span>
-					<span class="wg-handle" data-handle={id} aria-hidden="true" onpointerdown={(e) => startSize(e, id)}></span>
+					{#each CORNERS as c (c)}
+						<span class="wg-handle" data-corner={c} data-handle={c === 'se' ? id : undefined} aria-hidden="true" onpointerdown={(e) => startSize(e, id, c)}></span>
+					{/each}
+					{#if FIXED_WIDTH.includes(id)}
+						<span class="wg-side" data-side="w" aria-hidden="true" onpointerdown={(e) => startWidth(e, id, 'w')}></span>
+						<span class="wg-side" data-side="e" aria-hidden="true" onpointerdown={(e) => startWidth(e, id, 'e')}></span>
+					{/if}
 				</div>
 			{/if}
 		{/each}
 	</div>
-	<div class="wg-bar" role="toolbar" aria-label={t.widgets.layer}>
+	<!-- a Done button you can't miss at the top as well (the user didn't find the bottom one, 2026-11-29) -->
+	<div class="wg-top" use:toBody>
+		<span class="wg-top-txt">{t.widgets.arranging}</span>
+		<button type="button" class="wg-btn wg-done" data-done="top" onclick={finish}>✔ {t.widgets.done}</button>
+	</div>
+	<div class="wg-bar" role="toolbar" aria-label={t.widgets.layer} use:toBody>
 		<p class="wg-hint">{t.widgets.hint}</p>
 		<button type="button" class="wg-btn" onclick={backToNormal}>{t.widgets.reset}</button>
-		<button type="button" class="wg-btn wg-done" onclick={finish}>{t.widgets.done}</button>
+		<button type="button" class="wg-btn wg-done" onclick={finish}>✔ {t.widgets.done}</button>
 	</div>
 {/if}
 
@@ -346,6 +402,10 @@
 	:global(html[data-theme='blackout'] .abscar-header.wfree) {
 		display: block;
 		height: var(--wh, auto);
+		max-width: none;
+		padding-left: 0;
+		padding-right: 0;
+		overflow-x: clip;
 	}
 	:global(html[data-theme='blackout'] .abscar-header.wfree .hdr-buddy:not([hidden])) {
 		display: contents;
@@ -401,10 +461,10 @@
 		white-space: nowrap;
 		pointer-events: none;
 	}
+	/* handles sit above every frame (frames make no stacking context), so a corner under another box still works */
 	.wg-handle {
 		position: absolute;
-		right: -10px;
-		bottom: -10px;
+		z-index: 3;
 		width: 30px;
 		height: 30px;
 		border-radius: 8px;
@@ -421,6 +481,52 @@
 			linear-gradient(135deg, transparent 45%, #1a0f08 45% 55%, transparent 55%),
 			linear-gradient(135deg, transparent 72%, #1a0f08 72% 82%, transparent 82%);
 	}
+	.wg-handle[data-corner='se'] {
+		right: -10px;
+		bottom: -10px;
+	}
+	.wg-handle[data-corner='sw'] {
+		left: -10px;
+		bottom: -10px;
+		cursor: nesw-resize;
+		transform: scaleX(-1);
+	}
+	.wg-handle[data-corner='ne'] {
+		right: -10px;
+		top: -10px;
+		cursor: nesw-resize;
+		transform: scaleY(-1);
+	}
+	.wg-handle[data-corner='nw'] {
+		left: -10px;
+		top: -10px;
+		transform: scale(-1);
+	}
+	/* sides: make the squad / What's new wider or narrower */
+	.wg-side {
+		position: absolute;
+		z-index: 3;
+		top: 50%;
+		width: 14px;
+		height: 56px;
+		margin-top: -28px;
+		border-radius: 7px;
+		background: #ffcc33;
+		border: 2px solid #1a0f08;
+		cursor: ew-resize;
+		box-shadow: 0 0 10px rgb(255 160 40 / 0.7);
+	}
+	.wg-side[data-side='w'] {
+		left: -8px;
+	}
+	.wg-side[data-side='e'] {
+		right: -8px;
+	}
+	.wg-side::after {
+		content: '';
+		position: absolute;
+		inset: -10px -14px;
+	}
 	/* a wider hit area than the visible square */
 	.wg-handle::after {
 		content: '';
@@ -432,7 +538,7 @@
 		left: 50%;
 		bottom: 18px;
 		transform: translateX(-50%);
-		z-index: 1000;
+		z-index: 1001;
 		display: flex;
 		align-items: center;
 		gap: 10px;
@@ -445,6 +551,41 @@
 		box-shadow:
 			0 10px 30px rgb(0 0 0 / 0.6),
 			0 0 22px rgb(255 140 30 / 0.4);
+	}
+	.wg-top {
+		position: fixed;
+		top: 12px;
+		left: 50%;
+		transform: translateX(-50%);
+		z-index: 1001;
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		padding: 6px 6px 6px 16px;
+		border-radius: 999px;
+		background: #1a0f08;
+		color: #ffd772;
+		border: 2px solid #ffcc33;
+		font: 700 13px var(--font-head, sans-serif);
+		box-shadow:
+			0 8px 24px rgb(0 0 0 / 0.6),
+			0 0 22px rgb(255 140 30 / 0.45);
+		animation: wg-pulse 1.6s ease-in-out infinite;
+	}
+	.wg-top .wg-btn {
+		border-radius: 999px;
+	}
+	@keyframes wg-pulse {
+		50% {
+			box-shadow:
+				0 8px 24px rgb(0 0 0 / 0.6),
+				0 0 34px rgb(255 190 40 / 0.85);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.wg-top {
+			animation: none;
+		}
 	}
 	.wg-hint {
 		margin: 0;
