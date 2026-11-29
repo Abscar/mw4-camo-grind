@@ -168,6 +168,8 @@ export const en = {
 	},
 	widgets: {
 		menu: 'Move & resize the top…',
+		tab: 'Widgets',
+		tabDone: '✔ Done',
 		menuDone: '✔ Done arranging the top',
 		arranging: 'Arranging the top: your changes save as you go',
 		layer: 'Arrange the top of the page',

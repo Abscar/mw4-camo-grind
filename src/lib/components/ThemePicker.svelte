@@ -75,6 +75,37 @@
 		</svg>
 	</button>
 
+	<!-- arrange the top of the page as widgets (WidgetLayer): its own button beside Compact so the two aren't
+	     mixed up (the user's ask, 2026-11-29); wide Abscar only, not in compact mode -->
+	<button
+		type="button"
+		class="wg-entry wg-tab font-head min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-full px-2.5 text-[12px] font-semibold text-band-muted opacity-75 transition-opacity hover:opacity-100 focus-visible:opacity-100 aria-pressed:text-band-fg aria-pressed:opacity-100"
+		aria-pressed={headerWidgets.editing}
+		title={headerWidgets.editing ? t.widgets.menuDone : t.widgets.menu}
+		onclick={() => {
+			if (headerWidgets.editing) {
+				headerWidgets.editing = false;
+				return;
+			}
+			open = false;
+			headerWidgets.editing = true;
+			scrollTo({ top: 0, behavior: 'smooth' });
+		}}
+	>
+		<svg viewBox="0 0 24 24" class="size-4 flex-none" aria-hidden="true" focusable="false"
+			><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"
+				><rect x="3" y="3" width="8" height="8" rx="1.5" /><rect x="13" y="3" width="8" height="5" rx="1.5" /><rect
+					x="13"
+					y="10"
+					width="8"
+					height="11"
+					rx="1.5"
+				/><rect x="3" y="13" width="8" height="8" rx="1.5" /></g
+			></svg
+		>
+		<span>{headerWidgets.editing ? t.widgets.tabDone : t.widgets.tab}</span>
+	</button>
+
 	<!-- compact mode between matches (saved per device; app.html applies it before the first paint) -->
 	<button
 		type="button"
@@ -228,33 +259,6 @@
 					</button>
 				{/each}
 			</div>
-			<!-- arrange the header's parts as widgets (WidgetLayer, 2026-11-29) -->
-			<button
-				type="button"
-				class="wg-entry font-head flex min-h-11 items-center gap-2.5 rounded-[calc(var(--t-radius)+2px)] px-3 text-left text-[13px] font-semibold transition-colors hover:bg-panel-2"
-				onclick={() => {
-					open = false;
-					if (headerWidgets.editing) {
-						headerWidgets.editing = false;
-						return;
-					}
-					headerWidgets.editing = true;
-					scrollTo({ top: 0, behavior: 'smooth' });
-				}}
-			>
-				<svg viewBox="0 0 24 24" class="size-4 flex-none" aria-hidden="true" focusable="false"
-					><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"
-						><rect x="3" y="3" width="8" height="8" rx="1.5" /><rect x="13" y="3" width="8" height="5" rx="1.5" /><rect
-							x="13"
-							y="10"
-							width="8"
-							height="11"
-							rx="1.5"
-						/><rect x="3" y="13" width="8" height="8" rx="1.5" /></g
-					></svg
-				>
-				{headerWidgets.editing ? t.widgets.menuDone : t.widgets.menu}
-			</button>
 		</div></div>
 		<!-- the "What to show" list (HiddenBar, 2026-11-20): reachable here before anything is hidden -->
 		<hr class="mx-1 my-0.5 border-line" />
@@ -308,8 +312,13 @@
 		}
 	}
 	/* arranging needs the header's desktop layout, and compact mode hides the header's parts */
-	:global(html[data-compact]) .wg-entry {
+	.wg-tab {
 		display: none;
+	}
+	@media (min-width: 1140px) {
+		:global(html[data-theme='blackout']:not([data-compact])) .wg-tab {
+			display: inline-flex;
+		}
 	}
 	/* a little TV whose size grows per option */
 	.tv-size-ico {

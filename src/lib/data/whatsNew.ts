@@ -23,6 +23,13 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[
 	{
+		id: 'widgets-button',
+		date: '2026-11-29',
+		kind: 'update',
+		title: 'Widgets got their own button',
+		text: 'On a computer, “Widgets” sits next to Compact at the top. Tap it to move, resize and add widgets; tap again (or Done) when you’re finished.'
+	},
+	{
 		id: 'madness-ladder-climb',
 	},
 	{
