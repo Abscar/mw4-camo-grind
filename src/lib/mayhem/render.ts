@@ -22,6 +22,7 @@
  */
 import { drawArrivingCar, drawCarRun, drawMadnessCard } from './carRunArt.ts';
 import { drawShowdownScreen, drawShowdownWorld } from './showdownArt.ts';
+import { drawDrift } from './driftArt.ts';
 import { bodyOf, CAR_ARRIVE, CEIL, CRUMBLE_T, CRUSHER_HEAD, FLOOR, H, PAD_W, SPECIAL_DELAY, SPIKE_H, VH, VW, W, type Arena, type Corpse, type Fighter, type Mayhem, type Crumble, type Crusher, type Platform } from './engine.ts';
 import { gunOf, type GunKind } from './guns.ts';
 import { perkOf } from './perks.ts';
@@ -1559,6 +1560,11 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 		drawCarRun(c, g.special.run, v.pw, v.ph, v.shake !== false);
 		return;
 	}
+	// the drift run fills the screen too
+	if (g.special?.drift) {
+		drawDrift(c, g.special.drift, v.pw, v.ph);
+		return;
+	}
 	const s = v.scale;
 	const sx = g.shake ? (Math.random() - 0.5) * g.shake : 0;
 	const sy = g.shake ? (Math.random() - 0.5) * g.shake : 0;
@@ -1671,7 +1677,7 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	drawFieldsBack(c, g.kit, g.t);
 	for (const e of g.enemies) danceAround(c, e, g.t, () => drawEnemy(c, e, g.t));
 	for (const e of g.enemies) if (e.burn && inView(e.x - 30, e.x + 30)) onFire(c, e, g.t);
-	if (g.special?.kind === 'car') drawArrivingCar(c, g.special.carX, g.player.y, g.special.t, g.special.t < CAR_ARRIVE);
+	if (g.special && g.special.kind !== 'showdown') drawArrivingCar(c, g.special.carX, g.player.y, g.special.t, g.special.t < CAR_ARRIVE);
 	// the Showdown is seen in first person (2026-11-29, the user): no figure of you, a gun at the bottom of the screen instead
 	if (g.player.hp > 0 && !g.inCar && g.special?.kind !== 'showdown') drawPlayer(c, g.player, v.op, g.t, v.gun ?? null, g.windup >= 0 ? Math.max(0.05, g.windK()) : 0);
 	drawMeleeFx(c, g, g.t);

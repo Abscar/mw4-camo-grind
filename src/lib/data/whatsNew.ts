@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[
 	{
+		id: 'madness-drift',
+		date: '2026-11-29',
+		kind: 'new',
+		title: 'Abscars Madness: drift run',
+		text: 'A full Madness bar can now take you to a little night drift track: slide with the handbrake, climb the multiplier, hit the goal.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-showdown',
 		date: '2026-11-29',
 		kind: 'new',

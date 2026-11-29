@@ -518,7 +518,7 @@ function carBack(c: Ctx, x: number, y: number, w: number, run: CarRun) {
  * över hela skärmen så det verkligen syns". A white flash, black bars slam in, a tilted pink-and-yellow band with
  * MADNESS BAR FULL, then LET'S FUCKING GO!, and the car (huge) tears across the whole screen. About 2 seconds.
  */
-export function drawMadnessCard(c: Ctx, t: number, vw: number, vh: number, total: number, shake: boolean, next: 'car' | 'showdown' = 'car') {
+export function drawMadnessCard(c: Ctx, t: number, vw: number, vh: number, total: number, shake: boolean, next: 'car' | 'showdown' | 'drift' = 'car') {
 	const fadeOut = Math.max(0, Math.min(1, (total - t) / 0.25));
 	const sx = shake && t < 1.6 ? (Math.random() - 0.5) * 4 : 0;
 	const sy = shake && t < 1.6 ? (Math.random() - 0.5) * 4 : 0;

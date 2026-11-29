@@ -781,7 +781,7 @@
 		if (layerEl) {
 			layerEl.style.transform = `scale(${layerScale}) translate(${-g.cam.x}px, ${-g.cam.y}px)`;
 			// the car run fills the screen: no guns on the floor over the road
-			layerEl.style.visibility = g.special?.run ? 'hidden' : '';
+			layerEl.style.visibility = g.special?.run || g.special?.drift ? 'hidden' : '';
 		}
 		const p = g.player;
 
@@ -822,7 +822,7 @@
 			stamFlash: g.staminaFlash > 0,
 			madness: Math.round(g.madness),
 			boost: Math.ceil(g.boostT),
-			driving: !!g.special?.run,
+			driving: !!(g.special?.run || g.special?.drift),
 			kills: g.stats.kills,
 			total: g.totalEnemies,
 			wave: g.wave,
@@ -832,7 +832,7 @@
 			cash: wallet,
 			cp: g.checkpoint,
 			dead: p.hp <= 0,
-			hint: g.special?.run ? '' : settings.hints && g.time < (g.level.id === LEVELS[0].id ? 12 : 8) ? (g.level.id === LEVELS[0].id ? `${g.level.hint} ${M.hud.stealthTip}` : g.level.hint) : !p.held && p.hp > 0 && !g.carry ? FIGHT_TEXT.hint : ''
+			hint: g.special?.run || g.special?.drift ? '' : settings.hints && g.time < (g.level.id === LEVELS[0].id ? 12 : 8) ? (g.level.id === LEVELS[0].id ? `${g.level.hint} ${M.hud.stealthTip}` : g.level.hint) : !p.held && p.hp > 0 && !g.carry ? FIGHT_TEXT.hint : ''
 		};
 		for (const k of Object.keys(next) as (keyof typeof next)[]) if (h[k] !== next[k]) (h as Record<string, unknown>)[k] = next[k];
 		if (g.cave) {

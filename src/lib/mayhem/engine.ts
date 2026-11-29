@@ -36,6 +36,7 @@ import type { SkillId } from './skills.ts';
 import { BOLT_DMG, BOLT_JUMPS, BOLT_R, BOUNCES, BURGER_DMG, BURGER_EVERY, BURGER_HEAL, BURGER_KEEP, BURGERS, BURN_DPS, BURN_SPREAD, BURN_T, CANNON_KICK, DICE_EVERY, DICE_FACES, FIREWORK_COLOURS, FIREWORK_FAN, FIREWORK_N, FIREWORK_T, FIVE_EVERY, FIVE_FAN, PERK_CALL, SPIN_DOWN, SPIN_UP, fanAngles, perkOf, spinRate, zigzag, type PerkId } from './perks.ts';
 import { Gadgets, type GadgetId, type GadgetSound } from './gadgets.ts';
 import { CaveRun } from './cave.ts';
+import { Drift } from './drift.ts';
 import { CAVE_LEVEL } from './caveMap.ts';
 import { CarRun } from './carRun.ts';
 import { MeleeKit, meleeOf, type MeleeSound } from './melee.ts';
@@ -106,8 +107,8 @@ export const MADNESS_GAIN = { kill: 5, head: 2.5, silent: 4, jugg: 7.5, combo: 0
  * car drives in, you're in it, the game turns into a behind-the-car road dash; finish it without crashing = super
  * speed + fire bullets for BOOST_T seconds. Either way the bar empties.
  */
-export type SpecialKind = 'car' | 'showdown';
-export const SPECIALS: readonly SpecialKind[] = ['car', 'showdown'];
+export type SpecialKind = 'car' | 'showdown' | 'drift';
+export const SPECIALS: readonly SpecialKind[] = ['car', 'showdown', 'drift'];
 /**
  * The Showdown (2026-11-29, the user's easter-egg idea of a western quick-draw ult, made our own): time stops, the
  * screen goes sepia, every enemy you can see on screen gets a target that fills while you hold still; click and you
@@ -139,6 +140,8 @@ export interface Special {
 	/** the arriving car's x (world) */
 	carX: number;
 	run: CarRun | null;
+	/** the drift run (drift.ts): the car picks you up like for the car run, then a top-down drift track */
+	drift?: Drift | null;
 }
 
 export const STAM = { sprint: 20, slide: 20, dive: 30, dash: 12, regen: 32, wait: 0.7, winded: 30 } as const;
@@ -729,7 +732,7 @@ export class Mayhem {
 	/** the player sits in the car (not drawn) */
 	get inCar() {
 		const s = this.special;
-		return !!s && (s.phase === 'drive' || s.t >= CAR_ARRIVE * 0.92);
+		return !!s && s.kind !== 'showdown' && (s.phase === 'drive' || s.t >= CAR_ARRIVE * 0.92);
 	}
 	/** the label for the next kill's popup (TAKEDOWN …), set right before the killing blow */
 	#label = '';
@@ -3141,7 +3144,9 @@ export class Mayhem {
 			this.#specialWait = SPECIAL_DELAY;
 			this.madnessCard = 0;
 			// the Showdown only when there's somebody on screen to draw on
-			this.nextSpecial = this.#showdownTargets().length && this.r() < 0.5 ? 'showdown' : 'car';
+			// the drift run (2026-11-29) a third of the time; the Showdown only with somebody on screen to draw on
+			const pick = this.r();
+			this.nextSpecial = pick < 1 / 3 ? 'drift' : this.#showdownTargets().length && pick < 2 / 3 ? 'showdown' : 'car';
 		}
 	}
 
@@ -3263,9 +3268,32 @@ export class Mayhem {
 			if (s.t >= CAR_ARRIVE) {
 				s.phase = 'drive';
 				s.t = 0;
-				s.run = new CarRun(Math.floor(this.r() * 2 ** 31));
+				if (s.kind === 'drift') s.drift = new Drift(Math.floor(this.r() * 2 ** 31));
+				else s.run = new CarRun(Math.floor(this.r() * 2 ** 31));
 				this.events.push({ t: 'car', e: 'start' });
 			}
+			return;
+		}
+		if (s.drift) {
+			const d = s.drift;
+			d.step(dt, inp.left, inp.right, inp.jump);
+			for (const e of d.events) {
+				if (e.t === 'bank' || e.t === 'mult') this.events.push({ t: 'car', e: 'pass' });
+				else if (e.t === 'wall') this.events.push({ t: 'car', e: 'crash' });
+				else if (e.t === 'end' && d.won) this.events.push({ t: 'car', e: 'win' });
+			}
+			if (!d.ended) return;
+			this.special = null;
+			this.madness = 0;
+			p.safeT = Math.max(p.safeT, 1.5);
+			if (d.cash > 0) {
+				this.cash += d.cash;
+				this.events.push({ t: 'cash', n: d.cash });
+			}
+			if (d.won) {
+				this.boostT = BOOST_T;
+				this.popups.push({ x: 0, y: 0, text: 'SUPER SPEED + FIRE BULLETS!', t: 0, tone: 'madness', screen: true });
+			} else this.popups.push({ x: 0, y: 0, text: `DRIFT ${d.score.toLocaleString('en-US')}`, t: 0, tone: 'combo', screen: true });
 			return;
 		}
 		const run = s.run!;
