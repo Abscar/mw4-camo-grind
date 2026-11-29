@@ -125,6 +125,8 @@ export const mayhemText = {
 		holk: 'Holk Time',
 		stamina: 'Stamina',
 		winded: 'Out of breath',
+		madness: 'Madness',
+		madnessFull: 'MADNESS FULL',
 		fists: 'Fists',
 		knives: 'Throwing knives',
 		stealthTip: 'Take it slow: hold S to crouch and sneak up behind them, click for a silent takedown, or throw a knife (F). Shift sprints, R (or S while running) slides, Z dives.',

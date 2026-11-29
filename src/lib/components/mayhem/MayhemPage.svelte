@@ -17,7 +17,7 @@
 	import type { IconCamo } from '#lib/data/camos.ts';
 	import { mayhemText as M } from '#lib/i18n/mayhem.ts';
 	import { t } from '#lib/i18n/en.ts';
-	import { H, Mayhem, NO_INPUT, VH, VW, W, type GameEvent, type Input } from '#lib/mayhem/engine.ts';
+	import { H, MADNESS_MAX, Mayhem, NO_INPUT, VH, VW, W, type GameEvent, type Input } from '#lib/mayhem/engine.ts';
 	import { gunOf, OUT_WEAPONS, STARTER } from '#lib/mayhem/guns.ts';
 	import { perkOf } from '#lib/mayhem/perks.ts';
 	import { ALL_LEVELS, BONUS, CHAPTERS, chapterOf, LEVEL_BY_ID, LEVELS, levelOpen, pointsOf, secretOf, type Level, type LevelRecord } from '#lib/mayhem/levels.ts';
@@ -306,6 +306,7 @@
 		stamina: 100,
 		winded: false,
 		stamFlash: false,
+		madness: 0,
 		kills: 0,
 		total: 0,
 		keys: '',
@@ -590,6 +591,7 @@
 			stamina: Math.round(g.stamina),
 			winded: g.winded,
 			stamFlash: g.staminaFlash > 0,
+			madness: Math.round(g.madness),
 			kills: g.stats.kills,
 			total: g.totalEnemies,
 			keys: [...g.have].sort().join(','),
@@ -939,6 +941,9 @@
 						</div>
 						<div class="mh-stam" class:winded={hud.winded} class:flash={hud.stamFlash}>
 							<i style:width="{hud.stamina}%"></i><span>{hud.winded ? M.hud.winded : M.hud.stamina}</span>
+						</div>
+						<div class="mh-mad" class:full={hud.madness >= MADNESS_MAX} data-pct={hud.madness}>
+							<i style:width="{(hud.madness / MADNESS_MAX) * 100}%"></i><span>{hud.madness >= MADNESS_MAX ? M.hud.madnessFull : M.hud.madness}</span>
 						</div>
 						<div class="mh-inv">
 							{#each hud.keys ? hud.keys.split(',') : [] as k (k)}<span class="mh-key" style:background={KEY_COL[k]} title="{k} key"></span>{/each}
@@ -1662,6 +1667,62 @@
 		}
 		.mh-stam i {
 			transition: none;
+		}
+	}
+	/* the Madness bar (2026-11-29): kills fill it, full = special attack (attacks come later) */
+	.mh-mad {
+		position: relative;
+		height: 13px;
+		border-radius: 4px;
+		background: rgba(0, 0, 0, 0.55);
+		border: 1px solid rgba(255, 255, 255, 0.25);
+		overflow: hidden;
+	}
+	.mh-mad i {
+		position: absolute;
+		inset: 0 auto 0 0;
+		background: linear-gradient(90deg, #6a0f4e, #e0218a 60%, #ff5ad0);
+		transition: width 0.2s;
+	}
+	.mh-mad span {
+		position: relative;
+		display: block;
+		padding-left: 6px;
+		font-size: 9.5px;
+		font-weight: 800;
+		line-height: 11px;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: #fff;
+		white-space: nowrap;
+		text-shadow: 0 1px 1px #000;
+	}
+	.mh-mad.full {
+		border-color: #ff8ae0;
+		animation: mh-mad-pulse 0.9s ease-in-out infinite;
+	}
+	.mh-mad.full i {
+		background: linear-gradient(90deg, #ff2a9a, #ffd23a, #ff2a9a);
+		background-size: 200% 100%;
+		animation: mh-mad-flow 1.2s linear infinite;
+	}
+	@keyframes mh-mad-pulse {
+		50% {
+			box-shadow: 0 0 12px #ff3fbf, 0 0 4px #ffd23a;
+		}
+	}
+	@keyframes mh-mad-flow {
+		to {
+			background-position: -200% 0;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.mh-mad.full,
+		.mh-mad.full i {
+			animation: none;
+		}
+		.mh-mad.full {
+			box-shadow: 0 0 10px #ff3fbf;
 		}
 	}
 	.mh-wave-sm {

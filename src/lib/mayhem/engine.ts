@@ -81,6 +81,16 @@ export const dropOf = (low: number) => Math.round(BODY.shoulder * (1 - low));
  * Diving into an enemy = a wrestling takedown.
  */
 export const STAMINA_MAX = 100;
+/**
+ * The Madness bar (2026-11-29, the user: "en madness bar … varje gång du dödar någon så ska du få lite mer på den …
+ * när den är full så kommer man få göra någon specialattack"). Every kill you make fills it; a headshot, a silent
+ * kill (takedown, knife, tackle, bowling) and a juggernaut fill more, and a combo adds a little per kill in the
+ * chain. Full = `madnessFull` + a 'madness' event (the special attacks come later). It doesn't drain by itself;
+ * dying takes half of it.
+ */
+export const MADNESS_MAX = 100;
+export const MADNESS_GAIN = { kill: 10, head: 5, silent: 8, jugg: 15, combo: 1, comboMax: 5 } as const;
+
 export const STAM = { sprint: 20, slide: 20, dive: 30, regen: 32, wait: 0.7, winded: 30 } as const;
 const DIVE_VX = 560;
 const DIVE_VY = 420;
@@ -337,7 +347,7 @@ export interface Popup {
 	y: number;
 	text: string;
 	t: number;
-	tone: 'kill' | 'head' | 'combo' | 'heal' | 'cash' | 'wave' | 'gun' | 'info' | 'alert' | 'stealth';
+	tone: 'kill' | 'head' | 'combo' | 'heal' | 'cash' | 'wave' | 'gun' | 'info' | 'alert' | 'stealth' | 'madness';
 	/** drawn on the screen (centre), not in the world */
 	screen?: boolean;
 }
@@ -426,6 +436,7 @@ export type GameEvent =
 	| { t: 'shield' }
 	| { t: 'winded' }
 	| { t: 'gadget'; k: GadgetSound }
+	| { t: 'madness' }
 	| { t: 'slam'; big: boolean }
 	| { t: 'jump'; n: number }
 	| { t: 'wall' }
@@ -559,6 +570,11 @@ export class Mayhem {
 	/** > 0 = you tried something without the stamina for it (the bar flashes) */
 	staminaFlash = 0;
 	#stamRest = 0;
+	/** the Madness bar, 0–MADNESS_MAX: kills fill it (see MADNESS_GAIN) */
+	madness = 0;
+	get madnessFull() {
+		return this.madness >= MADNESS_MAX;
+	}
 	/** the label for the next kill's popup (TAKEDOWN …), set right before the killing blow */
 	#label = '';
 	/** the camera's top-left corner in the world */
@@ -936,6 +952,7 @@ export class Mayhem {
 		this.slowT = 0;
 		this.heat = 0;
 		this.holk = Math.max(this.holk, 40);
+		this.madness = Math.floor(this.madness / 2);
 		this.stamina = STAMINA_MAX;
 		this.winded = false;
 		this.kit.reset();
@@ -2381,9 +2398,23 @@ export class Mayhem {
 		this.popups.push({ x: f.x, y: f.y - 100 * f.scale, text: label ? `${label} +${pts}` : flair ? `${flair} +${pts}` : head ? `HEADSHOT +${pts}` : `+${pts}`, t: 0, tone: label ? 'stealth' : flair ? 'combo' : head ? 'head' : 'kill' });
 		if (this.combo >= 2) this.popups.push({ x: f.x, y: f.y - 124 * f.scale, text: `×${mult} COMBO`, t: 0, tone: 'combo' });
 		this.events.push({ t: 'kill', head });
+		this.#fillMadness(f, head, !!label);
 		this.#dropCash(f, head, !!label);
 		this.kit.onKill(f);
 		if (this.r() < (f.kind === 'jugg' ? 1 : 0.12)) this.pickups.push({ uid: this.uid++, x: f.x, y: f.y - 40, vx: 0, vy: -300, gun: null, heal: f.kind === 'jugg' ? 60 : 30, life: 20, spin: 0, onGround: false });
+	}
+
+	/** a kill of yours fills the Madness bar; reaching full says so once */
+	#fillMadness(f: Fighter, head: boolean, silent: boolean) {
+		if (this.madnessFull) return;
+		const G = MADNESS_GAIN;
+		const gain = G.kill + (head ? G.head : 0) + (silent ? G.silent : 0) + (f.kind === 'jugg' ? G.jugg : 0) + Math.min(G.comboMax, (this.combo - 1) * G.combo);
+		this.madness = Math.min(MADNESS_MAX, this.madness + gain);
+		if (this.madnessFull) {
+			this.events.push({ t: 'madness' });
+			this.popups.push({ x: 0, y: 0, text: 'MADNESS FULL!', t: 0, tone: 'madness', screen: true });
+			this.shake = Math.max(this.shake, 6);
+		}
 	}
 
 	/** a killed enemy spills cash: 1–3 bundles (5 from a juggernaut), more for headshots and takedowns / knife kills */

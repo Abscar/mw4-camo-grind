@@ -470,6 +470,12 @@ export class MayhemSound {
 				// a bullet stopped by the body in your hand: a dull slap
 				if (this.#ok('shield', 0.05)) this.#burst(500, 1, 0.07, 0.25, 'lowpass');
 				break;
+			case 'madness':
+				// the Madness bar is full: a rising distorted howl + a crash
+				this.#tone(140, 560, 0.7, 0.22, 'sawtooth');
+				this.#tone(210, 840, 0.7, 0.16, 'square', 0.05);
+				this.#burst(3000, 0.7, 0.4, 0.25, 'highpass');
+				break;
 			case 'winded':
 				// out of breath: a short low puff
 				this.#burst(700, 0.8, 0.3, 0.1, 'bandpass', 400);

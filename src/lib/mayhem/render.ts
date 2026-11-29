@@ -1390,9 +1390,9 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	const text = (u: (typeof g.popups)[number], x: number, y: number) => {
 		const a = Math.max(0, 1 - u.t / 1.3);
 		const big = u.tone === 'wave';
-		c.font = big ? '800 44px Bahnschrift, Arial Black, sans-serif' : `800 ${u.screen ? 18 : u.tone === 'alert' ? 20 : u.tone === 'head' || u.tone === 'stealth' ? 13 : 11}px Bahnschrift, Arial Black, sans-serif`;
+		c.font = big ? '800 44px Bahnschrift, Arial Black, sans-serif' : `800 ${u.tone === 'madness' ? 30 : u.screen ? 18 : u.tone === 'alert' ? 20 : u.tone === 'head' || u.tone === 'stealth' ? 13 : 11}px Bahnschrift, Arial Black, sans-serif`;
 		c.fillStyle =
-			u.tone === 'head' || u.tone === 'alert' ? `rgba(255,70,50,${a})` : u.tone === 'stealth' ? `rgba(190,140,255,${a})` : u.tone === 'combo' ? `rgba(255,214,60,${a})` : u.tone === 'heal' ? `rgba(110,255,120,${a})` : u.tone === 'cash' ? `rgba(255,214,80,${a})` : u.tone === 'gun' ? `rgba(160,220,255,${a})` : `rgba(255,255,255,${a})`;
+			u.tone === 'head' || u.tone === 'alert' ? `rgba(255,70,50,${a})` : u.tone === 'stealth' ? `rgba(190,140,255,${a})` : u.tone === 'madness' ? `rgba(255,60,200,${a})` : u.tone === 'combo' ? `rgba(255,214,60,${a})` : u.tone === 'heal' ? `rgba(110,255,120,${a})` : u.tone === 'cash' ? `rgba(255,214,80,${a})` : u.tone === 'gun' ? `rgba(160,220,255,${a})` : `rgba(255,255,255,${a})`;
 		c.strokeStyle = `rgba(0,0,0,${a * 0.7})`;
 		c.lineWidth = big ? 6 : 3;
 		const yy = y - u.t * (big ? 8 : 24);

@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-bar',
+		date: '2026-11-29',
+		kind: 'new',
+		title: 'Abscars Madness: the Madness bar',
+		text: 'Every kill fills the new pink bar (headshots, silent kills and juggernauts fill more). Full = MADNESS FULL. What it unleashes comes next.',
+		tab: 'madness'
+	},
+	{
 		id: 'tv-size',
 		date: '2026-11-29',
 		kind: 'new',
