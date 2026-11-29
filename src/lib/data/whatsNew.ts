@@ -23,6 +23,22 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-new-art',
+		date: '2026-11-29',
+		kind: 'update',
+		title: 'Madness: sharper gear art',
+		text: 'New art for the Showdown revolver, the enemy drum SMG, and the Rubber Chicken, Knife Bundle and Tesla Glove crates.',
+		tab: 'madness'
+	},
+	{
+		id: 'madness-game-mode',
+		date: '2026-11-29',
+		kind: 'update',
+		title: 'Madness runs on its own',
+		text: 'While the game is open the rest of the site sleeps, and the game only loads when you start it. Smoother play, a lighter site.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-barbershop',
 		date: '2026-11-29',
 		kind: 'new',

@@ -8,6 +8,7 @@
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { pageAwake } from '#lib/gameMode.svelte.ts';
 	import type { ArcadeGameProps } from '#lib/arcade/game.ts';
 	import { rng } from '#lib/arcade/rng.ts';
 	import s from '#lib/i18n/arcade/nukerun.ts';
@@ -2173,7 +2174,7 @@
 			slideHeld = false;
 		}
 		function onVis() {
-			if (document.hidden && !ended) {
+			if (!pageAwake() && !ended) {
 				paused = true;
 				slideHeld = false;
 			}
@@ -2192,7 +2193,7 @@
 		root.addEventListener('pointercancel', onUp);
 		document.addEventListener('visibilitychange', onVis);
 		root.focus({ preventScroll: true });
-		if (document.hidden) paused = true;
+		if (!pageAwake()) paused = true;
 		draw();
 		raf = requestAnimationFrame(frame);
 

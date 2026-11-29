@@ -11,6 +11,7 @@
 -->
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { pageAwake } from '#lib/gameMode.svelte.ts';
 	import type { ArcadeGameProps } from '#lib/arcade/game.ts';
 	import { rng } from '#lib/arcade/rng.ts';
 	import { ROUNDS, TOO_SLOW_MS, judge, roundEntry, roundPoints, schedule, totalScore, type Friendly, type Verdict } from '#lib/arcade/quickscope.ts';
@@ -1675,7 +1676,7 @@
 			if (e.target === document.body || e.target === document.documentElement) onKey(e);
 		}
 		function onVis() {
-			if (!document.hidden || reported || phase === 'final') return;
+			if (pageAwake() || reported || phase === 'final') return;
 			paused = true;
 			if (phase === 'hold' || phase === 'draw') restartRound = true;
 		}

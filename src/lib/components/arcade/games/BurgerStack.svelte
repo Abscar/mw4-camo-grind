@@ -10,6 +10,7 @@
 -->
 <script lang="ts" module>
 	import { THICK, type StackPiece, type DropResult } from '#lib/arcade/stack.ts';
+	import { pageAwake } from '#lib/gameMode.svelte.ts';
 
 	type Ctx = CanvasRenderingContext2D;
 	/** The game's own units: the field is 600 × 800. */
@@ -1707,7 +1708,7 @@
 			if (use && !e.repeat) drop();
 		}
 		function onVis() {
-			if (document.hidden && !done) paused = true;
+			if (!pageAwake() && !done) paused = true;
 		}
 
 		const ro = new ResizeObserver(resize);

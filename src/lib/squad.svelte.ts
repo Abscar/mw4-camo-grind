@@ -22,6 +22,7 @@
  */
 
 import { goto } from '$app/navigation';
+import { pageAwake } from '#lib/gameMode.svelte.ts';
 import { OFFLINE_FILE } from './browser.ts';
 import { MASTERY_TRACKS } from './data/camos.ts';
 import { WEAPON_BY_ID } from './data/weapons.ts';
@@ -547,7 +548,7 @@ class Squad {
 		});
 		const stopGain = feed.onGain((g) => this.#ownNews(g));
 		const onVisible = () => {
-			if (document.visibilityState !== 'visible') return;
+			if (!pageAwake()) return;
 			this.#lookedAt = Date.now();
 			if (this.on) void this.#refresh();
 		};
@@ -564,11 +565,11 @@ class Squad {
 		let radios = 0;
 		const pull = setInterval(() => {
 			if (saverOn() && ++pulls % 3) return;
-			if (this.on && document.visibilityState === 'visible') void this.#pull();
+			if (this.on && pageAwake()) void this.#pull();
 		}, PULL_EVERY);
 		const radio = setInterval(() => {
 			if (saverOn() && ++radios % 3) return;
-			if (this.on && document.visibilityState === 'visible') void this.#radio.pull();
+			if (this.on && pageAwake()) void this.#radio.pull();
 		}, RADIO_EVERY);
 		const beat = setInterval(() => this.#heartbeat(), HEARTBEAT);
 		const clock = setInterval(() => (this.now = this.serverNow()), 20_000);

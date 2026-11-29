@@ -446,6 +446,11 @@ html:not([data-compact]) .compact-only {
 	animation-play-state: paused !important;
 }
 
+/* Abscars Madness open (gameMode.svelte.ts): everything but the game sleeps, no animation, layout or painting */
+html[data-madness] body > :not(.mx-overlay) {
+	display: none !important;
+}
+
 /*
  * Less work per frame (2026-11-20, measured in headless Edge): without these, one small moving thing in the
  * header (the title's chrome sheen) made the browser repaint the whole tracker below it on every frame

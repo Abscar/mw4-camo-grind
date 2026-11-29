@@ -9,6 +9,7 @@
 -->
 <script lang="ts">
 	import { t } from '#lib/i18n/en.ts';
+	import { pageAwake } from '#lib/gameMode.svelte.ts';
 	import { squad } from '#lib/squad.svelte.ts';
 	import { motion } from '#lib/motion.svelte.ts';
 	import { floorNews, minutesAgo, type FloorGame } from '#lib/casinoFloor.ts';
@@ -43,7 +44,7 @@
 		if (!box) return;
 		const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 		const id = setInterval(() => {
-			if (motion.still || document.hidden || reduce.matches || !box?.offsetParent || items.length < 2) return;
+			if (motion.still || !pageAwake() || reduce.matches || !box?.offsetParent || items.length < 2) return;
 			at++;
 		}, 4000);
 		return () => clearInterval(id);

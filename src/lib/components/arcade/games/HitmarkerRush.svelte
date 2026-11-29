@@ -11,6 +11,7 @@
 -->
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { pageAwake } from '#lib/gameMode.svelte.ts';
 	import type { ArcadeGameProps } from '#lib/arcade/game.ts';
 	import { rng } from '#lib/arcade/rng.ts';
 	import {
@@ -2231,7 +2232,7 @@
 			}
 		}
 		function onVis() {
-			if (document.hidden && !ended) paused = true;
+			if (!pageAwake() && !ended) paused = true;
 		}
 
 		cv.addEventListener('pointerdown', onDown);

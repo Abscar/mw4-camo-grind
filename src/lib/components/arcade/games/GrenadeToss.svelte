@@ -11,6 +11,7 @@
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { pageAwake } from '#lib/gameMode.svelte.ts';
 	import type { ArcadeGameProps } from '#lib/arcade/game.ts';
 	import { rng } from '#lib/arcade/rng.ts';
 	import * as G from '#lib/arcade/grenade.ts';
@@ -2053,7 +2054,7 @@
 			}
 		};
 		const onVis = () => {
-			if (document.hidden && !ended) {
+			if (!pageAwake() && !ended) {
 				paused = true;
 				dragging = false;
 			}

@@ -5,6 +5,7 @@
  * `drawRevolver` is also the giant gun that crosses the MADNESS BAR FULL card when the Showdown is next.
  */
 import { SHOWDOWN, type Mayhem } from './engine.ts';
+import { drawSprite } from './sprites.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -12,6 +13,11 @@ type Ctx = CanvasRenderingContext2D;
 export function drawRevolver(c: Ctx, spin = 0) {
 	c.save();
 	c.rotate(spin);
+	// the designer's picture (sprites.ts), placed so its grip bottom and muzzle (46, -20.5) match the drawing below
+	if (drawSprite(c, 'revolver', -7.35, -26.45, 56.2, 0, 0)) {
+		c.restore();
+		return;
+	}
 	c.fillStyle = '#2a2a30';
 	c.strokeStyle = '#000';
 	c.lineWidth = 1;

@@ -7,6 +7,7 @@
  * Nothing runs while the casino isn't on screen.
  */
 import { squad, Channel } from './squad.svelte.ts';
+import { pageAwake } from '#lib/gameMode.svelte.ts';
 import { makeMemberId } from './squad-codec.ts';
 import { toast } from './toast.svelte.ts';
 import { t } from './i18n/en.ts';
@@ -111,7 +112,7 @@ class Hangout {
 		if (this.#users === 1) {
 			const step = () => {
 				this.now = this.time();
-				if (!this.#follow() || document.visibilityState === 'hidden') return;
+				if (!this.#follow() || !pageAwake()) return;
 				void this.#ch.pull().then(() => this.#hello());
 			};
 			step();

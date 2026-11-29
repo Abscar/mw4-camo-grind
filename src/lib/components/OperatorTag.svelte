@@ -23,6 +23,7 @@
 -->
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { pageAwake } from '#lib/gameMode.svelte.ts';
 	import { t } from '#lib/i18n/en.ts';
 	import AbscarOperator from './AbscarOperator.svelte';
 	import AwEmblem from './AwEmblem.svelte';
@@ -143,7 +144,7 @@
 	const TURN_MS = 6000;
 	let turn = $state(0);
 	$effect(() => {
-		const id = setInterval(() => (turn = (turn + 1) % TURN_ORDER.length), TURN_MS);
+		const id = setInterval(() => pageAwake() && (turn = (turn + 1) % TURN_ORDER.length), TURN_MS);
 		return () => clearInterval(id);
 	});
 	const awake = (op: SquadOp) => TURN_ORDER[turn] === op || !!extras[op]?.emote || (!!entryAt[op] && Date.now() - entryAt[op]! < 4000);

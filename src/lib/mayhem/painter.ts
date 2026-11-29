@@ -9,6 +9,7 @@
  */
 import type { GunKind } from './guns.ts';
 import { paintGear } from './outfitArt.ts';
+import { drawSprite } from './sprites.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -1226,6 +1227,8 @@ function head(c: Ctx, L: Look, p: Pose) {
 
 export function gunPaint(c: Ctx, kind: GunKind) {
 	const metal = (x: number, y: number, w: number, h: number, col = '#1c1d20') => box(c, x, y, w, h, Math.min(1, h / 2), col);
+	// the designer's drum-mag SMG (sprites.ts): the hand on its grip, muzzle at about x 24 like the drawing below
+	if (kind === 'smg' && drawSprite(c, 'smg', -10.6, -7.4, 36, 0, 0)) return;
 	if (kind === 'melee') {
 		c.beginPath();
 		c.moveTo(3, -1.6);

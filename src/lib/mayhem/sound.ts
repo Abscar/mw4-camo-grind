@@ -169,6 +169,15 @@ export class MayhemSound {
 		src.start();
 	}
 
+	/** the game was closed: shut its sound down completely, so nothing of it keeps running on the site (2026-11-29) */
+	close() {
+		const ctx = this.#ctx;
+		this.#ctx = null;
+		this.#out = null;
+		this.#noise = null;
+		if (ctx) ctx.close().catch(() => {});
+	}
+
 	unlock() {
 		if (this.#ctx) {
 			this.#ctx.resume().catch(() => {});

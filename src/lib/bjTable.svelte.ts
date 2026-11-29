@@ -25,6 +25,7 @@
  * (`mw4-camo-grind:bj-sat`) and on / off (`mw4-camo-grind:bj-online` = `off`; missing = on).
  */
 
+import { gameMode } from '#lib/gameMode.svelte.ts';
 import {
 	act,
 	betState,
@@ -331,7 +332,8 @@ class BjTable {
 	}
 
 	#step(): void {
-		if (!this.#follow()) return;
+		// (nothing while Abscars Madness is open over the page: gameMode.svelte.ts)
+		if (!this.#follow() || gameMode.on) return;
 		const real = Date.now();
 		// nothing of the table on screen at the last look: look again only once a second
 		if (!this.#looking && real - this.#lookedAt < IDLE_LOOK) return;

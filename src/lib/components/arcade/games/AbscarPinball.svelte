@@ -352,6 +352,7 @@
 
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { pageAwake } from '#lib/gameMode.svelte.ts';
 	import type { ArcadeGameProps } from '#lib/arcade/game.ts';
 	import { sound } from '#lib/sound.svelte.ts';
 	import { PinballGame, type PinEvent, HOLK_TIME } from '#lib/arcade/pinball.ts';
@@ -1648,7 +1649,7 @@
 			}
 		}
 		function onVis() {
-			if (document.hidden) pauseNow();
+			if (!pageAwake()) pauseNow();
 		}
 
 		const ro = new ResizeObserver(resize);

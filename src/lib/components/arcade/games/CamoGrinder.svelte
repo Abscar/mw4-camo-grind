@@ -9,6 +9,7 @@
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { pageAwake } from '#lib/gameMode.svelte.ts';
 	import type { ArcadeGameProps } from '#lib/arcade/game.ts';
 	import WeaponIcon from '#lib/components/WeaponIcon.svelte';
 	import { camoLook } from '#lib/data/weaponLooks.ts';
@@ -629,7 +630,7 @@
 			tap();
 		}
 		function onVis() {
-			if (document.hidden && !over) paused = true;
+			if (!pageAwake() && !over) paused = true;
 		}
 
 		const ro = new ResizeObserver(() => resize());
@@ -640,7 +641,7 @@
 		root.addEventListener('pointerdown', onDown);
 		document.addEventListener('visibilitychange', onVis);
 		root.focus({ preventScroll: true });
-		if (document.hidden) paused = true;
+		if (!pageAwake()) paused = true;
 		Object.defineProperty(cv, '__grinder', { value: () => ({ pos, centre, zone: diff.zone, perfect: diff.perfect, phase, wIdx, step, strikes, score }), configurable: true });
 		raf = requestAnimationFrame(frame);
 		return () => {

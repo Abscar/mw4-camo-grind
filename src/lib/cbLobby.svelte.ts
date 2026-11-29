@@ -6,6 +6,7 @@
  * the lobby). Nothing runs while Case Battles isn't on screen; a battle you missed is booked when you come back.
  */
 import { squad, Channel } from './squad.svelte.ts';
+import { pageAwake } from '#lib/gameMode.svelte.ts';
 import { makeMemberId } from './squad-codec.ts';
 import { t } from './i18n/en.ts';
 import {
@@ -77,7 +78,7 @@ class CaseLobbies {
 		if (!ms) return () => {};
 		const step = () => {
 			this.now = this.time();
-			if (!this.#follow() || document.visibilityState === 'hidden') return;
+			if (!this.#follow() || !pageAwake()) return;
 			void this.#ch.pull();
 		};
 		step();

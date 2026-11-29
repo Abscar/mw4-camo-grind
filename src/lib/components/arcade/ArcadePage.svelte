@@ -10,6 +10,7 @@
 -->
 <script lang="ts">
 	import { ARCADE_GAMES, type ArcadeGame } from '#lib/arcade/game.ts';
+	import { pageAwake } from '#lib/gameMode.svelte.ts';
 	import { hallOf, rematches, weekChampions, weekStandings, TICKETS_DAILY, TICKETS_PB, TICKETS_RECORD } from '#lib/arcade.ts';
 	import { GAME_WORDS } from '#lib/i18n/arcade/index.ts';
 	import { t } from '#lib/i18n/en.ts';
@@ -71,7 +72,7 @@
 	$effect(() => {
 		if (!squad.on) return;
 		const id = setInterval(() => {
-			if (document.visibilityState === 'visible' && squad.duels.some((v) => v.waiting === 'them')) void squad.refreshNow();
+			if (pageAwake() && squad.duels.some((v) => v.waiting === 'them')) void squad.refreshNow();
 		}, 12_000);
 		return () => clearInterval(id);
 	});

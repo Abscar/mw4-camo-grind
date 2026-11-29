@@ -9,6 +9,7 @@
 -->
 <script lang="ts" module>
 	import { LEAF_PATHS } from '#lib/leaf.ts';
+	import { pageAwake } from '#lib/gameMode.svelte.ts';
 	import { GRID, type Munchie } from '#lib/arcade/snake.ts';
 
 	type Ctx = CanvasRenderingContext2D;
@@ -1096,7 +1097,7 @@
 			sw = null;
 		}
 		function onVis() {
-			if (document.hidden && !done) paused = true;
+			if (!pageAwake() && !done) paused = true;
 		}
 
 		const ro = new ResizeObserver(resize);

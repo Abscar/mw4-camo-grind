@@ -12,6 +12,7 @@
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { pageAwake } from '#lib/gameMode.svelte.ts';
 	import type { ArcadeGameProps } from '#lib/arcade/game.ts';
 	import * as T from '#lib/arcade/typer.ts';
 	import { sound } from '#lib/sound.svelte.ts';
@@ -957,7 +958,7 @@
 		const onFocus = () => (focused = true);
 		const onBlur = () => (focused = false);
 		const onVis = () => {
-			if (document.hidden && !ended) paused = true;
+			if (!pageAwake() && !ended) paused = true;
 		};
 		focusInput = () => input.focus({ preventScroll: true });
 		resume = () => {

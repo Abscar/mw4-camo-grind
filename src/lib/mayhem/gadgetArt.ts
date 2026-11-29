@@ -6,6 +6,7 @@
  */
 import type { Fighter, Mayhem, Pickup } from './engine.ts';
 import { GADGET_BY_ID, type Field, type GadgetId, type Gadgets, type Shot } from './gadgets.ts';
+import { drawSprite } from './sprites.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -159,6 +160,7 @@ export function gadgetIcon(c: Ctx, id: GadgetId, t = 0) {
 	c.lineCap = 'round';
 	switch (id) {
 		case 'knives':
+			if (drawSprite(c, 'knives', 0, 0, 23)) break;
 			for (const a of [-0.5, 0, 0.5]) {
 				c.save();
 				c.translate(-4, 5);
@@ -222,6 +224,7 @@ export function gadgetIcon(c: Ctx, id: GadgetId, t = 0) {
 			c.restore();
 			break;
 		case 'tesla':
+			if (drawSprite(c, 'tesla', 0, 0, 26)) break;
 			c.fillStyle = '#2f3a48';
 			c.strokeStyle = '#0f141a';
 			c.lineWidth = 0.9;
@@ -284,6 +287,7 @@ export function gadgetIcon(c: Ctx, id: GadgetId, t = 0) {
 			burgerShape(c, 9);
 			break;
 		case 'chicken':
+			if (drawSprite(c, 'chicken', 0, 0, 21)) break;
 			c.translate(-2, 10);
 			chickenShape(c, 0.85, t, 1);
 			break;
@@ -538,8 +542,14 @@ function shotArt(c: Ctx, s: Shot, t: number) {
 			c.rotate(s.vx * 0.004 * Math.sin(t * 10));
 			burgerShape(c, 8);
 			break;
-		case 'chicken':
-			chickenShape(c, 1, s.onGround ? t : 0, s.dir);
+		case 'chicken': {
+			// the designer's chicken (sprites.ts), feet on the floor, facing where it runs, a small hop while it runs
+			c.save();
+			c.scale(s.dir, 1);
+			const ok = drawSprite(c, 'chicken', 2, s.onGround ? -Math.abs(Math.sin(t * 14)) * 1.2 : 0, 24, 0.5, 0.95);
+			c.restore();
+			if (!ok) chickenShape(c, 1, s.onGround ? t : 0, s.dir);
+		}
 			if (s.onGround) {
 				// a target sign over it: they are all aiming here
 				c.strokeStyle = `rgba(255,60,60,${0.5 + Math.sin(t * 8) * 0.3})`;

@@ -1021,6 +1021,8 @@
 		if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf);
 		sfx.drift(null);
 		ro?.disconnect();
+		// leaving the game frees its sound too (every open makes a new one, and browsers allow only a few)
+		if (typeof window !== 'undefined') sfx.close();
 	});
 
 	// closing the game pauses

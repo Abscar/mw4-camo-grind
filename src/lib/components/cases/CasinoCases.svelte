@@ -14,6 +14,7 @@
 -->
 <script lang="ts">
 	import { t } from '#lib/i18n/en.ts';
+	import { pageAwake } from '#lib/gameMode.svelte.ts';
 	import { squad } from '#lib/squad.svelte.ts';
 	import { toast } from '#lib/toast.svelte.ts';
 	import { sound } from '#lib/sound.svelte.ts';
@@ -178,7 +179,7 @@
 	let localNow = $state(Date.now());
 	$effect(() => {
 		if (!botRun) return;
-		const iv = setInterval(() => (localNow = Date.now()), 100);
+		const iv = setInterval(() => pageAwake() && (localNow = Date.now()), 100);
 		return () => clearInterval(iv);
 	});
 	const roundMs = $derived(turbo ? 1700 : ROUND_MS);

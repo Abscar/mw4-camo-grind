@@ -8,6 +8,7 @@
 -->
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
+	import { pageAwake } from '#lib/gameMode.svelte.ts';
 	import type { ArcadeGameProps } from '#lib/arcade/game.ts';
 	import { rng } from '#lib/arcade/rng.ts';
 	import s from '#lib/i18n/arcade/recall.ts';
@@ -260,12 +261,12 @@
 			resume();
 		};
 		const onVis = () => {
-			if (document.hidden && !ended) paused = true;
+			if (!pageAwake() && !ended) paused = true;
 		};
 		el.addEventListener('keydown', onKey);
 		el.addEventListener('pointerdown', onDownCapture, true);
 		document.addEventListener('visibilitychange', onVis);
-		if (document.hidden) paused = true;
+		if (!pageAwake()) paused = true;
 		return () => {
 			ended = true;
 			cancelAnimationFrame(raf);

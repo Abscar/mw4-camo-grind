@@ -10,6 +10,7 @@
  */
 
 import { goto } from '$app/navigation';
+import { pageAwake } from '#lib/gameMode.svelte.ts';
 import { OFFLINE_FILE } from './browser.ts';
 import { progress } from './progress.svelte.ts';
 import { SITE_URL, SYNC_URL } from './site.ts';
@@ -120,7 +121,7 @@ class Sync {
 
 		const stopSaved = progress.onSaved(() => this.#schedulePush());
 		const onVisible = () => {
-			if (document.visibilityState === 'visible') void this.#run('pull');
+			if (pageAwake()) void this.#run('pull');
 			else this.#flush();
 		};
 		const onOnline = () => void this.#run('pull');
@@ -131,7 +132,7 @@ class Sync {
 		window.addEventListener('hashchange', onHash);
 		window.addEventListener('pagehide', onHide);
 		const timer = setInterval(() => {
-			if (document.visibilityState === 'visible') void this.#run('pull');
+			if (pageAwake()) void this.#run('pull');
 		}, PULL_EVERY);
 		if (this.on) void this.#run('pull');
 

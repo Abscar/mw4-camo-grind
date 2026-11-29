@@ -10,6 +10,7 @@
  * first render match), then it ticks every minute for the "12 min ago" labels.
  */
 import { onMount } from 'svelte';
+import { pageAwake } from '#lib/gameMode.svelte.ts';
 import baked from '#lib/data/news.json';
 import { t } from '#lib/i18n/en.ts';
 import { OFFLINE_FILE } from './browser.ts';
@@ -68,7 +69,7 @@ function start(): () => void {
 	const update = () => {
 		news.now = new Date();
 		// Battery saver: new headlines every 30 min instead of 10
-		if (document.visibilityState === 'visible' && Date.now() - lastCheck >= RECHECK_MS * (saverOn() ? 3 : 1)) {
+		if (pageAwake() && Date.now() - lastCheck >= RECHECK_MS * (saverOn() ? 3 : 1)) {
 			lastCheck = Date.now();
 			void refresh();
 		}

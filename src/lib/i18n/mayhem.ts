@@ -386,7 +386,11 @@ export const mayhemText = {
 	launch: {
 		label: 'Play Abscars Madness: opens the game full screen',
 		sub: (n: number) => `${n} levels · puzzles · skill tree`,
-		play: 'PLAY'
+		play: 'PLAY',
+		loading: 'Loading the game…',
+		failed: 'The game didn’t load. Check the connection and try again.',
+		retry: 'Try again',
+		back: 'Back to the site'
 	}
 } as const;
 

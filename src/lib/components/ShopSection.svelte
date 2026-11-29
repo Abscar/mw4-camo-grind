@@ -8,6 +8,7 @@
 -->
 <script lang="ts">
 	import { t } from '#lib/i18n/en.ts';
+	import { pageAwake } from '#lib/gameMode.svelte.ts';
 	import { squad } from '#lib/squad.svelte.ts';
 	import { faceOf, noseOf } from '#lib/faceGear.ts';
 	import {
@@ -139,7 +140,7 @@
 	let entryBeat = $state(1);
 	$effect(() => {
 		if (slot !== 'entry') return;
-		const timer = setInterval(() => (entryBeat += 1), 3600);
+		const timer = setInterval(() => pageAwake() && (entryBeat += 1), 3600);
 		return () => clearInterval(timer);
 	});
 

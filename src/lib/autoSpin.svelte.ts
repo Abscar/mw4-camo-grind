@@ -8,6 +8,7 @@
 	picked is remembered per device under `mw4-camo-grind:autospin` (one setting for every machine).
 */
 import { cleanCount, AUTO_DEFAULT } from '#lib/autoSpin.ts';
+import { pageAwake } from '#lib/gameMode.svelte.ts';
 import { t } from '#lib/i18n/en.ts';
 import { toast } from '#lib/toast.svelte.ts';
 
@@ -44,7 +45,7 @@ export class AutoSpin {
 			} catch {
 				// storage blocked: the default
 			}
-			const hide = () => document.visibilityState === 'hidden' && this.stop();
+			const hide = () => !pageAwake() && this.stop();
 			document.addEventListener('visibilitychange', hide);
 			return () => {
 				this.#alive = false;

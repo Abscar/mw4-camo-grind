@@ -4,11 +4,33 @@
 	in full screen"). Sits above the page tabs in every theme. A tap opens the game over the whole page and asks the
 	browser for full screen in the same tap (browsers only allow it from a click); phones also try to turn sideways.
 	All drawings are our own: blasts, sparks, smoke, a burning title. The game itself is MayhemPage.svelte.
+	Game mode (2026-11-29, the user: nothing else running while the game is open, and the game draws nothing on
+	the site): the game's code is only fetched on the first tap (started already on hover / press, so it's quick),
+	the page under it sleeps while it's open (gameMode.svelte.ts), and closing it unmounts the whole game.
 -->
 <script lang="ts">
 	import { mayhemText as M } from '#lib/i18n/mayhem.ts';
 	import { LEVELS } from '#lib/mayhem/levels.ts';
-	import MayhemPage from './MayhemPage.svelte';
+	import { setGameMode } from '#lib/gameMode.svelte.ts';
+	import type { Component } from 'svelte';
+
+	type GameProps = { active: boolean; onclose: () => void };
+	let Game = $state<Component<GameProps> | null>(null);
+	let failed = $state(false);
+	let loading: Promise<void> | null = null;
+	/** fetch the game's code (once); a failed fetch can be tried again with the next tap */
+	function load() {
+		loading ??= import('./MayhemPage.svelte').then(
+			(m) => {
+				Game = m.default as Component<GameProps>;
+			},
+			() => {
+				loading = null;
+				failed = true;
+			}
+		);
+		return loading;
+	}
 
 	let open = $state(false);
 	let launcher: HTMLButtonElement | undefined = $state();
@@ -19,6 +41,8 @@
 	}
 
 	function start() {
+		failed = false;
+		void load();
 		open = true;
 		const el = document.documentElement;
 		if (el.requestFullscreen && !document.fullscreenElement) {
@@ -39,9 +63,16 @@
 		if (!open) return;
 		const html = document.documentElement;
 		const was = html.style.overflow;
+		const y = window.scrollY;
 		html.style.overflow = 'hidden';
+		setGameMode(true);
 		return () => {
 			html.style.overflow = was;
+			setGameMode(false);
+			// the page was display: none, so it lost its scroll spot: back where you were (again after
+			// leaving full screen has resized the window)
+			window.scrollTo(0, y);
+			requestAnimationFrame(() => window.scrollTo(0, y));
 		};
 	});
 
@@ -66,7 +97,16 @@
 	const STAR2 = spikes(9, 34, 16);
 </script>
 
-<button type="button" class="mx-launch" bind:this={launcher} onclick={start} aria-label={M.launch.label}>
+<button
+	type="button"
+	class="mx-launch"
+	bind:this={launcher}
+	onclick={start}
+	onpointerenter={load}
+	onpointerdown={load}
+	onfocus={load}
+	aria-label={M.launch.label}
+>
 	<span class="mx-bg" aria-hidden="true"></span>
 	<span class="mx-fx" aria-hidden="true">
 		{#each SMOKE as p, i (i)}<i class="mx-smoke" style:left="{p.x}%" style:--d="{p.d}s" style:width="{p.s}px" style:height="{p.s}px"></i>{/each}
@@ -123,7 +163,19 @@
 
 {#if open}
 	<div class="mx-overlay" use:toBody role="dialog" aria-modal="true" aria-label={M.title}>
-		<MayhemPage active={open} onclose={close} />
+		{#if Game}
+			<Game active={open} onclose={close} />
+		{:else}
+			<div class="mx-wait" role="status">
+				{#if failed}
+					<p>{M.launch.failed}</p>
+					<button type="button" onclick={() => void load()}>{M.launch.retry}</button>
+					<button type="button" onclick={close}>{M.launch.back}</button>
+				{:else}
+					<p>{M.launch.loading}</p>
+				{/if}
+			</div>
+		{/if}
 	</div>
 {/if}
 
@@ -419,6 +471,28 @@
 		.mx-blast:nth-child(-n + 10) {
 			opacity: 0.55;
 		}
+	}
+
+	.mx-wait {
+		display: grid;
+		place-content: center;
+		justify-items: center;
+		gap: 12px;
+		min-height: 100%;
+		color: #ffd9a8;
+		font-weight: 800;
+		letter-spacing: 0.12em;
+		text-transform: uppercase;
+	}
+	.mx-wait button {
+		min-height: 44px;
+		padding: 0 18px;
+		border-radius: 10px;
+		border: 2px solid #ff6a1a;
+		background: #1a0d08;
+		color: #fff;
+		font-weight: 800;
+		cursor: pointer;
 	}
 
 	.mx-overlay {

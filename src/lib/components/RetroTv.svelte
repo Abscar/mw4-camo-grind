@@ -33,6 +33,7 @@
 -->
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
+	import { gameMode, pageAwake } from '#lib/gameMode.svelte.ts';
 	import { OFFLINE_FILE } from '#lib/browser.ts';
 	import { FAVOURITE, HYPE, MONTAGES } from '#lib/data/montages.ts';
 	import { WEAPON_BY_ID } from '#lib/data/weapons.ts';
@@ -465,10 +466,11 @@
 		});
 	});
 
-	// muted and out of sight (scrolled away, other tab): pause; back in sight: carry on
+	// muted and out of sight (scrolled away, other tab): pause; back in sight: carry on. Abscars Madness open
+	// over the page pauses it even with the sound on (gameMode.svelte.ts)
 	$effect(() => {
 		const away = !inView || !pageVisible;
-		if (away && !soundOn && playerState === PLAYING) {
+		if (away && (!soundOn || gameMode.on) && playerState === PLAYING) {
 			send('pauseVideo');
 			pausedByUs = true;
 		} else if (!away && pausedByUs) {
@@ -513,7 +515,7 @@
 			else turnOn(channel);
 		}
 
-		const onVisibility = () => (pageVisible = document.visibilityState === 'visible');
+		const onVisibility = () => (pageVisible = pageAwake());
 		const onOnline = () => {
 			if (OFFLINE_FILE || signal) return;
 			signal = true;
