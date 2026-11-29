@@ -7,7 +7,7 @@
 -->
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
-	import { Hq, HQ_NO_INPUT, FLOORS, FLOOR_W, HQ_W, ROOMS, ROOM_BY_ID, VIEW_H, floorOf, type HqEvent, type HqInput, type RoomId, type Station } from '#lib/mayhem/hq.ts';
+	import { Hq, HQ_NO_INPUT, FLOORS, FLOOR_W, HQ_W, ROOMS, ROOM_BY_ID, SPOTS, VIEW_H, floorOf, type HqEvent, type HqInput, type RoomId, type Station } from '#lib/mayhem/hq.ts';
 	import { drawHq } from '#lib/mayhem/hqRender.ts';
 	import type { GunKind } from '#lib/mayhem/guns.ts';
 	import type { GunPic, Look } from '#lib/mayhem/painter.ts';
@@ -232,9 +232,9 @@
 		const wx = cam.x + ((e.clientX - r.left) / r.width) * viewW;
 		const wy = cam.y + ((e.clientY - r.top) / r.height) * VIEW_H;
 		const f = floorOf(wy);
-		const st = ROOMS.find((x) => x.station && x.floor === f && Math.abs(x.sx - wx) < 64);
+		const st = SPOTS.filter((x) => x.floor === f && Math.abs(x.sx - wx) < 64).sort((a, b) => Math.abs(a.sx - wx) - Math.abs(b.sx - wx))[0];
 		if (st?.station) {
-			if (hq.near()?.id === st.id) onuse(st.station);
+			if (hq.near()?.station === st.station) onuse(st.station);
 			else hq.goTo(st.station);
 		} else hq.target = { x: Math.max(14, Math.min(hq.rightEdge(f), wx)), floor: f, station: null };
 	}
@@ -256,7 +256,7 @@
 	/** where the "use" prompt sits on screen (% of the box) */
 	const promptAt = $derived.by(() => {
 		if (!near) return null;
-		const r = ROOMS.find((x) => x.station === near)!;
+		const r = SPOTS.find((x) => x.station === near)!;
 		return { left: ((r.sx - camX) / viewW) * 100, top: ((FLOORS[r.floor] - 150 - camY) / VIEW_H) * 100 };
 	});
 </script>

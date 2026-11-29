@@ -18,6 +18,9 @@
 	import { WS_TEXT } from '#lib/i18n/workshop.ts';
 	import { burgerIdsIn, buyWs, cleanWorkshop, decoOf, emptyPress, perksOf, wear, type LookSlot } from '#lib/mayhem/workshop.ts';
 	import type { HqMate } from '#lib/mayhem/hqWorkshopArt.ts';
+	import MadnessCave from './MadnessCave.svelte';
+	import { CAVE_LEVEL } from '#lib/mayhem/caveMap.ts';
+	import { CaveRun, type CaveEvent, type CaveSave } from '#lib/mayhem/cave.ts';
 	import { ARMORY_CAMOS, bestCamo, heldGun } from '#lib/armory.ts';
 	import { camoLook } from '#lib/data/weaponLooks.ts';
 	import type { IconCamo } from '#lib/data/camos.ts';
@@ -51,7 +54,7 @@
 
 	const KEY = 'mw4-camo-grind:mayhem';
 	/** `cash` = every dollar ever looted on this device, `spent` = dollars spent on Armory attachments (wallet = cash − spent); `parts` = the old Gun Parts (no longer used) */
-	type Camp = { done?: Record<string, LevelRecord>; skills?: SkillId[]; armory?: unknown; parts?: number; cash?: number; spent?: number; found?: string[]; simBest?: number; kills?: number; ws?: unknown };
+	type Camp = { done?: Record<string, LevelRecord>; skills?: SkillId[]; armory?: unknown; parts?: number; cash?: number; spent?: number; found?: string[]; simBest?: number; kills?: number; ws?: unknown; cave?: CaveSave };
 	type Saved = { op?: SquadOp; gun?: string; mute?: boolean; level?: string; camp?: Camp; settings?: unknown; hq?: { seen?: string[]; secret?: boolean }; reset?: number };
 	function readSaved(): Saved {
 		try {
@@ -213,7 +216,7 @@
 		setCamp({ cash: looted + whole });
 	}
 	/** a level's number: "3", "2-3" in chapter 2, "B1" for a bonus level */
-	const noOf = (l: Level) => (l.sim ? 'SIM' : l.bonus ? `B${BONUS.indexOf(l) + 1}` : shortNo(LEVELS.indexOf(l)));
+	const noOf = (l: Level) => (l.cave ? '⛏' : l.sim ? 'SIM' : l.bonus ? `B${BONUS.indexOf(l) + 1}` : shortNo(LEVELS.indexOf(l)));
 	/** the Simulation room's best wave on this device */
 	const simBest = $derived(typeof camp.simBest === 'number' && camp.simBest > 0 ? Math.floor(camp.simBest) : 0);
 	/** a level's medals that have been paid in burgers: this device's record OR the burger bank's (so a level
@@ -533,10 +536,13 @@
 
 	function begin(id: string = levelId) {
 		const sim = id === SIM_LEVEL.id;
-		playing = LEVEL_BY_ID.get(id) ?? LEVELS[0];
+		const inCave = id === CAVE_LEVEL.id;
+		playing = LEVEL_BY_ID.get(id) ?? (inCave ? CAVE_LEVEL : LEVELS[0]);
 		simResult = null;
-		if (!sim) levelId = id;
-		saved = { ...saved, op, gun: start, ...(sim ? {} : { level: id }) };
+		caveScreen = null;
+		caveResult = null;
+		if (!sim && !inCave) levelId = id;
+		saved = { ...saved, op, gun: start, ...(sim || inCave ? {} : { level: id }) };
 		writeSaved(saved);
 		game = new Mayhem(id, start, skills, Date.now(), armory[start] ? kitStats(start, armory[start].eq) : null);
 		bankedKills = 0;
@@ -549,6 +555,7 @@
 		game.shortHop = settings.shortHop;
 		game.pace = PACE[settings.speed];
 		game.brawlOn = settings.brawl.on;
+		game.cave?.load(camp.cave);
 		pauseSettings = false;
 		station = null;
 		// for the check scripts (read only; like the frame cap's window.__mw4fx)
@@ -590,12 +597,13 @@
 		if (!game || screen === 'menu') return;
 		const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60;
 		last = now;
-		if (!paused && !brawl) {
+		if (!paused && !brawl && !caveScreen) {
 			input.aimX = game.cam.x + mfx * VW;
 			input.aimY = game.cam.y + mfy * VH;
 			game.step(dt, input);
 			for (const e of game.events) onEvent(e);
 			bankKills(game);
+			if (game.cave) for (const e of game.cave.events.splice(0)) onCave(e);
 		}
 		draw();
 		raf = requestAnimationFrame(frame);
@@ -636,7 +644,7 @@
 	}
 
 	function finish() {
-		if (!game || screen !== 'play') return;
+		if (!game || screen !== 'play' || game.cave) return;
 		const g = game;
 		const id = g.level.id;
 		const old = done[id] ?? {};
@@ -695,6 +703,61 @@
 		// the War room's bounty board: a little extra for every level cleared
 		setCamp({ done: { ...done, [id]: rec }, armory: nextArmory, ...(wsPerks.warBonus ? { cash: looted + wsPerks.warBonus } : {}) });
 		squad.syncMadness({ ...done, [id]: rec });
+		screen = 'done';
+	}
+
+	// ---------- The Cave (cave.ts, MadnessCave.svelte) ----------
+	/** the camp screen or the map over the paused game */
+	let caveScreen = $state<{ mode: 'camp' | 'map'; camp: string | null } | null>(null);
+	let caveV = $state(0);
+	let caveResult = $state<{ time: number; deaths: number; pct: number; best: number; newBest: boolean } | null>(null);
+	let caveAsk = $state(false);
+	let caveHud = $state({ pct: 0, iron: 0, gold: 0, shroom: 0, food: 0, pick: false, lamp: false });
+	const caveSave = $derived<CaveSave | null>(camp.cave && typeof camp.cave === 'object' ? camp.cave : null);
+	const caveBest = $derived(typeof caveSave?.best === 'number' ? caveSave.best : 0);
+	const caveMapPct = $derived(typeof caveSave?.pct === 'number' ? Math.min(100, Math.max(0, Math.round(caveSave.pct))) : 0);
+	function saveCave() {
+		if (game?.cave) setCamp({ cave: game.cave.toSave() });
+	}
+	function freshCave() {
+		setCamp({ cave: CaveRun.fresh(caveSave) });
+		caveAsk = false;
+	}
+	function openCave(mode: 'camp' | 'map', at: string | null = null) {
+		if (!game?.cave || game.player.hp <= 0) return;
+		Object.assign(input, { left: false, right: false, jump: false, down: false, fire: false, pick: false, throw: false, holk: false, dash: false, nade: false, knife: false, gadget: false, sprint: false, dive: false, slide: false });
+		sprintOn = false;
+		caveScreen = { mode, camp: at };
+		caveV++;
+	}
+	function closeCave() {
+		caveScreen = null;
+		last = 0;
+		stage?.focus();
+	}
+	function leaveCave() {
+		saveCave();
+		caveScreen = null;
+		toMenu('armory');
+	}
+	function caveEat() {
+		if (game?.cave?.eat()) for (const e of game.events.splice(0)) sfx.play(e);
+	}
+	function onCave(e: CaveEvent) {
+		if (e.t === 'camp' && !e.found) openCave('camp', e.id);
+		else if (e.t === 'crystal') {
+			saveCave();
+			setTimeout(caveFinish, 1500);
+		} else saveCave();
+	}
+	function caveFinish() {
+		if (!game?.cave || screen !== 'play') return;
+		const cv = game.cave;
+		const s = cv.toSave();
+		const before = caveBest;
+		caveResult = { time: s.time ?? 0, deaths: s.deaths ?? 0, pct: cv.percent, best: cv.best, newBest: !!cv.best && (!before || cv.best < before) };
+		setCamp({ cave: s });
+		result = null;
 		screen = 'done';
 	}
 
@@ -772,6 +835,11 @@
 			hint: g.special?.run ? '' : settings.hints && g.time < (g.level.id === LEVELS[0].id ? 12 : 8) ? (g.level.id === LEVELS[0].id ? `${g.level.hint} ${M.hud.stealthTip}` : g.level.hint) : !p.held && p.hp > 0 && !g.carry ? FIGHT_TEXT.hint : ''
 		};
 		for (const k of Object.keys(next) as (keyof typeof next)[]) if (h[k] !== next[k]) (h as Record<string, unknown>)[k] = next[k];
+		if (g.cave) {
+			const cv = g.cave;
+			const ch = { pct: cv.percent, iron: cv.inv.iron, gold: cv.inv.gold, shroom: cv.inv.shroom, food: cv.inv.food, pick: cv.has('pick'), lamp: cv.has('lamp') };
+			for (const k of Object.keys(ch) as (keyof typeof ch)[]) if (caveHud[k] !== ch[k]) (caveHud as Record<string, unknown>)[k] = ch[k];
+		}
 	}
 
 	// ---------- size ----------
@@ -871,6 +939,20 @@
 		// the brawl screen reads its own keys
 		if (brawl) return;
 		const act = keymap.get(e.code);
+		// the cave's camp / map screens, H to eat, M for the map
+		if (caveScreen) {
+			if (e.code === 'Escape' || (e.code === 'KeyM' && caveScreen.mode === 'map')) {
+				e.preventDefault();
+				closeCave();
+			}
+			return;
+		}
+		if (game?.cave && !paused && !act && (e.code === 'KeyH' || e.code === 'KeyM')) {
+			e.preventDefault();
+			if (e.code === 'KeyH') caveEat();
+			else openCave('map');
+			return;
+		}
 		if (e.code === 'Escape' || act === 'pause') {
 			e.preventDefault();
 			if (paused && pauseSettings) pauseSettings = false;
@@ -973,7 +1055,7 @@
 	const short = (n: number) => (n >= 1000 ? `${+(n / 1000).toFixed(1)}k` : String(n));
 	const hpTone = $derived(hud.hp > hud.maxHp * 0.6 ? 'ok' : hud.hp > hud.maxHp * 0.3 ? 'mid' : 'low');
 	const KEY_COL: Record<string, string> = { red: '#ff3b3b', blue: '#3b8bff', yellow: '#ffd23b' };
-	const THEME_NAME = { office: 'Office', diner: 'Diner', warehouse: 'Warehouse', tower: 'Skyscraper', depths: 'The Depths', sim: 'Holo-deck', factory: 'Burger Factory', docks: 'The Docks' } as const;
+	const THEME_NAME = { office: 'Office', diner: 'Diner', warehouse: 'Warehouse', tower: 'Skyscraper', depths: 'The Depths', sim: 'Holo-deck', factory: 'Burger Factory', docks: 'The Docks', cave: 'The Cave' } as const;
 	const chapterName = (n: number) => CHAPTERS.find((c) => c.n === n)?.name ?? '';
 </script>
 
@@ -1128,10 +1210,18 @@
 							{#each hud.keys ? hud.keys.split(',') : [] as k (k)}<span class="mh-key" style:background={KEY_COL[k]} title="{k} key"></span>{/each}
 							<span class="mh-knives num" title={M.hud.knives} aria-label="{M.hud.knives}: {hud.knives}">🔪 {hud.knives}</span>{#if skillSet.has('frag')}<span class="mh-nades num">💣 {hud.nades}</span>{/if}<span class="mh-cash num" title={M.cash.label}>{M.cash.amount(hud.cash)}</span>
 						</div>
+						{#if playing.cave}
+							<div class="mh-inv cave num">
+								{#if caveHud.pick}<span title={M.cave.pick}>⛏</span>{/if}{#if caveHud.lamp}<span title={M.cave.lamp}>🔦</span>{/if}
+								<span title={M.cave.iron} class="ore iron">● {caveHud.iron}</span><span title={M.cave.gold} class="ore gold">● {caveHud.gold}</span><span title={M.cave.shroom}>🍄 {caveHud.shroom}</span><span title={M.cave.food}>🍢 {caveHud.food}</span>
+							</div>
+						{/if}
 					</div>
 					<div class="mh-hud-c">
 						<span class="mh-wave font-head">{noOf(playing)}. {playing.name}</span>
-						{#if playing.sim}
+						{#if playing.cave}
+							<span class="mh-left num">{M.cave.hud(caveHud.pct)}</span>
+						{:else if playing.sim}
 							<span class="mh-left num">{M.sim.hud(hud.wave, hud.total - hud.kills)}</span>
 						{:else}
 							<span class="mh-left num">{M.hud.kills(hud.kills, hud.total)} · {M.hud.cp(hud.cp, playing.checkpoints.length)}</span>
@@ -1152,10 +1242,16 @@
 				{#if hud.dead && !playing.sim}<p class="mh-respawn font-head" aria-live="polite">{M.respawn}</p>{/if}
 
 				<div class="mh-tools">
-					<button type="button" class="mh-tool" onclick={() => pause(true)} aria-label={M.pause} title={M.pause}>❚❚</button>
+						<button type="button" class="mh-tool" onclick={() => pause(true)} aria-label={M.pause} title={M.pause}>❚❚</button>
 					<button type="button" class="mh-tool" onclick={toggleMute} aria-pressed={!muted} aria-label={M.sound} title={M.sound}>{muted ? '🔇' : '🔊'}</button>
 					<button type="button" class="mh-tool" onclick={toggleFull} aria-label={full ? M.exitFull : M.fullscreen} title={full ? M.exitFull : M.fullscreen}>⛶</button>
 				</div>
+				{#if playing.cave}
+					<div class="mh-cavebtns">
+						<button type="button" class="mh-tool wide" onclick={() => openCave('map')} aria-label={M.cave.map} title="{M.cave.map} (M)">{M.cave.map}</button>
+							<button type="button" class="mh-tool wide" onclick={caveEat} disabled={caveHud.food === 0} aria-label="{M.cave.eat} ({caveHud.food})" title="{M.cave.eat} (H)">🍢 {caveHud.food}</button>
+					</div>
+				{/if}
 
 				{#if brawl}
 					{#key brawl.n}
@@ -1185,6 +1281,10 @@
 					</div>
 				{/if}
 
+				{#if caveScreen && game?.cave}
+					<MadnessCave run={game.cave} mode={caveScreen.mode} camp={caveScreen.camp} v={caveV} onchange={() => (caveV++, saveCave())} onclose={closeCave} onleave={leaveCave} />
+				{/if}
+
 				{#if paused}
 					<div class="mh-cover" class:settings={pauseSettings}>
 						{#if pauseSettings}
@@ -1198,14 +1298,36 @@
 						<div class="mh-row">
 							<button type="button" class="mh-btn primary" onclick={() => pause(false)}>{M.resume}</button>
 							<button type="button" class="mh-btn" onclick={() => (pauseSettings = true)}>⚙ {M.tabs.settings}</button>
-							<button type="button" class="mh-btn" onclick={() => begin(playing.id)}>{M.restart}</button>
-							<button type="button" class="mh-btn" onclick={() => toMenu(playing.sim ? 'sim' : undefined)}>{M.menu}</button>
+							{#if playing.cave}
+								<button type="button" class="mh-btn" onclick={leaveCave}>{M.cave.leave}</button>
+							{:else}
+								<button type="button" class="mh-btn" onclick={() => begin(playing.id)}>{M.restart}</button>
+								<button type="button" class="mh-btn" onclick={() => toMenu(playing.sim ? 'sim' : undefined)}>{M.menu}</button>
+							{/if}
 						</div>
 						{/if}
 					</div>
 				{/if}
 			{/if}
 
+			{#if screen === 'done' && caveResult}
+				{@const cr = caveResult}
+				<div class="mh-cover over cave">
+					<p class="mh-cover-k font-head">{M.cave.overKicker}</p>
+					<p class="mh-cover-t font-head lime">{M.cave.overTitle}</p>
+					{#if cr.newBest}<p class="mh-newbest font-head">{M.cave.newBest}</p>{/if}
+					<p class="mh-cover-s">{M.cave.overText}</p>
+					<dl class="mh-stats">
+						<div><dt>{M.cave.time}</dt><dd class="num">{fmtTime(cr.time)}</dd></div>
+						<div><dt>{M.cave.deaths}</dt><dd class="num">{cr.deaths}</dd></div>
+						<div><dt>{M.cave.mapPct}</dt><dd class="num">{cr.pct}%</dd></div>
+					</dl>
+					<div class="mh-row">
+						<button type="button" class="mh-btn primary" onclick={() => begin(CAVE_LEVEL.id)}>{M.cave.explore}</button>
+						<button type="button" class="mh-btn" onclick={() => toMenu('armory')}>{M.cave.toHq}</button>
+					</div>
+				</div>
+			{/if}
 			{#if screen === 'done' && simResult}
 				{@const sr = simResult}
 				<div class="mh-cover over sim">
@@ -1436,6 +1558,27 @@
 				</div>
 			{:else if station === 'workshop'}
 				<MadnessWorkshop {ws} {wallet} {burgersOwned} burgers={squad.myBank?.balance ?? null} now={wsNow} onbuy={wsBuy} onwear={wsWear} onburger={wsBurger} onpress={wsPress} />
+			{:else if station === 'cave'}
+				<p class="mh-note">{M.cave.intro}</p>
+				<div class="mh-sim-card cave">
+					<p class="mh-sim-t font-head">⛏ {CAVE_LEVEL.cave?.name}</p>
+					<p class="mh-sim-x num">{M.cave.progress(caveMapPct, caveSave?.camps?.length ?? 0, CAVE_LEVEL.cave?.camps.length ?? 0)}</p>
+					{#if caveSave?.crystal}<p class="mh-sim-x">{M.cave.done}</p>{/if}
+					{#if caveBest}<p class="mh-sim-best num">{M.cave.best(fmtTime(caveBest))}</p>{/if}
+					<p class="mh-sim-x">{M.cave.keys}</p>
+					<button type="button" class="mh-btn primary" onclick={() => begin(CAVE_LEVEL.id)}>{caveSave?.camps?.length ? M.cave.goOn : M.cave.enter}</button>
+					{#if caveSave?.camps?.length}
+						{#if caveAsk}
+							<p class="mh-sim-x">{M.cave.freshAsk}</p>
+							<div class="mh-row">
+								<button type="button" class="mh-btn" onclick={freshCave}>{M.cave.yes}</button>
+								<button type="button" class="mh-btn" onclick={() => (caveAsk = false)}>{M.cave.no}</button>
+							</div>
+						{:else}
+							<button type="button" class="mh-btn sm" onclick={() => (caveAsk = true)}>{M.cave.fresh}</button>
+						{/if}
+					{/if}
+				</div>
 			{:else if station === 'sim'}
 				<p class="mh-note">{M.sim.intro}</p>
 				<div class="mh-sim-card">
@@ -2028,6 +2171,28 @@
 		border: 1px solid rgba(255, 255, 255, 0.25);
 		color: #fff;
 		font-size: 14px;
+	}
+	.mh-cavebtns {
+		position: absolute;
+		left: 6px;
+		top: 150px;
+		display: flex;
+		gap: 4px;
+	}
+	.mh-tool.wide {
+		width: auto;
+		padding: 0 10px;
+		font-weight: 800;
+		font-size: 12px;
+	}
+	.mh-tool:disabled {
+		opacity: 0.5;
+	}
+	.mh-inv.cave .ore.iron {
+		color: #e08a50;
+	}
+	.mh-inv.cave .ore.gold {
+		color: #ffd84a;
 	}
 	.mh-tool:hover {
 		border-color: var(--mh-lime);

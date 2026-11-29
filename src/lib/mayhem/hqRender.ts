@@ -1705,6 +1705,55 @@ function liveBase(c: Ctx, r: Room, t: number, o: HqDrawOpts) {
 			break;
 		}
 		case 'armory': {
+			// The Cave's way in (2026-11-29): a crack blown open in the floor, planks, a rope ladder, a green glow
+			{
+				const hx = 84;
+				c.save();
+				c.globalCompositeOperation = 'lighter';
+				glow(c, hx, bot - 4, 46, '#3ff0a0', 0.14 + Math.sin(t * 1.7) * 0.04);
+				c.restore();
+				c.fillStyle = '#050807';
+				c.beginPath();
+				c.moveTo(hx - 34, bot);
+				c.lineTo(hx - 26, bot - 5);
+				c.lineTo(hx - 12, bot - 2);
+				c.lineTo(hx - 2, bot - 7);
+				c.lineTo(hx + 12, bot - 3);
+				c.lineTo(hx + 26, bot - 6);
+				c.lineTo(hx + 34, bot);
+				c.lineTo(hx + 30, bot + 30);
+				c.lineTo(hx - 30, bot + 30);
+				c.fill();
+				// chunks of broken floor around it
+				c.fillStyle = '#5a5246';
+				for (const [dx, w, h] of [
+					[-44, 9, 5],
+					[-38, 6, 4],
+					[38, 8, 6],
+					[46, 5, 3]
+				] as const)
+					c.fillRect(hx + dx, bot - h, w, h);
+				// the rope ladder going down
+				c.strokeStyle = '#a07a48';
+				c.lineWidth = 1.5;
+				c.beginPath();
+				c.moveTo(hx - 7, bot - 6);
+				c.lineTo(hx - 7, bot + 30);
+				c.moveTo(hx + 7, bot - 6);
+				c.lineTo(hx + 7, bot + 30);
+				for (let y = bot - 2; y < bot + 30; y += 7) (c.moveTo(hx - 7, y), c.lineTo(hx + 7, y));
+				c.stroke();
+				// a sign on a post
+				c.fillStyle = '#4a3420';
+				c.fillRect(hx + 36, bot - 46, 3, 46);
+				c.fillStyle = '#7a5a38';
+				c.fillRect(hx + 18, bot - 56, 40, 14);
+				c.font = 'bold 7px monospace';
+				c.fillStyle = '#3ff0a0';
+				c.textAlign = 'center';
+				c.fillText('THE CAVE', hx + 38, bot - 46);
+				c.textAlign = 'left';
+			}
 			// your gun on the bench
 			if (o.gun) c.drawImage(o.gun.img, r.sx - o.gun.w / 2, bot - 42 - o.gun.h, o.gun.w, o.gun.h);
 			// the work lamp's pool of light

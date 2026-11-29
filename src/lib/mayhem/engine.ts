@@ -30,11 +30,13 @@
  * gets the click, each enemy bullet (`block`) and each enemy's AI (`daze`).
  */
 import { gunOf, OUT_WEAPONS, STARTER, weaponsOfKind, type GunKind, type GunStats } from './guns.ts';
-import { BARRICADE_HP, CEIL, FLOOR, LEVEL_BY_ID, LEVELS, type Block, type KeyColour, type Level } from './levels.ts';
+import { BARRICADE_HP, CEIL, FLOOR, LEVEL_BY_ID, LEVELS, type Block, type KeyColour, type Level, type Spawn } from './levels.ts';
 import { makeRag, pushRag, ragCenter, ragHit, stepRag, type Rag } from './ragdoll.ts';
 import type { SkillId } from './skills.ts';
 import { BOLT_DMG, BOLT_JUMPS, BOLT_R, BOUNCES, BURGER_DMG, BURGER_EVERY, BURGER_HEAL, BURGER_KEEP, BURGERS, BURN_DPS, BURN_SPREAD, BURN_T, CANNON_KICK, DICE_EVERY, DICE_FACES, FIREWORK_COLOURS, FIREWORK_FAN, FIREWORK_N, FIREWORK_T, FIVE_EVERY, FIVE_FAN, PERK_CALL, SPIN_DOWN, SPIN_UP, fanAngles, perkOf, spinRate, zigzag, type PerkId } from './perks.ts';
 import { Gadgets, type GadgetId, type GadgetSound } from './gadgets.ts';
+import { CaveRun } from './cave.ts';
+import { CAVE_LEVEL } from './caveMap.ts';
 import { CarRun } from './carRun.ts';
 import { MeleeKit, meleeOf, type MeleeSound } from './melee.ts';
 
@@ -773,12 +775,14 @@ export class Mayhem {
 	kit: Gadgets;
 	/** the melee weapons' specials (melee.ts) */
 	melee: MeleeKit;
+	/** The Cave (cave.ts): items, ore, camps and the map, when this run is the cave */
+	cave: CaveRun | null = null;
 
 	constructor(levelId: string = LEVELS[0].id, start: string = STARTER, skills: Iterable<SkillId> = [], seed = Date.now(), kit: GunStats | null = null) {
 		this.r = rng(seed);
 		this.kit = new Gadgets(this, seed);
 		this.melee = new MeleeKit(this, seed);
-		this.level = LEVEL_BY_ID.get(levelId) ?? LEVELS[0];
+		this.level = LEVEL_BY_ID.get(levelId) ?? (levelId === CAVE_LEVEL.id ? CAVE_LEVEL : LEVELS[0]);
 		const L = this.level;
 		this.w = L.w;
 		this.skills = new Set(skills);
@@ -828,6 +832,7 @@ export class Mayhem {
 		this.cam.y = Math.max(this.top, Math.min(H - VH, sy - 60 - VH * 0.55));
 		this.kit.place();
 		this.melee.place();
+		if (L.cave) this.cave = new CaveRun(this, L.cave);
 		this.popups.push({ x: 0, y: 0, text: L.name.toUpperCase(), t: 0, tone: 'wave', screen: true });
 		if (L.sim) this.waveT = 2.5;
 		this.melee.picked(this.player.held?.id);
@@ -1040,6 +1045,13 @@ export class Mayhem {
 		const tags = TAGS[kind];
 		f.tag = tags[Math.floor(this.r() * tags.length)];
 		this.enemies.push(f);
+	}
+
+	/** the cave brings its critters back when you rest (cave.ts) */
+	respawnEnemy(s: Spawn): Fighter | null {
+		const n = this.enemies.length;
+		this.#spawn(s.kind, s.x, s.y ?? FLOOR, s.zone, s.gun);
+		return this.enemies.length > n ? this.enemies[this.enemies.length - 1] : null;
 	}
 
 	get alive() {
@@ -1257,6 +1269,7 @@ export class Mayhem {
 		for (const f of [this.player, ...this.enemies]) this.#physics(f, f.player ? pdt : wdt);
 		this.#crates(wdt);
 		this.#puzzles(dt);
+		this.cave?.step(dt);
 		this.#world(wdt, pdt);
 		this.kit.world(wdt);
 		this.melee.world(wdt);
@@ -1412,6 +1425,7 @@ export class Mayhem {
 		this.winded = false;
 		this.kit.reset();
 		this.melee.reset();
+		this.cave?.fit();
 		this.events.push({ t: 'respawn' });
 	}
 
@@ -1744,6 +1758,8 @@ export class Mayhem {
 		// pick up / swap / use a switch
 		if (ate) {
 			// the pick key swapped a gadget
+		} else if (press('pick') && !this.carry && this.cave?.use()) {
+			// the cave's E: a camp, a mushroom, the pickaxe
 		} else if (press('pick')) {
 			if (this.carry) this.#dropBody(false);
 			else if (!this.#useSwitch()) {
@@ -3189,6 +3205,7 @@ export class Mayhem {
 		}
 		if (f.player) {
 			if (this.carry) this.#dropBody(false);
+			this.cave?.onDeath();
 			this.deaths++;
 			this.respawnT = 1.6;
 			this.holkOn = false;

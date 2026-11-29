@@ -25,6 +25,7 @@ import { bodyOf, CAR_ARRIVE, CEIL, CRUMBLE_T, CRUSHER_HEAD, FLOOR, H, PAD_W, SPI
 import { gunOf, type GunKind } from './guns.ts';
 import { perkOf } from './perks.ts';
 import { BARRICADE_HP } from './levels.ts';
+import { caveCracked, cavePlank, drawCaveBack, drawCaveDark, drawCaveProps, drawCaveRock } from './caveArt.ts';
 import { danceAround, drawClouds, drawCrate, drawFieldsBack, drawGadgetHud, drawGadgetsFront } from './gadgetArt.ts';
 import { contactShadow, gunPaint, LOOKS, paintFigure, paintRagdoll, RIG, type GunPic, type Pose } from './painter.ts';
 import { meleePose, type MeleeKit } from './melee.ts';
@@ -1565,24 +1566,28 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	c.setTransform(1, 0, 0, 1, 0, 0);
 	c.fillStyle = '#000';
 	c.fillRect(0, 0, v.pw, v.ph);
-	const bg = background(g.arena, s);
 	c.setTransform(s, 0, 0, s, -cx * s, -cy * s);
-	for (let tx = Math.floor(cx / W) * W; tx < cx + VW; tx += W) c.drawImage(bg, tx, 0, W, H);
+	if (g.cave) drawCaveBack(c, g, cx, cy, VW, VH);
+	else {
+		const bg = background(g.arena, s);
+		for (let tx = Math.floor(cx / W) * W; tx < cx + VW; tx += W) c.drawImage(bg, tx, 0, W, H);
+	}
 	// tall levels: the arena's tile keeps going up to the world's top
-	const up = g.top < 0 && cy < 40 ? upperTile(g.arena.id, s) : null;
+	const up = g.top < 0 && cy < 40 && !g.cave ? upperTile(g.arena.id, s) : null;
 	if (up)
 		for (let ty = 40 - UH; ty + UH > Math.max(cy, g.top - UH); ty -= UH)
 			for (let tx = Math.floor(cx / W) * W; tx < cx + VW; tx += W) c.drawImage(up, tx, ty, W, UH);
 	const L = g.level;
 	const inView = (x0: number, x1: number) => x1 > cx - 40 && x0 < cx + VW + 40;
+	if (g.cave) drawCaveRock(c, g, cx, cy, VW, VH, s);
 	// pits: the gaps between ground segments (and before / after them)
 	let gx = 0;
 	for (const [a, b] of [...L.ground].sort((p, q) => p[0] - q[0])) {
-		if (a > gx && inView(gx, a)) pit(c, gx, a, g.arena.id, g.t);
+		if (a > gx && inView(gx, a) && !g.cave) pit(c, gx, a, g.arena.id, g.t);
 		gx = Math.max(gx, b);
 	}
-	if (gx < g.w && inView(gx, g.w)) pit(c, gx, g.w + 60, g.arena.id, g.t);
-	for (const p of L.platforms) if (inView(p.x, p.x + p.w)) platform(c, g.arena.id, p);
+	if (gx < g.w && inView(gx, g.w) && !g.cave) pit(c, gx, g.w + 60, g.arena.id, g.t);
+	for (const p of L.platforms) if (inView(p.x, p.x + p.w) && p.y > cy - 20 && p.y < cy + VH + 80) (g.cave ? cavePlank(c, p) : platform(c, g.arena.id, p));
 	for (const m of g.movers)
 		if (inView(m.x, m.x + m.w)) {
 			platform(c, g.arena.id, m);
@@ -1598,7 +1603,9 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	for (const l of g.lasers) if (inView(l.x - 10, l.x + 10)) laser(c, l, g.t);
 	for (const b of g.blocks) {
 		if (b.gone || !inView(b.x, b.x + b.w)) continue;
-		if (b.kind === 'door') door(c, b, g.t);
+		if (g.cave && (b.kind === 'wall' || b.y > cy + VH + 20 || b.y + b.h < cy - 20)) continue;
+		if (g.cave && b.kind === 'cracked') caveCracked(c, b, g.cave.def.hard.includes(b.id), g.t);
+		else if (b.kind === 'door') door(c, b, g.t);
 		else if (b.kind === 'cracked') cracked(c, b);
 		else if (b.kind === 'barricade') barricade(c, b, L.blocks.find((x) => x.id === b.id)?.hp ?? BARRICADE_HP, g.t);
 		else wallBlock(c, g.arena.id, b);
@@ -1608,6 +1615,7 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	for (const k of g.crates) if (!k.gone && inView(k.x, k.x + k.w)) crate(c, k);
 	for (const b of g.barrels) if (b.alive && inView(b.x - 12, b.x + 12)) barrel(c, b.x, b.y, g.t, b.fuse);
 	for (const k of g.keys) if (!k.taken && inView(k.x - 12, k.x + 12)) keyCard(c, k, g.t);
+	if (g.cave) drawCaveProps(c, g, inView);
 	void CEIL;
 
 	for (const sp of g.splats) {
@@ -1950,6 +1958,8 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 		c.restore();
 	}
 
+	if (g.cave) drawCaveDark(c, g, cx, cy, VW, VH, v.pw, v.ph, s);
+
 	const text = (u: (typeof g.popups)[number], x: number, y: number) => {
 		const a = Math.max(0, 1 - u.t / 1.3);
 		const big = u.tone === 'wave';
@@ -1968,7 +1978,7 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	// dust drifting in the lamp light
 	c.save();
 	c.globalCompositeOperation = 'lighter';
-	for (let i = 0; i < 46; i++) {
+	for (let i = 0; i < (g.cave ? 0 : 46); i++) {
 		const dx2 = cx + ((((i * 137.5 + g.t * (6 + (i % 5))) % VW) + VW) % VW);
 		const dy2 = g.top < 0 ? cy + 10 + ((i * 89.3 + Math.sin(g.t * 0.6 + i) * 14) % (VH - 20)) : 60 + ((i * 89.3 + Math.sin(g.t * 0.6 + i) * 14) % (FLOOR - 80));
 		c.fillStyle = `rgba(255,240,210,${0.05 + (i % 4) * 0.025})`;
@@ -1997,6 +2007,8 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 		const ex = e.x - g.cam.x;
 		const ey = e.y - 46 - g.cam.y;
 		if (ex > -4 && ex < VW + 4 && ey > 0 && ey < VH) continue;
+		// the cave: only the ones after you, close by
+		if (g.cave && (e.asleep || Math.hypot(e.x - g.player.x, e.y - g.player.y) > 700)) continue;
 		const ax = Math.max(12, Math.min(VW - 12, ex));
 		const ay = Math.max(48, Math.min(VH - 20, ey));
 		c.save();

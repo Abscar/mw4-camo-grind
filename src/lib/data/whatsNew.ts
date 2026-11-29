@@ -23,6 +23,13 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[
 	{
+		id: 'madness-cave',
+		date: '2026-11-29',
+		kind: 'new',
+		title: 'Abscars Madness: The Cave',
+		text: 'A crack in the Armory floor leads to one huge cave. Find a pickaxe and a headlamp, mine ore, cook at camps, craft gear, take the crystal.',
+	},
+	{
 		id: 'madness-workshop',
 		date: '2026-11-29',
 		kind: 'new',

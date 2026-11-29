@@ -29,7 +29,7 @@ export const FLOORS = [250, 500] as const;
 export const CEILS = [20, 282] as const;
 export const VIEW_H = 270;
 
-export type Station = 'operator' | 'levels' | 'deploy' | 'gun' | 'skills' | 'settings' | 'sim' | 'workshop';
+export type Station = 'operator' | 'levels' | 'deploy' | 'gun' | 'skills' | 'settings' | 'sim' | 'workshop' | 'cave';
 export type RoomId = 'locker' | 'war' | 'heli' | 'armory' | 'lab' | 'comms' | 'sim' | 'workshop';
 
 export interface Room {
@@ -53,6 +53,13 @@ export const ROOMS: Room[] = [
 	{ id: 'sim', floor: 1, x0: 1440, x1: 2400, station: 'sim', sx: 1920 }
 ];
 export const roomW = (r: Room) => r.x1 - r.x0;
+/** The Cave's way in (2026-11-29): a crack blown open in the Armory floor, a second station in that room */
+export const CAVE_DOOR = { station: 'cave' as Station, floor: 1 as const, sx: 84 };
+/** every station and where it stands (a room's own + the cave's crack) */
+export const SPOTS: { station: Station; floor: 0 | 1; sx: number; id: RoomId }[] = [
+	...ROOMS.filter((r) => r.station).map((r) => ({ station: r.station!, floor: r.floor, sx: r.sx, id: r.id })),
+	{ ...CAVE_DOOR, id: 'armory' }
+];
 export const ROOM_BY_ID = new Map(ROOMS.map((r) => [r.id, r]));
 
 /** ladders between the floors (x of the middle) */
@@ -150,6 +157,7 @@ export class Hq {
 		if (p.climbing !== null || !p.onGround) return null;
 		const f = floorOf(p.y);
 		for (const r of ROOMS) if (r.station && r.floor === f && Math.abs(p.x - r.sx) < NEAR) return r;
+		if (f === CAVE_DOOR.floor && Math.abs(p.x - CAVE_DOOR.sx) < NEAR) return { ...ROOM_BY_ID.get('armory')!, station: 'cave', sx: CAVE_DOOR.sx };
 		return null;
 	}
 
@@ -162,7 +170,7 @@ export class Hq {
 
 	/** walk to a station by yourself (up or down a ladder if needed) */
 	goTo(station: Station) {
-		const r = ROOMS.find((x) => x.station === station);
+		const r = SPOTS.find((x) => x.station === station);
 		if (r) this.target = { x: r.sx, floor: r.floor, station };
 	}
 	/** fast travel (the map): stand in front of a room's station at once */

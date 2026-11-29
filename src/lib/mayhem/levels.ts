@@ -9,9 +9,10 @@
  */
 import type { EnemyKind } from './engine.ts';
 import type { GunKind } from './guns.ts';
+import type { CaveDef } from './caveMap.ts';
 
 export const FLOOR = 500;
-export type Theme = 'office' | 'diner' | 'warehouse' | 'tower' | 'depths' | 'sim' | 'factory' | 'docks';
+export type Theme = 'office' | 'diner' | 'warehouse' | 'tower' | 'depths' | 'sim' | 'factory' | 'docks' | 'cave';
 export type KeyColour = 'red' | 'blue' | 'yellow';
 
 export interface Block {
@@ -89,6 +90,8 @@ export interface Level {
 	bonus?: true;
 	/** the HQ's Simulation room: no exit, endless waves of zombies until you die (engine.ts #sim) */
 	sim?: true;
+	/** The Cave (caveMap.ts / cave.ts): one big connected cave with its own save instead of a level */
+	cave?: CaveDef;
 }
 
 // ---------- helpers ----------
