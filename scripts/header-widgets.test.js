@@ -39,3 +39,23 @@ test('fromRect: grid place → widget position, widths only for the squad and th
 	assert.deepEqual(fromRect(900, -8, 300, 1200, 'tv'), { x: 1, y: -8, s: 1 });
 	assert.equal(fromRect(100, 0, 380, 1200, 'board').w, 380);
 });
+
+import { streakOf, EXTRA_WIDGETS } from '../src/lib/headerWidgets.ts';
+
+test('extra widgets survive cleaning, unknown ones go', () => {
+	const l = cleanLayout({ v: 1, items: { note: { x: 0.5, y: 30, s: 1 }, radar: { x: 0, y: 0, s: 1.2 }, bogus: { x: 0, y: 0, s: 1 } } });
+	assert.deepEqual(Object.keys(l.items).sort(), ['note', 'radar']);
+	assert.equal(EXTRA_WIDGETS.length, 15);
+	assert.equal(new Set(EXTRA_WIDGETS).size, 15);
+});
+
+test('streakOf: days in a row, today or yesterday, and the best run', () => {
+	const day = (y, m, d, h = 12) => new Date(y, m - 1, d, h).getTime();
+	const now = day(2026, 11, 29, 18);
+	assert.deepEqual(streakOf([], now), { current: 0, best: 0, today: false });
+	assert.deepEqual(streakOf([day(2026, 11, 29), day(2026, 11, 28), day(2026, 11, 27, 23)], now), { current: 3, best: 3, today: true });
+	// nothing today yet: the run up to yesterday still counts
+	assert.deepEqual(streakOf([day(2026, 11, 28), day(2026, 11, 27)], now), { current: 2, best: 2, today: false });
+	// a gap breaks it; an older longer run is the best
+	assert.deepEqual(streakOf([day(2026, 11, 29), day(2026, 11, 20), day(2026, 11, 19), day(2026, 11, 18), day(2026, 11, 18, 20)], now), { current: 1, best: 3, today: true });
+});

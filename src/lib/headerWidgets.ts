@@ -7,8 +7,30 @@
  *
  * Pure: the shape, cleaning and the placement maths (tested in scripts/header-widgets.test.js).
  */
-export const WIDGETS = ['squad', 'tv', 'buddy', 'board'] as const;
+/** The header's own parts (always there unless hidden with Hide). */
+export const CORE_WIDGETS = ['squad', 'tv', 'buddy', 'board'] as const;
+/** Extra widgets you add from the drawer while arranging (2026-11-29, the user picked all 15). Ids are stored: never rename one. */
+export const EXTRA_WIDGETS = [
+	'divergence',
+	'ring',
+	'next',
+	'season',
+	'burgers',
+	'radar',
+	'radio',
+	'meta',
+	'balance',
+	'jackpot',
+	'clock420',
+	'streak',
+	'random',
+	'note',
+	'toy'
+] as const;
+export const WIDGETS = [...CORE_WIDGETS, ...EXTRA_WIDGETS] as const;
 export type WidgetId = (typeof WIDGETS)[number];
+export type ExtraWidgetId = (typeof EXTRA_WIDGETS)[number];
+export const isExtra = (id: string): id is ExtraWidgetId => (EXTRA_WIDGETS as readonly string[]).includes(id);
 
 /** Parts with a width of their own (the squad frame lays itself out by its width, a container query). */
 export const FIXED_WIDTH: readonly WidgetId[] = ['squad', 'board'];
@@ -89,4 +111,26 @@ export function fromRect(left: number, top: number, width: number, room: number,
 	const pos: WidgetPos = { x: shareOf(left, width, room), y: Math.max(Y_MIN, Math.round(top)), s: 1 };
 	if (FIXED_WIDTH.includes(id)) pos.w = Math.round(Math.min(W_MAX, Math.max(W_MIN, width)));
 	return pos;
+}
+
+/** Grind streak: days in a row (local days) with a camo ticked, ending today or, if nothing yet today,
+ *  yesterday; and the longest run ever. */
+export function streakOf(times: readonly number[], now: number): { current: number; best: number; today: boolean } {
+	const key = (ms: number) => {
+		const d = new Date(ms);
+		return Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000);
+	};
+	const days = new Set(times.filter((t) => Number.isFinite(t) && t <= now + 60_000).map(key));
+	const t0 = key(now);
+	const today = days.has(t0);
+	let current = 0;
+	for (let d = today ? t0 : t0 - 1; days.has(d); d--) current++;
+	let best = 0;
+	for (const d of days) {
+		if (days.has(d - 1)) continue;
+		let run = 0;
+		while (days.has(d + run)) run++;
+		best = Math.max(best, run);
+	}
+	return { current, best, today };
 }

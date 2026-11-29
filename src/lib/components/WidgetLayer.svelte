@@ -11,8 +11,12 @@
 	import { t } from '#lib/i18n/en.ts';
 	import { toast } from '#lib/toast.svelte.ts';
 	import { headerWidgets as hw } from '#lib/headerWidgets.svelte.ts';
+	import { W } from '#lib/i18n/widgets.ts';
+	import { EXTRA_COMPONENTS } from './widgets/registry.ts';
 	import {
 		WIDGETS,
+		EXTRA_WIDGETS,
+		isExtra,
 		FIXED_WIDTH,
 		DEFAULT_WIDTH,
 		S_MIN,
@@ -57,6 +61,10 @@
 	const abscar = $derived((THEMES.find((x) => x.id === progress.prefs.theme) ?? THEMES[0]).id === 'blackout');
 	const can = $derived(wide && abscar && !progress.prefs.compact);
 	const free = $derived(can && hw.layout !== null);
+	/** The extra widgets placed in the layout (drawn only in the free layout). */
+	const added = $derived(EXTRA_WIDGETS.filter((id) => hw.layout?.items[id]));
+	const nameOf = (id: WidgetId) => (isExtra(id) ? W.names[id] : t.widgets.names[id]);
+	let drawer = $state(false);
 
 	// arranging stops by itself when the window gets narrow, the theme changes or compact turns on
 	$effect(() => {
@@ -170,6 +178,7 @@
 	};
 	$effect(() => {
 		const h = header;
+		void added.join();
 		if (!h || !free) return;
 		const ro = new ResizeObserver(bump);
 		for (const { el, inner } of parts(h)) {
@@ -335,11 +344,29 @@
 		return { destroy: () => node.remove() };
 	}
 
+	/** Add an extra widget in the middle of what you're looking at; drag it from there. */
+	function addExtra(id: WidgetId) {
+		if (!header) return;
+		const m = metrics(header);
+		const hr = header.getBoundingClientRect();
+		const y = clamp(Math.round(innerHeight / 2 - hr.top - m.padT - 120), Y_MIN, Y_MAX);
+		setPos(id, { x: 0.5, y, s: 1 });
+		commit();
+	}
+	function removeExtra(id: WidgetId) {
+		if (!hw.layout) return;
+		const items = { ...hw.layout.items };
+		delete items[id];
+		hw.save({ v: 1, items });
+	}
+
 	function finish() {
+		drawer = false;
 		hw.editing = false;
 		toast.show(t.widgets.saved);
 	}
 	function backToNormal() {
+		drawer = false;
 		hw.reset();
 		toast.show(t.widgets.resetDone);
 	}
@@ -354,6 +381,13 @@
 	});
 </script>
 
+{#if free}
+	{#each added as id (id)}
+		{@const X = EXTRA_COMPONENTS[id as keyof typeof EXTRA_COMPONENTS]}
+		<div class="hdr-x" data-wg={id}><div class="wg-in"><X /></div></div>
+	{/each}
+{/if}
+
 {#if hw.editing && free}
 	<div class="wg-layer" role="group" aria-label={t.widgets.layer}>
 		{#each WIDGETS as id (id)}
@@ -365,7 +399,7 @@
 					role="button"
 					aria-roledescription="draggable box"
 					tabindex="0"
-					aria-label={t.widgets.frame(t.widgets.names[id])}
+					aria-label={t.widgets.frame(nameOf(id))}
 					style:left="{b.left}px"
 					style:top="{b.top}px"
 					style:width="{b.w}px"
@@ -373,7 +407,18 @@
 					onpointerdown={(e) => startMove(e, id)}
 					onkeydown={(e) => onKey(e, id)}
 				>
-					<span class="wg-label">{t.widgets.names[id]} · {Math.round(b.eff * 100)}%</span>
+					<span class="wg-label">{nameOf(id)} · {Math.round(b.eff * 100)}%</span>
+						{#if isExtra(id)}
+							<button
+								type="button"
+								class="wg-del"
+								data-del={id}
+								aria-label={W.drawer.removeFrame(nameOf(id))}
+								title={W.drawer.remove}
+								onpointerdown={(e) => e.stopPropagation()}
+								onclick={() => removeExtra(id)}>✕</button
+							>
+						{/if}
 					{#each CORNERS as c (c)}
 						<span class="wg-handle" data-corner={c} data-handle={c === 'se' ? id : undefined} aria-hidden="true" onpointerdown={(e) => startSize(e, id, c)}></span>
 					{/each}
@@ -392,9 +437,35 @@
 	</div>
 	<div class="wg-bar" role="toolbar" aria-label={t.widgets.layer} use:toBody>
 		<p class="wg-hint">{t.widgets.hint}</p>
+		<button type="button" class="wg-btn wg-add" aria-expanded={drawer} onclick={() => (drawer = !drawer)}>{W.drawer.open}</button>
 		<button type="button" class="wg-btn" onclick={backToNormal}>{t.widgets.reset}</button>
 		<button type="button" class="wg-btn wg-done" onclick={finish}>✔ {t.widgets.done}</button>
 	</div>
+	{#if drawer}
+		<div class="wg-drawer" role="dialog" aria-label={W.drawer.title} use:toBody>
+			<div class="wg-dr-head">
+				<div>
+					<h2>{W.drawer.title}</h2>
+					<p>{W.drawer.sub}</p>
+				</div>
+				<button type="button" class="wg-btn" onclick={() => (drawer = false)}>{W.drawer.close}</button>
+			</div>
+			<ul class="wg-dr-list">
+				{#each EXTRA_WIDGETS as id (id)}
+					{@const on = added.includes(id)}
+					<li class:on>
+						<div class="min-w-0">
+							<b>{W.names[id]}</b>
+							<span>{W.blurbs[id]}</span>
+						</div>
+						<button type="button" class="wg-btn {on ? '' : 'wg-done'}" data-add={id} aria-pressed={on} onclick={() => (on ? removeExtra(id) : addExtra(id))}
+							>{on ? W.drawer.remove : W.drawer.add}</button
+						>
+					</li>
+				{/each}
+			</ul>
+		</div>
+	{/if}
 {/if}
 
 <style>
@@ -419,6 +490,97 @@
 		margin: 0;
 	}
 
+	.hdr-x {
+		z-index: 2;
+	}
+	.wg-del {
+		position: absolute;
+		top: 4px;
+		right: 4px;
+		z-index: 3;
+		width: 32px;
+		height: 32px;
+		border-radius: 50%;
+		border: 2px solid #1a0f08;
+		background: #ff4418;
+		color: #fff;
+		font: 800 14px/1 sans-serif;
+		cursor: pointer;
+		box-shadow: 0 0 10px rgb(255 68 24 / 0.7);
+	}
+	.wg-del::after {
+		content: '';
+		position: absolute;
+		inset: -6px;
+	}
+	.wg-drawer {
+		position: fixed;
+		top: 76px;
+		right: 16px;
+		bottom: 104px;
+		z-index: 1002;
+		width: min(380px, calc(100vw - 32px));
+		display: flex;
+		flex-direction: column;
+		border-radius: 14px;
+		background: #1a0f08;
+		color: #f4e6d0;
+		border: 2px solid #ffcc33;
+		box-shadow:
+			0 14px 40px rgb(0 0 0 / 0.7),
+			0 0 24px rgb(255 140 30 / 0.4);
+	}
+	.wg-dr-head {
+		display: flex;
+		gap: 10px;
+		align-items: flex-start;
+		padding: 14px 14px 10px 16px;
+		border-bottom: 1px solid rgb(255 204 51 / 0.3);
+	}
+	.wg-dr-head h2 {
+		margin: 0;
+		font: 800 16px var(--font-head, sans-serif);
+		color: #ffd772;
+	}
+	.wg-dr-head p {
+		margin: 2px 0 0;
+		font-size: 12.5px;
+		color: #c9b49a;
+	}
+	.wg-dr-list {
+		margin: 0;
+		padding: 8px;
+		list-style: none;
+		overflow-y: auto;
+		display: grid;
+		gap: 6px;
+	}
+	.wg-dr-list li {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		padding: 8px 8px 8px 12px;
+		border-radius: 10px;
+		background: rgb(255 255 255 / 0.04);
+		border: 1px solid rgb(255 204 51 / 0.15);
+	}
+	.wg-dr-list li.on {
+		border-color: rgb(125 255 154 / 0.5);
+		background: rgb(125 255 154 / 0.06);
+	}
+	.wg-dr-list b {
+		display: block;
+		font-size: 13.5px;
+		color: #fff;
+	}
+	.wg-dr-list span {
+		display: block;
+		font-size: 12px;
+		color: #c9b49a;
+	}
+	.wg-dr-list .wg-btn {
+		margin-left: auto;
+	}
 	.wg-layer {
 		position: absolute;
 		inset: 0;
