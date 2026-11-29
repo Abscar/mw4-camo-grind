@@ -15,6 +15,8 @@
 	import type { WsDeco } from '#lib/mayhem/workshop.ts';
 	import type { HqMate } from '#lib/mayhem/hqWorkshopArt.ts';
 	import { mayhemText as M } from '#lib/i18n/mayhem.ts';
+	import { REP_T } from '#lib/mayhem/gym.ts';
+	import type { GymInfo } from '#lib/mayhem/gymArt.ts';
 
 	let {
 		active = true,
@@ -29,6 +31,9 @@
 		secret = false,
 		deco = null,
 		mates = [],
+		gym = null,
+		grow = 0,
+		onrep,
 		onuse,
 		onseen,
 		onsound
@@ -47,12 +52,25 @@
 		deco?: WsDeco | null;
 		/** squad mates hanging out in the HQ */
 		mates?: HqMate[];
+		/** the gym's numbers, how big your operator is drawn, and one rep done (the page saves it and says what it gave; grow = how built up you look, 0 … 1) */
+		gym?: GymInfo | null;
+		grow?: number;
+		onrep?: () => { gained: number; capped: boolean; levelUp: number | null };
 		onuse: (s: Station) => void;
 		onseen?: (seen: RoomId[], secret: boolean) => void;
 		onsound?: (e: HqEvent) => void;
 	} = $props();
 
 	const hq = new Hq(untrack(() => startAt));
+	hq.repT = REP_T;
+	let lifting = $state(false);
+	let pops = $state<{ id: number; text: string; tone: 'gain' | 'cooked' | 'lv' }[]>([]);
+	let popN = 0;
+	function pop(text: string, tone: 'gain' | 'cooked' | 'lv') {
+		const id = ++popN;
+		pops = [...pops.slice(-4), { id, text, tone }];
+		window.setTimeout(() => (pops = pops.filter((p) => p.id !== id)), tone === 'lv' ? 3200 : 1300);
+	}
 	hq.secretFound = untrack(() => secret);
 	const seenSet = new Set<RoomId>(untrack(() => seen.filter((s): s is RoomId => ROOM_BY_ID.has(s as RoomId))));
 	seenSet.add(hq.room);
@@ -135,7 +153,13 @@
 				seenList = [...seenSet];
 				onseen?.(seenList, hq.secretFound);
 			}
-		} else if (e.t === 'arrive') onuse(e.station);
+		} else if (e.t === 'arrive') useStation(e.station);
+		else if (e.t === 'rep') {
+			const r = onrep?.();
+			if (r?.levelUp) pop(M.gym.levelUp(r.levelUp), 'lv');
+			else if (r?.capped) pop(M.gym.cooked, 'cooked');
+			else if (r) pop(M.gym.gain(r.gained), 'gain');
+		}
 		else if (e.t === 'secret') {
 			found = true;
 			onseen?.(seenList, true);
@@ -160,8 +184,11 @@
 			reduce,
 			names: M.hq.rooms,
 			deco,
-			mates
+			mates,
+			gym,
+			grow
 		});
+		if (lifting !== !!hq.lift) lifting = !!hq.lift;
 	}
 
 	function resize() {
@@ -201,7 +228,17 @@
 	}
 	function use() {
 		const n = hq.near();
-		if (n?.station) onuse(n.station);
+		if (n?.station) useStation(n.station);
+	}
+	/** the gym bench starts training right here; every other station opens its panel */
+	function useStation(s: Station) {
+		if (s === 'gym') {
+			if (hq.startLift()) lifting = true;
+		} else onuse(s);
+	}
+	function stopLift() {
+		hq.stopLift();
+		lifting = false;
 	}
 	function keydown(e: KeyboardEvent) {
 		if (!active || typing(e) || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -233,8 +270,12 @@
 		const wy = cam.y + ((e.clientY - r.top) / r.height) * VIEW_H;
 		const f = floorOf(wy);
 		const st = SPOTS.filter((x) => x.floor === f && Math.abs(x.sx - wx) < 64).sort((a, b) => Math.abs(a.sx - wx) - Math.abs(b.sx - wx))[0];
+		if (hq.lift) {
+			if (st?.station === 'gym') return;
+			stopLift();
+		}
 		if (st?.station) {
-			if (hq.near()?.station === st.station) onuse(st.station);
+			if (hq.near()?.station === st.station) useStation(st.station);
 			else hq.goTo(st.station);
 		} else hq.target = { x: Math.max(14, Math.min(hq.rightEdge(f), wx)), floor: f, station: null };
 	}
@@ -276,7 +317,23 @@
 	{/if}
 	{#if found}<p class="hq-found font-head" aria-live="polite">{M.hq.secret}</p>{/if}
 
-	{#if near && promptAt}
+	{#if lifting && gym}
+		<div class="hq-gym" aria-live="polite">
+			<p class="hq-gym-lv font-head">{M.gym.lv(gym.lv)}{#if !gym.need}<small> {M.gym.max}</small>{/if}</p>
+			<div class="hq-gym-bar" role="progressbar" aria-valuemin="0" aria-valuemax={gym.need || 1} aria-valuenow={gym.need ? Math.floor(gym.into) : 1}>
+				<i style:width="{gym.need ? Math.min(100, (gym.into / gym.need) * 100) : 100}%"></i>
+			</div>
+			<p>{M.gym.perks(gym.hp, Math.round(gym.melee * 100))}</p>
+			<p class:cooked={gym.today >= gym.cap}>{M.gym.today(Math.min(gym.today, gym.cap), gym.cap)}</p>
+			<p class="hq-gym-streak">{M.gym.streak(gym.streak, gym.bonus)}</p>
+			<button type="button" class="hq-gym-stop" onclick={stopLift}>{M.gym.stop}</button>
+		</div>
+		<div class="hq-pops" aria-hidden="true">
+			{#each pops as p (p.id)}<span class="hq-pop font-head {p.tone}">{p.text}</span>{/each}
+		</div>
+	{/if}
+
+	{#if near && promptAt && !lifting}
 		<button type="button" class="hq-use" style:left="{promptAt.left}%" style:top="{promptAt.top}%" onclick={use}>
 			{#if !touchy}<kbd>{pickLabel}</kbd>{/if}{STATION_NAME[near]}
 		</button>
@@ -293,7 +350,7 @@
 					class:here={room === r.id}
 					class:known
 					data-room={r.id}
-					style:grid-column={Math.floor(r.x0 / 480) + 1}
+					style:grid-column={r.id === 'gym' ? 5 : Math.floor(r.x0 / 480) + 1}
 					style:grid-row={r.floor + 1}
 					disabled={!known}
 					aria-label={known ? M.hq.travel(M.hq.rooms[r.id], r.station ? M.hq.stations[r.station] : '') : M.hq.unknown}
@@ -403,6 +460,108 @@
 		pointer-events: none;
 		max-width: 90%;
 	}
+	.hq-gym {
+		position: absolute;
+		left: 10px;
+		bottom: 64px;
+		width: min(240px, calc(100% - 20px));
+		padding: 10px 12px;
+		border-radius: 12px;
+		border: 1.5px solid #ff4a78;
+		background: rgba(18, 6, 10, 0.88);
+		color: #ffe6ec;
+		font-size: 12px;
+		box-shadow: 0 0 18px rgba(255, 74, 120, 0.3);
+	}
+	.hq-gym p {
+		margin: 2px 0;
+	}
+	.hq-gym .cooked {
+		color: #ffcf40;
+	}
+	.hq-gym-lv {
+		font-size: 20px;
+		letter-spacing: 0.06em;
+		color: #fff;
+	}
+	.hq-gym-lv small {
+		font-size: 12px;
+		color: #ffcf40;
+	}
+	.hq-gym-bar {
+		height: 8px;
+		border-radius: 4px;
+		background: rgba(255, 255, 255, 0.15);
+		overflow: hidden;
+		margin: 4px 0 6px;
+	}
+	.hq-gym-bar i {
+		display: block;
+		height: 100%;
+		background: linear-gradient(90deg, #ff4a78, #ffb04a);
+		transition: width 0.3s;
+	}
+	.hq-gym-streak {
+		color: #ffb070;
+	}
+	.hq-gym-stop {
+		margin-top: 6px;
+		width: 100%;
+		min-height: 44px;
+		border-radius: 999px;
+		border: 1.5px solid rgba(255, 230, 236, 0.5);
+		background: transparent;
+		color: inherit;
+		font-weight: 700;
+		cursor: pointer;
+	}
+	.hq-gym-stop:hover,
+	.hq-gym-stop:focus-visible {
+		background: rgba(255, 74, 120, 0.25);
+	}
+	.hq-pops {
+		position: absolute;
+		left: 50%;
+		top: 30%;
+		transform: translateX(-50%);
+		display: grid;
+		justify-items: center;
+		pointer-events: none;
+	}
+	.hq-pop {
+		font-size: 22px;
+		color: #9dff6a;
+		text-shadow: 0 2px 0 #000;
+		animation: hq-pop 1.3s ease-out both;
+		white-space: nowrap;
+	}
+	.hq-pop.cooked {
+		font-size: 15px;
+		color: #ffcf40;
+	}
+	.hq-pop.lv {
+		font-size: clamp(18px, 4vw, 30px);
+		color: #ff7aa0;
+		animation-duration: 3.2s;
+	}
+	@keyframes hq-pop {
+		0% {
+			opacity: 0;
+			transform: translateY(10px);
+		}
+		15% {
+			opacity: 1;
+		}
+		100% {
+			opacity: 0;
+			transform: translateY(-30px);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.hq-pop {
+			animation: none;
+		}
+	}
 	.hq-use {
 		position: absolute;
 		transform: translate(-50%, -100%);
@@ -461,7 +620,7 @@
 	}
 	.hq-map-g {
 		display: grid;
-		grid-template-columns: repeat(4, 44px);
+		grid-template-columns: repeat(5, 44px);
 		gap: 7px 6px;
 	}
 	/* doors between rooms and the two ladders, drawn like a map */
@@ -471,7 +630,7 @@
 		position: absolute;
 		pointer-events: none;
 	}
-	.hq-cell:not([data-room='heli']):not([data-room='sim'])::before {
+	.hq-cell:not([data-room='heli']):not([data-room='workshop']):not([data-room='gym'])::before {
 		left: 100%;
 		top: 50%;
 		width: 7px;
@@ -580,6 +739,29 @@
 		container-type: inline-size;
 	}
 	@container (max-width: 560px) {
+		/* the training box: a small column on the left under the map, clear of the operator in the middle */
+		.hq-gym {
+			top: 132px;
+			bottom: auto;
+			left: 8px;
+			width: calc(50% - 56px);
+			padding: 6px 8px;
+			font-size: 11px;
+		}
+		.hq-gym-lv {
+			font-size: 14px;
+		}
+		.hq-gym p:not(.hq-gym-lv) {
+			display: none;
+		}
+		.hq-gym-stop {
+			font-size: 11px;
+			line-height: 1.2;
+			padding: 4px 6px;
+		}
+		.hq-pops {
+			top: 62%;
+		}
 		.hq-banner small::before {
 			display: none;
 		}

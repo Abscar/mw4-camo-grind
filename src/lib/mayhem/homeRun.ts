@@ -12,6 +12,31 @@ import type { Mayhem } from './engine.ts';
 import { FLOOR, type Block, type Level } from './levels.ts';
 
 export const HOME_LIMIT = 75;
+/** your body for the traps: half its width and its height (like the engine's BODY.half / BODY.top) */
+const HALF_W = 11;
+const BODY_H = 91;
+/** a trap's box as homeArt.ts draws it: [left, right, height] */
+export function trapBox(t: Trap): [number, number, number] {
+	switch (t.kind) {
+		case 'rake':
+			return [t.x + 2, t.x + 18, 8]; // the head and its tines (stepping on the handle is fine)
+		case 'lego':
+			return [t.x - 10, t.x + 11, 6];
+		case 'skate':
+			return [t.x - 14, t.x + 14, 8];
+		case 'line':
+			return [t.x - (t.w ?? 120) / 2, t.x + (t.w ?? 120) / 2, t.h ?? 60];
+		case 'sprinkler':
+			return [t.x - (t.w ?? 60), t.x + (t.w ?? 60), 70];
+		case 'gnome':
+			return [t.x - 6, t.x + 6, 32];
+	}
+}
+/** a dog's box as homeArt.ts draws it: [left, right, height] */
+export function dogBox(d: { x: number; big?: boolean }): [number, number, number] {
+	const s = d.big ? 1.45 : 1;
+	return [d.x - 22 * s, d.x + 24 * s, 34 * s];
+}
 const FLIP_T = 0.62;
 const FLIP_SPEED = 300;
 
@@ -63,7 +88,7 @@ const def: HomeDef = {
 		{ kind: 'skate', x: 470 },
 		{ kind: 'gnome', x: 640 },
 		{ kind: 'lego', x: 760 },
-		{ kind: 'line', x: 1180, w: 120, h: 62 },
+		{ kind: 'line', x: 1180, w: 120, h: 50 },
 		{ kind: 'rake', x: 1740 },
 		{ kind: 'gnome', x: 2060 },
 		{ kind: 'rake', x: 2160 },
@@ -71,8 +96,8 @@ const def: HomeDef = {
 		{ kind: 'sprinkler', x: 3060, w: 70 },
 		{ kind: 'lego', x: 3420 },
 		{ kind: 'skate', x: 3520 },
-		{ kind: 'line', x: 4200, w: 120, h: 60 },
-		{ kind: 'line', x: 4460, w: 120, h: 60 },
+		{ kind: 'line', x: 4200, w: 120, h: 50 },
+		{ kind: 'line', x: 4460, w: 120, h: 50 },
 		{ kind: 'rake', x: 4900 },
 		{ kind: 'rake', x: 5130 },
 		{ kind: 'lego', x: 5500 },
@@ -293,41 +318,48 @@ export class HomeRun {
 			this.#skate -= dt;
 			p.vx = p.facing * 560;
 		}
-		// traps
-		const feet = p.y, head = p.y - 91 * (p.stance === 'stand' ? 1 : p.slideT > 0 ? 0.42 : p.stance === 'crouch' ? 0.64 : 0.4);
+		// traps (2026-11-29, the user: "kolla över alla hitboxes … i luften i linje med den så blir man fortfarande
+		// stoppad"): every trap is a box the size it's drawn, tested against your body's box; floor traps only count with
+		// your feet on the real ground (not on a shed roof or a fence above them, not in the air)
+		const hw = HALF_W * p.scale;
+		const feet = p.y;
+		const head = p.y - BODY_H * p.scale * (p.slideT > 0 ? 0.42 : p.stance === 'crouch' ? 0.64 : p.stance === 'dive' || p.stance === 'prone' ? 0.35 : 1);
+		const onFloor = ground && p.y >= FLOOR - 1;
+		const overlaps = (x0: number, x1: number) => p.x + hw > x0 && p.x - hw < x1;
 		this.def.traps.forEach((t, i) => {
 			if ((this.#trapCool.get(i) ?? 0) > 0) return;
-			const near = Math.abs(p.x - t.x) < (t.w ?? 16);
-			if (!near) return;
-			const cool = (s: number) => this.#trapCool.set(i, s);
-			if (t.kind === 'rake' && ground) {
+			const [x0, x1, height] = trapBox(t);
+			if (!overlaps(x0, x1)) return;
+			const cool = (sec: number) => this.#trapCool.set(i, sec);
+			if (t.kind === 'rake' && onFloor) {
 				this.sprung.set(i, 0.6);
 				cool(1.5);
 				m.events.push({ t: 'punch' });
 				this.#drop('RAKE TO THE FACE!', -Math.sign(p.vx || p.facing));
-			} else if (t.kind === 'lego' && ground) {
+			} else if (t.kind === 'lego' && onFloor) {
 				cool(1.2);
 				p.stun = Math.max(p.stun, 0.3);
 				p.vy = -260;
 				p.onGround = false;
 				m.events.push({ t: 'hurt' });
 				m.popups.push({ x: p.x, y: p.y - 110, text: 'LEGO! OWWW', t: 0, tone: 'alert' });
-			} else if (t.kind === 'skate' && ground) {
+			} else if (t.kind === 'skate' && onFloor) {
 				cool(2);
 				this.#skate = 0.9;
 				this.sprung.set(i, 0.9);
 				m.popups.push({ x: p.x, y: p.y - 110, text: 'WHEEE!', t: 0, tone: 'combo' });
 			} else if (t.kind === 'line') {
+				// the rope itself: your body has to be across its height (jump over it or slide under it)
 				const ly = FLOOR - (t.h ?? 60);
-				if (feet > ly + 4 && head < ly - 2) {
+				if (feet > ly + 3 && head < ly - 2) {
 					cool(1.2);
 					this.sprung.set(i, 0.5);
 					this.#drop('CLOTHESLINED!', -Math.sign(p.vx || p.facing));
 				}
 			} else if (t.kind === 'sprinkler') {
-				// it sprays half the time; standing in it pushes you back
-				if (Math.sin(m.t * 2.2 + t.x) > 0 && feet > FLOOR - 120) p.vx -= Math.sign(p.vx || p.facing) * 900 * dt;
-			} else if (t.kind === 'gnome' && ground && Math.abs(p.vx) > 200) {
+				// it sprays half the time; the water only reaches `height` up, so jumping over it is dry
+				if (Math.sin(m.t * 2.2 + t.x) > 0 && feet > FLOOR - height) p.vx -= Math.sign(p.vx || p.facing) * 900 * dt;
+			} else if (t.kind === 'gnome' && feet > FLOOR - height && Math.abs(p.vx) > 200) {
 				cool(3);
 				this.sprung.set(i, 3);
 				m.popups.push({ x: t.x, y: FLOOR - 50, text: 'SORRY GNOME', t: 0, tone: 'info' });
@@ -348,7 +380,9 @@ export class HomeRun {
 			d.vx += Math.max(-1800 * dt, Math.min(1800 * dt, want - d.vx));
 			d.x = Math.max(d.x0 + 20, Math.min(d.x1 - 20, d.x + d.vx * dt));
 			if (Math.abs(d.vx) > 20) d.run += Math.abs(d.vx) * dt * 0.06;
-			if (d.awake && d.bite <= 0 && Math.abs(p.x - d.x) < (d.big ? 30 : 24) && p.y > FLOOR - (d.big ? 40 : 30)) {
+			// the dog's box (as drawn): jump higher than its back and it can't reach you
+			const [dx0, dx1, dh] = dogBox(d);
+			if (d.awake && d.bite <= 0 && overlaps(dx0, dx1) && feet > FLOOR - dh + 4) {
 				d.bite = 2.6;
 				m.events.push({ t: 'punch' });
 				this.#drop(d.big ? 'THE BIG ONE GOT YOU!' : 'BITTEN!', p.x > d.x ? 1 : -1);

@@ -6,10 +6,12 @@
  * props, lamps and moving bits (screens, LEDs, rotors, bubbles, radar …). Everything that never moves is drawn once per
  * room into a cache canvas (`roomCache`), so a frame only blits those and draws the moving parts, the player and the light.
  */
-import { CEILS, FLOORS, FLOOR_W, HQ_W, LADDERS, LEDGES, ROOMS, ROOM_W, SECRET_LEDGE, roomW, type Hq, type Room, type RoomId } from './hq.ts';
+import { CEILS, FLOORS, FLOOR_W, GYM_X, HQ_W, LADDERS, LEDGES, ROOMS, ROOM_W, SECRET_LEDGE, roomW, type Hq, type Room, type RoomId } from './hq.ts';
 import type { GunKind } from './guns.ts';
 import { CLIMB_REACH, paintFigure, LOOKS, type GunPic, type Look } from './painter.ts';
 import { decoKey, type WsDeco } from './workshop.ts';
+import { drawPlate, liftPose, liveGym, paintBuilt, stillGym, type GymDraw } from './gymArt.ts';
+import { growSize, growWide } from './gym.ts';
 import { drawMates, drawPet, goldLookOf, heliPaint, lightMode, liveRoomExtras, liveWorkshop, stillFloor, stillPaint, stillRoomExtras, stillWorkshopProps, stillWorkshopWall, type HqMate } from './hqWorkshopArt.ts';
 
 type Ctx = CanvasRenderingContext2D;
@@ -34,6 +36,9 @@ export interface HqDrawOpts {
 	deco?: WsDeco | null;
 	/** squad mates hanging out in the HQ (the Workshop's bunks) */
 	mates?: HqMate[];
+	/** the gym's chalkboard (gym.ts) and how built up your operator is drawn (0 … 1, gym.ts) */
+	gym?: GymDraw | null;
+	grow?: number;
 }
 
 /** the deco the cached room pictures are drawn with (set before they are drawn) */
@@ -49,7 +54,8 @@ const TONE: Record<RoomId, [string, string, string]> = {
 	lab: ['#16292b', '#0c1718', '#37e6d0'],
 	comms: ['#1c1b2c', '#0f0e18', '#8a9cff'],
 	sim: ['#06101c', '#03070e', '#3cdcff'],
-	workshop: ['#2a2622', '#16130f', '#ffc46a']
+	workshop: ['#2a2622', '#16130f', '#ffc46a'],
+	gym: ['#2b2224', '#151012', '#ff6a5a']
 };
 
 /** ceiling lamps: x, which floor, colour, cone half-width at the floor */
@@ -69,11 +75,13 @@ const LAMPS: { x: number; f: 0 | 1; col: string; w: number; room: RoomId }[] = [
 	{ x: 2220, f: 1, col: '#3cdcff', w: 120, room: 'sim' },
 	{ x: 1560, f: 0, col: '#ffc46a', w: 110, room: 'workshop' },
 	{ x: 1760, f: 0, col: '#ffd890', w: 130, room: 'workshop' },
-	{ x: 2230, f: 0, col: '#ffe07a', w: 150, room: 'workshop' }
+	{ x: 2230, f: 0, col: '#ffe07a', w: 150, room: 'workshop' },
+	{ x: 2520, f: 1, col: '#ffd8c8', w: 110, room: 'gym' },
+	{ x: 2700, f: 1, col: '#ff9a8a', w: 130, room: 'gym' }
 ];
 
 /** the walls with a door between rooms, per floor (the basement goes on into the simulation room) */
-const WALLS_AT: Record<0 | 1, number[]> = { 0: [ROOM_W, ROOM_W * 2, HQ_W], 1: [ROOM_W, ROOM_W * 2, HQ_W] };
+const WALLS_AT: Record<0 | 1, number[]> = { 0: [ROOM_W, ROOM_W * 2, HQ_W], 1: [ROOM_W, ROOM_W * 2, HQ_W, GYM_X] };
 
 const rnd = (i: number) => {
 	const r = Math.sin(i * 12.9898 + 78.233) * 43758.5453;
@@ -87,8 +95,11 @@ const MOTES = Array.from({ length: 60 }, (_, i) => ({ x: rnd(i + 300), y: rnd(i 
 // ---------------------------------------------------------------------------------------------------------------------
 // the frame
 
+/** you are training at the gym bench this frame (the bar leaves its hooks) */
+let liftingNow = false;
 export function drawHq(c: Ctx, hq: Hq, o: HqDrawOpts) {
 	const t = o.reduce ? 0 : hq.t;
+	liftingNow = !!hq.lift;
 	deco = o.deco ?? null;
 	c.setTransform(1, 0, 0, 1, 0, 0);
 	c.fillStyle = '#040504';
@@ -143,9 +154,19 @@ export function drawHq(c: Ctx, hq: Hq, o: HqDrawOpts) {
 			{ facing: p.facing, aim: p.facing > 0 ? -1.2 : Math.PI + 1.2, walk: p.walk, onGround: true, vx: 0, recoil: 0, gun: null, punch: 0, t: hq.t, climb: rung + CLIMB_REACH - p.y },
 			7
 		);
+	} else if (hq.lift) {
+		// training: pressing a plate overhead (gym.ts)
+		const g = o.grow ?? 0;
+		const { pose, hand } = liftPose(hq.lift, hq.repT, hq.t, p.facing);
+		paintBuilt(c, o.look, p.x, p.y, 1, pose, 7, null, g);
+		const hx = p.x + p.facing * hand[0] * growSize(g) * growWide(g);
+		const hy = p.y + hand[1] * growSize(g);
+		c.fillStyle = '#9aa0a8';
+		c.fillRect(hx - 1.5, hy - 5, 3, 10);
+		drawPlate(c, hx, hy, 12 + 3 * g);
 	} else {
 		const aim = 0.55;
-		paintFigure(
+		paintBuilt(
 			c,
 			o.look,
 			p.x,
@@ -153,7 +174,8 @@ export function drawHq(c: Ctx, hq: Hq, o: HqDrawOpts) {
 			1,
 			{ facing: p.facing, aim: p.facing > 0 ? aim : Math.PI - aim, walk: p.walk, onGround: p.onGround, vx: p.vx, recoil: 0, gun: o.gunKind, punch: 0, t: hq.t },
 			7,
-			o.gun
+			o.gun,
+			o.grow ?? 0
 		);
 	}
 
@@ -345,6 +367,10 @@ function wallBase(c: Ctx, r: Room) {
 	const bot = FLOORS[r.floor];
 	if (r.id === 'workshop') {
 		stillWorkshopWall(c, r);
+		return;
+	}
+	if (r.id === 'gym') {
+		stillGym(c);
 		return;
 	}
 	const [a, b] = TONE[r.id];
@@ -1288,7 +1314,8 @@ function floorTop(c: Ctx, r: Room) {
 		lab: ['#7a8c8c', '#3e4a4a'],
 		comms: ['#2c2a44', '#1c1b2c'],
 		sim: ['#0c2a3a', '#061420'],
-		workshop: ['#4a4038', '#2a241e']
+		workshop: ['#4a4038', '#2a241e'],
+		gym: ['#2a2a2e', '#18181b']
 	};
 	const [a, b] = col[r.id];
 	c.fillStyle = grad(c, y, y + 8, [
@@ -1532,6 +1559,7 @@ function sky(c: Ctx, t: number) {
 function live(c: Ctx, r: Room, t: number, o: HqDrawOpts) {
 	liveBase(c, r, t, o);
 	if (r.id === 'workshop') liveWorkshop(c, t, deco, o.near?.id === r.id);
+	if (r.id === 'gym') liveGym(c, t, o.gym ?? null, liftingNow);
 	liveRoomExtras(c, r, t, deco);
 }
 function liveBase(c: Ctx, r: Room, t: number, o: HqDrawOpts) {

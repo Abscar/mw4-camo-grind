@@ -33,7 +33,9 @@ import { drawBreach, drawBreachDoor, drawLootRush } from './breachArt.ts';
 import { drawSmokeOff } from './smokeArt.ts';
 import { drawMini } from './madMinisArt.ts';
 import { danceAround, drawClouds, drawCrate, drawFieldsBack, drawGadgetHud, drawGadgetsFront } from './gadgetArt.ts';
+import { paintBuilt } from './gymArt.ts';
 import { contactShadow, gunPaint, LOOKS, paintFigure, paintRagdoll, RIG, type GunPic, type Pose } from './painter.ts';
+import { myLook } from './myLook.ts';
 import { meleePose, type MeleeKit } from './melee.ts';
 import { drawMeleeFx, meleePic } from './meleeArt.ts';
 
@@ -838,14 +840,14 @@ function holkCannon(c: Ctx, f: Fighter, t: number) {
 }
 
 
-function drawPlayer(c: Ctx, f: Fighter, op: string, t: number, pic: GunPic | null, wind = 0) {
-	// the player's own scale (Munchies makes you bigger)
-	paintFigure(c, LOOKS[op] ?? LOOKS.abscar, f.x, f.y, f.scale, poseOf(f, t, wind), 7, meleePic(f.held?.id) ?? pic);
+function drawPlayer(c: Ctx, f: Fighter, op: string, t: number, pic: GunPic | null, wind = 0, grow = 0) {
+	// the player's own scale (Munchies makes you bigger); your own look (myLook); the HQ gym (gym.ts) builds you up: bulkier and a bit taller, drawn only
+	paintBuilt(c, myLook(op), f.x, f.y, f.scale, poseOf(f, t, wind), 7, meleePic(f.held?.id) ?? pic, grow);
 }
 
 function drawCorpse(c: Ctx, k: Corpse, op: string) {
 	const f = k.f;
-	const L = f.player ? (LOOKS[op] ?? LOOKS.abscar) : (LOOKS[f.kind] ?? LOOKS.random);
+	const L = f.player ? myLook(op) : (LOOKS[f.kind] ?? LOOKS.random);
 	c.save();
 	c.globalAlpha = k.t > 9 ? Math.max(0, 1 - (k.t - 9) / 2) : 1;
 	paintRagdoll(c, L, k.rag.p, k.rag.s, k.rag.facing, k.t, f.uid);
@@ -2112,7 +2114,7 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 			c.rotate(flip * pv.facing);
 			c.translate(-pv.x, -(pv.y - 45));
 		}
-		drawPlayer(c, pv, v.op, g.t, v.gun ?? null, g.windup >= 0 ? Math.max(0.05, g.windK()) : 0);
+		drawPlayer(c, pv, v.op, g.t, v.gun ?? null, g.windup >= 0 ? Math.max(0.05, g.windK()) : 0, g.gymGrow);
 		if (g.munchT > 0 && pv.hp > 0) holkCannon(c, pv, g.t);
 		if (g.home?.bag) drawBag(c, pv.x - pv.facing * 10, pv.y - 34 + Math.sin(pv.walk * 3) * 2);
 		if (flip) c.restore();
@@ -2357,7 +2359,7 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 			// a dash afterimage: the player's own figure, faded and tinted
 			c.save();
 			c.globalAlpha = 0.35 * k;
-			paintFigure(c, LOOKS[v.op] ?? LOOKS.abscar, q.x, q.y, 1, poseOf(g.player, g.t), 7, null);
+			paintFigure(c, myLook(v.op), q.x, q.y, 1, poseOf(g.player, g.t), 7, null);
 			c.restore();
 		} else if (q.kind === 'flame') {
 			c.save();

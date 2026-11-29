@@ -12,6 +12,7 @@
 	import { rng } from '#lib/mayhem/engine.ts';
 	import { keyLabel, type BrawlSettings, type Keys } from '#lib/mayhem/controls.ts';
 	import { LOOKS, contactShadow, paintFigure, type Pose } from '#lib/mayhem/painter.ts';
+	import { myLook as ownLook } from '#lib/mayhem/myLook.ts';
 	import type { MayhemSound } from '#lib/mayhem/sound.ts';
 
 	interface Props {
@@ -39,7 +40,7 @@
 	const you: FIn = { ...NO_FIN };
 	/** a press shorter than one step still counts */
 	const tapped: Partial<FIn> = {};
-	const myLook = LOOKS[start.op] ?? LOOKS.abscar;
+	const myLook = ownLook(start.op);
 	const theirLook = LOOKS[start.kind] ?? LOOKS.random;
 
 	let wrap: HTMLDivElement | undefined = $state();

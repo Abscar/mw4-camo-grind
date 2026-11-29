@@ -46,6 +46,7 @@ import { BreachRoom, LootRush } from './breach.ts';
 import { withRooms, type PlacedRoom } from './rooms.ts';
 import { SmokeOff } from './smokeOff.ts';
 import { makeMini, type AnyMini, type MiniKind, type Prize } from './madMinis.ts';
+import type { LabSettings } from './simLab.ts';
 
 export { FLOOR, CEIL };
 /** the background tile width (render.ts repeats the arena picture every W) */
@@ -835,6 +836,8 @@ export class Mayhem {
 	special: Special | null = null;
 	/** the next special to set off instead of a random one (tests and check scripts) */
 	nextSpecial: SpecialKind | null = null;
+	/** the Simulation room's lab settings (simLab.ts): god mode, endless ammo, waves, the Madness specials on repeat */
+	lab: LabSettings | null = null;
 	#specialWait = 0;
 	/** seconds into the MADNESS BAR FULL title card (-1 = none) */
 	madnessCard = -1;
@@ -957,11 +960,11 @@ export class Mayhem {
 	/** Run Home (homeRun.ts): the bag, the dogs and traps, the clock */
 	home: HomeRun | null = null;
 
-	constructor(levelId: string = LEVELS[0].id, start: string = STARTER, skills: Iterable<SkillId> = [], seed = Date.now(), kit: GunStats | null = null) {
+	constructor(levelId: string = LEVELS[0].id, start: string = STARTER, skills: Iterable<SkillId> = [], seed = Date.now(), kit: GunStats | null = null, custom: Level | null = null) {
 		this.r = rng(seed);
 		this.kit = new Gadgets(this, seed);
 		this.melee = new MeleeKit(this, seed);
-		const base = LEVEL_BY_ID.get(levelId) ?? (levelId === CAVE_LEVEL.id ? CAVE_LEVEL : levelId === HOME_LEVEL.id ? HOME_LEVEL : LEVELS[0]);
+		const base = custom ?? LEVEL_BY_ID.get(levelId) ?? (levelId === CAVE_LEVEL.id ? CAVE_LEVEL : levelId === HOME_LEVEL.id ? HOME_LEVEL : LEVELS[0]);
 		// the rooms behind the level's gates, picked at random for this run (rooms.ts)
 		const built = withRooms(base, seed);
 		this.level = built.level;
@@ -1078,6 +1081,7 @@ export class Mayhem {
 	 * `fly` = a killed body flies and bowls others over; `flair` = the kill popup's name. Returns who got hit.
 	 */
 	strike(f: Fighter, reach: number, arc: number, dmg: number, kx: number, ky: number, o: { round?: boolean; stun?: number; fly?: number; flair?: string } = {}): Fighter[] {
+		if (f.player) dmg *= 1 + this.gymPower;
 		const s = this.#shoulder(f);
 		const hits: Fighter[] = [];
 		for (const e of [...this.enemies]) {
@@ -1542,6 +1546,7 @@ export class Mayhem {
 		}
 		if (this.player.hp > 0 && !this.complete) this.time += dt;
 		if (this.madnessCool > 0) this.madnessCool = Math.max(0, this.madnessCool - dt);
+		if (this.lab) this.#labStep();
 		this.#squadStep(dt);
 
 		// Holk Time: the world slows, you a bit less
@@ -1643,8 +1648,10 @@ export class Mayhem {
 			}
 			this.waveT -= dt;
 			if (this.waveT > 0) return;
+			if (this.wave === 0 && this.lab) this.wave = this.lab.wave - 1;
 			this.wave++;
-			this.toSpawn = Math.min(40, 4 + this.wave * 2) + (this.wave % 5 === 0 ? 1 : 0);
+			const horde = this.lab?.horde ?? 1;
+			this.toSpawn = Math.max(1, Math.round(Math.min(40, 4 + this.wave * 2) * horde)) + (this.wave % 5 === 0 ? 1 : 0);
 			this.totalEnemies += this.toSpawn;
 			this.#spawnT = 0.4;
 			this.events.push({ t: 'wave', n: this.wave });
@@ -1653,7 +1660,7 @@ export class Mayhem {
 		}
 		if (this.toSpawn <= 0) return;
 		this.#spawnT -= dt;
-		if (this.#spawnT > 0 || alive >= Math.min(16, 5 + this.wave)) return;
+		if (this.#spawnT > 0 || alive >= Math.max(2, Math.round(Math.min(16, 5 + this.wave) * Math.min(2, this.lab?.horde ?? 1)))) return;
 		this.#spawnT = Math.max(0.3, 1.3 - this.wave * 0.07) * (0.6 + this.r() * 0.8);
 		// from a side, just off screen (inside the arena)
 		const left = this.r() < 0.5;
@@ -1672,6 +1679,17 @@ export class Mayhem {
 			z.spd = 0.8;
 			z.tag = 'BRUTE';
 		} else z.spd = this.r() < Math.min(0.45, 0.05 + this.wave * 0.04) ? 1.9 : 0.8 + this.r() * 0.4 + this.wave * 0.02;
+		z.spd *= this.lab?.zspeed ?? 1;
+	}
+
+	/** the lab's Madness knobs: a shorter rest, and an always-full bar (it fills the moment a special is over) */
+	#labStep() {
+		const L = this.lab!;
+		if (this.madnessCool > L.cool) this.madnessCool = L.cool;
+		if (L.fill !== 'instant' || this.madnessFull || this.madnessCool > 0 || this.special || this.#specialWait > 0 || this.munchT > 0) return;
+		if (this.player.hp <= 0 || this.complete || this.brawl) return;
+		this.madness = MADNESS_MAX;
+		this.#madnessFilled();
 	}
 
 	/** empty-handed (you threw your gun) and walking into an enemy starts a Madness Brawl (2026-11-29, the user's ask) */
@@ -2279,6 +2297,9 @@ export class Mayhem {
 	}
 	/** more knives from the HQ Workshop's Armory upgrade (set by the page right after the level starts) */
 	bonusKnives = 0;
+	/** the HQ gym (gym.ts): extra melee damage share, and how built you look (drawn only, hit boxes stay) */
+	gymPower = 0;
+	gymGrow = 0;
 	get knivesMax() {
 		return KNIVES_MAX + (this.skills.has('knives') ? 2 : 0) + this.bonusKnives;
 	}
@@ -2642,7 +2663,7 @@ export class Mayhem {
 		// the PPSh keeps what's left over of the last frame, so a spun-up fire rate isn't rounded down to whole frames
 		f.cool = f.player ? (perk === 'spin' ? spinRate(g.rate, this.heat) + Math.max(-0.03, Math.min(0, f.cool)) : g.rate) : g.rate * 2.4;
 		if (f.player) {
-			f.held.ammo--;
+			if (!this.lab?.ammo) f.held.ammo--;
 			this.stats.shots++;
 		}
 		f.recoil = 1;
@@ -2704,6 +2725,7 @@ export class Mayhem {
 	}
 
 	#melee(f: Fighter, range: number, dmg: number, knock: number, arc: number) {
+		if (f.player) dmg *= 1 + this.gymPower;
 		f.punch = 0.2;
 		const s = this.#shoulder(f);
 		const targets = f.player ? this.enemies : [this.player];
@@ -3493,6 +3515,7 @@ export class Mayhem {
 				f.safeT = 1;
 				this.popups.push({ x: f.x, y: f.y - 115, text: 'SECOND WIND', t: 0, tone: 'combo' });
 			}
+			if (this.lab?.god) real = 0;
 			f.hp -= real;
 			this.events.push({ t: 'hurt' });
 			this.shake = Math.max(this.shake, 6);
@@ -3546,15 +3569,18 @@ export class Mayhem {
 		if (this.madnessFull || this.madnessCool > 0) return;
 		const G = MADNESS_GAIN;
 		const gain = G.kill + (head ? G.head : 0) + (silent ? G.silent : 0) + (f.kind === 'jugg' ? G.jugg : 0) + Math.min(G.comboMax, (this.combo - 1) * G.combo);
-		this.madness = Math.min(MADNESS_MAX, this.madness + gain);
-		if (this.madnessFull) {
-			this.events.push({ t: 'madness' });
-			this.shake = Math.max(this.shake, 6);
-			this.#specialWait = SPECIAL_DELAY;
-			this.madnessCard = 0;
-			// picked now so the title card can show it (a forced one stays)
-			if (!this.nextSpecial) this.nextSpecial = this.#pickSpecial();
-		}
+		this.madness = Math.min(MADNESS_MAX, this.madness + gain * (this.lab?.fill === 'fast' ? 3 : 1));
+		if (this.madnessFull) this.#madnessFilled();
+	}
+
+	/** the bar just filled: the title card, then a special */
+	#madnessFilled() {
+		this.events.push({ t: 'madness' });
+		this.shake = Math.max(this.shake, 6);
+		this.#specialWait = SPECIAL_DELAY;
+		this.madnessCard = 0;
+		// picked now so the title card can show it (a forced one stays)
+		if (!this.nextSpecial) this.nextSpecial = this.#pickSpecial();
 	}
 
 	/** Munchies: burgers fall from the top of the screen; you grow with every one; then the food coma */
@@ -3589,6 +3615,7 @@ export class Mayhem {
 
 	/** a random special: any of them, the Showdown only with somebody on screen to draw on */
 	#pickSpecial(): SpecialKind {
+		if (this.lab && this.lab.special !== 'random') return this.lab.special;
 		const can = SPECIALS.filter((k) => k !== 'showdown' || this.#showdownTargets().length > 0);
 		return can[Math.floor(this.r() * can.length)];
 	}

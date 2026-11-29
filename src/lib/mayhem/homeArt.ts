@@ -143,68 +143,219 @@ export function homeTable(c: Ctx, p: Platform) {
 	c.fillRect(p.x + p.w / 2 - 1, p.y - 80, 2, 80);
 }
 
+/**
+ * A dog (2026-11-29, redrawn: the user said the first one looked like it was made in Paint). Our own cartoon mutt:
+ * a bean-shaped body with a lighter belly, legs in two parts with paws that gallop, a round head with a long snout,
+ * a floppy ear that swings, a wagging tail and a collar with a tag. The big one is a dark guard dog with rust
+ * markings and a studded collar. Asleep it lies curled up by its kennel. Fits dogBox() in homeRun.ts.
+ */
 function dog(c: Ctx, d: HomeRun['dogs'][number], t: number) {
-	const s = d.big ? 1.45 : 1;
-	const dir = d.vx < -5 ? -1 : d.vx > 5 ? 1 : 1;
-	const leg = Math.sin(d.run * 6) * 5;
+	const big = !!d.big;
+	const s = big ? 1.45 : 1;
+	const dir = d.vx < -5 ? -1 : 1;
+	const run = Math.abs(d.vx) > 30;
+	const chase = d.awake && d.bite <= 0.4;
+	const sleep = !d.awake && Math.abs(d.vx) < 5;
+	const col = big ? { main: '#2e2622', dark: '#1a1512', belly: '#a8642a', ear: '#14100e', snout: '#a8642a' } : { main: '#c8914f', dark: '#9a6a34', belly: '#f0d7ad', ear: '#7a4a22', snout: '#e6c592' };
 	c.save();
 	c.translate(d.x, FLOOR);
 	c.scale(dir * s, s);
-	c.fillStyle = 'rgba(0,0,0,0.3)';
+	// shadow
+	c.fillStyle = 'rgba(0,0,0,0.32)';
 	c.beginPath();
-	c.ellipse(0, 0, 18, 3, 0, 0, Math.PI * 2);
+	c.ellipse(0, 0, 21, 3.5, 0, 0, Math.PI * 2);
 	c.fill();
-	const col = d.big ? '#3a2a1e' : '#b8864a';
-	c.strokeStyle = col;
-	c.lineWidth = 4;
+	c.lineJoin = 'round';
 	c.lineCap = 'round';
-	c.beginPath();
-	c.moveTo(-10, -12);
-	c.lineTo(-10 - leg, 0);
-	c.moveTo(10, -12);
-	c.lineTo(10 + leg, 0);
-	c.moveTo(-6, -12);
-	c.lineTo(-6 + leg, 0);
-	c.moveTo(6, -12);
-	c.lineTo(6 - leg, 0);
-	c.stroke();
-	c.fillStyle = col;
-	c.beginPath();
-	c.ellipse(0, -16, 15, 7, 0, 0, Math.PI * 2);
-	c.fill();
-	// tail (wags when it's calm)
-	c.beginPath();
-	c.moveTo(-14, -18);
-	c.lineTo(-22, -26 + (d.awake && d.bite <= 0.4 ? 0 : Math.sin(t * 14) * 4));
-	c.stroke();
-	// head, ear, snout
-	c.beginPath();
-	c.arc(15, -24, 7, 0, Math.PI * 2);
-	c.fill();
-	c.fillRect(17, -24, 9, 5);
-	c.fillStyle = '#111';
-	c.fillRect(25, -24, 2, 2);
-	c.fillRect(16, -27, 2, 2);
-	c.fillStyle = d.big ? '#2a1a10' : '#8a5a2a';
-	c.beginPath();
-	c.ellipse(11, -28, 3, 5, -0.4, 0, Math.PI * 2);
-	c.fill();
-	if (d.awake && d.bite <= 0.4) {
-		// teeth
-		c.fillStyle = '#fff';
-		c.fillRect(20, -20, 6, 2);
-	}
-	if (d.big) {
-		c.fillStyle = '#d02a2a';
-		c.fillRect(8, -21, 10, 2);
-	}
-	c.restore();
-	if (!d.awake && Math.abs(d.vx) < 5) {
+	if (sleep) {
+		// curled up: a round body, the head on the paws, the tail around
+		const breathe = Math.sin(t * 2) * 0.6;
+		c.fillStyle = col.main;
+		c.beginPath();
+		c.ellipse(-2, -9 - breathe * 0.4, 17, 9 + breathe * 0.4, 0, 0, Math.PI * 2);
+		c.fill();
+		c.fillStyle = col.belly;
+		c.beginPath();
+		c.ellipse(4, -5, 9, 4, 0, 0, Math.PI * 2);
+		c.fill();
+		c.strokeStyle = col.main;
+		c.lineWidth = 4;
+		c.beginPath();
+		c.moveTo(-17, -6);
+		c.quadraticCurveTo(-22, 2, -6, 0);
+		c.stroke();
+		c.fillStyle = col.main;
+		c.beginPath();
+		c.ellipse(13, -8, 7, 6, 0.2, 0, Math.PI * 2);
+		c.fill();
+		c.fillStyle = col.snout;
+		c.beginPath();
+		c.ellipse(19, -6, 5, 3.4, 0.15, 0, Math.PI * 2);
+		c.fill();
+		c.fillStyle = '#111';
+		c.beginPath();
+		c.arc(23.5, -6.5, 1.6, 0, Math.PI * 2);
+		c.fill();
+		c.strokeStyle = '#111';
+		c.lineWidth = 1;
+		c.beginPath();
+		c.moveTo(12, -10);
+		c.quadraticCurveTo(14, -8.6, 16, -10);
+		c.stroke();
+		c.fillStyle = col.ear;
+		c.beginPath();
+		c.ellipse(9, -9, 3, 5.5, -0.5, 0, Math.PI * 2);
+		c.fill();
+		c.restore();
 		c.font = '800 9px Bahnschrift, Arial Black, sans-serif';
 		c.fillStyle = 'rgba(220,220,255,0.7)';
 		c.textAlign = 'center';
-		c.fillText('z z', d.x + 10, FLOOR - 40 * s - Math.sin(t * 2) * 3);
+		c.fillText('z z', d.x + 14 * dir * s, FLOOR - 28 * s - Math.sin(t * 2) * 3);
+		return;
 	}
+	const ph = d.run * 6;
+	// one leg: hip at (hx, hy), swung by angle a, knee bent the other way; far legs darker
+	const leg = (hx: number, hy: number, a: number, far: boolean, front: boolean) => {
+		const k = front ? -0.5 : 0.7;
+		const x1 = hx + Math.sin(a) * 9, y1 = hy + Math.cos(a) * 9;
+		const x2 = x1 + Math.sin(a + k * (run ? 1 : 0.2)) * 9, y2 = Math.min(-1.5, y1 + Math.cos(a + k * (run ? 1 : 0.2)) * 9);
+		c.strokeStyle = far ? col.dark : col.main;
+		c.lineWidth = front ? 4.2 : 5;
+		c.beginPath();
+		c.moveTo(hx, hy);
+		c.lineTo(x1, y1);
+		c.lineTo(x2, y2);
+		c.stroke();
+		c.fillStyle = big ? col.belly : far ? col.dark : col.main;
+		c.beginPath();
+		c.ellipse(x2 + 1.5, y2 + 0.5, 3.2, 1.8, 0, 0, Math.PI * 2);
+		c.fill();
+	};
+	const sw = run ? 0.75 : 0.08;
+	// far legs first
+	leg(-11, -17, Math.sin(ph + Math.PI) * sw, true, false);
+	leg(10, -17, Math.sin(ph) * sw, true, true);
+	// tail: wags when calm, straight out when chasing
+	const wag = chase ? Math.sin(t * 6) * 0.15 : Math.sin(t * 14) * 0.6;
+	c.strokeStyle = col.main;
+	c.lineWidth = 3.4;
+	c.beginPath();
+	c.moveTo(-15, -22);
+	c.quadraticCurveTo(-24, -26 + wag * 6, -27, -34 + wag * 10 + (chase ? 8 : 0));
+	c.stroke();
+	// body: a bean with a bounce
+	const bob = run ? Math.abs(Math.sin(ph)) * -2 : 0;
+	c.save();
+	c.translate(0, bob);
+	const body = c.createLinearGradient(0, -32, 0, -12);
+	body.addColorStop(0, col.main);
+	body.addColorStop(1, col.dark);
+	c.fillStyle = body;
+	c.beginPath();
+	c.moveTo(-17, -20);
+	c.bezierCurveTo(-18, -31, 8, -32, 15, -27);
+	c.bezierCurveTo(20, -23, 18, -15, 11, -14);
+	c.bezierCurveTo(2, -12, -8, -12, -14, -14);
+	c.bezierCurveTo(-18, -15, -18, -18, -17, -20);
+	c.fill();
+	c.fillStyle = col.belly;
+	c.beginPath();
+	c.ellipse(1, -14.5, 10, 3, 0, 0, Math.PI * 2);
+	c.fill();
+	// collar + tag
+	c.fillStyle = big ? '#151515' : '#d83030';
+	c.save();
+	c.translate(15, -27);
+	c.rotate(-0.5);
+	c.fillRect(-1.5, -4, 3.4, 9);
+	if (big) {
+		c.fillStyle = '#c8ccd0';
+		for (let i = 0; i < 3; i++) c.fillRect(1.2, -3 + i * 3, 1.6, 1.6);
+	}
+	c.restore();
+	if (!big) {
+		c.fillStyle = '#ffd23a';
+		c.beginPath();
+		c.arc(17.5, -21, 1.8, 0, Math.PI * 2);
+		c.fill();
+	}
+	// head: round skull, long snout, nose, eye, brow, ear
+	c.fillStyle = col.main;
+	c.beginPath();
+	c.ellipse(19, -33, 7.5, 7, 0, 0, Math.PI * 2);
+	c.fill();
+	c.fillStyle = col.snout;
+	c.beginPath();
+	c.moveTo(22, -36);
+	c.bezierCurveTo(30, -36, 32, -33, 31.5, -30.5);
+	c.bezierCurveTo(31, -28, 26, -27.5, 21, -28.5);
+	c.closePath();
+	c.fill();
+	c.fillStyle = '#111';
+	c.beginPath();
+	c.ellipse(31, -33.4, 2, 1.6, 0, 0, Math.PI * 2);
+	c.fill();
+	// mouth: open with a tongue when chasing, a smile otherwise
+	if (chase) {
+		c.fillStyle = '#5a1a1a';
+		c.beginPath();
+		c.moveTo(23, -29);
+		c.lineTo(31, -29.5);
+		c.lineTo(27, -25);
+		c.closePath();
+		c.fill();
+		c.fillStyle = '#ff7a8a';
+		c.beginPath();
+		c.ellipse(27, -25.5 + Math.sin(t * 20), 2.4, 3.4, 0.3, 0, Math.PI * 2);
+		c.fill();
+		c.fillStyle = '#fff';
+		c.fillRect(28.5, -29.5, 1.2, 1.6);
+		c.fillRect(24.5, -29.2, 1.2, 1.6);
+	} else {
+		c.strokeStyle = '#3a2414';
+		c.lineWidth = 0.9;
+		c.beginPath();
+		c.moveTo(24, -29.5);
+		c.quadraticCurveTo(27, -27.5, 30, -29.6);
+		c.stroke();
+	}
+	// eye with a highlight; angry brows on the big one / when chasing
+	c.fillStyle = '#fff';
+	c.beginPath();
+	c.ellipse(21.5, -35.5, 2.2, 2.4, 0, 0, Math.PI * 2);
+	c.fill();
+	c.fillStyle = '#111';
+	c.beginPath();
+	c.arc(22.3, -35.3, 1.3, 0, Math.PI * 2);
+	c.fill();
+	c.fillStyle = '#fff';
+	c.fillRect(22.4, -36.3, 0.7, 0.7);
+	if (big || chase) {
+		c.strokeStyle = big ? col.belly : '#3a2414';
+		c.lineWidth = 1.3;
+		c.beginPath();
+		c.moveTo(19, -39);
+		c.lineTo(24, -37.4);
+		c.stroke();
+	}
+	// the floppy ear swings with the run
+	const flap = run ? Math.sin(ph * 2) * 0.4 : 0;
+	c.fillStyle = col.ear;
+	c.save();
+	c.translate(15.5, -37);
+	c.rotate(0.35 + flap - (chase ? 0.4 : 0));
+	c.beginPath();
+	c.moveTo(0, 0);
+	c.bezierCurveTo(4, 2, 4, 10, 0.5, 11);
+	c.bezierCurveTo(-3, 10, -3, 3, 0, 0);
+	c.fill();
+	c.restore();
+	c.restore();
+	// near legs over the body
+	leg(-11, -17 + bob, Math.sin(ph) * sw, false, false);
+	leg(10, -17 + bob, Math.sin(ph + Math.PI) * sw, false, true);
+	c.restore();
+	if (sleep) return;
 }
 
 export function drawBag(c: Ctx, x: number, y: number) {
@@ -401,7 +552,8 @@ export function drawHomeHud(c: Ctx, g: Mayhem, vw: number) {
 	c.textAlign = 'center';
 	c.lineWidth = 4;
 	c.strokeStyle = 'rgba(0,0,0,0.8)';
-	const txt = `MUM WAKES UP IN ${m}:${String(s).padStart(2, '0')}`;
+	// the Simulation room's lab can switch the clock off (simLab.ts NO_CLOCK = an hour): show the time run instead
+	const txt = h.def.limit >= 3600 ? `NO CLOCK · ${Math.floor(g.time)} S` : `MUM WAKES UP IN ${m}:${String(s).padStart(2, '0')}`;
 	c.strokeText(txt, vw / 2, 48);
 	c.fillStyle = left < 15 ? (Math.sin(g.t * 8) > 0 ? '#ff4a30' : '#ffd23a') : '#fff3d8';
 	c.fillText(txt, vw / 2, 48);

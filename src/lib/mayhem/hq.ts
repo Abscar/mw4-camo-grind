@@ -17,7 +17,9 @@ export const SIM_W = 960;
  * The top floor goes on past the helipad into the Workshop (2026-11-29, the user: "ett rum … edit headquarters, där du
  * kommer kunna köpa upgrades"): as wide as the Simulation room under it, the workbench on the left, the vault on the right.
  */
-export const FLOOR_W = [HQ_W + SIM_W, HQ_W + SIM_W] as const;
+export const FLOOR_W = [HQ_W + SIM_W, HQ_W + SIM_W + 480] as const;
+/** the basement gym past the Simulation room (2026-11-29, gym.ts): where it starts */
+export const GYM_X = HQ_W + SIM_W;
 /** the vault's door in the Workshop: you can't walk past it until the vault is bought (workshop.ts) */
 export const VAULT_X = 2040;
 /** the gold pile in the vault you can jump onto: its middle and width (its height comes from your wallet) */
@@ -29,8 +31,8 @@ export const FLOORS = [250, 500] as const;
 export const CEILS = [20, 282] as const;
 export const VIEW_H = 270;
 
-export type Station = 'operator' | 'levels' | 'deploy' | 'gun' | 'skills' | 'settings' | 'sim' | 'workshop' | 'cave';
-export type RoomId = 'locker' | 'war' | 'heli' | 'armory' | 'lab' | 'comms' | 'sim' | 'workshop';
+export type Station = 'operator' | 'levels' | 'deploy' | 'gun' | 'skills' | 'settings' | 'sim' | 'workshop' | 'cave' | 'gym';
+export type RoomId = 'locker' | 'war' | 'heli' | 'armory' | 'lab' | 'comms' | 'sim' | 'workshop' | 'gym';
 
 export interface Room {
 	id: RoomId;
@@ -50,7 +52,8 @@ export const ROOMS: Room[] = [
 	{ id: 'armory', floor: 1, x0: 0, x1: 480, station: 'gun', sx: 230 },
 	{ id: 'lab', floor: 1, x0: 480, x1: 960, station: 'skills', sx: 735 },
 	{ id: 'comms', floor: 1, x0: 960, x1: 1440, station: 'settings', sx: 1220 },
-	{ id: 'sim', floor: 1, x0: 1440, x1: 2400, station: 'sim', sx: 1920 }
+	{ id: 'sim', floor: 1, x0: 1440, x1: 2400, station: 'sim', sx: 1920 },
+	{ id: 'gym', floor: 1, x0: 2400, x1: 2880, station: 'gym', sx: 2650 }
 ];
 export const roomW = (r: Room) => r.x1 - r.x0;
 /** The Cave's way in (2026-11-29): a crack blown open in the Armory floor, a second station in that room */
@@ -105,7 +108,7 @@ export interface HqInput {
 }
 export const HQ_NO_INPUT: HqInput = { left: false, right: false, jump: false, down: false, dash: false };
 
-export type HqEvent = { t: 'jump'; n: number } | { t: 'land' } | { t: 'step' } | { t: 'room'; id: RoomId } | { t: 'arrive'; station: Station } | { t: 'secret' } | { t: 'dash' };
+export type HqEvent = { t: 'jump'; n: number } | { t: 'land' } | { t: 'step' } | { t: 'room'; id: RoomId } | { t: 'arrive'; station: Station } | { t: 'secret' } | { t: 'dash' } | { t: 'rep'; n: number } | { t: 'liftEnd' };
 
 export interface Walker {
 	x: number;
@@ -143,6 +146,10 @@ export class Hq {
 	vaultOpen = false;
 	/** the gold pile in the vault, 0 (none) … 1 (a mountain): a ledge you can jump onto */
 	pile = 0;
+	/** training at the gym bench (gym.ts): seconds in, reps done; null = not training */
+	lift: { t: number; n: number } | null = null;
+	/** seconds per rep (gym.ts REP_T; set by the page) */
+	repT = 1.5;
 	#prev: HqInput = { ...HQ_NO_INPUT };
 
 	constructor(at: RoomId = 'locker') {
@@ -170,6 +177,7 @@ export class Hq {
 
 	/** walk to a station by yourself (up or down a ladder if needed) */
 	goTo(station: Station) {
+		this.lift = null;
 		const r = SPOTS.find((x) => x.station === station);
 		if (r) this.target = { x: r.sx, floor: r.floor, station };
 	}
@@ -177,6 +185,7 @@ export class Hq {
 	teleport(id: RoomId) {
 		const r = ROOM_BY_ID.get(id);
 		if (!r) return;
+		this.lift = null;
 		const p = this.p;
 		p.x = r.sx - 34;
 		p.y = FLOORS[r.floor];
@@ -193,6 +202,24 @@ export class Hq {
 	}
 	#later: HqEvent[] = [];
 
+	/** start training at the gym bench (only while standing at it) */
+	startLift(): boolean {
+		const n = this.near();
+		if (n?.station !== 'gym' || this.lift) return false;
+		const p = this.p;
+		p.x = n.sx;
+		p.vx = 0;
+		p.facing = 1;
+		this.target = null;
+		this.lift = { t: 0, n: 0 };
+		return true;
+	}
+	stopLift() {
+		if (!this.lift) return;
+		this.lift = null;
+		this.events.push({ t: 'liftEnd' });
+	}
+
 	step(dt: number, inp: HqInput) {
 		dt = Math.min(dt, 0.05);
 		this.events = this.#later.splice(0);
@@ -201,6 +228,17 @@ export class Hq {
 		const press = (k: keyof HqInput) => inp[k] && !this.#prev[k];
 		const manual = inp.left || inp.right || inp.jump || inp.down || inp.dash;
 		if (manual) this.target = null;
+		// training: any move key puts the bar down, else a rep every repT seconds
+		if (this.lift) {
+			if (press('left') || press('right') || press('jump') || press('down') || press('dash')) this.stopLift();
+			else {
+				p.vx = 0;
+				this.lift.t += dt;
+				if (this.lift.t >= this.repT * (this.lift.n + 1)) this.events.push({ t: 'rep', n: ++this.lift.n });
+				this.#prev = { ...inp };
+				return;
+			}
+		}
 		let want = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
 		let up = inp.jump;
 		let downHeld = inp.down;

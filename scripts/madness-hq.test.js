@@ -13,9 +13,9 @@ const run = (hq, secs, inp = HQ_NO_INPUT) => {
 	return ev;
 };
 
-test('eight rooms, one station each, the stations inside their rooms and clear of the ladders', () => {
-	assert.equal(ROOMS.length, 8);
-	assert.deepEqual(ROOMS.map((r) => r.station).sort(), ['deploy', 'gun', 'levels', 'operator', 'settings', 'sim', 'skills', 'workshop']);
+test('nine rooms, one station each, the stations inside their rooms and clear of the ladders', () => {
+	assert.equal(ROOMS.length, 9);
+	assert.deepEqual(ROOMS.map((r) => r.station).sort(), ['deploy', 'gun', 'gym', 'levels', 'operator', 'settings', 'sim', 'skills', 'workshop']);
 	for (const r of ROOMS) {
 		assert.ok(r.sx > r.x0 + 40 && r.sx < r.x1 - 40, r.id);
 		for (const lx of LADDERS) assert.ok(Math.abs(lx - r.sx) > 100, `${r.id} too near a ladder`);
@@ -121,7 +121,7 @@ test('the walls of the HQ hold you in', () => {
 
 test('the basement goes on into the big simulation room; the top floor goes on into the workshop', () => {
 	const hq = new Hq('comms');
-	run(hq, 9, { ...HQ_NO_INPUT, right: true });
+	run(hq, 6.5, { ...HQ_NO_INPUT, right: true });
 	assert.equal(hq.room, 'sim');
 	assert.ok(hq.p.x > HQ_W + 600);
 	const sim = ROOMS.find((r) => r.id === 'sim');
@@ -162,4 +162,23 @@ test('the gold pile in the vault: a ledge you can jump onto, as high as the pile
 	assert.equal(hq.p.y, FLOORS[0]);
 	// no pile without the vault
 	assert.equal(new Hq('workshop').ledgeAt(LEDGES.length), null);
+});
+
+test('the gym past the simulation room: walk there, train (a rep every repT), any move key stops', () => {
+	const hq = new Hq('locker');
+	hq.goTo('gym');
+	const ev = run(hq, 40);
+	assert.ok(ev.some((e) => e.t === 'arrive' && e.station === 'gym'));
+	assert.equal(hq.room, 'gym');
+	assert.ok(hq.startLift());
+	assert.equal(hq.startLift(), false, 'already training');
+	const x = hq.p.x;
+	const reps = run(hq, hq.repT * 4 + 0.1).filter((e) => e.t === 'rep');
+	assert.equal(reps.length, 4);
+	assert.equal(hq.p.x, x, 'you stay at the bench');
+	const end = run(hq, 0.5, (i) => ({ ...HQ_NO_INPUT, left: i > 2 }));
+	assert.ok(end.some((e) => e.t === 'liftEnd'));
+	assert.equal(hq.lift, null);
+	assert.ok(hq.p.x < x, 'and you walk off');
+	assert.equal(new Hq('war').startLift(), false, 'only at the bench');
 });

@@ -8,6 +8,7 @@
  * Local frame: feet at (0, 0), y up is negative, +x = the way they face (the painter flips for facing).
  */
 import type { GunKind } from './guns.ts';
+import { paintGear } from './outfitArt.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -51,6 +52,10 @@ export interface Look {
 	endo?: boolean;
 	/** the squad operators walk with a heavy, chest-out alpha strut (2026-11-29); enemies keep the plain walk */
 	strut?: boolean;
+	/** an endoskeleton's metal colour (Customize your character, outfit.ts; default chrome) */
+	metal?: string;
+	/** worn gear from Customize your character (outfit.ts ids, drawn by outfitArt.ts), nudged by x / y */
+	gear?: Partial<Record<'hat' | 'face' | 'neck' | 'back', { id: string; col: string; x: number; y: number }>>;
 }
 
 export const LOOKS: Record<string, Look> = {
@@ -337,8 +342,16 @@ function boot(c: Ctx, foot: P, L: Look, dim: number, turn = 0) {
 
 // ---------- the endoskeleton (chrome bones, pistons, cables, joints) ----------
 
-const STEEL = '#aab2bc';
+const STEEL_0 = '#aab2bc';
+let STEEL = STEEL_0;
 const STEEL_D = '#3a4048';
+/** the power core's glow (the look's accent: Customize can change it, 2026-11-29) */
+let CORE = '#ff2a1a';
+/** set the endoskeleton's metal + core colour for the figure about to be painted */
+function endoTint(L: Look) {
+	STEEL = L.metal ?? STEEL_0;
+	CORE = L.endo ? L.accent : '#ff2a1a';
+}
 
 function joint(c: Ctx, at: P, r: number, dim: number) {
 	c.beginPath();
@@ -475,9 +488,9 @@ function endoTorso(c: Ctx, dim: number) {
 	// sternum plate + a glowing red power core
 	box(c, -2.6, top + 4, 5.2, 14, 1.4, tone(STEEL, dim + 0.05));
 	c.save();
-	c.shadowColor = '#ff2a1a';
+	c.shadowColor = CORE;
 	c.shadowBlur = 8;
-	c.fillStyle = '#ff3a2a';
+	c.fillStyle = CORE === '#ff2a1a' ? '#ff3a2a' : CORE;
 	c.beginPath();
 	c.arc(0, top + 9, 1.6, 0, Math.PI * 2);
 	c.fill();
@@ -835,7 +848,7 @@ function head(c: Ctx, L: Look, p: Pose) {
 	const cx = 1.2, cy = -RIG.head;
 	// neck (an endoskeleton gets steel vertebrae and cables)
 	if (L.endo) {
-		for (let y = -RIG.shoulder - 1; y > cy + 4; y -= 2.2) box(c, -1.4, y - 2, 2.8, 2, 0.6, '#8a929c');
+		for (let y = -RIG.shoulder - 1; y > cy + 4; y -= 2.2) box(c, -1.4, y - 2, 2.8, 2, 0.6, L.metal ?? '#8a929c');
 		c.strokeStyle = '#1c1f24';
 		c.lineWidth = 0.9;
 		c.beginPath();
@@ -848,7 +861,7 @@ function head(c: Ctx, L: Look, p: Pose) {
 	switch (L.head) {
 		case 'endo': {
 			// a chrome terminator-style skull: cranium, deep sockets with red eyes, cheekbones, steel teeth, jaw pistons
-			headShape(c, cx + 0.6, cy - 0.6, '#b8c0ca', 6.2, 7);
+			headShape(c, cx + 0.6, cy - 0.6, L.metal ?? '#b8c0ca', 6.2, 7);
 			c.fillStyle = 'rgba(255,255,255,0.45)';
 			c.beginPath();
 			c.ellipse(cx - 1.4, cy - 5, 2.6, 1.1, -0.4, 0, Math.PI * 2);
@@ -858,8 +871,8 @@ function head(c: Ctx, L: Look, p: Pose) {
 			c.ellipse(cx + 3.8, cy - 0.8, 2, 1.7, 0.1, 0, Math.PI * 2);
 			c.ellipse(cx - 0.6, cy - 0.8, 1.8, 1.6, -0.1, 0, Math.PI * 2);
 			c.fill();
-			glowDot(c, cx + 3.8, cy - 0.8, 1, '#ff2a1a');
-			glowDot(c, cx - 0.6, cy - 0.8, 0.9, '#ff2a1a');
+			glowDot(c, cx + 3.8, cy - 0.8, 1, L.accent);
+			glowDot(c, cx - 0.6, cy - 0.8, 0.9, L.accent);
 			c.fillStyle = '#16181c';
 			c.beginPath();
 			c.moveTo(cx + 1.6, cy + 1.2);
@@ -877,7 +890,7 @@ function head(c: Ctx, L: Look, p: Pose) {
 			c.quadraticCurveTo(cx + 5, cy + 2.6, cx + 3.8, cy + 2);
 			c.stroke();
 			// jaw + teeth
-			box(c, cx - 2.6, cy + 3.2, 8.4, 4.2, 1.4, '#9aa2ac');
+			box(c, cx - 2.6, cy + 3.2, 8.4, 4.2, 1.4, L.metal ?? '#9aa2ac');
 			c.fillStyle = '#eef2f6';
 			c.fillRect(cx - 1.8, cy + 3.6, 6.8, 1.8);
 			c.strokeStyle = '#4a5058';
@@ -1252,6 +1265,7 @@ export interface GunPic {
 export function paintFigure(c: Ctx, L: Look, x: number, y: number, s: number, p0: Pose, seed = 1, pic: GunPic | null = null) {
 	const climbing = p0.climb !== undefined && !p0.limp;
 	const p = climbing ? { ...p0, gun: null, punch: 0, vx: 0, onGround: true, strike: climbStrike(p0.climb!) } : strutPose(L, p0);
+	endoTint(L);
 	c.save();
 	c.translate(x, y);
 	c.scale(s * p.facing, s);
@@ -1317,6 +1331,7 @@ export function paintFigure(c: Ctx, L: Look, x: number, y: number, s: number, p0
 		else if (p.gun === 'pistol') handB = [handF[0] - dx * 1.6, handF[1] + 1.8];
 		else handB = [shF[0] + dx * (29 - back), shF[1] + dy * (29 - back) + 1];
 	}
+	if (L.gear) paintGear(c, L, 'back', p);
 	capeBack(c, L, p);
 	coatBack(c, L, p);
 	arm(c, L, shB, handB, -0.28, L.glowArm);
@@ -1334,7 +1349,9 @@ export function paintFigure(c: Ctx, L: Look, x: number, y: number, s: number, p0
 	torso(c, L, p, seed);
 	coatFront(c, L, p);
 	ghillie(c, L, p, seed);
+	if (L.gear) paintGear(c, L, 'neck', p);
 	head(c, L, p);
+	if (L.gear) paintGear(c, L, 'head', p);
 	capeFront(c, L);
 	// the gun, then the front arm with its fist on the grip
 	if (p.gun && !p.limp) {
@@ -1375,11 +1392,13 @@ export function paintRagdoll(c: Ctx, L: Look, pts: { x: number; y: number }[], s
 		return [(dx * Xx + dy * Xy) / s, (dx * Yx + dy * Yy) / s];
 	};
 	const p: Pose = { facing: 1, aim: 0, walk: 0, onGround: false, vx: 0, recoil: 0, gun: null, punch: 0, limp: true, t };
+	endoTint(L);
 	c.save();
 	c.transform(Xx * s, Xy * s, Yx * s, Yy * s, Ox, Oy);
 	const bulk = L.bulk ?? 1;
 	const shF: P = [6 * bulk, -RIG.shoulder + 1];
 	const shB: P = [-6.5 * bulk, -RIG.shoulder + 1.6];
+	if (L.gear) paintGear(c, L, 'back', p);
 	capeBack(c, L, p);
 	coatBack(c, L, p);
 	arm(c, L, shB, loc(8), -0.28, L.glowArm, loc(7));
@@ -1394,6 +1413,7 @@ export function paintRagdoll(c: Ctx, L: Look, pts: { x: number; y: number }[], s
 	torso(c, L, p, seed);
 	coatFront(c, L, p);
 	ghillie(c, L, p, seed);
+	if (L.gear) paintGear(c, L, 'neck', p);
 	{
 		// the head tilts round the base of the neck
 		const hd = loc(4);
@@ -1404,6 +1424,7 @@ export function paintRagdoll(c: Ctx, L: Look, pts: { x: number; y: number }[], s
 		c.rotate(tilt);
 		c.translate(-nx, -ny);
 		head(c, L, p);
+		if (L.gear) paintGear(c, L, 'head', p);
 		c.restore();
 	}
 	capeFront(c, L);

@@ -15,7 +15,11 @@
 	import MadnessFight from './MadnessFight.svelte';
 	import BrawlSettingsBox from './BrawlSettings.svelte';
 	import MadnessWorkshop from './MadnessWorkshop.svelte';
+	import MadnessSimLab from './MadnessSimLab.svelte';
+	import { labHomeLevel, type LabGame, type LabSettings } from '#lib/mayhem/simLab.ts';
 	import { WS_TEXT } from '#lib/i18n/workshop.ts';
+	import { DAILY_CAP, MAX_LV as GYM_MAX_LV, addRep, cleanGym, gymPerks, liveStreak, repsLeft, strength, streakMult } from '#lib/mayhem/gym.ts';
+	import type { GymInfo } from '#lib/mayhem/gymArt.ts';
 	import { burgerIdsIn, buyWs, cleanWorkshop, decoOf, emptyPress, perksOf, wear, type LookSlot } from '#lib/mayhem/workshop.ts';
 	import type { HqMate } from '#lib/mayhem/hqWorkshopArt.ts';
 	import MadnessCave from './MadnessCave.svelte';
@@ -40,6 +44,10 @@
 	import { render } from '#lib/mayhem/render.ts';
 	import { ACTIONS, bind, cleanSettings, DEFAULT_KEYS, DEFAULT_SETTINGS, inputOf, keyLabel, keyMap, PACE, SPEEDS, unbind, type Action, type Settings } from '#lib/mayhem/controls.ts';
 	import { LOOKS, type GunPic } from '#lib/mayhem/painter.ts';
+	import MadnessCustomize from './MadnessCustomize.svelte';
+	import { applyOutfit, cleanSave, emptyOutfit, isPlain, OUTFIT_KEY, type Outfit, type OutfitSave } from '#lib/mayhem/outfit.ts';
+	import { baseLook, setOutfits } from '#lib/mayhem/myLook.ts';
+	import { outfitText } from '#lib/i18n/outfit.ts';
 	import { MayhemSound } from '#lib/mayhem/sound.ts';
 	import { progress } from '#lib/progress.svelte.ts';
 	import { squad } from '#lib/squad.svelte.ts';
@@ -55,7 +63,7 @@
 
 	const KEY = 'mw4-camo-grind:mayhem';
 	/** `cash` = every dollar ever looted on this device, `spent` = dollars spent on Armory attachments (wallet = cash − spent); `parts` = the old Gun Parts (no longer used) */
-	type Camp = { done?: Record<string, LevelRecord>; skills?: SkillId[]; armory?: unknown; parts?: number; cash?: number; spent?: number; found?: string[]; simBest?: number; kills?: number; ws?: unknown; cave?: CaveSave; homeBest?: number };
+	type Camp = { done?: Record<string, LevelRecord>; skills?: SkillId[]; armory?: unknown; parts?: number; cash?: number; spent?: number; found?: string[]; simBest?: number; kills?: number; ws?: unknown; cave?: CaveSave; homeBest?: number; gym?: unknown };
 	type Saved = { op?: SquadOp; gun?: string; mute?: boolean; level?: string; camp?: Camp; settings?: unknown; hq?: { seen?: string[]; secret?: boolean }; reset?: number };
 	function readSaved(): Saved {
 		try {
@@ -161,6 +169,22 @@
 	// ---------- the HQ Workshop (workshop.ts): its purchases come off the wallet too ----------
 	const ws = $derived(cleanWorkshop(camp.ws));
 	const wsPerks = $derived(perksOf(ws));
+	// the HQ gym (gym.ts): train often to grow, get more HP and hit harder
+	const gymState = $derived(cleanGym(camp.gym));
+	const gymP = $derived(gymPerks(gymState));
+	const gymInfo = $derived.by<GymInfo>(() => {
+		const now = Date.now();
+		const s = strength(gymState.gains);
+		const streak = liveStreak(gymState, now);
+		return { lv: s.lv, maxLv: GYM_MAX_LV, into: s.into, need: s.need, hp: gymP.hp, melee: gymP.melee, today: DAILY_CAP - repsLeft(gymState, now), cap: DAILY_CAP, streak, bonus: Math.round((streakMult(streak) - 1) * 100) };
+	});
+	function gymRep() {
+		const r = addRep(gymState, Date.now());
+		setCamp({ gym: r.state });
+		if (r.levelUp) sfx.play({ t: 'switch' });
+		else if (!r.capped) sfx.play({ t: 'land', hard: false });
+		return r;
+	}
 	const wallet = $derived(Math.max(0, looted - spent - ws.spent));
 	/** burger items for the HQ (the Workshop's Burgi tab), kept with your BurgiShop items */
 	const burgersOwned = $derived(burgerIdsIn(squad.shop?.own));
@@ -299,6 +323,7 @@
 			writeSaved(saved);
 		}
 		op = saved.op && SQUAD_OPS.includes(saved.op) ? saved.op : (squad.me?.op ?? 'abscar');
+		outfits = readOutfits();
 		settings = cleanSettings(saved.settings);
 		sfx.volume = settings.volume;
 		sfx.muted = !!saved.mute;
@@ -348,6 +373,11 @@
 	// raw: a deep $state proxy is a different object, so LEVELS.indexOf(playing) was -1 and the HUD crashed (shortNo)
 	let playing = $state.raw<Level>(LEVELS[0]);
 	let simResult = $state<{ wave: number; kills: number; score: number; record: boolean; best: number } | null>(null);
+	/** a Simulation-room lab run (simLab.ts): its game and settings (null = a normal run). Nothing pays, no records */
+	let lab = $state.raw<{ game: LabGame; s: LabSettings } | null>(null);
+	function startLab(g: LabGame, s: LabSettings | null) {
+		begin(g === 'home' ? HOME_LEVEL.id : SIM_LEVEL.id, s ? { game: g, s } : null);
+	}
 	let stBack: HTMLButtonElement | undefined = $state();
 	function openStation(s: Station) {
 		station = s;
@@ -356,6 +386,7 @@
 	}
 	function closeStation() {
 		station = null;
+		customizing = false;
 		listening = null;
 		stage?.focus();
 	}
@@ -363,6 +394,33 @@
 		op = o;
 		saved = { ...saved, op: o };
 		writeSaved(saved);
+	}
+	// ---- Customize your character (outfit.ts): per operator, per device ----
+	let outfits = $state<OutfitSave>({ v: 1, by: {} });
+	let customizing = $state(false);
+	const playerLook = $derived(applyOutfit(baseLook(op), outfits.by[op] ?? emptyOutfit()));
+	function readOutfits(): OutfitSave {
+		let raw: unknown = null;
+		try {
+			raw = JSON.parse(localStorage.getItem(OUTFIT_KEY) ?? 'null');
+		} catch {
+			/* unreadable: start fresh (it only holds looks) */
+		}
+		const s = cleanSave(raw);
+		setOutfits(s);
+		return s;
+	}
+	function changeOutfit(next: Outfit) {
+		const by = { ...outfits.by };
+		if (isPlain(next)) delete by[op];
+		else by[op] = next;
+		outfits = { v: 1, by };
+		setOutfits(outfits);
+		try {
+			localStorage.setItem(OUTFIT_KEY, JSON.stringify(outfits));
+		} catch {
+			/* private mode: fine */
+		}
 	}
 	function saveHq(seen: RoomId[], secret: boolean) {
 		saved = { ...saved, hq: { ...saved.hq, seen, secret } };
@@ -389,7 +447,7 @@
 		sfx.volume = s.volume;
 		if (game) {
 			game.shortHop = s.shortHop;
-			game.pace = PACE[s.speed];
+			game.pace = PACE[s.speed] * (lab?.s.pace ?? 1);
 			game.brawlOn = s.brawl.on;
 		}
 	}
@@ -539,10 +597,12 @@
 		requestAnimationFrame(() => (startPic = gunPic(id)));
 	});
 
-	function begin(id: string = levelId) {
+	function begin(id: string = levelId, labRun: { game: LabGame; s: LabSettings } | null = null) {
 		const sim = id === SIM_LEVEL.id;
 		const inCave = id === CAVE_LEVEL.id || id === HOME_LEVEL.id;
-		playing = LEVEL_BY_ID.get(id) ?? (id === CAVE_LEVEL.id ? CAVE_LEVEL : id === HOME_LEVEL.id ? HOME_LEVEL : LEVELS[0]);
+		lab = labRun && (sim || id === HOME_LEVEL.id) ? labRun : null;
+		const custom = lab?.game === 'home' ? labHomeLevel(lab.s) : null;
+		playing = custom ?? LEVEL_BY_ID.get(id) ?? (id === CAVE_LEVEL.id ? CAVE_LEVEL : id === HOME_LEVEL.id ? HOME_LEVEL : LEVELS[0]);
 		homeResult = null;
 		simResult = null;
 		caveScreen = null;
@@ -550,16 +610,19 @@
 		if (!sim && !inCave) levelId = id;
 		saved = { ...saved, op, gun: start, ...(sim || inCave ? {} : { level: id }) };
 		writeSaved(saved);
-		game = new Mayhem(id, start, skills, Date.now(), armory[start] ? kitStats(start, armory[start].eq) : null);
+		game = new Mayhem(id, start, skills, Date.now(), armory[start] ? kitStats(start, armory[start].eq) : null, custom);
+		game.lab = lab ? { ...lab.s } : null;
 		bankedKills = 0;
 		runKills0 = kills;
 		// the HQ Workshop's upgrades: more HP (helipad, + the simulation room's emitters), more knives (armory)
-		const bonusHp = wsPerks.hp + (sim ? wsPerks.simHp : 0);
+		const bonusHp = wsPerks.hp + (sim ? wsPerks.simHp : 0) + gymP.hp;
 		if (bonusHp > 0) game.player.hp = game.player.maxHp = game.player.maxHp + bonusHp;
 		game.bonusKnives = wsPerks.knives;
+		game.gymPower = gymP.melee;
+		game.gymGrow = gymP.grow;
 		game.knives = game.knivesStart;
 		game.shortHop = settings.shortHop;
-		game.pace = PACE[settings.speed];
+		game.pace = PACE[settings.speed] * (lab?.s.pace ?? 1);
 		game.brawlOn = settings.brawl.on;
 		game.cave?.load(camp.cave);
 		game.me = op;
@@ -777,11 +840,11 @@
 		if (!game?.home || screen !== 'play') return;
 		const h = game.home;
 		const time = Math.round(game.time * 10) / 10;
-		const cash = won ? h.cash(time) : 0;
-		const newBest = won && (!homeBest || time < homeBest);
+		const cash = won && !lab ? h.cash(time) : 0;
+		const newBest = won && !lab && (!homeBest || time < homeBest);
 		if (cash) bankCash(cash);
 		if (newBest) setCamp({ homeBest: time });
-		homeResult = { won, time, flips: h.flips, drops: h.drops, cash, best: newBest ? time : homeBest, newBest: newBest && homeBest > 0 };
+		homeResult = { won, time, flips: h.flips, drops: h.drops, cash, best: lab ? 0 : newBest ? time : homeBest, newBest: newBest && homeBest > 0 };
 		result = null;
 		screen = 'done';
 	}
@@ -791,9 +854,10 @@
 		if (!game || screen !== 'play' || !game.level.sim) return;
 		const g = game;
 		const before = simBest;
-		const record = g.wave > before;
+		// a lab run (own settings) keeps no record
+		const record = !lab && g.wave > before;
 		if (record) setCamp({ simBest: g.wave });
-		simResult = { wave: g.wave, kills: g.stats.kills, score: g.score, record: record && before > 0, best: Math.max(before, g.wave) };
+		simResult = { wave: g.wave, kills: g.stats.kills, score: g.score, record: record && before > 0, best: lab ? before : Math.max(before, g.wave) };
 		result = null;
 		screen = 'done';
 	}
@@ -1332,8 +1396,8 @@
 							{#if playing.cave}
 								<button type="button" class="mh-btn" onclick={leaveCave}>{M.cave.leave}</button>
 							{:else}
-								<button type="button" class="mh-btn" onclick={() => begin(playing.id)}>{M.restart}</button>
-								<button type="button" class="mh-btn" onclick={() => toMenu(playing.sim ? 'sim' : undefined)}>{M.menu}</button>
+								<button type="button" class="mh-btn" onclick={() => begin(playing.id, lab)}>{M.restart}</button>
+								<button type="button" class="mh-btn" onclick={() => toMenu(playing.sim || lab ? 'sim' : undefined)}>{M.menu}</button>
 							{/if}
 						</div>
 						{/if}
@@ -1344,7 +1408,7 @@
 			{#if screen === 'done' && homeResult}
 				{@const hr = homeResult}
 				<div class="mh-cover over home">
-					<p class="mh-cover-k font-head">{M.home.kicker}</p>
+					<p class="mh-cover-k font-head">{lab ? M.sim.lab.homeOver : M.home.kicker}</p>
 					<p class="mh-cover-t font-head" class:lime={hr.won}>{hr.won ? M.home.won : M.home.late}</p>
 					{#if hr.newBest}<p class="mh-newbest font-head">{M.home.newBest}</p>{/if}
 					<p class="mh-cover-s">{hr.won ? M.home.wonText : M.home.lateText}</p>
@@ -1356,8 +1420,12 @@
 					</dl>
 					{#if hr.best}<p class="mh-cover-s num">{M.home.best(hr.best.toFixed(1))}</p>{/if}
 					<div class="mh-row">
-						<button type="button" class="mh-btn primary" onclick={() => begin(HOME_LEVEL.id)}>{M.home.again}</button>
-						<button type="button" class="mh-btn" onclick={() => toMenu('war')}>{M.menu}</button>
+						<button type="button" class="mh-btn primary" onclick={() => begin(HOME_LEVEL.id, lab)}>{M.home.again}</button>
+						{#if lab}
+							<button type="button" class="mh-btn" onclick={() => toMenu('sim')}>{M.sim.lab.toSim}</button>
+						{:else}
+							<button type="button" class="mh-btn" onclick={() => toMenu('war')}>{M.menu}</button>
+						{/if}
 					</div>
 				</div>
 			{/if}
@@ -1385,13 +1453,13 @@
 					<p class="mh-cover-k font-head">{M.sim.overKicker}</p>
 					<p class="mh-cover-t font-head sim">{M.sim.overTitle(sr.wave)}</p>
 					{#if sr.record}<p class="mh-newbest font-head">{M.sim.record}</p>{/if}
-					<p class="mh-cover-s">{M.sim.best(sr.best)}</p>
+					<p class="mh-cover-s">{lab ? M.sim.lab.plainNote : M.sim.best(sr.best)}</p>
 					<dl class="mh-stats">
 						<div><dt>{M.sim.kills}</dt><dd class="num">{sr.kills}</dd></div>
 						<div><dt>{M.done.score}</dt><dd class="num">{fmt(sr.score)}</dd></div>
 					</dl>
 					<div class="mh-row">
-						<button type="button" class="mh-btn primary" onclick={() => begin(SIM_LEVEL.id)}>{M.sim.again}</button>
+						<button type="button" class="mh-btn primary" onclick={() => begin(SIM_LEVEL.id, lab)}>{M.sim.again}</button>
 						<button type="button" class="mh-btn" onclick={() => toMenu('sim')}>{M.sim.toHq}</button>
 					</div>
 				</div>
@@ -1480,7 +1548,10 @@
 				<!-- the headquarters you walk around (MadnessHQ.svelte); its stations open the panels below -->
 				<MadnessHQ
 					active={active && !station && !listening}
-					look={LOOKS[op] ?? LOOKS.abscar}
+					look={playerLook}
+					grow={gymP.grow}
+					gym={gymInfo}
+					onrep={gymRep}
 					gun={startPic}
 					gunKind={gunOf(start).kind}
 					keys={keymap}
@@ -1644,14 +1715,13 @@
 				</div>
 			{:else if station === 'sim'}
 				<p class="mh-note">{M.sim.intro}</p>
-				<div class="mh-sim-card">
-					<p class="mh-sim-t font-head">🧟 {M.sim.zombies}</p>
-					<p class="mh-sim-x">{M.sim.zombiesText}</p>
-					<p class="mh-sim-best num">{M.sim.best(simBest)}</p>
-					<button type="button" class="mh-btn primary" onclick={() => begin(SIM_LEVEL.id)}>{M.sim.start}</button>
-				</div>
 				<p class="mh-note">{M.sim.soon}</p>
+				<MadnessSimLab {simBest} onstart={startLab} />
+			{:else if station === 'operator' && customizing}
+				<MadnessCustomize {op} outfit={outfits.by[op]} onchange={changeOutfit} onback={() => (customizing = false)} />
 			{:else if station === 'operator'}
+				<button type="button" class="mh-btn primary mh-czopen" onclick={() => (customizing = true)}>🎨 {outfitText.open}</button>
+				<p class="mh-note">{outfitText.openHint}</p>
 				<div class="mh-box">
 					<h3 class="mh-h3 font-head">{M.pickOp}</h3>
 					<div class="mh-ops" role="radiogroup" aria-label={M.pickOp}>

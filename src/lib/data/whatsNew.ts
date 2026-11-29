@@ -23,6 +23,38 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-gym',
+		date: '2026-11-29',
+		kind: 'new',
+		title: 'Abscars Madness: the HQ gym',
+		text: 'A gym past the Simulation room. Train there often and your operator grows: more HP, harder melee hits. Days in a row give bonus gains.',
+		tab: 'madness'
+	},
+	{
+		id: 'madness-run-home-fix',
+		date: '2026-11-29',
+		kind: 'fix',
+		title: 'Run Home: fair traps, better dogs',
+		text: 'Washing lines, rakes, toys and dogs only get you where they really are: jump over them and you are safe. The dogs got redrawn too.',
+		tab: 'madness'
+	},
+	{
+		id: 'madness-sim-lab',
+		date: '2026-11-29',
+		kind: 'new',
+		title: 'Madness: the Simulation room lab',
+		text: 'Madness Lab plays any Madness special on repeat; Run Home and Zombie Waves get knobs (no clock, god mode…). Save presets, start in one tap.',
+		tab: 'madness'
+	},
+	{
+		id: 'madness-customize',
+		date: '2026-11-29',
+		kind: 'new',
+		title: 'Madness: Customize your character',
+		text: 'In the HQ Locker: recolour your operator and put on burger caps, crowns, shades, gold chains, wings or a soda jetpack. Move every piece.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-squad-call',
 		date: '2026-11-29',
 		kind: 'new',
