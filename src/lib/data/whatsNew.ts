@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-armory-look',
+		date: '2026-11-29',
+		kind: 'update',
+		title: 'Abscars Madness: a tidier Armory',
+		text: 'One gun list (tap = your starting gun, no more jumping back), pictures on every attachment, and an old gunsmith hammering a red-hot AK.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-car',
 		date: '2026-11-29',
 		kind: 'new',

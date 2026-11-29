@@ -21,7 +21,7 @@
 	import { gunOf, OUT_WEAPONS, STARTER } from '#lib/mayhem/guns.ts';
 	import { perkOf } from '#lib/mayhem/perks.ts';
 	import { ALL_LEVELS, BONUS, CHAPTERS, chapterOf, LEVEL_BY_ID, LEVELS, levelOpen, pointsOf, secretOf, type Level, type LevelRecord } from '#lib/mayhem/levels.ts';
-	import { addClear, ATTACHMENTS, buyPart, canBuyPart, cleanArmory, costOf, equipPart, kitStats, nextRankAt, rankOf, SLOTS, takesParts, type Armory, type Mods, type Slot } from '#lib/mayhem/gunsmith.ts';
+	import { addClear, ATT_BY_ID, ATTACHMENTS, buyPart, canBuyPart, cleanArmory, costOf, equipPart, kitStats, nextRankAt, rankOf, SLOTS, takesParts, type Armory, type Mods, type Slot } from '#lib/mayhem/gunsmith.ts';
 	import { bitsOf, difficultyOf, levelMax, levelPay } from '#lib/mayhem/rewards.ts';
 	import { BRANCHES, canBuy, cleanSkills, SKILLS, skillCost, type SkillId } from '#lib/mayhem/skills.ts';
 	import { render } from '#lib/mayhem/render.ts';
@@ -33,6 +33,9 @@
 	import { SQUAD_OPS, type SquadOp } from '#lib/squad-codec.ts';
 	import SquadAvatar from '../SquadAvatar.svelte';
 	import WeaponIcon from '../WeaponIcon.svelte';
+	import AttachmentIcon from '../AttachmentIcon.svelte';
+	import GunsmithScene from './GunsmithScene.svelte';
+	import type { AttachmentSlot } from '#lib/data/loadouts.ts';
 
 	let { active = false, onclose }: { active?: boolean; onclose?: () => void } = $props();
 
@@ -83,9 +86,18 @@
 	const free = $derived(earned - skillCost(skills));
 	// ---------- the Armory (gunsmith.ts): guns you finished a level with + their attachments ----------
 	const armory = $derived<Armory>(cleanArmory(camp.armory));
-	const armoryIds = $derived(OUT_WEAPONS.map((w) => w.id).filter((id) => armory[id]));
-	let armSel = $state('');
-	const armGun = $derived(armory[armSel] ? armSel : (armoryIds.includes(start) ? start : armoryIds[0]) ?? '');
+	/** the Ranked tab's attachment cartoons (AttachmentIcon) per Armory slot / part */
+	const SLOT_ICON: Record<Slot, AttachmentSlot> = { optic: 'Optic', muzzle: 'Muzzle', barrel: 'Barrel', mag: 'Magazine', stock: 'Stock' };
+	const PART_ICON: Record<string, AttachmentSlot> = { hollow: 'Ammunition', grip: 'Underbarrel' };
+	/** one gun list: tapping a gun makes it your starting gun, and the panel below shows that gun's attachments.
+	    (Until 2026-11-29 the Armory had its own list + a "Start levels with it" button next to the starting-gun list,
+	    and that button could put the attachment gun back after you had picked another one.) */
+	function pickStart(id: string) {
+		start = id;
+		gunPicked = true;
+		saved = { ...saved, gun: id };
+		writeSaved(saved);
+	}
 	function setArmory(a: Armory) {
 		setCamp({ armory: a });
 	}
@@ -1087,7 +1099,6 @@
 							type="button"
 							class="mh-btn"
 							onclick={() => {
-								if (result?.gun) armSel = result.gun.id;
 								if (result?.next) levelId = result.next;
 								toMenu('armory');
 								openStation('gun');
@@ -1249,129 +1260,113 @@
 					</div>
 				</div>
 			{:else}
-				<div class="mh-skillhead">
-					<p><b class="num mh-armcash">{M.cash.amount(wallet)}</b> · {M.armory.cashHelp}</p>
+				<!-- the gunsmith at work behind the cash -->
+				<div class="mh-forge">
+					<div class="mh-forge-art"><GunsmithScene /></div>
+					<div class="mh-forge-txt">
+						<p class="mh-forge-k">{M.armory.cashLabel}</p>
+						<p class="num mh-armcash">{M.cash.amount(wallet)}</p>
+						<p class="mh-forge-help">{M.armory.cashHelp}</p>
+					</div>
 				</div>
-				{#if !armoryIds.length}
-					<p class="mh-note mh-armempty">{M.armory.empty}</p>
-				{:else}
-					<p class="mh-note mh-armnote">{M.armory.intro}</p>
-					<div class="mh-arm">
-						<div class="mh-armlist" role="listbox" aria-label={M.tabs.armory}>
-							{#each armoryIds as id (id)}
-								{@const a = armory[id]}
-								{@const l = camoLook(id)}
-								<button type="button" class="mh-armgun" role="option" aria-selected={armGun === id} aria-label={M.armory.gunLabel(gunOf(id).name, rankOf(a.n))} onclick={() => (armSel = id)}>
-									{#if l}<WeaponIcon look={l} camo={camoFor(id)} />{/if}
-									<span class="mh-gn">{gunOf(id).name}</span>
-									<span class="mh-armrank">{M.armory.rank(rankOf(a.n))}{#if takesParts(id)} · {M.armory.on(Object.keys(a.eq).length, SLOTS.length)}{/if}</span>
-									{#if perkOf(id)}<span class="mh-secret" title={M.secretGun.label}>{M.secretGun.tag}</span>{/if}
-									{#if start === id}<span class="mh-armstar" aria-hidden="true">★</span>{/if}
-								</button>
+
+				<!-- step 1: the gun you take into the levels (one list, the panel below always shows it) -->
+				<h3 class="mh-step font-head"><span>1</span>{M.armory.step1}</h3>
+				<div class="mh-guns" role="radiogroup" aria-label={M.pickGun}>
+					{#each gunChoices as g (g.id)}
+						{@const l = camoLook(g.id)}
+						{@const a = armory[g.id]}
+						<button type="button" class="mh-gunpick" role="radio" aria-checked={start === g.id} onclick={() => pickStart(g.id)}>
+							{#if start === g.id}<span class="mh-gstart">{M.armory.starting}</span>{/if}
+							{#if l}<WeaponIcon look={l} camo={g.camo} />{/if}
+							<span class="mh-gn">{g.name}</span>
+							{#if a}
+								<span class="mh-garm">{M.armory.rank(rankOf(a.n))}{#if takesParts(g.id)} · {M.armory.on(Object.keys(a.eq).length, SLOTS.length)}{/if}</span>
+							{:else}
+								<span class="mh-gc" data-camo={g.camo}>{g.camo ? CAMO_NAME[g.camo] : g.id === STARTER ? M.starter : M.noCamo}</span>
+							{/if}
+							{#if perkOf(g.id)}<span class="mh-secret" title={M.secretGun.label}>{M.secretGun.tag}</span>{/if}
+						</button>
+					{/each}
+				</div>
+				<p class="mh-note">{M.armory.pickHelp}</p>
+
+				<!-- step 2: that gun's attachments -->
+				{@const a = armory[start]}
+				{@const l = camoLook(start)}
+				<h3 class="mh-step font-head"><span>2</span>{M.armory.step2}</h3>
+				<div class="mh-armbox">
+					<div class="mh-armtop">
+						{#if l}<div class="mh-armpic"><WeaponIcon look={l} camo={camoFor(start)} /></div>{/if}
+						<div class="mh-armtitle">
+							<h4 class="mh-armname font-head">{gunOf(start).name}{#if perkOf(start)} <span class="mh-secret" title={M.secretGun.label}>{M.secretGun.tag}</span>{/if}</h4>
+							{#if a}
+								{@const nx = nextRankAt(a.n)}
+								<p class="mh-armsub">{M.armory.rank(rankOf(a.n))} · {M.armory.clears(a.n)}</p>
+								<div class="mh-rankbar" aria-hidden="true"><i style:width="{nx ? (a.n / nx) * 100 : 100}%"></i></div>
+								<p class="mh-armsub">{nx ? M.armory.nextRank(nx - a.n, rankOf(nx)) : M.armory.maxRank}</p>
+							{/if}
+						</div>
+					</div>
+					{#if !a}
+						<p class="mh-armempty">{takesParts(start) ? M.armory.notYet : M.armory.melee}</p>
+					{:else if !takesParts(start)}
+						<p class="mh-armempty">{M.armory.melee}</p>
+					{:else}
+						<div class="mh-slots">
+							{#each SLOTS as slot (slot)}
+								{@const onId = a.eq[slot]}
+								<section class="mh-slot" aria-label={M.armory.slot[slot]}>
+									<header class="mh-slothead">
+										<AttachmentIcon slot={SLOT_ICON[slot]} />
+										<div>
+											<h5 class="mh-armh">{M.armory.slot[slot]}</h5>
+											<p class="mh-slotnow" class:empty={!onId}>{onId ? ATT_BY_ID.get(onId)?.name : M.armory.none}</p>
+										</div>
+									</header>
+									{#each ATTACHMENTS.filter((x) => x.slot === slot) as att (att.id)}
+										{@const st = canBuyPart(armory, start, att.id, wallet)}
+										{@const on = onId === att.id}
+										<button
+											type="button"
+											class="mh-part"
+											data-state={on ? 'on' : st}
+											aria-pressed={on}
+											disabled={st === 'rank' || st === 'poor'}
+											aria-label={st === 'ok' ? M.armory.buyLabel(att.name, gunOf(start).name, att.cost) : undefined}
+											onclick={() => (on ? setArmory(equipPart(armory, start, slot, null)) : st === 'owned' ? setArmory(equipPart(armory, start, slot, att.id)) : buyAttachment(start, att.id))}
+										>
+											<AttachmentIcon slot={PART_ICON[att.id] ?? SLOT_ICON[slot]} />
+											<span class="mh-ptxt">
+												<span class="mh-pn">{att.name}</span>
+												<span class="mh-pfx">{#each fxText(att.mods) as fx, i (i)}<em class:good={fx.good}>{fx.text}</em>{/each}</span>
+											</span>
+											<span class="mh-pst">{on ? M.armory.takeOff : st === 'owned' ? M.armory.put : st === 'rank' ? `🔒 ${M.armory.needRank(att.rank)}` : st === 'poor' ? M.armory.poor(att.cost) : M.armory.buy(att.cost)}</span>
+										</button>
+									{/each}
+								</section>
 							{/each}
 						</div>
-						{#if armGun}
-							{@const a = armory[armGun]}
-							{@const l = camoLook(armGun)}
-							{@const nx = nextRankAt(a.n)}
-							<div class="mh-armbox">
-								<div class="mh-armtop">
-									{#if l}<div class="mh-armpic"><WeaponIcon look={l} camo={camoFor(armGun)} /></div>{/if}
-									<div class="mh-armtitle">
-										<h3 class="mh-armname font-head">{gunOf(armGun).name}{#if perkOf(armGun)} <span class="mh-secret" title={M.secretGun.label}>{M.secretGun.tag}</span>{/if}</h3>
-										<p class="mh-armsub">{M.armory.rank(rankOf(a.n))} · {M.armory.clears(a.n)} · {nx ? M.armory.nextRank(nx - a.n, rankOf(nx)) : M.armory.maxRank}</p>
+						<details class="mh-statbox" open>
+							<summary class="mh-armh">{M.armory.stats}</summary>
+							<dl class="mh-armstats">
+								{#each statRows(start, a.eq) as r (r.k)}
+									{@const better = r.k === 'noise' ? r.now < r.base - 0.5 : r.now > r.base + 0.001}
+									{@const worse = r.k === 'noise' ? r.now > r.base + 0.5 : r.now < r.base - 0.001}
+									{@const lo = Math.min(100, (Math.min(r.base, r.now) / r.max) * 100)}
+									<div>
+										<dt>{M.armory.stat[r.k]}</dt>
+										<dd>
+											<span class="mh-bar" aria-hidden="true"><i style:width="{lo}%"></i><b class:up={better} class:down={worse} style:left="{lo}%" style:width="{Math.min(100 - lo, (Math.abs(r.now - r.base) / r.max) * 100)}%"></b></span>
+											<span class="num mh-sv" class:up={better} class:down={worse}>{r.show(r.now)}</span>
+										</dd>
 									</div>
-									<button
-										type="button"
-										class="mh-btn sm"
-										class:primary={start !== armGun}
-										disabled={start === armGun}
-										onclick={() => {
-											start = armGun;
-											gunPicked = true;
-											saved = { ...saved, gun: armGun };
-											writeSaved(saved);
-										}}>{start === armGun ? M.armory.using : M.armory.use}</button
-									>
-								</div>
-								{#if takesParts(armGun)}
-									<h4 class="mh-armh">{M.armory.stats}</h4>
-									<dl class="mh-armstats">
-										{#each statRows(armGun, a.eq) as r (r.k)}
-											{@const better = r.k === 'noise' ? r.now < r.base - 0.5 : r.now > r.base + 0.001}
-											{@const worse = r.k === 'noise' ? r.now > r.base + 0.5 : r.now < r.base - 0.001}
-											{@const lo = Math.min(100, (Math.min(r.base, r.now) / r.max) * 100)}
-											<div>
-												<dt>{M.armory.stat[r.k]}</dt>
-												<dd>
-													<span class="mh-bar" aria-hidden="true"><i style:width="{lo}%"></i><b class:up={better} class:down={worse} style:left="{lo}%" style:width="{Math.min(100 - lo, (Math.abs(r.now - r.base) / r.max) * 100)}%"></b></span>
-													<span class="num mh-sv" class:up={better} class:down={worse}>{r.show(r.now)}</span>
-												</dd>
-											</div>
-										{/each}
-									</dl>
-									<div class="mh-slots">
-										{#each SLOTS as slot (slot)}
-											<div class="mh-slot">
-												<h4 class="mh-armh">{M.armory.slot[slot]}</h4>
-												<button type="button" class="mh-part none" data-state={a.eq[slot] ? 'owned' : 'on'} aria-pressed={!a.eq[slot]} onclick={() => setArmory(equipPart(armory, armGun, slot, null))}>
-													<span class="mh-pn">{M.armory.none}</span>
-												</button>
-												{#each ATTACHMENTS.filter((x) => x.slot === slot) as att (att.id)}
-													{@const st = canBuyPart(armory, armGun, att.id, wallet)}
-													{@const on = a.eq[slot] === att.id}
-													<button
-														type="button"
-														class="mh-part"
-														data-state={on ? 'on' : st}
-														aria-pressed={on}
-														disabled={st === 'rank' || st === 'poor'}
-														aria-label={st === 'ok' ? M.armory.buyLabel(att.name, gunOf(armGun).name, att.cost) : undefined}
-														onclick={() => (st === 'owned' ? setArmory(equipPart(armory, armGun, slot, att.id)) : buyAttachment(armGun, att.id))}
-													>
-														<span class="mh-pn">{att.name}</span>
-														<span class="mh-pfx">{#each fxText(att.mods) as fx, i (i)}<em class:good={fx.good}>{fx.text}</em>{/each}</span>
-														<span class="mh-pst">{on ? M.armory.on1 : st === 'owned' ? M.armory.put : st === 'rank' ? M.armory.needRank(att.rank) : st === 'poor' ? M.armory.poor(att.cost) : M.armory.buy(att.cost)}</span>
-													</button>
-												{/each}
-											</div>
-										{/each}
-									</div>
-								{:else}
-									<p class="mh-note">{M.armory.melee}</p>
-								{/if}
-							</div>
-						{/if}
-					</div>
-				{/if}
-				<div class="mh-box mh-gunbox">
-					<h3 class="mh-h3 font-head">{M.pickGun}</h3>
-					<div class="mh-guns" role="radiogroup" aria-label={M.pickGun}>
-						{#each gunChoices as g (g.id)}
-							{@const l = camoLook(g.id)}
-							<button
-								type="button"
-								class="mh-gunpick"
-								role="radio"
-								aria-checked={start === g.id}
-								onclick={() => {
-									start = g.id;
-									gunPicked = true;
-									saved = { ...saved, gun: g.id };
-									writeSaved(saved);
-								}}
-							>
-								{#if l}<WeaponIcon look={l} camo={g.camo} />{/if}
-								<span class="mh-gn">{g.name}</span>
-								<span class="mh-gc" data-camo={g.camo}>{g.camo ? CAMO_NAME[g.camo] : g.id === STARTER ? M.starter : M.noCamo}</span>
-								{#if g.arm}<span class="mh-garm">{M.armory.picked} · {M.armory.rank(g.arm)}</span>{/if}
-								{#if perkOf(g.id)}<span class="mh-secret" title={M.secretGun.label}>{M.secretGun.tag}</span>{/if}
-							</button>
-						{/each}
-					</div>
-					<p class="mh-note">{M.gunHint}</p>
-					<p class="mh-note">{M.secretGun.note}</p>
+								{/each}
+							</dl>
+						</details>
+					{/if}
 				</div>
+				<p class="mh-note">{M.secretGun.note}</p>
 			{/if}
 		</div>
 	{/if}
@@ -2033,9 +2028,10 @@
 	.mh-guns {
 		display: grid;
 		grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
-		gap: 6px;
-		max-height: 260px;
+		gap: 12px 6px;
+		max-height: 300px;
 		overflow-y: auto;
+		padding: 10px 2px 2px;
 	}
 	.mh-gunpick {
 		display: grid;
@@ -2839,78 +2835,133 @@
 		}
 	}
 /* ---------- the Armory (gunsmith.ts) ---------- */
-	.mh-arm,
-	.mh-armnote,
-	.mh-armempty {
-		max-width: 1100px;
-		margin-inline: auto;
+	/* the gunsmith banner: the old man hammering a hot AK (GunsmithScene), the cash on top of it */
+	.mh-forge {
+		position: relative;
+		overflow: hidden;
+		height: clamp(150px, 22vw, 210px);
+		margin-bottom: 14px;
+		border-radius: 14px;
+		border: 1.5px solid rgba(255, 140, 40, 0.5);
+		box-shadow: 0 0 22px rgba(255, 110, 20, 0.18);
+	}
+	.mh-forge-art {
+		position: absolute;
+		inset: 0;
+	}
+	.mh-forge-txt {
+		position: relative;
+		display: grid;
+		align-content: center;
+		gap: 2px;
+		height: 100%;
+		max-width: min(62%, 360px);
+		padding: 12px 16px;
+		background: linear-gradient(90deg, rgba(10, 6, 4, 0.92) 55%, rgba(10, 6, 4, 0));
+	}
+	.mh-forge-k {
+		font-size: 11px;
+		font-weight: 800;
+		letter-spacing: 0.16em;
+		text-transform: uppercase;
+		color: rgba(255, 220, 170, 0.8);
+	}
+	.mh-armcash {
+		font-size: clamp(26px, 4.4vw, 40px);
+		font-weight: 900;
+		line-height: 1.05;
+		color: #ffd23a;
+		text-shadow: 0 0 18px rgba(255, 160, 40, 0.55), 2px 2px 0 #2a1004;
+	}
+	.mh-forge-help {
+		font-size: 12px;
+		line-height: 1.35;
+		color: rgba(255, 236, 210, 0.85);
+	}
+	/* phones: the cash above the picture, so the text never covers the gun */
+	@media (max-width: 520px) {
+		.mh-forge {
+			display: flex;
+			flex-direction: column;
+			height: auto;
+		}
+		.mh-forge-art {
+			position: relative;
+			order: 2;
+			height: 150px;
+		}
+		.mh-forge-txt {
+			max-width: none;
+			padding: 10px 12px;
+			background: #0d0805;
+		}
+		.mh-forge-help {
+			font-size: 11px;
+		}
+	}
+	/* numbered steps: 1 pick your gun, 2 its attachments */
+	.mh-step {
+		display: flex;
+		align-items: center;
+		gap: 9px;
+		margin: 16px 0 8px;
+		font-size: 15px;
+		font-weight: 900;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: #fff;
+	}
+	.mh-step span {
+		display: grid;
+		place-items: center;
+		width: 26px;
+		height: 26px;
+		border-radius: 50%;
+		font-size: 14px;
+		color: #10140c;
+		background: var(--mh-lime);
+		box-shadow: 0 0 10px rgba(157, 255, 46, 0.45);
+	}
+	.mh-gunpick {
+		position: relative;
+	}
+	.mh-gstart {
+		position: absolute;
+		top: -8px;
+		left: 50%;
+		transform: translateX(-50%);
+		padding: 1px 7px;
+		border-radius: 999px;
+		font-size: 9px;
+		font-weight: 900;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		white-space: nowrap;
+		color: #10140c;
+		background: var(--mh-lime);
+	}
+	.mh-rankbar {
+		height: 6px;
+		margin: 4px 0 2px;
+		max-width: 240px;
+		border-radius: 3px;
+		background: rgba(255, 255, 255, 0.12);
+		overflow: hidden;
+	}
+	.mh-rankbar i {
+		display: block;
+		height: 100%;
+		background: linear-gradient(90deg, #ffb21f, #ffd23a);
 	}
 	.mh-armempty {
 		margin-top: 12px;
-		padding: 18px;
+		padding: 14px;
 		text-align: center;
-		border: 1px dashed rgba(157, 255, 46, 0.35);
-		border-radius: 12px;
-	}
-	.mh-arm {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr);
-		gap: 10px;
-		margin-top: 8px;
-	}
-	@media (min-width: 820px) {
-		.mh-arm {
-			grid-template-columns: 220px minmax(0, 1fr);
-			align-items: start;
-		}
-		.mh-armlist {
-			display: grid !important;
-			grid-auto-flow: row !important;
-			max-height: 640px;
-			overflow-y: auto;
-		}
-	}
-	.mh-armlist {
-		display: grid;
-		grid-auto-flow: column;
-		grid-auto-columns: 132px;
-		gap: 6px;
-		overflow-x: auto;
-		padding-bottom: 4px;
-	}
-	.mh-armgun {
-		position: relative;
-		display: grid;
-		justify-items: center;
-		gap: 2px;
-		min-height: 44px;
-		padding: 8px 6px;
+		font-size: 12.5px;
+		line-height: 1.45;
+		color: rgba(233, 251, 216, 0.8);
+		border: 1px dashed rgba(255, 210, 58, 0.4);
 		border-radius: 10px;
-		border: 1px solid rgba(255, 255, 255, 0.15);
-		background: rgba(0, 0, 0, 0.35);
-		color: inherit;
-		text-align: center;
-	}
-	.mh-armgun :global(.weapon-icon) {
-		width: 78px;
-		height: 29px;
-	}
-	.mh-armgun[aria-selected='true'] {
-		border-color: #ffd23a;
-		background: rgba(255, 210, 58, 0.12);
-		box-shadow: 0 0 12px rgba(255, 210, 58, 0.25);
-	}
-	.mh-armrank {
-		font-size: 10px;
-		color: #ffd23a;
-		font-weight: 700;
-	}
-	.mh-armstar {
-		position: absolute;
-		top: 4px;
-		right: 7px;
-		color: var(--mh-lime);
-		font-size: 12px;
 	}
 	.mh-armbox {
 		min-width: 0;
@@ -3009,7 +3060,8 @@
 	.mh-slots {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
-		gap: 4px 10px;
+		gap: 10px;
+		margin-top: 12px;
 	}
 	@media (min-width: 640px) {
 		.mh-slots {
@@ -3028,7 +3080,9 @@
 	}
 	.mh-part {
 		display: grid;
-		gap: 2px;
+		grid-template-columns: auto minmax(0, 1fr);
+		align-items: center;
+		gap: 2px 10px;
 		min-height: 44px;
 		padding: 7px 10px;
 		text-align: left;
@@ -3037,8 +3091,60 @@
 		background: rgba(0, 0, 0, 0.35);
 		color: inherit;
 	}
-	.mh-part.none {
-		align-content: center;
+	.mh-part :global(.att-icon) {
+		grid-row: span 2;
+		width: 46px;
+		height: 28px;
+	}
+	.mh-ptxt {
+		display: grid;
+		gap: 1px;
+		min-width: 0;
+	}
+	.mh-part .mh-pst {
+		grid-column: 2;
+	}
+	.mh-part:disabled :global(.att-icon) {
+		filter: grayscale(1);
+	}
+	.mh-slot {
+		padding: 8px;
+		border-radius: 10px;
+		background: rgba(0, 0, 0, 0.28);
+		border: 1px solid rgba(255, 255, 255, 0.08);
+	}
+	.mh-slothead {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		padding: 2px 2px 4px;
+	}
+	.mh-slothead :global(.att-icon) {
+		width: 58px;
+		height: 35px;
+	}
+	.mh-slothead .mh-armh {
+		margin: 0;
+		font-size: 12px;
+		color: #fff;
+	}
+	.mh-slotnow {
+		font-size: 11.5px;
+		font-weight: 700;
+		color: var(--mh-lime);
+	}
+	.mh-slotnow.empty {
+		color: rgba(233, 251, 216, 0.5);
+		font-weight: 400;
+	}
+	.mh-statbox {
+		margin-top: 12px;
+	}
+	.mh-statbox summary {
+		cursor: pointer;
+		min-height: 32px;
+		display: flex;
+		align-items: center;
 	}
 	.mh-part[data-state='on'] {
 		border-color: var(--mh-lime);
