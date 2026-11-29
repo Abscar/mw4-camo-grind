@@ -9,7 +9,10 @@
 	import { WEAPONS } from '#lib/data/weapons.ts';
 	import { t } from '#lib/i18n/en.ts';
 	import { progress } from '#lib/progress.svelte.ts';
-	import { BRUSHED, FACETS } from '#lib/kpiCamos.ts';
+	import kpiGold from '#lib/assets/kpi-gold.webp';
+	import kpiPlatinum from '#lib/assets/kpi-platinum.webp';
+	import kpiHarmonic from '#lib/assets/kpi-harmonic.webp';
+	import kpiDivergence from '#lib/assets/kpi-divergence.webp';
 	import { CAMO_FILL, CAMO_INK, percent } from '#lib/ui.ts';
 
 	const total = WEAPONS.length;
@@ -20,7 +23,13 @@
 
 <section aria-labelledby="overview-heading">
 	<h2 id="overview-heading" class="sr-only">{t.kpi.label}</h2>
-	<div class="grid grid-cols-2 gap-3 lg:grid-cols-4" style:--brushed={BRUSHED} style:--facets={FACETS}>
+	<div
+		class="grid grid-cols-2 gap-3 lg:grid-cols-4"
+		style:--kpi-gold="url({kpiGold})"
+		style:--kpi-platinum="url({kpiPlatinum})"
+		style:--kpi-harmonic="url({kpiHarmonic})"
+		style:--kpi-divergence="url({kpiDivergence})"
+	>
 		{#each LADDER as camo, i (camo.id)}
 			{@const count = progress.ladderCounts[i]}
 			{@const pct = percent(count, total)}

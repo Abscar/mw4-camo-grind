@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'kpi-camo-pictures',
+		date: '2026-11-29',
+		kind: 'update',
+		title: 'New camo counter backgrounds',
+		text: 'The Gold, Platinum, Harmonic Break and Divergence boxes at the top got new pictures in the Abscar look. Divergence is crystal now.',
+		tab: 'grind'
+	},
+	{
 		id: 'header-widgets-15',
 		date: '2026-11-29',
 		kind: 'new',

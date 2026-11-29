@@ -690,8 +690,9 @@ main > footer {
 	box-shadow: 0 0 12px 1px rgb(140 120 255 / 0.55);
 }
 
-/* KPI tiles look like their camo: brushed gold, brushed platinum, Harmonic Break's crimson
-   streaks on black, Divergence's faceted chrome (textures from kpiCamos.ts) */
+/* KPI tiles look like their camo: the user's own pictures (2026-11-29, sent in chat: gold, platinum,
+   red swirls + the top of three crystal Divergence variants), src/lib/assets/kpi-*.webp. The old
+   procedural brushed metal / facets (BRUSHED, FACETS in kpiCamos.ts) are still used elsewhere. */
 [data-theme='blackout'] .kpi-tile {
 	color: #fff;
 	text-shadow:
@@ -711,31 +712,16 @@ main > footer {
 	box-shadow: 0 0 8px rgb(255 255 255 / 0.75);
 }
 [data-theme='blackout'] .kpi-tile[data-camo='gold'] {
-	background:
-		var(--brushed) 0 0 / 180px 180px,
-		radial-gradient(ellipse at 22% 25%, rgb(255 236 170 / 0.55), transparent 55%),
-		radial-gradient(ellipse at 80% 85%, rgb(80 45 5 / 0.6), transparent 60%),
-		linear-gradient(120deg, #9c701d 0%, #dcae4c 28%, #b3822a 50%, #eec462 72%, #855913 100%);
+	background: var(--kpi-gold) center / cover no-repeat, #b3822a;
 }
 [data-theme='blackout'] .kpi-tile[data-camo='platinum'] {
-	background:
-		var(--brushed) 0 0 / 180px 180px,
-		radial-gradient(ellipse at 25% 25%, rgb(255 255 255 / 0.55), transparent 55%),
-		radial-gradient(ellipse at 80% 85%, rgb(30 34 40 / 0.6), transparent 60%),
-		linear-gradient(120deg, #737b83 0%, #d3d9de 28%, #8f979f 50%, #e9edf0 72%, #5f666d 100%);
+	background: var(--kpi-platinum) center / cover no-repeat, #8f979f;
 }
 [data-theme='blackout'] .kpi-tile[data-camo='harmonicBreak'] {
-	background:
-		var(--brushed) 0 0 / 180px 180px,
-		repeating-linear-gradient(118deg, transparent 0 13px, rgb(235 25 55 / 0.5) 13px 16px, transparent 16px 29px),
-		radial-gradient(ellipse at 70% 30%, rgb(255 40 70 / 0.45), transparent 60%),
-		linear-gradient(118deg, #160306 0%, #6e0a18 32%, #100204 55%, #a3122a 80%, #1a0408 100%);
+	background: var(--kpi-harmonic) center / cover no-repeat, #6e0a18;
 }
 [data-theme='blackout'] .kpi-tile[data-camo='divergence'] {
-	background:
-		radial-gradient(ellipse at 30% 20%, rgb(255 255 255 / 0.35), transparent 55%),
-		var(--facets) center / 100% 100% no-repeat,
-		#9aa0a6;
+	background: var(--kpi-divergence) center / cover no-repeat, #9aa0b0;
 }
 
 /*
