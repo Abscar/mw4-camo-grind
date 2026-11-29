@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-squad-call',
+		date: '2026-11-29',
+		kind: 'new',
+		title: 'Abscars Madness: call the squad',
+		text: 'Press B: a random squad mate drops in and fights on your side for 10 seconds with their own gun. One call per level, again at checkpoints.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-haze',
 		date: '2026-11-29',
 		kind: 'new',

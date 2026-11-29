@@ -2061,6 +2061,26 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	}
 	drawFieldsBack(c, g.kit, g.t);
 	for (const e of g.enemies) danceAround(c, e, g.t, () => drawEnemy(c, e, g.t));
+	// squad mates (the squad call): their own look, a green name tag and a ring showing the time they have left
+	for (const a of g.allies) {
+		if (!inView(a.x - 30, a.x + 30) || !a.ally) continue;
+		paintFigure(c, LOOKS[a.ally] ?? LOOKS.abscar, a.x, a.y, a.scale, poseOf(a, g.t), a.uid);
+		const ty = a.y - (RIG.top + 12) * a.scale;
+		c.save();
+		c.font = '800 8px Bahnschrift, Arial Black, sans-serif';
+		c.textAlign = 'center';
+		c.lineWidth = 3;
+		c.strokeStyle = 'rgba(0,0,0,0.8)';
+		c.strokeText(a.tag, a.x, ty);
+		c.fillStyle = '#9dff7a';
+		c.fillText(a.tag, a.x, ty);
+		c.strokeStyle = 'rgba(157,255,122,0.8)';
+		c.lineWidth = 2;
+		c.beginPath();
+		c.arc(a.x, ty - 10, 4, -Math.PI / 2, -Math.PI / 2 + Math.max(0, (a.allyT ?? 0) / 10) * Math.PI * 2);
+		c.stroke();
+		c.restore();
+	}
 	for (const e of g.enemies) if (e.burn && inView(e.x - 30, e.x + 30)) onFire(c, e, g.t);
 	// Holk Haze: a green swirl over the confused ones
 	if (g.hazeT > 0)

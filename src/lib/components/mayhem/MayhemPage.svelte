@@ -433,6 +433,8 @@
 		keys: '',
 		nades: 0,
 		knives: 0,
+		calls: 0,
+		ally: false,
 		cash: 0,
 		cp: 0,
 		dead: false,
@@ -560,6 +562,7 @@
 		game.pace = PACE[settings.speed];
 		game.brawlOn = settings.brawl.on;
 		game.cave?.load(camp.cave);
+		game.me = op;
 		pauseSettings = false;
 		station = null;
 		// for the check scripts (read only; like the frame cap's window.__mw4fx)
@@ -852,6 +855,8 @@
 			keys: [...g.have].sort().join(','),
 			nades: g.grenades,
 			knives: g.knives,
+			calls: g.calls,
+			ally: g.allies.length > 0,
 			cash: wallet,
 			cp: g.checkpoint,
 			dead: p.hp <= 0,
@@ -1231,7 +1236,7 @@
 						{/if}
 						<div class="mh-inv">
 							{#each hud.keys ? hud.keys.split(',') : [] as k (k)}<span class="mh-key" style:background={KEY_COL[k]} title="{k} key"></span>{/each}
-							<span class="mh-knives num" title={M.hud.knives} aria-label="{M.hud.knives}: {hud.knives}">🔪 {hud.knives}</span>{#if skillSet.has('frag')}<span class="mh-nades num">💣 {hud.nades}</span>{/if}<span class="mh-cash num" title={M.cash.label}>{M.cash.amount(hud.cash)}</span>
+							<span class="mh-knives num" title={M.hud.knives} aria-label="{M.hud.knives}: {hud.knives}">🔪 {hud.knives}</span><span class="mh-calls num" class:on={hud.ally} title={M.hud.squad}>📣 {hud.calls}{#if !touchy && settings.keys.call?.[0]}<em> · {keyLabel(settings.keys.call[0])}</em>{/if}</span>{#if skillSet.has('frag')}<span class="mh-nades num">💣 {hud.nades}</span>{/if}<span class="mh-cash num" title={M.cash.label}>{M.cash.amount(hud.cash)}</span>
 						</div>
 						{#if playing.cave}
 							<div class="mh-inv cave num">
@@ -1302,6 +1307,7 @@
 							<button type="button" class="mh-tb sm gadget" aria-label={M.touch.gadget} {...hold('gadget')}>GADGET</button>
 							{#if skillSet.has('frag')}<button type="button" class="mh-tb sm" aria-label={M.touch.nade} {...hold('nade')}>NADE</button>{/if}
 							<button type="button" class="mh-tb sm holk" aria-label={M.touch.holk} {...hold('holk')}>HOLK</button>
+							<button type="button" class="mh-tb sm" aria-label={M.hud.squad} {...hold('call')}>SQUAD</button>
 						</div>
 					</div>
 				{/if}
@@ -2267,6 +2273,10 @@
 	}
 	.mh-inv.cave .ore.gold {
 		color: #ffd84a;
+	}
+	.mh-calls.on {
+		color: #9dff7a;
+		text-shadow: 0 0 6px #9dff7a;
 	}
 	.mh-tool:hover {
 		border-color: var(--mh-lime);

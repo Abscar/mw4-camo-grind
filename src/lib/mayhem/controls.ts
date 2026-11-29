@@ -7,7 +7,7 @@
 import type { Input } from './engine.ts';
 import { BRAWL_DIFFS, ROUND_TIMES, type BrawlDiff, type RoundTime } from './fight.ts';
 
-export type Action = 'left' | 'right' | 'jump' | 'down' | 'slide' | 'sprint' | 'dive' | 'pick' | 'throw' | 'knife' | 'gadget' | 'dash' | 'nade' | 'holk' | 'pause';
+export type Action = 'left' | 'right' | 'jump' | 'down' | 'slide' | 'sprint' | 'dive' | 'pick' | 'throw' | 'knife' | 'gadget' | 'dash' | 'nade' | 'holk' | 'call' | 'pause';
 export const ACTIONS: { a: Action; name: string }[] = [
 	{ a: 'left', name: 'Run left' },
 	{ a: 'right', name: 'Run right' },
@@ -23,6 +23,7 @@ export const ACTIONS: { a: Action; name: string }[] = [
 	{ a: 'nade', name: 'Grenade' },
 	{ a: 'gadget', name: 'Gadget (the crazy stuff in the glowing crates)' },
 	{ a: 'holk', name: 'Holk Time' },
+	{ a: 'call', name: 'Call the squad (a mate fights with you for 10 s)' },
 	{ a: 'pause', name: 'Pause' }
 ];
 export type Keys = Record<Action, [string, string]>;
@@ -41,6 +42,7 @@ export const DEFAULT_KEYS: Keys = {
 	nade: ['KeyG', ''],
 	gadget: ['KeyT', ''],
 	holk: ['KeyV', 'KeyX'],
+	call: ['KeyB', ''],
 	pause: ['KeyP', '']
 };
 /** Holk Time sat on Shift until sprint arrived (2026-11-28) */

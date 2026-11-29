@@ -133,6 +133,22 @@ const MINIS: readonly SpecialKind[] = ['drive', 'slot', 'roll'];
  * `t` seconds the world goes green and wobbly, the enemies move in slow motion and get so confused they fight each
  * other (their shots then hit each other, not you; the kills are yours).
  */
+/**
+ * Squad call (2026-11-29, from the user's list): press the call key and a random squad mate (not the operator you
+ * play) drops in next to you and fights on your side for `t` seconds with their own gun. `calls` per level, filled
+ * up again at every checkpoint. They can't be hurt; their shots count as yours.
+ */
+export const SQUAD_CALL = { t: 10, calls: 1 } as const;
+export const MATES: readonly { op: string; name: string; gun: GunKind }[] = [
+	{ op: 'abscar', name: 'ABSCAR', gun: 'ar' },
+	{ op: 'phillestar', name: 'PHILLESTAR', gun: 'smg' },
+	{ op: 'lars', name: 'DRÄNGEN LARS ÅKE', gun: 'shotgun' },
+	{ op: 'jeeven', name: 'DA JEEVEN', gun: 'lmg' },
+	{ op: 'ingman', name: 'INGMAN', gun: 'marksman' },
+	{ op: 'aw', name: 'AW', gun: 'launcher' },
+	{ op: 'joker', name: 'THEJOKER_BPL', gun: 'ar' },
+	{ op: 'meili', name: 'MEILI', gun: 'pistol' }
+];
 export const HAZE = { t: 10, slow: 0.5, drop: 0.07, range: 460 } as const;
 export const MUNCH = { t: 15, every: 0.22, grow: 0.035, maxGrow: 0.75, dmg: 0.05, maxDmg: 1, cash: 5, heal: 12, holkCool: 0.3, holkDmg: 42, holkSpeed: 560 } as const;
 // (2026-11-29, the user: "under munchies … förvandla vapnet till en stor jävla holk"): the gun turns into the Holk
@@ -367,6 +383,9 @@ export interface Fighter {
 	diveDir: 1 | -1;
 	proneT: number;
 	tackled: boolean;
+	/** a squad mate fighting on your side (their operator id) and the seconds they stay */
+	ally?: string;
+	allyT?: number;
 	/** Holk Haze: the other enemy this one is confused into fighting (uid) */
 	foe?: number;
 	/** set alight by the .50 GS: seconds left (they run around in a panic) */
@@ -685,6 +704,8 @@ export interface Input {
 	sprint: boolean;
 	slide: boolean;
 	dive: boolean;
+	/** call the squad (one mate fights with you for a while) */
+	call?: boolean;
 	aimX: number;
 	aimY: number;
 }
@@ -743,7 +764,7 @@ export const PAD_W = 44;
 export const SPIKE_H = 14;
 
 /** a confused enemy's shots are fired at another enemy: they count as yours (they hit enemies, not you) */
-const e_foe = (f: Fighter) => !f.player && f.foe !== undefined;
+const e_foe = (f: Fighter) => !f.player && (f.foe !== undefined || f.ally !== undefined);
 
 export class Mayhem {
 	r: () => number;
@@ -825,6 +846,10 @@ export class Mayhem {
 	munchT = 0;
 	/** Holk Haze: seconds left */
 	hazeT = 0;
+	/** squad mates fighting with you, squad calls left, and the operator you play (never called in) */
+	allies: Fighter[] = [];
+	calls: number = SQUAD_CALL.calls;
+	me = 'abscar';
 	munchAte = 0;
 	#munchSpawn = 0;
 	/** the gun you had before the Holk Cannon (undefined = none saved) */
@@ -1222,6 +1247,85 @@ export class Mayhem {
 		this.enemies.push(f);
 	}
 
+	/** the call key: a mate drops in next to you */
+	#callSquad() {
+		const p = this.player;
+		if (p.hp <= 0 || this.allies.length || this.home || this.complete) return;
+		if (this.calls <= 0) {
+			this.popups.push({ x: p.x, y: p.y - 110, text: 'NO SQUAD CALLS LEFT', t: 0, tone: 'info' });
+			this.events.push({ t: 'empty' });
+			return;
+		}
+		const list = MATES.filter((m) => m.op !== this.me);
+		const mate = list[Math.floor(this.r() * list.length)];
+		const a = this.#fighter(false, 'random', p.x - p.facing * 60, p.y - 160, this.#gunFor(mate.gun));
+		Object.assign(a, { ally: mate.op, allyT: SQUAD_CALL.t, tag: mate.name, asleep: false, react: 0, facing: p.facing, hp: 9999, maxHp: 9999, vy: 200 });
+		this.allies.push(a);
+		this.calls--;
+		for (let i = 0; i < 14; i++) this.parts.push({ x: a.x + (this.r() - 0.5) * 30, y: p.y - 10, vx: (this.r() - 0.5) * 260, vy: -this.r() * 120, life: 0.6, max: 0.6, kind: 'smoke', r: 4 + this.r() * 5 });
+		this.events.push({ t: 'key' });
+		this.popups.push({ x: 0, y: 0, text: `${mate.name} TO THE RESCUE!`, t: 0, tone: 'combo', screen: true });
+	}
+
+	/** a mate fights: goes for the nearest enemy they can see, keeps their range, shoots; with nobody around they stay by you */
+	#allyAi(a: Fighter, dt: number) {
+		const p = this.player;
+		a.cool -= dt;
+		a.allyT = (a.allyT ?? 0) - dt;
+		const g = a.held ? this.statsOf(a.held) : null;
+		const s = this.#shoulder(a);
+		let tgt: Fighter | null = null;
+		let bd = 680;
+		for (const e of this.enemies) {
+			if (e.hp <= 0 || Math.abs(e.y - a.y) > 220) continue;
+			const d = Math.abs(e.x - a.x);
+			if (d < bd && this.clearLine(s.x, s.y, e.x, e.y - 60 * e.scale)) (bd = d), (tgt = e);
+		}
+		let move = 0;
+		if (tgt) {
+			const dx = tgt.x - a.x;
+			a.facing = dx < 0 ? -1 : 1;
+			a.aim = Math.atan2(tgt.y - 62 * tgt.scale - s.y, tgt.x - s.x);
+			const range = g?.kind === 'shotgun' ? 110 : g?.kind === 'pistol' ? 200 : 280;
+			if (Math.abs(dx) > range + 40) move = Math.sign(dx);
+			else if (Math.abs(dx) < range - 90 && range > 150) move = -Math.sign(dx);
+			if (g && a.held && a.cool <= 0) {
+				a.held.ammo = 999;
+				this.#shoot(a, g, 1.3);
+			}
+		} else {
+			const want = p.x - p.facing * 55;
+			if (Math.abs(want - a.x) > 30) move = Math.sign(want - a.x);
+			a.facing = p.facing;
+			a.aim = p.facing > 0 ? 0 : Math.PI;
+		}
+		// hop walls and up to where you are
+		if (a.onGround && ((move && a.wall === move) || p.y < a.y - 60)) {
+			a.vy = -JUMP;
+			a.onGround = false;
+		}
+		const sp = RUN * 1.15;
+		const acc = a.onGround ? 1800 : 900;
+		a.vx += Math.max(-acc * dt, Math.min(acc * dt, move * sp - a.vx));
+		// lost far behind: catch up
+		if (Math.abs(a.x - p.x) > 700) {
+			a.x = p.x - p.facing * 60;
+			a.y = p.y - 120;
+			a.vy = 0;
+		}
+	}
+
+	/** time's up: the mate waves and vanishes in a puff */
+	#allyLeave(dt: number) {
+		void dt;
+		for (const a of this.allies) {
+			if ((a.allyT ?? 0) > 0) continue;
+			for (let i = 0; i < 16; i++) this.parts.push({ x: a.x + (this.r() - 0.5) * 30, y: a.y - 40 - this.r() * 50, vx: (this.r() - 0.5) * 200, vy: -this.r() * 160, life: 0.7, max: 0.7, kind: 'smoke', r: 4 + this.r() * 6 });
+			this.popups.push({ x: a.x, y: a.y - 110, text: 'SEE YA!', t: 0, tone: 'info' });
+		}
+		this.allies = this.allies.filter((a) => (a.allyT ?? 0) > 0);
+	}
+
 	/** the cave brings its critters back when you rest (cave.ts) */
 	respawnEnemy(s: Spawn): Fighter | null {
 		const n = this.enemies.length;
@@ -1468,6 +1572,13 @@ export class Mayhem {
 		const hz = this.hazeT > 0 ? HAZE.slow : 1;
 		for (const e of this.enemies) this.#ai(e, wdt * hz);
 		for (const f of [this.player, ...this.enemies]) this.#physics(f, f.player ? pdt : wdt * hz);
+		// the squad
+		if (inp.call && !prev.call) this.#callSquad();
+		for (const a of this.allies) {
+			this.#allyAi(a, wdt);
+			this.#physics(a, wdt);
+		}
+		this.#allyLeave(dt);
 		this.#crates(wdt);
 		this.#puzzles(dt);
 		this.cave?.step(dt);
@@ -3126,6 +3237,7 @@ export class Mayhem {
 		// fell into a pit
 		if (f.y > H + 80) {
 			if (f.player) this.#kill(f, 0, 0, false, true);
+			else if (f.ally) f.allyT = 0;
 			else {
 				f.hp = 0;
 				this.enemies = this.enemies.filter((x) => x !== f);
@@ -3264,6 +3376,7 @@ export class Mayhem {
 			this.checkpoint = i + 1;
 			this.windUsed = false;
 			this.grenades = this.skills.has('frag') ? 3 : 0;
+			this.calls = Math.max(this.calls, SQUAD_CALL.calls);
 			this.events.push({ t: 'checkpoint' });
 			this.popups.push({ x: 0, y: 0, text: 'CHECKPOINT', t: 0, tone: 'combo', screen: true });
 			break;

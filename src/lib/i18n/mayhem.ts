@@ -134,6 +134,7 @@ export const mayhemText = {
 		stamina: 'Stamina',
 		winded: 'Out of breath',
 		madness: 'Madness',
+		squad: 'Squad calls: a mate fights with you for 10 s (one per level, again at checkpoints)',
 		madnessFull: '⚡ MADNESS FULL ⚡',
 		madnessCool: (s: number) => `Madness · cooling ${s}s`,
 		boost: (s: number) => `Super speed · fire bullets · ${s}s`,
