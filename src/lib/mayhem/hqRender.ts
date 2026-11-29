@@ -8,7 +8,7 @@
  */
 import { CEILS, FLOORS, FLOOR_W, HQ_W, LADDERS, LEDGES, ROOMS, ROOM_W, SECRET_LEDGE, roomW, type Hq, type Room, type RoomId } from './hq.ts';
 import type { GunKind } from './guns.ts';
-import { paintFigure, type GunPic, type Look } from './painter.ts';
+import { CLIMB_REACH, paintFigure, type GunPic, type Look } from './painter.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -99,28 +99,44 @@ export function drawHq(c: Ctx, hq: Hq, o: HqDrawOpts) {
 
 	// you
 	const p = hq.p;
-	const sh = c.createRadialGradient(p.x, p.y, 0, p.x, p.y, 20);
-	sh.addColorStop(0, 'rgba(0,0,0,0.55)');
-	sh.addColorStop(1, 'rgba(0,0,0,0)');
-	c.fillStyle = sh;
-	c.save();
-	c.translate(p.x, p.y);
-	c.scale(1, 0.25);
-	c.beginPath();
-	c.arc(0, 0, 20, 0, Math.PI * 2);
-	c.fill();
-	c.restore();
-	const aim = p.climbing !== null ? -1.2 : 0.55;
-	paintFigure(
-		c,
-		o.look,
-		p.x,
-		p.y,
-		1,
-		{ facing: p.facing, aim: p.facing > 0 ? aim : Math.PI - aim, walk: p.walk, onGround: p.onGround || p.climbing !== null, vx: p.climbing !== null ? 60 : p.vx, recoil: 0, gun: o.gunKind, punch: 0, t: hq.t },
-		7,
-		o.gun
-	);
+	if (p.climbing === null) {
+		const sh = c.createRadialGradient(p.x, p.y, 0, p.x, p.y, 20);
+		sh.addColorStop(0, 'rgba(0,0,0,0.55)');
+		sh.addColorStop(1, 'rgba(0,0,0,0)');
+		c.fillStyle = sh;
+		c.save();
+		c.translate(p.x, p.y);
+		c.scale(1, 0.25);
+		c.beginPath();
+		c.arc(0, 0, 20, 0, Math.PI * 2);
+		c.fill();
+		c.restore();
+	}
+	if (p.climbing !== null) {
+		// on a ladder: the climbing pose, hands and feet on the real rungs (ladder() draws them from FLOORS[0] - 28)
+		const rung = FLOORS[0] - 28;
+		paintFigure(
+			c,
+			o.look,
+			p.climbing - 7 * p.facing,
+			p.y,
+			1,
+			{ facing: p.facing, aim: p.facing > 0 ? -1.2 : Math.PI + 1.2, walk: p.walk, onGround: true, vx: 0, recoil: 0, gun: null, punch: 0, t: hq.t, climb: rung + CLIMB_REACH - p.y },
+			7
+		);
+	} else {
+		const aim = 0.55;
+		paintFigure(
+			c,
+			o.look,
+			p.x,
+			p.y,
+			1,
+			{ facing: p.facing, aim: p.facing > 0 ? aim : Math.PI - aim, walk: p.walk, onGround: p.onGround, vx: p.vx, recoil: 0, gun: o.gunKind, punch: 0, t: hq.t },
+			7,
+			o.gun
+		);
+	}
 
 	// light over everything, then the rooms you haven't found yet
 	light(c, t, vis);

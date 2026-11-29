@@ -21,7 +21,50 @@ export interface WhatsNewEntry {
 	tab?: WhatsNewTab;
 }
 
-export const WHATS_NEW: readonly WhatsNewEntry[] = [
+export const WHATS_NEW: readonly WhatsNewEntry[
+	{
+		id: 'madness-ladder-climb',
+	},
+	{
+		id: 'compact-gun-pictures',
+		date: '2026-11-29',
+		kind: 'fix',
+		title: 'Gun pictures back in Compact mode',
+		text: 'The small gun pictures in the camo list now show in Compact mode too, with the skin you picked in Choose skins.',
+		tab: 'grind'
+	},
+	{
+		id: 'madness-double-tap-sprint',
+		date: '2026-11-29',
+		kind: 'update',
+		title: 'Madness: double-tap to sprint',
+		text: 'Tap left or right twice and hold: a hop forward in a puff of dust, then a low, leaning sprint. Jump and dash without losing it.',
+		tab: 'madness'
+	},
+	{
+		id: 'madness-lucky-coin',
+		date: '2026-11-29',
+		kind: 'new',
+		title: 'Lucky Coins from Abscars Madness',
+		text: 'Clearing a level can drop a Lucky Coin 🍀. Use it in BurgiCasino and your next 10 rounds pay double when you win.',
+		tab: 'casino'
+	},
+	{
+		id: 'madness-full-base',
+		date: '2026-11-29',
+		kind: 'fix',
+		title: 'Madness: a bigger headquarters',
+		text: 'In full screen on a big monitor the headquarters was a small box in the middle. Now it grows with the screen.',
+		tab: 'madness'
+	},
+	{
+		id: 'madness-kill-points',
+		date: '2026-11-29',
+		kind: 'update',
+		title: 'Madness: skill points from kills',
+		text: 'Every 5 kills gives a skill point now, so the tree takes a while. Everyone’s levels and skills start over. Burgers you earned stay.',
+		tab: 'madness'
+	},
 	{
 		id: 'madness-brawl-settings',
 		date: '2026-11-29',

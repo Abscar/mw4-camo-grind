@@ -3,7 +3,7 @@ export const mayhemText = {
 	title: 'Abscars Madness',
 	kicker: (n: number) => `${n} levels · skill tree · your own operator`,
 	close: 'Close',
-	progress: (cleared: number, total: number, pts: number, max: number) => `${cleared} / ${total} levels cleared · ${pts} / ${max} skill points earned`,
+	progress: (cleared: number, total: number, kills: number, pts: number) => `${cleared} / ${total} levels cleared · ${kills} kills = ${pts} skill point${pts === 1 ? '' : 's'}`,
 	levelNo: (n: number, total: number) => `Level ${n} of ${total}`,
 	chapter: (n: number, name: string) => `Chapter ${n} · ${name}`,
 	chapterNote: {
@@ -64,8 +64,8 @@ export const mayhemText = {
 	},
 	locked: 'Clear the level before to open it.',
 	levelsNote:
-		'Fight your way to the EXIT. Each level gives up to 4 skill points: ★★ for clearing it, ☠ for killing everyone, ♥ for finishing without dying. Progress is kept on this device.',
-	starsLabel: (n: number) => `${n} of 4 skill points earned`,
+		'Fight your way to the EXIT. Skill points come from kills: every 5 enemies you kill gives one, and replays count too. Medals: ★★ for clearing a level, ☠ for killing everyone, ♥ for finishing without dying. Progress is kept on this device.',
+	starsLabel: (n: number) => `${n} of 4 medals earned`,
 	star: { clear: 'Cleared', all: 'Killed everyone', clean: 'No deaths' },
 	/** burgers for clearing levels (mayhem/rewards.ts), 1 Easy … 5 Brutal */
 	diff: ['', 'Easy', 'Normal', 'Hard', 'Very hard', 'Brutal'] as const,
@@ -73,7 +73,7 @@ export const mayhemText = {
 	payLabel: (diff: string, got: string, max: string) => `${diff}: ${got} of ${max} burgers earned on this level`,
 	payNote: 'Clearing a level pays burgers once, more the harder it is; killing everyone (☠) and no deaths (♥) add 25 % each.',
 	skillPoints: (n: number) => (n === 1 ? 'skill point to spend' : 'skill points to spend'),
-	earned: (n: number, max: number) => `${n} / ${max} earned in the levels`,
+	earned: (kills: number, pts: number, next: number, per: number) => `${kills} kills = ${pts} earned (1 per ${per} kills, next in ${next})`,
 	refund: 'Refund all',
 	owned: '✔ Unlocked',
 	needsFirst: 'Unlock the one above first',
@@ -113,7 +113,7 @@ export const mayhemText = {
 		['W / Space', 'jump (hold = higher) · in the air again with Double / Triple Jump · off walls with Wall Jump · during a dash: cut it short (Dash Jump keeps the speed)'],
 		['S', 'hold: crouch (slow, low, harder to spot) · while running: slide · tap on a thin ledge: drop through · in the air: ground slam'],
 		['R', 'slide (low and fast, you can shoot; jump out of it for a hop)'],
-		['Shift', 'sprint (hold; the gun is down while you run; uses stamina)'],
+		['A A / D D', 'sprint: double-tap a direction and keep holding it (Shift works too; the gun is down while you run; uses stamina)'],
 		['Z', 'dive in slow motion, shooting as you fly · away from where you aim = backwards dive · into an enemy = wrestling takedown'],
 		['Mouse', 'aim'],
 		['Click', 'shoot · punch · hold on an empty gun to wind up, let go to throw · behind an unaware enemy: takedown'],
@@ -138,7 +138,7 @@ export const mayhemText = {
 		boost: (s: number) => `Super speed · fire bullets · ${s}s`,
 		fists: 'Fists',
 		knives: 'Throwing knives',
-		stealthTip: 'Take it slow: hold S to crouch and sneak up behind them, click for a silent takedown, or throw a knife (F). Shift sprints, R (or S while running) slides, Z dives.',
+		stealthTip: 'Take it slow: hold S to crouch and sneak up behind them, click for a silent takedown, or throw a knife (F). Double-tap a direction and hold it to sprint, R (or S while running) slides, Z dives.',
 		empty: 'EMPTY: hold click, let go to throw it',
 		kills: (n: number, total: number) => `${n}/${total} kills`,
 		cp: (n: number, total: number) => `checkpoint ${n}/${total}`

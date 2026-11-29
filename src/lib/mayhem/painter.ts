@@ -189,6 +189,37 @@ export interface Pose {
 	strike?: { hf?: P; hb?: P; ff?: P; fb?: P };
 	/** winding up to throw, 0..1: the front hand (and the gun in it) swings back over the shoulder, the other arm points ahead */
 	wind?: number;
+	/**
+	 * climbing a ladder (2026-11-29, the user: "gör en separata animation för när man klättrar på stegar"): px climbed,
+	 * lined up so that a multiple of CLIMB_RUNG is a rung (see climbStrike). The gun goes on the back, hands and feet
+	 * take turns on the rungs (front hand with back foot), each grips one rung while the body moves past it.
+	 */
+	climb?: number;
+}
+
+/** the HQ ladders' rung spacing */
+export const CLIMB_RUNG = 13;
+/** how high above the feet a hand grips at most (keep ≡ CLIMB_FOOT mod CLIMB_RUNG so hands and feet hit rungs) */
+export const CLIMB_REACH = 93;
+const CLIMB_FOOT = 15;
+
+/** a ladder pose as exact hand / foot spots (floor coordinates, +x towards the ladder) */
+function climbStrike(d: number): NonNullable<Pose['strike']> {
+	const R = CLIMB_RUNG;
+	// one limb: grips a rung for half the cycle (slides down past the body), then reaches two rungs up
+	const at = (o: number, top: number, x: number, out: number): P => {
+		const v = (d + o) / (2 * R);
+		const f = v - Math.floor(v);
+		if (f < 0.5) return [x, -(top - 2 * R * f)];
+		const t = (f - 0.5) * 2;
+		return [x - Math.sin(t * Math.PI) * out, -(top - 2 * R + 2 * R * f) - Math.sin(t * Math.PI) * 2];
+	};
+	return {
+		hf: at(0, CLIMB_REACH, 12, 4),
+		hb: at(R, CLIMB_REACH, 10, 4),
+		fb: at(0, CLIMB_FOOT, 6, 5),
+		ff: at(R, CLIMB_FOOT, 8, 5)
+	};
 }
 
 function leanOf(p: Pose) {
@@ -1219,7 +1250,8 @@ export interface GunPic {
 
 /** Paint a whole character at (x, y) (feet), scale s. `pic` = the player's gun picture. */
 export function paintFigure(c: Ctx, L: Look, x: number, y: number, s: number, p0: Pose, seed = 1, pic: GunPic | null = null) {
-	const p = strutPose(L, p0);
+	const climbing = p0.climb !== undefined && !p0.limp;
+	const p = climbing ? { ...p0, gun: null, punch: 0, vx: 0, onGround: true, strike: climbStrike(p0.climb!) } : strutPose(L, p0);
 	c.save();
 	c.translate(x, y);
 	c.scale(s * p.facing, s);

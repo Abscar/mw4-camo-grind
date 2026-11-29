@@ -83,6 +83,19 @@ export const CHAPTER_NEEDS: Record<number, SkillId[]> = { 2: ['double', 'dash', 
 /** every skill that unlocks a movement move (handy for tests and the HQ, where you always have them) */
 export const MOVE_TECH: SkillId[] = ['double', 'dash', 'wall', 'dashjump'];
 
+/*
+ * 2026-11-29 (the user: "sänk antalet skill points man låser upp per bana … jag hade låst upp alltihop på 5-6 banor"
+ * then "skill points är baserade på antal kills istället för hur man klarar banan"): points come from kills now,
+ * one per KILLS_PER_POINT enemies killed in campaign / bonus levels (replays count, the Simulation room doesn't).
+ * The campaign has ~165 enemies, so a full tree (82 points = 410 kills) takes a few runs through it.
+ * MADNESS_RESET: bump it to wipe every device's levels + skills once (the old save is backed up first).
+ */
+export const KILLS_PER_POINT = 5;
+export const MADNESS_RESET = 1;
+export const pointsFromKills = (kills: number) => Math.floor(Math.max(0, kills) / KILLS_PER_POINT);
+/** kills still needed for the next point */
+export const killsToNext = (kills: number) => KILLS_PER_POINT - (Math.max(0, Math.floor(kills)) % KILLS_PER_POINT);
+
 export const skillCost = (ids: Iterable<SkillId>) => [...ids].reduce((n, id) => n + (SKILL_BY_ID.get(id)?.cost ?? 0), 0);
 /** what the whole tree costs */
 export const TREE_COST = skillCost(SKILLS.map((s) => s.id));

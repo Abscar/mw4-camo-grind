@@ -432,10 +432,7 @@
 html:not([data-compact]) .compact-only {
 	display: none !important;
 }
-[data-compact] .weapon-open .weapon-icon,
-[data-compact] .weapon-open .focus-pin {
-	display: none;
-}
+/* the weapon pictures stay in compact mode too (2026-11-29, the user wants to see the skins they picked) */
 
 /* the welcome screen: every page load (not in compact mode), any tap or key skips it (app.html sets data-boot) */
 [data-boot='off'] .boot {

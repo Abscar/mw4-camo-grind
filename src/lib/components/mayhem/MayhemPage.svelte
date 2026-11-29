@@ -4,7 +4,7 @@
 	a skill tree with cool abilities to unlock". Our own side-scrolling brawler-shooter: engine.ts = the rules,
 	levels.ts = the 12 levels, skills.ts = the skill tree, render.ts + painter.ts = the canvas.
 	It opens full screen from its own title button (MadnessLauncher.svelte). Menu: levels (each opens when the one
-	before is cleared; up to 4 skill points each: 2 for clearing, 1 for killing everyone, 1 for no deaths), the
+	before is cleared; skill points come from kills: one per KILLS_PER_POINT, skills.ts), the
 	skill tree, your operator, your starting gun (the guns you have a camo on). Progress is kept on this device.
 -->
 <script lang="ts">
@@ -28,13 +28,14 @@
 	import { ALL_LEVELS, BONUS, CHAPTERS, chapterOf, LEVEL_BY_ID, LEVELS, levelOpen, pointsOf, secretOf, SIM_LEVEL, type Level, type LevelRecord } from '#lib/mayhem/levels.ts';
 	import { addClear, ATT_BY_ID, ATTACHMENTS, buyPart, canBuyPart, cleanArmory, costOf, equipPart, kitStats, nextRankAt, rankOf, SLOTS, takesParts, type Armory, type Mods, type Slot } from '#lib/mayhem/gunsmith.ts';
 	import { bitsOf, difficultyOf, levelMax, levelPay } from '#lib/mayhem/rewards.ts';
-	import { BRANCHES, canBuy, chapterMissing, cleanSkills, SKILL_BY_ID, SKILLS, skillCost, type SkillId } from '#lib/mayhem/skills.ts';
+	import { BRANCHES, canBuy, chapterMissing, cleanSkills, KILLS_PER_POINT, killsToNext, MADNESS_RESET, pointsFromKills, SKILL_BY_ID, SKILLS, skillCost, type SkillId } from '#lib/mayhem/skills.ts';
 	import { render } from '#lib/mayhem/render.ts';
 	import { ACTIONS, bind, cleanSettings, DEFAULT_KEYS, DEFAULT_SETTINGS, inputOf, keyLabel, keyMap, PACE, SPEEDS, unbind, type Action, type Settings } from '#lib/mayhem/controls.ts';
 	import { LOOKS, type GunPic } from '#lib/mayhem/painter.ts';
 	import { MayhemSound } from '#lib/mayhem/sound.ts';
 	import { progress } from '#lib/progress.svelte.ts';
 	import { squad } from '#lib/squad.svelte.ts';
+	import { backpack } from '#lib/tokens.svelte.ts';
 	import { SQUAD_OPS, type SquadOp } from '#lib/squad-codec.ts';
 	import SquadAvatar from '../SquadAvatar.svelte';
 	import WeaponIcon from '../WeaponIcon.svelte';
@@ -46,8 +47,8 @@
 
 	const KEY = 'mw4-camo-grind:mayhem';
 	/** `cash` = every dollar ever looted on this device, `spent` = dollars spent on Armory attachments (wallet = cash − spent); `parts` = the old Gun Parts (no longer used) */
-	type Camp = { done?: Record<string, LevelRecord>; skills?: SkillId[]; armory?: unknown; parts?: number; cash?: number; spent?: number; found?: string[]; simBest?: number };
-	type Saved = { op?: SquadOp; gun?: string; mute?: boolean; level?: string; camp?: Camp; settings?: unknown; hq?: { seen?: string[]; secret?: boolean } };
+	type Camp = { done?: Record<string, LevelRecord>; skills?: SkillId[]; armory?: unknown; parts?: number; cash?: number; spent?: number; found?: string[]; simBest?: number; kills?: number };
+	type Saved = { op?: SquadOp; gun?: string; mute?: boolean; level?: string; camp?: Camp; settings?: unknown; hq?: { seen?: string[]; secret?: boolean }; reset?: number };
 	function readSaved(): Saved {
 		try {
 			const v = JSON.parse(localStorage.getItem(KEY) ?? '{}');
@@ -84,10 +85,11 @@
 	const done = $derived<Record<string, LevelRecord>>(camp.done && typeof camp.done === 'object' ? camp.done : {});
 	const skills = $derived(cleanSkills(camp.skills));
 	const skillSet = $derived(new Set<SkillId>(skills));
-	const earned = $derived(ALL_LEVELS.reduce((n, l) => n + pointsOf(done[l.id]), 0));
+	/** every enemy killed in campaign / bonus levels on this device (banked the moment it dies) */
+	const kills = $derived(typeof camp.kills === 'number' && Number.isFinite(camp.kills) && camp.kills > 0 ? Math.min(Math.floor(camp.kills), 1e9) : 0);
+	const earned = $derived(pointsFromKills(kills));
 	/** the bonus levels whose secret entrance you have found */
 	const found = $derived((Array.isArray(camp.found) ? camp.found : []).filter((id) => BONUS.some((b) => b.id === id)));
-	const maxPoints = ALL_LEVELS.length * 4;
 	const free = $derived(earned - skillCost(skills));
 	// ---------- the Armory (gunsmith.ts): guns you finished a level with + their attachments ----------
 	const armory = $derived<Armory>(cleanArmory(camp.armory));
@@ -170,6 +172,12 @@
 	const noOf = (l: Level) => (l.sim ? 'SIM' : l.bonus ? `B${BONUS.indexOf(l) + 1}` : shortNo(LEVELS.indexOf(l)));
 	/** the Simulation room's best wave on this device */
 	const simBest = $derived(typeof camp.simBest === 'number' && camp.simBest > 0 ? Math.floor(camp.simBest) : 0);
+	/** a level's medals that have been paid in burgers: this device's record OR the burger bank's (so a level
+	    replayed after the 2026-11-29 progress reset never pays, or can be gambled, twice) */
+	const paidBits = (id: string) => (squad.madness?.[id] ?? 0) | bitsOf(done[id]);
+	/** kills since the last bank, per run */
+	let bankedKills = 0;
+	let runKills0 = 0;
 	function setCamp(c: Camp) {
 		saved = { ...saved, camp: { ...camp, ...c } };
 		writeSaved(saved);
@@ -223,6 +231,18 @@
 
 	onMount(() => {
 		saved = readSaved();
+		if ((saved.reset ?? 0) < MADNESS_RESET) {
+			// the user asked (2026-11-29) to reset everyone's levels + skills once; the old save is backed up first
+			try {
+				const old = localStorage.getItem(KEY);
+				if (old && saved.camp) localStorage.setItem(`${KEY}-backup-${MADNESS_RESET}`, old);
+			} catch {
+				/* private mode: fine */
+			}
+			const { done: _d, skills: _s, found: _f, kills: _k, ...keep } = saved.camp ?? {};
+			saved = { ...saved, reset: MADNESS_RESET, level: undefined, camp: keep };
+			writeSaved(saved);
+		}
 		op = saved.op && SQUAD_OPS.includes(saved.op) ? saved.op : (squad.me?.op ?? 'abscar');
 		settings = cleanSettings(saved.settings);
 		sfx.volume = settings.volume;
@@ -388,6 +408,8 @@
 		burgersLeft: number;
 		/** the clear's burgers were gambled: what was kept (0 = lost) */
 		gambled?: number;
+		/** a Lucky Coin dropped (tokens.ts, used in BurgiCasino) */
+		luck?: boolean;
 	};
 	let result = $state<Result | null>(null);
 	/** the card gamble over the result screen is open (MadnessGamble) */
@@ -466,6 +488,8 @@
 		saved = { ...saved, op, gun: start, ...(sim ? {} : { level: id }) };
 		writeSaved(saved);
 		game = new Mayhem(id, start, skills, Date.now(), armory[start] ? kitStats(start, armory[start].eq) : null);
+		bankedKills = 0;
+		runKills0 = kills;
 		game.shortHop = settings.shortHop;
 		game.pace = PACE[settings.speed];
 		game.brawlOn = settings.brawl.on;
@@ -515,6 +539,7 @@
 			input.aimY = game.cam.y + mfy * VH;
 			game.step(dt, input);
 			for (const e of game.events) onEvent(e);
+			bankKills(game);
 		}
 		draw();
 		raf = requestAnimationFrame(frame);
@@ -529,6 +554,14 @@
 		hm = { n: performance.now(), x: mfx * 100, y: mfy * 100, kind };
 		clearTimeout(hmTimer);
 		hmTimer = window.setTimeout(() => (hm = null), kind === 'kill' ? 420 : 300);
+	}
+
+	/** kills are banked as they happen (like loot), so quitting mid-level keeps them; the Simulation room doesn't count */
+	function bankKills(g: Mayhem) {
+		const k = g.stats.kills;
+		if (g.level.sim || k <= bankedKills) return;
+		setCamp({ kills: kills + (k - bankedKills) });
+		bankedKills = k;
 	}
 
 	function onEvent(e: GameEvent) {
@@ -557,6 +590,8 @@
 		const rec: LevelRecord = { ...old, clear: 1 };
 		if (all) rec.all = 1;
 		if (clean) rec.clean = 1;
+		bankKills(g);
+		const paid = paidBits(id);
 		const bestTime = !old.best || time < old.best;
 		if (bestTime) rec.best = time;
 		const i = LEVELS.findIndex((l) => l.id === id);
@@ -589,7 +624,7 @@
 			heads: g.stats.heads,
 			acc: g.stats.shots ? Math.round((g.stats.hits / g.stats.shots) * 100) : 0,
 			combo: g.stats.bestCombo,
-			gained: pointsOf(rec) - pointsOf(old),
+			gained: pointsFromKills(kills) - pointsFromKills(runKills0),
 			gun,
 			cash: g.cash,
 			all,
@@ -597,8 +632,9 @@
 			bestTime: bestTime && !!old.best,
 			next: i >= 0 ? (LEVELS[i + 1]?.id ?? null) : null,
 			bonus: !!g.level.bonus,
-			burgers: levelPay(id, bitsOf(rec)) - levelPay(id, bitsOf(old)),
-			burgersLeft: levelMax(id) - levelPay(id, bitsOf(rec))
+			burgers: levelPay(id, paid | bitsOf(rec)) - levelPay(id, paid),
+			burgersLeft: levelMax(id) - levelPay(id, paid | bitsOf(rec)),
+			luck: backpack.drop(difficultyOf(id), all)
 		};
 		setCamp({ done: { ...done, [id]: rec }, armory: nextArmory });
 		squad.syncMadness({ ...done, [id]: rec });
@@ -968,7 +1004,7 @@
 			<p class="mh-kicker font-head">{M.kicker(LEVELS.length)}</p>
 			<h2 id="mh-h" class="mh-logo font-head" aria-label={M.title}><span>ABSCARS</span><b>MADNESS</b></h2>
 		</div>
-		<p class="mh-best num">{M.progress(cleared, LEVELS.length, earned, maxPoints)} · <span class="mh-wallet" title={M.cash.label}>{M.cash.amount(wallet)}</span></p>
+		<p class="mh-best num">{M.progress(cleared, LEVELS.length, kills, earned)} · <span class="mh-wallet" title={M.cash.label}>{M.cash.amount(wallet)}</span></p>
 		{#if onclose}<button type="button" class="mh-close" onclick={onclose} aria-label={M.close}>✕ <span>{M.close}</span></button>{/if}
 	</header>
 
@@ -1154,6 +1190,7 @@
 					{:else if result.burgers > 0 && squad.me}
 						<button type="button" class="mh-btn mh-gamble-btn font-head" onclick={() => (gambling = true)}>🃏 {M.done.gambleOffer(fmt(result.burgers))}</button>
 					{/if}
+					{#if result.luck}<p class="mh-luck font-head">{t.casino.luck.found}</p>{/if}
 					<p class="mh-burgers-left">{result.burgersLeft > 0 ? M.done.burgersLeft(fmt(result.burgersLeft)) : M.done.burgersAll}</p>
 					{#if result.gun?.fresh}<p class="mh-armgain new">{M.done.newGun(result.gun.name)}</p>
 					{:else if result.gun?.up}<p class="mh-armgain new">{M.done.rankUp(result.gun.name, result.gun.rank)}</p>{/if}
@@ -1268,8 +1305,8 @@
 								<i class:on={!!r?.clear} title={M.star.clear}>★</i><i class:on={!!r?.clear} title={M.star.clear}>★</i><i class:on={!!r?.all} title={M.star.all}>☠</i><i class:on={!!r?.clean} title={M.star.clean}>♥</i>
 								{#if r?.best}<em class="num">{fmtTime(r.best)}</em>{/if}
 							</span>
-							<span class="mh-lv-pay" data-diff={difficultyOf(l.id)} aria-label={M.payLabel(M.diff[difficultyOf(l.id)], fmt(levelPay(l.id, bitsOf(r))), fmt(levelMax(l.id)))}>
-								<b>{M.diff[difficultyOf(l.id)]}</b><span class="num" aria-hidden="true">{M.pay(short(levelPay(l.id, bitsOf(r))), short(levelMax(l.id)))}</span>
+							<span class="mh-lv-pay" data-diff={difficultyOf(l.id)} aria-label={M.payLabel(M.diff[difficultyOf(l.id)], fmt(levelPay(l.id, paidBits(l.id))), fmt(levelMax(l.id)))}>
+								<b>{M.diff[difficultyOf(l.id)]}</b><span class="num" aria-hidden="true">{M.pay(short(levelPay(l.id, paidBits(l.id))), short(levelMax(l.id)))}</span>
 							</span>
 							{#if !open}<span class="mh-lv-lock" aria-hidden="true">🔒</span>{/if}
 						</button>
@@ -1292,8 +1329,8 @@
 								<i class:on={!!r?.clear} title={M.star.clear}>★</i><i class:on={!!r?.clear} title={M.star.clear}>★</i><i class:on={!!r?.all} title={M.star.all}>☠</i><i class:on={!!r?.clean} title={M.star.clean}>♥</i>
 								{#if r?.best}<em class="num">{fmtTime(r.best)}</em>{/if}
 							</span>
-							<span class="mh-lv-pay" data-diff={difficultyOf(l.id)} aria-label={M.payLabel(M.diff[difficultyOf(l.id)], fmt(levelPay(l.id, bitsOf(r))), fmt(levelMax(l.id)))}>
-								<b>{M.diff[difficultyOf(l.id)]}</b><span class="num" aria-hidden="true">{M.pay(short(levelPay(l.id, bitsOf(r))), short(levelMax(l.id)))}</span>
+							<span class="mh-lv-pay" data-diff={difficultyOf(l.id)} aria-label={M.payLabel(M.diff[difficultyOf(l.id)], fmt(levelPay(l.id, paidBits(l.id))), fmt(levelMax(l.id)))}>
+								<b>{M.diff[difficultyOf(l.id)]}</b><span class="num" aria-hidden="true">{M.pay(short(levelPay(l.id, paidBits(l.id))), short(levelMax(l.id)))}</span>
 							</span>
 							{#if !open}<span class="mh-lv-lock" aria-hidden="true">🔒</span>{/if}
 						</button>
@@ -1307,7 +1344,7 @@
 				<p class="mh-note">{M.hq.deployNote}</p>
 			{:else if station === 'skills'}
 				<div class="mh-skillhead">
-					<p><b class="num">{free}</b> {M.skillPoints(free)} · {M.earned(earned, maxPoints)} · {M.unlocked(skills.length, SKILLS.length)}</p>
+					<p><b class="num">{free}</b> {M.skillPoints(free)} · {M.earned(kills, earned, killsToNext(kills), KILLS_PER_POINT)} · {M.unlocked(skills.length, SKILLS.length)}</p>
 					{#if skills.length}<button type="button" class="mh-btn sm" onclick={() => setCamp({ skills: [] })}>{M.refund}</button>{/if}
 				</div>
 				<div class="mh-tree">
@@ -2515,8 +2552,10 @@
 		border: 0;
 		position: relative;
 	}
+	/* the base / menu grows with the screen (user asked 2026-11-29: in full screen it was a small box in the middle):
+	   as wide as fits a 16:9 picture under the header, never smaller than before */
 	.mh-head {
-		max-width: 1100px;
+		max-width: max(1100px, calc((100dvh - 110px) * 16 / 9));
 		margin-inline: auto;
 	}
 	.mh-close {
@@ -2533,7 +2572,7 @@
 		border-color: var(--mh-red);
 	}
 	.mh-shell {
-		max-width: 1100px;
+		max-width: max(1100px, calc((100dvh - 110px) * 16 / 9));
 		margin-inline: auto;
 	}
 	/* while playing: only the game, as big as the screen allows */
@@ -2805,6 +2844,13 @@
 		font-weight: 800;
 		color: #ffd23a;
 		text-shadow: 0 0 14px rgba(255, 210, 58, 0.55);
+	}
+	.mh-luck {
+		margin: 2px 0 4px;
+		font-size: 14px;
+		font-weight: 800;
+		color: #8dff9e;
+		text-shadow: 0 0 10px rgb(90 255 120 / 0.55);
 	}
 	.mh-burgers-left {
 		margin: 0 0 4px;

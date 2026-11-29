@@ -68,6 +68,8 @@ const DASH_T = 0.18;
 /** ▼ pressed at this share of the run speed or faster (on solid ground) = a slide, not a crouch */
 const SLIDE_FROM = 0.7;
 export const SPRINT = 1.45;
+/** seconds between the two taps of a double-tap sprint */
+export const TAP_SPRINT = 0.28;
 export const CROUCH = 0.45;
 export const SLIDE_T = 0.55;
 const SLIDE_COOL = 0.4;
@@ -135,7 +137,18 @@ const PRONE_T = 0.45;
 export const DIVE_SLOW = 0.4;
 const DIVE_LEAN = 1.45;
 const SLIDE_LEAN = -0.55;
-const SPRINT_LEAN = 0.16;
+/** sprinting leans the body forward (more right after the kick-off, a bit less in the air) */
+const SPRINT_LEAN = 0.26;
+/**
+ * Sprint kick-off (2026-11-29, the user: "han hoppar igång framåt och lutar sig lite framåt … lite dust cloud under
+ * hans fötter"): starting a sprint from the ground is a small forward hop with a burst of speed and a dust puff,
+ * the body tips extra far for `KICK_T`; not again until the sprint has been off for `KICK_GAP` (a dash mid-sprint
+ * doesn't kick twice).
+ */
+export const KICK_T = 0.3;
+export const KICK_VY = 210;
+export const KICK_GAP = 0.45;
+const KICK_LEAN = 0.24;
 /** lying flat: how far the body sinks so it rests on the floor */
 const PRONE_DROP = 34;
 /** what the popup shouts when a dive lands on someone (wrestling moves, plain words) */
@@ -250,6 +263,8 @@ export interface Fighter {
 	/** standing, crouching or sliding (the player only) */
 	stance: Stance;
 	sprint: boolean;
+	/** a sprint's kick-off: seconds left of the extra lean (the player only) */
+	kick?: number;
 	slideT: number;
 	slideCool: number;
 	slideDir: 1 | -1;
@@ -283,7 +298,8 @@ export function bodyOf(f: Fighter): { drop: number; lean: number } {
 		case 'prone':
 			return { drop: PRONE_DROP, lean: f.diveDir * f.facing * DIVE_LEAN };
 		default:
-			return { drop: 0, lean: f.sprint && f.onGround ? SPRINT_LEAN : 0 };
+			if (!f.sprint) return { drop: 0, lean: 0 };
+			return { drop: 0, lean: (f.onGround ? SPRINT_LEAN : SPRINT_LEAN * 0.7) + KICK_LEAN * Math.max(0, f.kick ?? 0) / KICK_T };
 	}
 }
 
@@ -740,6 +756,12 @@ export class Mayhem {
 	pace = 1;
 	#wasHeld = false;
 	#want = 0;
+	/** double-tap sprint (2026-11-29): the last tapped direction, how long a second tap still counts, and the run it started */
+	#tapDir = 0;
+	#tapT = 0;
+	#tapRun = 0;
+	/** seconds since the player last sprinted (a new kick-off needs KICK_GAP) */
+	#sinceSprint = 99;
 	/** the enemy you're in a Madness Brawl with (the page shows the fight; the level waits) */
 	brawl: Fighter | null = null;
 	#brawlCool = 0;
@@ -1435,6 +1457,20 @@ export class Mayhem {
 		const want = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
 		this.#held = inp.jump;
 		this.#want = want;
+		// double-tap a direction and keep holding it = sprint (the user, 2026-11-29); jumps, dashes and slides
+		// don't end it, letting go / turning / running out of stamina does (then it takes a new double-tap)
+		this.#tapT -= dt;
+		const tap = press('right') && !inp.left ? 1 : press('left') && !inp.right ? -1 : 0;
+		if (tap) {
+			if (tap === this.#tapDir && this.#tapT > 0) {
+				this.#tapRun = tap;
+				this.#tapT = 0;
+			} else {
+				this.#tapDir = tap;
+				this.#tapT = TAP_SPRINT;
+			}
+		}
+		if (want !== this.#tapRun || this.winded) this.#tapRun = 0;
 		p.dashCool -= dt;
 		p.safeT -= dt;
 		p.quiet += dt;
@@ -1485,7 +1521,7 @@ export class Mayhem {
 			!wasDiving &&
 			!this.winded &&
 			this.stamina > 0 &&
-			inp.sprint &&
+			(inp.sprint || this.#tapRun !== 0) &&
 			!inp.fire &&
 			want !== 0 &&
 			!sliding &&
@@ -1508,6 +1544,19 @@ export class Mayhem {
 		}
 		if (this.winded && this.stamina >= STAM.winded) this.winded = false;
 		if (wasSprint && !p.sprint) p.ready = READY_T;
+		// the kick-off: a small forward hop, a burst of speed and a dust puff; then dust at the feet while it lasts
+		p.kick = Math.max(0, (p.kick ?? 0) - dt);
+		if (p.sprint) {
+			if (!wasSprint && p.onGround && this.#sinceSprint >= KICK_GAP) {
+				p.kick = KICK_T;
+				p.vx = want * Math.max(Math.abs(p.vx), speed * SPRINT * 1.12);
+				p.vy = -KICK_VY;
+				p.onGround = false;
+				for (let i = 0; i < 16; i++) this.parts.push({ x: p.x - want * this.r() * 16, y: p.y - 2, vx: -want * (40 + this.r() * 170) + (this.r() - 0.5) * 60, vy: -15 - this.r() * 90, life: 0.65, max: 0.65, kind: 'smoke', r: 5 + this.r() * 5 });
+			} else if (p.onGround && this.r() < 0.6)
+				this.parts.push({ x: p.x - want * (4 + this.r() * 8), y: p.y - 1, vx: -want * (30 + this.r() * 70), vy: -10 - this.r() * 45, life: 0.45, max: 0.45, kind: 'smoke', r: 3.5 + this.r() * 3 });
+			this.#sinceSprint = 0;
+		} else this.#sinceSprint += dt;
 		if (!wasDiving && press('dive') && p.stun <= 0 && p.dashT <= 0 && (p.onGround || p.coyote > 0) && this.#spend(STAM.dive)) {
 			const dir = (want || p.facing) as 1 | -1;
 			p.stance = 'dive';
@@ -3052,7 +3101,7 @@ export class Mayhem {
 		const p = this.player;
 		if (this.carry) this.#dropBody(false);
 		this.holkOn = false;
-		Object.assign(p, { vx: 0, sprint: false, slideT: 0, dashT: 0, stance: 'stand' as const });
+		Object.assign(p, { vx: 0, sprint: false, kick: 0, slideT: 0, dashT: 0, stance: 'stand' as const });
 		this.special = { kind, phase: 'arrive', t: 0, carX: Math.min(p.x - 60, this.cam.x - 90), run: null };
 		this.events.push({ t: 'special', k: kind });
 		this.popups.push({ x: 0, y: 0, text: 'GET IN!', t: 0, tone: 'madness', screen: true });

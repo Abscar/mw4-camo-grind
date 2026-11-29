@@ -76,6 +76,7 @@ import { cleanClasses, mergeClasses, withClass, withoutClass, type ClassList, ty
 import { withBan, BAN_OWNER, KD_LIMIT } from './squad-bans.ts';
 import { cleanCasino, cleanOnline, count420, countDay, mergeCasino, mergeOnline, seedOnline, withGame, HOUSE_OP, type CasinoLedger, type OnlineDays } from './squad-casino.ts';
 import { toast } from './toast.svelte.ts';
+import { backpack } from './tokens.svelte.ts';
 import {
 	adOf,
 	buy as shopBuy,
@@ -1197,6 +1198,15 @@ class Squad {
 	 */
 	recordGame(net: number, event?: string, opts: { sameGame?: boolean } = {}): void {
 		if (!this.me) return;
+		// a Lucky Coin from Abscars Madness (tokens.ts): each new round uses one lucky round, a win pays twice.
+		// The extra is booked with the win; CasinoSection holds it back from the balance until the win shows.
+		if (!opts.sameGame) {
+			const extra = backpack.round(net);
+			if (extra > 0) {
+				net += extra;
+				if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('mw4:luck', { detail: { extra, left: backpack.luckLeft } }));
+			}
+		}
 		// sameGame: burgers that belong to a game already booked (Book Of Skedd's gamble), not a new game
 		this.casino = withGame(this.casino, this.#device, net, Math.round(this.serverNow()), opts.sameGame ? 0 : 1);
 		writeJson(CASINO_KEY, this.casino);

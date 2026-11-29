@@ -56,6 +56,8 @@
 	import SkeddwoodLogo from './SkeddwoodLogo.svelte';
 	import CasinoRig from './CasinoRig.svelte';
 	import CasinoKarmaLuck from './CasinoKarmaLuck.svelte';
+	import CasinoLuck from './CasinoLuck.svelte';
+	import { toast } from '#lib/toast.svelte.ts';
 	import { karmaCounts } from '#lib/casino-rig.ts';
 	import CasinoLoans from './CasinoLoans.svelte';
 	import CasinoDonate from './CasinoDonate.svelte';
@@ -104,7 +106,30 @@
 	/** The part of your casino result that's booked but not shown yet (the leaderboard waits for it). */
 	let pending = $state(0);
 	const balance = $derived(squad.myBank?.balance ?? 0);
-	const shown = $derived(Math.max(0, balance - hidden));
+	/** A Lucky Coin's extra burgers (tokens.ts, booked with the win in squad.recordGame): held back like the win
+	 *  itself, then shown with a toast once the game has shown its win (hidden back to 0). */
+	let luckHeld = $state(0);
+	let luckLeft = 0;
+	$effect(() => {
+		const on = (e: Event) => {
+			const d = (e as CustomEvent<{ extra: number; left: number }>).detail;
+			luckHeld += d.extra;
+			luckLeft = d.left;
+		};
+		window.addEventListener('mw4:luck', on);
+		return () => window.removeEventListener('mw4:luck', on);
+	});
+	$effect(() => {
+		if (luckHeld <= 0 || hidden > 0) return;
+		const id = setTimeout(() => {
+			if (hidden > 0) return;
+			toast.show(c.luck.paid(luckHeld, luckLeft), undefined, 5000);
+			luckHeld = 0;
+		}, 350);
+		return () => clearTimeout(id);
+	});
+	const playBalance = $derived(Math.max(0, balance - luckHeld));
+	const shown = $derived(Math.max(0, playBalance - hidden));
 	const days = $derived(squad.online?.n ?? 0);
 
 	/** The house (Abscar) and what the others have lost to it so far. */
@@ -132,7 +157,7 @@
 		squad.entries
 			.map((e) => {
 				const tally = casinoSince(e.id, e.member.casino, squad.doc?.zero);
-				return { e, ...tally, net: e.mine ? tally.net - pending : tally.net };
+				return { e, ...tally, net: e.mine ? tally.net - pending - luckHeld : tally.net };
 			})
 			.filter((x) => x.games > 0)
 			.sort((a, b) => b.net - a.net || a.e.member.name.localeCompare(b.e.member.name))
@@ -223,6 +248,9 @@
 				<CasinoKarmaLuck onGive={game === 'donate' ? undefined : () => pick('donate')} />
 			{/if}
 
+			<!-- Lucky Coins from Abscars Madness: double wins for ten rounds (tokens.ts) -->
+			{#if !UTIL.includes(game)}<CasinoLuck />{/if}
+
 			<!-- not playing alone: the others at their machines beside yours (a row above it on narrower screens) -->
 			{#if isSlot(game)}<SlotNeighbors {game} side="row" games={lobbyGames} />{/if}
 			<div class="stage" class:flank={isSlot(game)}>
@@ -230,23 +258,23 @@
 			<div class="stage-mid">
 			{#key game}
 				{#if game === 'slots'}
-					<CasinoSlots {balance} bind:hidden bind:pending />
+					<CasinoSlots balance={playBalance} bind:hidden bind:pending />
 				{:else if game === 'fortune2'}
-					<CasinoFortune2 {balance} bind:hidden bind:pending />
+					<CasinoFortune2 balance={playBalance} bind:hidden bind:pending />
 				{:else if game === 'book'}
-					<CasinoBook {balance} bind:hidden bind:pending />
+					<CasinoBook balance={playBalance} bind:hidden bind:pending />
 				{:else if game === 'kushburst'}
-					<CasinoKushburst {balance} bind:hidden bind:pending />
+					<CasinoKushburst balance={playBalance} bind:hidden bind:pending />
 				{:else if game === 'stash'}
-					<CasinoStash {balance} bind:hidden bind:pending />
+					<CasinoStash balance={playBalance} bind:hidden bind:pending />
 				{:else if game === 'skeddwood'}
-					<CasinoSkeddwood {balance} bind:hidden bind:pending />
+					<CasinoSkeddwood balance={playBalance} bind:hidden bind:pending />
 				{:else if game === 'cases'}
-					<CasinoCases {balance} bind:hidden bind:pending />
+					<CasinoCases balance={playBalance} bind:hidden bind:pending />
 				{:else if game === 'roulette'}
-					<CasinoRoulette {balance} bind:hidden bind:pending />
+					<CasinoRoulette balance={playBalance} bind:hidden bind:pending />
 				{:else if game === 'blackjack'}
-					<CasinoBlackjack {balance} bind:hidden />
+					<CasinoBlackjack balance={playBalance} bind:hidden />
 				{:else if game === 'admin'}
 					<CasinoRig />
 				{:else if game === 'hideout'}

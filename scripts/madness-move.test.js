@@ -57,6 +57,67 @@ test('sprint: faster on the ground, gun down, no shots / knives / grenades until
 	assert.equal(b.player.held.ammo, ammo - 1, 'a fresh click once the gun is up fires');
 });
 
+test('double-tap sprint: tap a direction twice and hold it; jumps keep it, letting go / turning / a slow second tap don\'t start it', () => {
+	const g = empty();
+	put(g, 100);
+	g.step(1 / 60, right);
+	run(g, 0.1, idle);
+	run(g, 0.3, right);
+	assert.ok(g.player.sprint, 'double-tap + hold = sprint');
+	// a jump while holding keeps it going after landing
+	g.step(1 / 60, { ...right, jump: true });
+	run(g, 1.2, right);
+	assert.ok(g.player.sprint, 'still sprinting after the jump');
+	// letting go ends it; holding again without a double-tap is a normal run
+	run(g, 0.4, idle);
+	run(g, 0.3, right);
+	assert.equal(g.player.sprint, false, 'a single press after letting go is a run');
+	// too slow between the taps = no sprint
+	const s = empty();
+	put(s, 100);
+	s.step(1 / 60, right);
+	run(s, 0.5, idle);
+	run(s, 0.3, right);
+	assert.equal(s.player.sprint, false, 'slow taps');
+	// the other direction's second tap doesn't count
+	const t = empty();
+	put(t, 300);
+	t.step(1 / 60, right);
+	run(t, 0.1, idle);
+	run(t, 0.3, { ...idle, left: true, aimX: 0 });
+	assert.equal(t.player.sprint, false, 'right then left');
+	// running dry ends it: winded, and it takes a fresh double-tap later
+	const w = empty();
+	put(w, 100);
+	w.step(1 / 60, right);
+	run(w, 0.1, idle);
+	run(w, 0.3, right);
+	w.stamina = 0.1;
+	run(w, 0.2, right);
+	assert.equal(w.player.sprint, false, 'winded');
+	assert.ok(w.winded);
+});
+
+test('sprint kick-off: a small forward hop, extra lean and dust; a dash mid-sprint does not kick again', () => {
+	const g = empty();
+	put(g, 100);
+	run(g, 0.3, right);
+	const parts = g.parts.length;
+	g.step(1 / 60, sprintRight);
+	assert.equal(g.player.onGround, false, 'hops');
+	assert.ok(g.player.vy < 0);
+	assert.ok(g.parts.length >= parts + 8, 'dust puff');
+	const kickLean = bodyOf(g.player).lean;
+	run(g, 0.6, sprintRight);
+	assert.ok(g.player.onGround && g.player.sprint, 'lands still sprinting');
+	const runLean = bodyOf(g.player).lean;
+	assert.ok(kickLean > runLean && runLean > 0.2, `lean ${kickLean} → ${runLean}`);
+	// a dash mid-sprint, then the sprint comes back without a second hop
+	g.step(1 / 60, { ...sprintRight, dash: true });
+	run(g, 0.4, sprintRight);
+	assert.equal(g.player.kick, 0, 'no second kick');
+});
+
 test('slide: ▼ while sprinting = a low, fast slide under chest-high bullets; jump out of it for a hop', () => {
 	const g = empty();
 	put(g, 100);

@@ -14,7 +14,7 @@ export const ACTIONS: { a: Action; name: string }[] = [
 	{ a: 'jump', name: 'Jump' },
 	{ a: 'down', name: 'Crouch (hold) · drop down · ground slam' },
 	{ a: 'slide', name: 'Slide (S while running slides too)' },
-	{ a: 'sprint', name: 'Sprint (hold)' },
+	{ a: 'sprint', name: 'Sprint (hold) · or double-tap a direction and hold it' },
 	{ a: 'dive', name: 'Dive (slow motion) · into an enemy = takedown' },
 	{ a: 'dash', name: 'Dash' },
 	{ a: 'pick', name: 'Pick up · grab body · use' },

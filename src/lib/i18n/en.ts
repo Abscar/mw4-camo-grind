@@ -1957,6 +1957,21 @@ export const en = {
 				`1 ❤️ for every 1,000 🍔 you give, +10 ❤️ for each cause you give 1,000 🍔 or more. Each step adds +${perStep} on all the slot machines (not roulette or blackjack), up to +${max}. Spending hearts in KarmaShop never lowers it.`,
 			give: 'Give burgers'
 		},
+		/** Lucky Coins found in Abscars Madness (2026-11-29, the user: "a double luck coin for the Casino"; tokens.ts). */
+		luck: {
+			heading: 'Lucky Coin',
+			have: (n: number) => `${n} in your backpack`,
+			none: 'Clear levels in Abscars Madness to find Lucky Coins: the harder the level, the better the odds.',
+			idle: (rounds: number) => `Use one and your next ${rounds} rounds pay double whenever you win more than you bet.`,
+			on: (left: number) => `Active: your next ${left} round${left === 1 ? '' : 's'} pay double when you win more than you bet.`,
+			use: 'Use coin',
+			howLabel: 'How it works',
+			used: (rounds: number) => `🍀 Lucky Coin on: ${rounds} lucky rounds`,
+			paid: (extra: number, left: number) => `🍀 Lucky Coin: +${extra.toLocaleString('en-US')} 🍔 extra${left ? ` · ${left} left` : ' · that was the last one'}`,
+			how: (rounds: number, cap: number) =>
+				`Every round uses one of the ${rounds}, win or lose (slots, roulette, blackjack, cases). A round you come out ahead on pays its win once more, up to ${cap.toLocaleString('en-US')} 🍔 extra. Coins stay on this device.`,
+			found: 'You found a Lucky Coin! 🍀 Use it in BurgiCasino for double wins.'
+		},
 		board: {
 			heading: 'Casino leaderboard',
 			none: 'Nobody has played yet.',
