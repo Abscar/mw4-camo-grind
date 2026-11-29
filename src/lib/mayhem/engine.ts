@@ -113,7 +113,7 @@ export const SPECIALS: readonly SpecialKind[] = ['car', 'showdown'];
  * screen goes sepia, every enemy you can see on screen gets a target that fills while you hold still; click and you
  * fan the hammer, one shot each, every shot as hard as its target has filled. Fires by itself after `aim` seconds.
  */
-export const SHOWDOWN = { aim: 5, rate: 260, max: 2400, gap: 0.13, after: 0.8, targets: 8 } as const;
+export const SHOWDOWN = { aim: 6, rate: 260, max: 2400, gap: 0.13, after: 0.8, targets: 8, line: 1.8 } as const;
 /**
  * seconds between the bar filling and the special starting: a full-screen title card (2026-11-29, the user: "en liten
  * kul snabb title screen … Madness bar full … let's fucking go … bilen kommer över hela skärmen"). The world holds
@@ -3155,7 +3155,6 @@ export class Mayhem {
 		this.events.push({ t: 'special', k: kind });
 		if (kind === 'showdown') {
 			this.special = { kind, phase: 'aim', t: 0, carX: 0, run: null, targets: [], fired: 0, fireT: 0, shots: [], ready: false };
-			this.popups.push({ x: 0, y: 0, text: 'SHOWDOWN', t: 0, tone: 'madness', screen: true });
 			return;
 		}
 		this.special = { kind, phase: 'arrive', t: 0, carX: Math.min(p.x - 60, this.cam.x - 90), run: null };
@@ -3217,9 +3216,9 @@ export class Mayhem {
 				p.aim = Math.atan2(ty - sh.y, e.x - sh.x);
 				p.facing = e.x < p.x ? -1 : 1;
 				p.recoil = 1;
-				const m = this.muzzle(p);
+				// first person: the shot comes from the gun at the bottom of the screen (showdownArt.ts FP_GUN)
+				const m = { x: this.cam.x + VW * 0.6, y: this.cam.y + VH * 0.78 };
 				s.shots!.push({ x0: m.x, y0: m.y, x1: e.x, y1: ty, t: 0 });
-				this.parts.push({ x: m.x, y: m.y, vx: 0, vy: 0, life: 0.08, max: 0.08, kind: 'flash', r: 7 });
 				this.events.push({ t: 'shot', kind: 'pistol', mine: true });
 				this.shake = Math.max(this.shake, 5);
 				this.stats.shots++;

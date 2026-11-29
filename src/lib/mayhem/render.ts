@@ -1672,7 +1672,8 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	for (const e of g.enemies) danceAround(c, e, g.t, () => drawEnemy(c, e, g.t));
 	for (const e of g.enemies) if (e.burn && inView(e.x - 30, e.x + 30)) onFire(c, e, g.t);
 	if (g.special?.kind === 'car') drawArrivingCar(c, g.special.carX, g.player.y, g.special.t, g.special.t < CAR_ARRIVE);
-	if (g.player.hp > 0 && !g.inCar) drawPlayer(c, g.player, v.op, g.t, v.gun ?? null, g.windup >= 0 ? Math.max(0.05, g.windK()) : 0);
+	// the Showdown is seen in first person (2026-11-29, the user): no figure of you, a gun at the bottom of the screen instead
+	if (g.player.hp > 0 && !g.inCar && g.special?.kind !== 'showdown') drawPlayer(c, g.player, v.op, g.t, v.gun ?? null, g.windup >= 0 ? Math.max(0.05, g.windK()) : 0);
 	drawMeleeFx(c, g, g.t);
 	// a secret gun lying on the floor twinkles now and then
 	for (const k of g.pickups) if (k.gun && perkOf(k.gun.id) && inView(k.x - 20, k.x + 20)) twinkle(c, k.x + 10, k.y - 14, g.t + k.uid * 0.37);

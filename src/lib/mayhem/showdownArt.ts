@@ -141,20 +141,31 @@ export function drawShowdownScreen(c: Ctx, g: Mayhem, vw: number, vh: number) {
 	c.fillStyle = '#000';
 	c.fillRect(0, 0, vw, bar);
 	c.fillRect(0, vh - bar, vw, bar);
+	drawFpGun(c, g, s, vw, vh);
 	if (aim) {
-		const pulse = 1 + Math.sin(s.t * 10) * 0.05;
-		c.save();
-		c.translate(vw / 2, bar + 26);
-		c.scale(pulse, pulse);
-		c.font = '900 30px Bahnschrift, Arial Black, sans-serif';
-		c.textAlign = 'center';
-		c.textBaseline = 'middle';
-		c.lineWidth = 6;
-		c.strokeStyle = '#2a1404';
-		c.strokeText('DRAW!', 0, 0);
-		c.fillStyle = '#ffd23a';
-		c.fillText('DRAW!', 0, 0);
-		c.restore();
+		// the opening line (2026-11-29, the user: "skriv I'm high.... noon..?"), then DRAW!
+		const word = (txt: string, x: number, y: number, size: number, fill: string, k = 1) => {
+			c.save();
+			c.translate(x, y);
+			c.scale(k, k);
+			c.font = `900 ${size}px Bahnschrift, Arial Black, sans-serif`;
+			c.textAlign = 'center';
+			c.textBaseline = 'middle';
+			c.lineWidth = 6;
+			c.strokeStyle = '#2a1404';
+			c.strokeText(txt, 0, 0);
+			c.fillStyle = fill;
+			c.fillText(txt, 0, 0);
+			c.restore();
+		};
+		if (s.t < SHOWDOWN.line) {
+			const a = Math.min(1, s.t / 0.2);
+			c.save();
+			c.globalAlpha = fade * a * Math.min(1, (SHOWDOWN.line - s.t) / 0.2);
+			word("I'M HIGH…", vw / 2 - (s.t >= 0.85 ? 46 : 0), bar + 30, 28, '#fff3d8');
+			if (s.t >= 0.85) word('…NOON?', vw / 2 + 88, bar + 30, 28, '#ffd23a', 1 + Math.max(0, 0.25 - (s.t - 0.85)) * 2);
+			c.restore();
+		} else word('DRAW!', vw / 2, bar + 26, 30, '#ffd23a', 1 + Math.sin(s.t * 10) * 0.05);
 		const n = s.targets?.length ?? 0;
 		c.font = '800 10px Bahnschrift, Arial Black, sans-serif';
 		c.textAlign = 'center';
@@ -170,6 +181,63 @@ export function drawShowdownScreen(c: Ctx, g: Mayhem, vw: number, vh: number) {
 		c.beginPath();
 		c.arc(vw / 2 - 80 + 160 * left, vh - bar + 8.5, 2.5 + Math.random() * 1.5, 0, Math.PI * 2);
 		c.fill();
+	}
+	c.restore();
+}
+
+/**
+ * First person (2026-11-29, the user: "showdown-duellen är i first person … delita min gubbe … man kan inte röra sig"):
+ * your gloved hand and the six-shooter at the bottom of the screen, turning to whoever it's on and kicking up on
+ * every shot. The engine's tracers start at its muzzle (cam + 0.6 vw, 0.78 vh).
+ */
+function drawFpGun(c: Ctx, g: Mayhem, s: NonNullable<Mayhem['special']>, vw: number, vh: number) {
+	const list = s.targets ?? [];
+	const idx = s.phase === 'fire' ? Math.max(0, Math.min(list.length - 1, (s.fired ?? 1) - 1)) : 0;
+	const e = list[idx] ? g.enemies.find((x) => x.uid === list[idx].uid) ?? null : null;
+	const px = vw * 0.68, py = vh * 0.98;
+	const tx = e ? e.x - g.cam.x : vw * 0.5;
+	const ty = e ? e.y - 72 * e.scale - g.cam.y : vh * 0.45;
+	const last = (s.shots ?? []).reduce((m, x) => Math.min(m, x.t), 1);
+	const kick = last < 0.12 ? 1 - last / 0.12 : 0;
+	let ang = Math.atan2(ty - py, tx - px);
+	const left = Math.abs(ang) > Math.PI / 2;
+	ang -= (left ? -1 : 1) * kick * 0.45;
+	c.save();
+	c.translate(px - Math.cos(ang) * kick * 10, py - Math.sin(ang) * kick * 10);
+	c.rotate(ang);
+	if (left) c.scale(1, -1);
+	// the sleeve and the glove
+	c.fillStyle = '#26282c';
+	c.fillRect(-90, -16, 80, 32);
+	c.fillStyle = '#3a3d42';
+	c.fillRect(-90, -16, 80, 5);
+	c.fillStyle = '#1a1a1c';
+	c.beginPath();
+	c.ellipse(-4, 0, 18, 15, 0, 0, Math.PI * 2);
+	c.fill();
+	// the gun: drawRevolver's grip sits at its origin with the muzzle along +x, so stand it in the hand
+	c.save();
+	c.translate(4, 12);
+	c.scale(1.5, 1.5);
+	drawRevolver(c);
+	c.restore();
+	// thumb over the grip
+	c.fillStyle = '#1a1a1c';
+	c.beginPath();
+	c.ellipse(4, -8, 10, 6, -0.4, 0, Math.PI * 2);
+	c.fill();
+	// muzzle flash
+	if (kick > 0.4) {
+		c.save();
+		c.globalCompositeOperation = 'lighter';
+		const mx = 4 + 46 * 1.5, my = 12 - 20.5 * 1.5;
+		const fl = c.createRadialGradient(mx, my, 0, mx, my, 34);
+		fl.addColorStop(0, 'rgba(255,250,210,0.95)');
+		fl.addColorStop(0.4, 'rgba(255,180,60,0.6)');
+		fl.addColorStop(1, 'rgba(255,120,30,0)');
+		c.fillStyle = fl;
+		c.fillRect(mx - 34, my - 34, 68, 68);
+		c.restore();
 	}
 	c.restore();
 }
