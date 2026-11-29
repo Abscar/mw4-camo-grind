@@ -9,6 +9,7 @@
 -->
 <script lang="ts">
 	import { CARD_SKINS, cardSkin } from '#lib/cardSkin.svelte.ts';
+	import { TV_SIZES, tvSize } from '#lib/tvSize.svelte.ts';
 	import { hidden } from '#lib/hidden.svelte.ts';
 	import { t } from '#lib/i18n/en.ts';
 	import { motion } from '#lib/motion.svelte.ts';
@@ -22,6 +23,7 @@
 	$effect(() => sound.load());
 	$effect(() => motion.load());
 	$effect(() => cardSkin.load());
+	$effect(() => tvSize.load());
 	// Battery saver turned itself on (low battery, Data Saver, reduced motion): say so once
 	$effect(() => {
 		if (motion.auto) toast.show(t.saver.auto[motion.auto], undefined, 9000);
@@ -202,6 +204,30 @@
 				</button>
 			{/each}
 		</div></div>
+		<!-- the TV's size on PC (tvSize.svelte.ts; Abscar only, the TV only grows from 1140 px) -->
+		<div class="abscar-only tv-size-menu"><div class="grid gap-1" role="group" aria-labelledby="{menuId}-tv">
+			<hr class="mx-1 my-0.5 border-line" />
+			<p id="{menuId}-tv" class="font-head px-3 pt-0.5 text-[10.5px] font-bold tracking-[0.12em] text-muted uppercase">
+				{t.tvSize.heading}
+			</p>
+			<div class="grid grid-cols-4 gap-1 px-1">
+				{#each TV_SIZES as size, i (size)}
+					{@const on = tvSize.current === size}
+					<button
+						type="button"
+						class="tv-size-btn font-head flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-[calc(var(--t-radius)+2px)] text-[11px] font-semibold transition-colors {on
+							? 'bg-accent text-on-accent'
+							: 'hover:bg-panel-2'}"
+						aria-pressed={on}
+						data-size={size}
+						onclick={() => tvSize.set(size)}
+					>
+						<span class="tv-size-ico" style:--s={0.45 + i * 0.18} aria-hidden="true"></span>
+						{t.tvSize.names[size]}
+					</button>
+				{/each}
+			</div>
+		</div></div>
 		<!-- the "What to show" list (HiddenBar, 2026-11-20): reachable here before anything is hidden -->
 		<hr class="mx-1 my-0.5 border-line" />
 		<button
@@ -246,6 +272,20 @@
 	/* Battery saver on: the battery turns green (the leaf + the word in the tooltip say it too) */
 	.saver-btn[aria-pressed='true'] {
 		color: var(--t-ok);
+	}
+	/* the TV size choice only matters on PC-wide screens */
+	@media (max-width: 1139px) {
+		.tv-size-menu {
+			display: none;
+		}
+	}
+	/* a little TV whose size grows per option */
+	.tv-size-ico {
+		display: block;
+		width: calc(22px * var(--s));
+		height: calc(16px * var(--s));
+		border: 2px solid currentColor;
+		border-radius: 3px;
 	}
 	/* small previews of the four weapon-card looks */
 	.card-swatch {

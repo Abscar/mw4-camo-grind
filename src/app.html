@@ -35,6 +35,11 @@
 					var card = localStorage.getItem('mw4-camo-grind:card');
 					if (card === 'ghillie' || card === 't800' || card === 'crate') html.setAttribute('data-card', card);
 				} catch (e) {}
+				// the TV's size on PC (src/lib/tvSize.svelte.ts)
+				try {
+					var tv = localStorage.getItem('mw4-camo-grind:tv-size');
+					if (tv === 'small' || tv === 'medium' || tv === 'huge') html.setAttribute('data-tv', tv);
+				} catch (e) {}
 				// Battery saver (src/lib/motion.svelte.ts; the old pause button's "1" counts as on)
 				var saver = false;
 				try {

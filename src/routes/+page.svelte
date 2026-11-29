@@ -865,6 +865,43 @@
 			--tvz: 1.9;
 		}
 	}
+	/* the TV size each device picks in the theme menu (tvSize.svelte.ts, 2026-11-29): no data-tv = Large
+	   (the zooms above); Small = the TV's own size, Medium about halfway, Huge a step past Large */
+	@media (min-width: 1140px) {
+		:global([data-theme='blackout'][data-tv='small']) .hdr-tv {
+			--tvz: 1;
+		}
+		:global([data-theme='blackout'][data-tv='medium']) .hdr-tv {
+			--tvz: 1.1;
+		}
+		:global([data-theme='blackout'][data-tv='huge']) .hdr-tv {
+			--tvz: 1.35;
+		}
+	}
+	@media (min-width: 1240px) {
+		:global([data-theme='blackout'][data-tv='medium']) .hdr-tv {
+			--tvz: 1.2;
+		}
+		:global([data-theme='blackout'][data-tv='huge']) .hdr-tv {
+			--tvz: 1.6;
+		}
+	}
+	@media (min-width: 1400px) {
+		:global([data-theme='blackout'][data-tv='medium']) .hdr-tv {
+			--tvz: 1.35;
+		}
+		:global([data-theme='blackout'][data-tv='huge']) .hdr-tv {
+			--tvz: 1.95;
+		}
+	}
+	@media (min-width: 1700px) {
+		:global([data-theme='blackout'][data-tv='medium']) .hdr-tv {
+			--tvz: 1.5;
+		}
+		:global([data-theme='blackout'][data-tv='huge']) .hdr-tv {
+			--tvz: 2.25;
+		}
+	}
 	/* the hidden way into Holk Park: a faint golden holk at the very bottom, brighter on hover / focus */
 	.park-egg-row {
 		display: flex;

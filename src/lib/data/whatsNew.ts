@@ -23,6 +23,13 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'tv-size',
+		date: '2026-11-29',
+		kind: 'new',
+		title: 'Pick your TV size',
+		text: 'On a computer, the theme menu now lets you make the old TV Small, Medium, Large or Huge. Each device remembers its own pick.'
+	},
+	{
 		id: 'madness-gadgets',
 		date: '2026-11-29',
 		kind: 'new',

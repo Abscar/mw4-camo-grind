@@ -161,6 +161,11 @@ export const en = {
 			motion: 'Your device asks for less motion, so Battery saver turned itself on. Tap the battery at the top to turn it off.'
 		}
 	},
+	/** The TV's size on PC (tvSize.svelte.ts, theme menu, Abscar only; 2026-11-29). */
+	tvSize: {
+		heading: 'TV size (PC)',
+		names: { small: 'Small', medium: 'Medium', large: 'Large', huge: 'Huge' }
+	},
 	/** Weapon-card looks (cardSkin.svelte.ts, theme menu, Abscar only; 2026-11-28). */
 	/** "Choose skins" next to each class's name (SkinPicker, skinPick.ts; 2026-11-29). */
 	skins: {
