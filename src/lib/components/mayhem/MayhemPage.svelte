@@ -832,7 +832,7 @@
 			maxHp: p.maxHp,
 			ammo: p.held?.ammo ?? 0,
 			mag: gun ? Math.round(gun.mag * (skillSet.has('mags') ? 1.5 : 1)) : 0,
-			gun: gun?.name ?? M.hud.fists,
+			gun: g.munchT > 0 ? 'HOLK CANNON' : (gun?.name ?? M.hud.fists),
 			gunId: p.held?.id ?? '',
 			melee: gun?.kind === 'melee',
 			score: g.score,

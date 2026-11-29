@@ -128,7 +128,9 @@ const MINIS: readonly SpecialKind[] = ['drive', 'slot', 'roll'];
  * for `t` seconds; eat as many as you can (they count even at full health). Every burger makes you a bit bigger and
  * your hits a bit harder (up to the caps); when it's over: FOOD COMA, back to size, $ per burger.
  */
-export const MUNCH = { t: 15, every: 0.22, grow: 0.035, maxGrow: 0.75, dmg: 0.05, maxDmg: 1, cash: 5, heal: 12 } as const;
+export const MUNCH = { t: 15, every: 0.22, grow: 0.035, maxGrow: 0.75, dmg: 0.05, maxDmg: 1, cash: 5, heal: 12, holkCool: 0.3, holkDmg: 42, holkSpeed: 560 } as const;
+// (2026-11-29, the user: "under munchies … förvandla vapnet till en stor jävla holk"): the gun turns into the Holk
+// Cannon while it lasts: fat green smoke balls that go through two enemies and shove them; your own gun comes back after.
 /**
  * The Showdown (2026-11-29, the user's easter-egg idea of a western quick-draw ult, made our own): time stops, the
  * screen goes sepia, every enemy you can see on screen gets a target that fills while you hold still; click and you
@@ -423,6 +425,8 @@ export interface Bullet {
 	ff?: boolean;
 	spear?: boolean;
 	deflected?: boolean;
+	/** a Holk Cannon smoke ball (Munchies) */
+	holk?: true;
 }
 
 export interface Pickup {
@@ -808,6 +812,8 @@ export class Mayhem {
 	munchT = 0;
 	munchAte = 0;
 	#munchSpawn = 0;
+	/** the gun you had before the Holk Cannon (undefined = none saved) */
+	#munchGun: Held | null | undefined = undefined;
 	/** seconds of super speed + fire bullets left (the car run's reward) */
 	boostT = 0;
 	/** the player sits in the car (not drawn) */
@@ -1968,7 +1974,10 @@ export class Mayhem {
 
 		// walk up behind someone who hasn't seen you and click: a takedown, gun in hand or not
 		const td = this.windup < 0 && press('fire') && p.cool <= 0 ? this.canTakedown() : null;
-		if (td) this.#punch(p);
+		if (this.munchT > 0) {
+			// Munchies: the Holk Cannon (hold fire)
+			if (inp.fire && p.cool <= 0) this.#holkShot(p);
+		} else if (td) this.#punch(p);
 		else if (this.windup >= 0) {
 			// pulling back to throw: no shooting meanwhile
 		} else if (press('throw') && this.carry) this.#startWind('body', 'throw');
@@ -2014,6 +2023,20 @@ export class Mayhem {
 		if (what === 'body') this.#dropBody(true, k);
 		else this.#throw(p, k);
 		if (k >= WIND_MAX - 0.01) this.shake = Math.max(this.shake, 4);
+	}
+
+	/** the Holk Cannon fires a fat smoke ball from the burning end */
+	#holkShot(p: Fighter) {
+		const s = this.#shoulder(p);
+		const c = Math.cos(p.aim), sn = Math.sin(p.aim);
+		const L = 46 * p.scale;
+		p.cool = MUNCH.holkCool;
+		p.recoil = 1;
+		this.bullets.push({ x: s.x + c * L, y: s.y + sn * L, vx: c * MUNCH.holkSpeed + p.vx * 0.2, vy: sn * MUNCH.holkSpeed, dmg: MUNCH.holkDmg, mine: true, life: 0.95, pierce: 2, hit: [], kind: 'bullet', from: p.uid, holk: true });
+		for (let i = 0; i < 4; i++) this.parts.push({ x: s.x + c * L, y: s.y + sn * L, vx: c * 80 + (this.r() - 0.5) * 60, vy: sn * 80 - 30 - this.r() * 40, life: 0.6, max: 0.6, kind: 'smoke', r: 4 + this.r() * 4 });
+		this.events.push({ t: 'shot', kind: 'launcher', mine: true });
+		this.stats.shots++;
+		this.#noise(s.x, s.y, 300);
 	}
 
 	/** where the player's free hand holds a body */
@@ -3403,8 +3426,12 @@ export class Mayhem {
 			this.pickups.push({ uid: this.uid++, x: Math.max(10, Math.min(this.w - 10, x)), y: this.cam.y - 10, vx: (this.r() - 0.5) * 60, vy: 40, gun: null, heal: MUNCH.heal, life: 6, spin: 0, onGround: false, munch: true });
 		}
 		p.scale = 1 + Math.min(MUNCH.maxGrow, this.munchAte * MUNCH.grow);
+		// the Holk Cannon is all you hold (a respawn hands you a gun: put it away)
+		if (this.munchT > 0 && p.held) p.held = null;
 		if (this.munchT <= 0) {
 			p.scale = 1;
+			if (this.#munchGun !== undefined) p.held = this.#munchGun ?? p.held;
+			this.#munchGun = undefined;
 			this.madness = 0;
 			this.madnessCool = MADNESS_COOLDOWN;
 			const n = this.munchAte;
@@ -3463,6 +3490,8 @@ export class Mayhem {
 			this.munchT = MUNCH.t;
 			this.munchAte = 0;
 			this.#munchSpawn = 0;
+			this.#munchGun = p.held;
+			p.held = null;
 			this.popups.push({ x: 0, y: 0, text: 'MUNCHIES!', t: 0, tone: 'madness', screen: true });
 			return;
 		}

@@ -46,3 +46,16 @@ test('burgers rain, eating them makes you bigger, then the food coma pays and em
 	assert.ok(cash >= g.munchAte * MUNCH.cash);
 	assert.ok(!g.pickups.some((k) => k.munch), 'leftovers cleared');
 });
+
+test('the Holk Cannon: your gun turns into it while it lasts, fires smoke balls, and the gun comes back', () => {
+	const g = fullGame();
+	const before = g.player.held?.id;
+	assert.ok(before, 'had a gun');
+	for (let i = 0; i < (SPECIAL_DELAY + 0.2) * 60 && g.munchT <= 0; i++) g.step(1 / 60, NO_INPUT);
+	assert.equal(g.player.held, null, 'gun put away');
+	for (let i = 0; i < 40; i++) g.step(1 / 60, { ...NO_INPUT, fire: true, aimX: g.player.x + 300, aimY: g.player.y - 60 });
+	assert.ok(g.bullets.some((b) => b.holk), 'smoke balls');
+	g.munchT = 0.01;
+	g.step(1 / 60, NO_INPUT);
+	assert.equal(g.player.held?.id, before, 'gun back');
+});

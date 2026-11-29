@@ -787,6 +787,57 @@ function drawMate(c: Ctx, m: Fighter, op: string, t: number, chute: boolean) {
 	c.restore();
 }
 
+/** Munchies: the Holk Cannon in your hands, a giant one with a burning tip, pointing where you aim */
+function holkCannon(c: Ctx, f: Fighter, t: number) {
+	const s = f.scale;
+	c.save();
+	c.translate(f.x + f.facing * 4 * s, f.y - 62 * s);
+	c.rotate(f.aim);
+	c.translate(-f.recoil * 4, 0);
+	const L = 46 * s;
+	// the paper: thin at your hand, fat at the end
+	c.fillStyle = '#f2ead6';
+	c.strokeStyle = '#b8ae96';
+	c.lineWidth = 1;
+	c.beginPath();
+	c.moveTo(-6 * s, -2.5 * s);
+	c.lineTo(L, -7 * s);
+	c.lineTo(L, 7 * s);
+	c.lineTo(-6 * s, 2.5 * s);
+	c.closePath();
+	c.fill();
+	c.stroke();
+	// the filter end, a twist of paper, a green leaf print
+	c.fillStyle = '#d8c8a0';
+	c.fillRect(-6 * s, -2.5 * s, 7 * s, 5 * s);
+	c.fillStyle = '#4a9a3a';
+	c.beginPath();
+	c.ellipse(L * 0.55, 0, 4 * s, 2 * s, 0.6, 0, Math.PI * 2);
+	c.ellipse(L * 0.55, 0, 4 * s, 2 * s, -0.6, 0, Math.PI * 2);
+	c.fill();
+	// the burning tip
+	c.fillStyle = '#5a5048';
+	c.fillRect(L, -7 * s, 3 * s, 14 * s);
+	c.save();
+	c.globalCompositeOperation = 'lighter';
+	const glow = c.createRadialGradient(L + 3 * s, 0, 0, L + 3 * s, 0, 12 * s);
+	glow.addColorStop(0, `rgba(255,160,60,${0.8 + Math.sin(t * 12) * 0.2})`);
+	glow.addColorStop(1, 'rgba(255,90,20,0)');
+	c.fillStyle = glow;
+	c.fillRect(L - 9 * s, -12 * s, 24 * s, 24 * s);
+	c.restore();
+	// a lazy wisp of smoke
+	c.fillStyle = 'rgba(200,230,200,0.35)';
+	for (let i = 0; i < 3; i++) {
+		const k = (t * 0.8 + i / 3) % 1;
+		c.beginPath();
+		c.arc(L + 4 * s + Math.sin(t * 3 + i) * 4, -k * 30 * s, (3 + k * 6) * s, 0, Math.PI * 2);
+		c.fill();
+	}
+	c.restore();
+}
+
+
 function drawPlayer(c: Ctx, f: Fighter, op: string, t: number, pic: GunPic | null, wind = 0) {
 	// the player's own scale (Munchies makes you bigger)
 	paintFigure(c, LOOKS[op] ?? LOOKS.abscar, f.x, f.y, f.scale, poseOf(f, t, wind), 7, meleePic(f.held?.id) ?? pic);
@@ -2000,6 +2051,7 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 			c.translate(-pv.x, -(pv.y - 45));
 		}
 		drawPlayer(c, pv, v.op, g.t, v.gun ?? null, g.windup >= 0 ? Math.max(0.05, g.windK()) : 0);
+		if (g.munchT > 0 && pv.hp > 0) holkCannon(c, pv, g.t);
 		if (g.home?.bag) drawBag(c, pv.x - pv.facing * 10, pv.y - 34 + Math.sin(pv.walk * 3) * 2);
 		if (flip) c.restore();
 	}
@@ -2091,7 +2143,25 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 
 	c.lineCap = 'round';
 	for (const b of g.bullets) {
-		if (b.perk === 'burger') {
+		if (b.holk) {
+			// a Holk Cannon smoke ball: a fat green puff with a trail and an ember in it
+			const sp = Math.hypot(b.vx, b.vy) || 1;
+			c.save();
+			for (let i = 3; i >= 0; i--) {
+				const tx = b.x - (b.vx / sp) * i * 9, ty = b.y - (b.vy / sp) * i * 9;
+				const r = 11 - i * 2;
+				c.fillStyle = `rgba(150,230,120,${0.55 - i * 0.12})`;
+				c.beginPath();
+				c.arc(tx + Math.sin(g.t * 20 + i) * 1.5, ty + Math.cos(g.t * 17 + i) * 1.5, r, 0, Math.PI * 2);
+				c.fill();
+			}
+			c.globalCompositeOperation = 'lighter';
+			c.fillStyle = 'rgba(255,150,50,0.9)';
+			c.beginPath();
+			c.arc(b.x, b.y, 2.5, 0, Math.PI * 2);
+			c.fill();
+			c.restore();
+		} else if (b.perk === 'burger') {
 			c.save();
 			c.translate(b.x, b.y);
 			c.rotate(g.t * (b.spin ?? 8));
