@@ -7,10 +7,15 @@
  * (MadnessFight.svelte) draws it and feeds the keys; the enemy is played by `FightAi`.
  *
  * Rules, like the genre:
- *  - three attack buttons: P punch (fast, high), K kick (mid), H heavy (slow, big, mid)
- *  - strings: a button pressed during a move follows up if that move lists it (`next`): P P P, P P K, K K, K H …
- *  - ▼ + P low jab, ▼ + K sweep (low, knocks down), ▼ + H uppercut (launches: juggle them in the air)
- *  - P + K together = throw (beats blocking, ducked by crouching); P + H = Holk Rage once you're under 30 % (once)
+ *  - four attack buttons like the genre (2026-11-29, the user: "heavy spark, light spark, light slag, heavy slag … kolla
+ *    hur street fighter/tekken är uppbyggt"): P light punch, H heavy punch, K light kick, X heavy kick. Lights start
+ *    fast, hurt little and chain on; heavies start slow, hurt a lot, push back or knock down (Street Fighter's
+ *    light / heavy normals); four limbs on U I / J K like Tekken's 1 2 / 3 4
+ *  - strings: a button pressed during a move follows up if that move lists it (`next`): LP LP HP, LP LP LK, LK LK,
+ *    LK HK, HP HK …
+ *  - ▼ + LP low jab, ▼ + LK low kick, ▼ + HP uppercut (launches: juggle them), ▼ + HK sweep (low, knocks down)
+ *  - LP + LK together = throw (beats blocking, ducked by crouching; press a punch as it grabs you to break it, like
+ *    Tekken); HP + HK = Holk Rage once you're under 30 % (once)
  *  - hold back = block high + mid; back + down = block low (mids hit a crouching guard); highs whiff over a crouch
  *  - tap ▶▶ to dash in, ◀◀ to back-dash; ▲ jumps (with a direction: a jump in), P / K in the air = jump kick
  *  - hitting someone in their own start-up = COUNTER (more damage); combos scale down hit by hit
@@ -39,7 +44,9 @@ const CHORD_F = 3;
 const TAP_F = 12;
 export const RAGE_AT = 0.3;
 
-export type FBtn = 'p' | 'k' | 'h';
+/** p light punch · h heavy punch · k light kick · x heavy kick */
+export type FBtn = 'p' | 'h' | 'k' | 'x';
+export const BTNS: FBtn[] = ['p', 'h', 'k', 'x'];
 export interface FIn {
 	left: boolean;
 	right: boolean;
@@ -48,11 +55,12 @@ export interface FIn {
 	p: boolean;
 	k: boolean;
 	h: boolean;
+	x: boolean;
 }
-export const NO_FIN: FIn = { left: false, right: false, up: false, down: false, p: false, k: false, h: false };
+export const NO_FIN: FIn = { left: false, right: false, up: false, down: false, p: false, k: false, h: false, x: false };
 
 export type Level = 'high' | 'mid' | 'low' | 'throw';
-export type PoseKey = 'jab' | 'jab2' | 'cross' | 'kick' | 'round' | 'axe' | 'heavy' | 'upper' | 'sweep' | 'lowjab' | 'throw' | 'jumpkick' | 'rage' | 'knee';
+export type PoseKey = 'jab' | 'jab2' | 'cross' | 'kick' | 'round' | 'axe' | 'heavy' | 'upper' | 'sweep' | 'lowjab' | 'lowkick' | 'spin' | 'throw' | 'jumpkick' | 'jumpheavy' | 'rage' | 'knee';
 
 export interface Move {
 	name: string;
@@ -80,19 +88,26 @@ export interface Move {
 }
 
 export const MOVES: Record<string, Move> = {
-	jab: { name: 'Jab', level: 'high', start: 6, active: 3, recover: 10, dmg: 6, reach: 44, hitstun: 16, blockstun: 10, push: 1.4, next: { p: 'jab2', k: 'jabKick' }, pose: 'jab' },
-	jab2: { name: 'Jab', level: 'high', start: 7, active: 3, recover: 11, dmg: 7, reach: 44, hitstun: 17, blockstun: 11, push: 1.6, next: { p: 'cross', k: 'jabKick' }, pose: 'jab2' },
-	cross: { name: 'Cross', level: 'mid', start: 10, active: 3, recover: 18, dmg: 12, reach: 52, hitstun: 22, blockstun: 14, push: 4.5, step: 1.2, pose: 'cross' },
+	// light punch: the fastest thing you have, chains on
+	jab: { name: 'Jab', level: 'high', start: 6, active: 3, recover: 10, dmg: 6, reach: 44, hitstun: 16, blockstun: 10, push: 1.4, next: { p: 'jab2', h: 'cross', k: 'jabKick' }, pose: 'jab' },
+	jab2: { name: 'Jab', level: 'high', start: 7, active: 3, recover: 11, dmg: 7, reach: 44, hitstun: 17, blockstun: 11, push: 1.6, next: { p: 'cross', h: 'cross', k: 'jabKick' }, pose: 'jab2' },
+	cross: { name: 'Cross', level: 'mid', start: 10, active: 3, recover: 18, dmg: 12, reach: 52, hitstun: 22, blockstun: 14, push: 4.5, step: 1.2, next: { x: 'spin' }, pose: 'cross' },
 	jabKick: { name: 'Snap kick', level: 'mid', start: 10, active: 4, recover: 16, dmg: 12, reach: 58, hitstun: 22, blockstun: 13, push: 3.6, pose: 'knee' },
-	kick: { name: 'Front kick', level: 'mid', start: 10, active: 4, recover: 15, dmg: 11, reach: 60, hitstun: 20, blockstun: 12, push: 2.8, next: { k: 'round', h: 'axe' }, pose: 'kick' },
-	round: { name: 'Roundhouse', level: 'high', start: 13, active: 4, recover: 20, dmg: 16, reach: 64, hitstun: 26, blockstun: 16, push: 4, down: true, pose: 'round' },
+	// light kick: a quick mid with reach
+	kick: { name: 'Front kick', level: 'mid', start: 8, active: 3, recover: 14, dmg: 9, reach: 60, hitstun: 19, blockstun: 12, push: 2.6, next: { k: 'round', x: 'axe' }, pose: 'kick' },
+	round: { name: 'Roundhouse', level: 'high', start: 13, active: 4, recover: 20, dmg: 15, reach: 64, hitstun: 26, blockstun: 16, push: 4, down: true, pose: 'round' },
 	axe: { name: 'Axe kick', level: 'mid', start: 15, active: 4, recover: 22, dmg: 18, reach: 60, hitstun: 28, blockstun: 16, push: 3, down: true, step: 1, pose: 'axe' },
-	heavy: { name: 'Haymaker', level: 'mid', start: 17, active: 4, recover: 24, dmg: 20, reach: 56, hitstun: 30, blockstun: 18, push: 6, step: 1.6, pose: 'heavy' },
+	// heavy punch: slow, hurts, pushes them away
+	heavy: { name: 'Haymaker', level: 'mid', start: 16, active: 4, recover: 23, dmg: 19, reach: 56, hitstun: 30, blockstun: 18, push: 6, step: 1.6, next: { x: 'spin' }, pose: 'heavy' },
+	// heavy kick: a high spinning heel kick that knocks down (duck it and punish)
+	spin: { name: 'Spinning heel kick', level: 'high', start: 15, active: 4, recover: 22, dmg: 17, reach: 68, hitstun: 28, blockstun: 16, push: 4.5, down: true, pose: 'spin' },
 	upper: { name: 'Uppercut', level: 'mid', start: 13, active: 3, recover: 10, dmg: 14, reach: 46, hitstun: 30, blockstun: 16, push: 1, launch: 8.4, pose: 'upper' },
-	sweep: { name: 'Sweep', level: 'low', start: 12, active: 4, recover: 22, dmg: 10, reach: 62, hitstun: 24, blockstun: 12, push: 2, down: true, pose: 'sweep' },
+	sweep: { name: 'Sweep', level: 'low', start: 13, active: 4, recover: 22, dmg: 11, reach: 64, hitstun: 24, blockstun: 12, push: 2, down: true, pose: 'sweep' },
 	lowjab: { name: 'Low jab', level: 'low', start: 7, active: 2, recover: 12, dmg: 5, reach: 46, hitstun: 14, blockstun: 9, push: 1.2, pose: 'lowjab' },
+	lowkick: { name: 'Low kick', level: 'low', start: 9, active: 3, recover: 14, dmg: 7, reach: 60, hitstun: 16, blockstun: 10, push: 1.6, pose: 'lowkick' },
 	throw: { name: 'Throw', level: 'throw', start: 8, active: 3, recover: 26, dmg: 22, reach: 30, hitstun: 0, blockstun: 0, push: 0, down: true, pose: 'throw' },
-	jumpkick: { name: 'Jump kick', level: 'mid', start: 5, active: 10, recover: 6, dmg: 12, reach: 56, hitstun: 22, blockstun: 12, push: 3, pose: 'jumpkick' },
+	jumpkick: { name: 'Jump kick', level: 'mid', start: 5, active: 10, recover: 6, dmg: 11, reach: 56, hitstun: 22, blockstun: 12, push: 3, pose: 'jumpkick' },
+	jumpheavy: { name: 'Flying kick', level: 'mid', start: 8, active: 8, recover: 8, dmg: 16, reach: 60, hitstun: 26, blockstun: 14, push: 4.5, pose: 'jumpheavy' },
 	rage: { name: 'Holk Rage', level: 'mid', start: 14, active: 5, recover: 30, dmg: 32, reach: 66, hitstun: 40, blockstun: 24, push: 7, launch: 9, armor: true, step: 2.6, pose: 'rage' }
 };
 
@@ -137,6 +152,8 @@ export interface FFighter {
 	flash: number;
 	/** counts moves started (the AI decides once per move) */
 	serial: number;
+	/** frames left in which a throw on you gets broken (a punch was just pressed) */
+	brk: number;
 }
 
 export interface Spark {
@@ -203,17 +220,18 @@ function fighter(x: number, facing: 1 | -1, s: FighterSpec): FFighter {
 	return {
 		x, y: 0, vx: 0, vy: 0, facing, hp, maxHp: hp, trail: hp, state: 'idle', t: 0, move: null, queued: null, hitDone: false,
 		stun: 0, low: false, guard: false, combo: 0, comboDmg: 0, rage: false, rageUsed: false, pend: null, prev: { ...NO_FIN }, tapF: 0, tapB: 0,
-		dmgMult: s.dmg ?? 1, speed: s.speed ?? 1, heavyArmor: !!s.heavyArmor, walk: 0, flash: 0, serial: 0
+		dmgMult: s.dmg ?? 1, speed: s.speed ?? 1, heavyArmor: !!s.heavyArmor, walk: 0, flash: 0, serial: 0, brk: 0
 	};
 }
 
-export function newFight(you: FighterSpec = {}, them: FighterSpec = {}): FightState {
+/** `secs` = the round's clock (0 = no clock) */
+export function newFight(you: FighterSpec = {}, them: FighterSpec = {}, secs: number = ROUND_SECS): FightState {
 	return {
 		frame: 0,
 		f: [fighter(STAGE_W / 2 - 90, 1, you), fighter(STAGE_W / 2 + 90, -1, them)],
 		phase: 'intro',
 		phaseT: 0,
-		timer: ROUND_SECS * FPS,
+		timer: secs > 0 ? secs * FPS : Infinity,
 		winner: null,
 		timeUp: false,
 		perfect: false,
@@ -274,18 +292,22 @@ function startMove(st: FightState, i: 0 | 1, id: string) {
 function pickMove(f: FFighter, i: FIn, b: FBtn, chord: FBtn | null): string | null {
 	const has = (x: FBtn) => b === x || chord === x;
 	if (has('p') && has('k')) return 'throw';
-	if (has('p') && has('h') && f.rage && !f.rageUsed) return 'rage';
-	if (f.state === 'jump') return 'jumpkick';
-	if (i.down) return b === 'p' ? 'lowjab' : b === 'k' ? 'sweep' : 'upper';
+	if (has('h') && has('x') && f.rage && !f.rageUsed) return 'rage';
+	// a chord that isn't a move: the first button counts
+	if (f.state === 'jump') return b === 'h' || b === 'x' ? 'jumpheavy' : 'jumpkick';
+	if (i.down) return ({ p: 'lowjab', h: 'upper', k: 'lowkick', x: 'sweep' } as const)[b];
 	if (b === 'h' && holdsFwd(f, i)) return 'upper';
-	return b === 'p' ? 'jab' : b === 'k' ? 'kick' : 'heavy';
+	return ({ p: 'jab', h: 'heavy', k: 'kick', x: 'spin' } as const)[b];
 }
 
 function readInput(st: FightState, idx: 0 | 1, inp: FIn) {
 	const f = st.f[idx];
 	const o = st.f[1 - idx];
 	const press = (k: keyof FIn) => inp[k] && !f.prev[k];
-	const fresh: FBtn[] = (['p', 'k', 'h'] as FBtn[]).filter((b) => press(b));
+	const fresh: FBtn[] = BTNS.filter((b) => press(b));
+	// a punch pressed just now breaks a throw that grabs you in the next few frames
+	if (f.brk > 0) f.brk--;
+	if (press('p') || press('h')) f.brk = 10;
 
 	// dash taps: ▶▶ / ◀◀
 	if (f.tapF > 0) f.tapF--;
@@ -298,7 +320,7 @@ function readInput(st: FightState, idx: 0 | 1, inp: FIn) {
 		const m = MOVES[f.move];
 		for (const b of fresh) if (m.next?.[b]) f.queued = m.next[b]!;
 	} else if (f.state === 'jump' && !f.move && fresh.length) {
-		startMove(st, idx, 'jumpkick');
+		startMove(st, idx, fresh.some((b) => b === 'h' || b === 'x') ? 'jumpheavy' : 'jumpkick');
 	} else if (neutral(f) && grounded(f)) {
 		// chords: wait a couple of frames for the second button
 		if (f.pend) {
@@ -365,15 +387,16 @@ function bufferOnly(st: FightState, idx: 0 | 1, inp: FIn) {
 	const f = st.f[idx];
 	if (f.state === 'attack' && f.move) {
 		const m = MOVES[f.move];
-		for (const b of ['p', 'k', 'h'] as FBtn[]) if (inp[b] && !f.prev[b] && m.next?.[b]) f.queued = m.next[b]!;
+		for (const b of BTNS) if (inp[b] && !f.prev[b] && m.next?.[b]) f.queued = m.next[b]!;
 	}
-	f.prev = { ...f.prev, p: inp.p, k: inp.k, h: inp.h };
+	if ((inp.p && !f.prev.p) || (inp.h && !f.prev.h)) f.brk = 10;
+	f.prev = { ...f.prev, p: inp.p, k: inp.k, h: inp.h, x: inp.x };
 }
 
 /** the target's body sits low (crouch, crouch-block, a low move) */
 function isLow(f: FFighter) {
 	if ((f.state === 'crouch' || f.state === 'block') && f.low) return true;
-	if (f.state === 'attack' && f.move && (MOVES[f.move].pose === 'sweep' || MOVES[f.move].pose === 'lowjab')) return true;
+	if (f.state === 'attack' && f.move && (MOVES[f.move].pose === 'sweep' || MOVES[f.move].pose === 'lowjab' || MOVES[f.move].pose === 'lowkick')) return true;
 	return false;
 }
 
@@ -387,7 +410,7 @@ function landHit(st: FightState, ai: 0 | 1) {
 	if (d.state === 'down' || d.state === 'getup' || d.state === 'ko') return;
 	const airborne = d.y > 0;
 	// heights
-	if (m.pose === 'jumpkick') {
+	if (m.pose === 'jumpkick' || m.pose === 'jumpheavy') {
 		if (Math.abs(d.y - a.y) > 70) return;
 	} else if (airborne) {
 		if (d.state === 'jump' && d.y > 46 && m.pose !== 'upper') return; // jumped over it
@@ -403,6 +426,17 @@ function landHit(st: FightState, ai: 0 | 1) {
 	}
 	a.hitDone = true;
 	const hx = (a.x + d.x) / 2;
+	// a throw broken: they pressed a punch as it grabbed them
+	if (m.level === 'throw' && d.brk > 0 && neutral(d)) {
+		a.vx = -3.2 * a.facing;
+		d.vx = 3.2 * a.facing;
+		d.brk = 0;
+		st.sparks.push({ x: hx, y: FLOOR_Y - 62, t: 0, kind: 'block' });
+		st.events.push({ t: 'block', by: ai });
+		st.callouts.push({ text: 'THROW BREAK!', side: (1 - ai) as 0 | 1, t: 0, tone: 'info' });
+		st.stop = 6;
+		return;
+	}
 	const hy = FLOOR_Y - Math.max(a.y, d.y) - (m.level === 'low' ? 18 : m.pose === 'upper' ? 78 : 62);
 
 	// blocking: back held, standing for high / mid, low for low (mid breaks a crouching guard); jump kicks are mids
@@ -659,7 +693,7 @@ export function fightStep(st: FightState, you: FIn, them: FIn) {
 	if (st.phase === 'fight') {
 		readInput(st, 0, you);
 		readInput(st, 1, them);
-		if (st.timer > 0) st.timer--;
+		if (st.timer > 0 && Number.isFinite(st.timer)) st.timer--;
 	}
 	physics(st, 0);
 	physics(st, 1);
@@ -700,19 +734,48 @@ export const SKILL: Record<string, AiSkill & FighterSpec> = {
 	jugg: { react: 13, block: 0.35, aggro: 0.5, combo: 0.3, hp: 170, dmg: 1.3, speed: 0.72, heavyArmor: true }
 };
 
+/** the brawl's difficulty setting: easy … brutal changes how fast the enemy reacts, blocks, attacks and hits */
+export type BrawlDiff = 'easy' | 'normal' | 'hard' | 'brutal';
+export const BRAWL_DIFFS: readonly BrawlDiff[] = ['easy', 'normal', 'hard', 'brutal'];
+export const ROUND_TIMES = [30, 45, 60, 90, 0] as const;
+export type RoundTime = (typeof ROUND_TIMES)[number];
+const DIFF: Record<BrawlDiff, { react: number; block: number; aggro: number; combo: number; dmg: number; hp: number }> = {
+	easy: { react: 7, block: 0.45, aggro: 0.65, combo: 0.45, dmg: 0.7, hp: 0.85 },
+	normal: { react: 0, block: 1, aggro: 1, combo: 1, dmg: 1, hp: 1 },
+	hard: { react: -3, block: 1.3, aggro: 1.2, combo: 1.25, dmg: 1.15, hp: 1.1 },
+	brutal: { react: -6, block: 1.6, aggro: 1.35, combo: 1.5, dmg: 1.35, hp: 1.25 }
+};
+/** an enemy kind's skill + body at a difficulty */
+export function withDiff(kind: string, diff: BrawlDiff = 'normal'): AiSkill & FighterSpec {
+	const s = SKILL[kind] ?? SKILL.random;
+	const d = DIFF[diff] ?? DIFF.normal;
+	return {
+		...s,
+		react: Math.max(4, s.react + d.react),
+		block: Math.min(0.92, s.block * d.block),
+		aggro: Math.min(0.95, s.aggro * d.aggro),
+		combo: Math.min(1, s.combo * d.combo),
+		dmg: (s.dmg ?? 1) * d.dmg,
+		hp: Math.round((s.hp ?? 100) * d.hp)
+	};
+}
+
 type Step = Partial<FIn> & { n: number };
 
 const STRINGS: Record<string, Step[]> = {
-	triple: [{ p: true, n: 1 }, { n: 5 }, { p: true, n: 1 }, { n: 6 }, { p: true, n: 1 }, { n: 10 }],
+	triple: [{ p: true, n: 1 }, { n: 5 }, { p: true, n: 1 }, { n: 6 }, { h: true, n: 1 }, { n: 10 }],
+	onetwo: [{ p: true, n: 1 }, { n: 6 }, { h: true, n: 1 }, { n: 8 }, { x: true, n: 1 }, { n: 16 }],
 	jjk: [{ p: true, n: 1 }, { n: 5 }, { p: true, n: 1 }, { n: 6 }, { k: true, n: 1 }, { n: 10 }],
 	kk: [{ k: true, n: 1 }, { n: 8 }, { k: true, n: 1 }, { n: 14 }],
-	kh: [{ k: true, n: 1 }, { n: 8 }, { h: true, n: 1 }, { n: 16 }],
+	kx: [{ k: true, n: 1 }, { n: 8 }, { x: true, n: 1 }, { n: 16 }],
 	heavy: [{ h: true, n: 1 }, { n: 20 }],
+	spin: [{ x: true, n: 1 }, { n: 22 }],
+	lowkick: [{ down: true, n: 1 }, { down: true, k: true, n: 1 }, { down: true, n: 10 }],
 	lowjab: [{ down: true, n: 1 }, { down: true, p: true, n: 1 }, { down: true, n: 8 }],
-	sweep: [{ down: true, n: 1 }, { down: true, k: true, n: 1 }, { down: true, n: 14 }],
+	sweep: [{ down: true, n: 1 }, { down: true, x: true, n: 1 }, { down: true, n: 14 }],
 	upper: [{ down: true, n: 1 }, { down: true, h: true, n: 1 }, { n: 22 }],
 	throw: [{ p: true, k: true, n: 1 }, { n: 20 }],
-	rage: [{ p: true, h: true, n: 1 }, { n: 30 }],
+	rage: [{ h: true, x: true, n: 1 }, { n: 30 }],
 	juggle: [{ p: true, n: 1 }, { n: 5 }, { p: true, n: 1 }, { n: 6 }, { k: true, n: 1 }, { n: 12 }]
 };
 
@@ -775,7 +838,7 @@ export class FightAi {
 				const back = this.#dir(me, false);
 				this.#plan = [];
 				if (m.level === 'low') this.#hold = { ...back, down: true };
-				else if (m.level === 'throw') this.#hold = { down: true };
+				else if (m.level === 'throw') this.#hold = r() < 0.5 ? { down: true } : { p: true };
 				else if (m.level === 'high' && r() < 0.4) this.#hold = { down: true };
 				else this.#hold = back;
 				this.#holdN = Math.max(8, m.start + m.active - you.t + 6);
@@ -836,12 +899,15 @@ export class FightAi {
 			return out;
 		}
 		const picks: [string, number][] = [
-			['triple', 3],
+			['triple', 2.6],
+			['onetwo', 1.2],
 			['jjk', 2],
 			['kk', 2],
-			['kh', 1.5],
+			['kx', 1.5],
 			['heavy', 1],
-			['lowjab', 1.2],
+			['spin', 0.8],
+			['lowjab', 1],
+			['lowkick', 1],
 			['sweep', 1.5],
 			['upper', 1.2],
 			['throw', 0.6 + this.#youBlocks]
@@ -860,8 +926,8 @@ export class FightAi {
 	}
 }
 
-/** a fresh duel against an enemy kind (engine EnemyKind), with your look and a seed */
-export function fightAgainst(kind: string): { state: FightState; skill: AiSkill } {
-	const s = SKILL[kind] ?? SKILL.random;
-	return { state: newFight({}, s), skill: s };
+/** a fresh duel against an enemy kind (engine EnemyKind) at a difficulty, with a round clock (0 = none) */
+export function fightAgainst(kind: string, diff: BrawlDiff = 'normal', secs: number = ROUND_SECS): { state: FightState; skill: AiSkill } {
+	const s = withDiff(kind, diff);
+	return { state: newFight({}, s, secs), skill: s };
 }

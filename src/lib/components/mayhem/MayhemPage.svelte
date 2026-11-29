@@ -13,6 +13,7 @@
 	import MadnessHQ from './MadnessHQ.svelte';
 	import MadnessGamble from './MadnessGamble.svelte';
 	import MadnessFight from './MadnessFight.svelte';
+	import BrawlSettingsBox from './BrawlSettings.svelte';
 	import { ARMORY_CAMOS, bestCamo, heldGun } from '#lib/armory.ts';
 	import { camoLook } from '#lib/data/weaponLooks.ts';
 	import type { IconCamo } from '#lib/data/camos.ts';
@@ -313,6 +314,7 @@
 		if (game) {
 			game.shortHop = s.shortHop;
 			game.pace = PACE[s.speed];
+			game.brawlOn = s.brawl.on;
 		}
 	}
 	const keysChanged = $derived(JSON.stringify(settings.keys) !== JSON.stringify(DEFAULT_KEYS));
@@ -466,6 +468,7 @@
 		game = new Mayhem(id, start, skills, Date.now(), armory[start] ? kitStats(start, armory[start].eq) : null);
 		game.shortHop = settings.shortHop;
 		game.pace = PACE[settings.speed];
+		game.brawlOn = settings.brawl.on;
 		pauseSettings = false;
 		station = null;
 		// for the check scripts (read only; like the frame cap's window.__mw4fx)
@@ -804,7 +807,8 @@
 	}
 	let firePointer: number | null = null;
 	function down(e: PointerEvent) {
-		if (screen !== 'play' || paused) return;
+		// the brawl screen handles its own clicks (capturing the pointer here would steal its checkboxes' clicks)
+		if (screen !== 'play' || paused || brawl) return;
 		if ((e.target as HTMLElement).closest('button')) return;
 		e.preventDefault();
 		aimAt(e);
@@ -947,6 +951,10 @@
 				<input type="checkbox" checked={settings.hints} onchange={(e) => saveSettings({ ...settings, hints: e.currentTarget.checked })} />
 				<span>{M.set.hints}</span>
 			</label>
+			<h3 class="mh-h3 font-head">{FIGHT_TEXT.set.title}</h3>
+			<div style="--bs-on: #ff6a1a; --bs-on-ink: #160a02">
+				<BrawlSettingsBox value={settings.brawl} onchange={(b) => saveSettings({ ...settings, brawl: b })} />
+			</div>
 			<p class="mh-note">{M.set.saved}</p>
 		</div>
 	</div>
@@ -1058,7 +1066,7 @@
 
 				{#if brawl}
 					{#key brawl.n}
-						<MadnessFight op={op} name={OP_NAMES[op] ?? op} kind={brawl.kind} tag={brawl.tag} keys={settings.keys} {sfx} {touchy} shake={settings.shake} onend={endBrawl} />
+						<MadnessFight op={op} name={OP_NAMES[op] ?? op} kind={brawl.kind} tag={brawl.tag} keys={settings.keys} {sfx} {touchy} shake={settings.shake} opts={settings.brawl} onopts={(b) => saveSettings({ ...settings, brawl: b })} onend={endBrawl} />
 					{/key}
 				{/if}
 

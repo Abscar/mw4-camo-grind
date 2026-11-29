@@ -743,6 +743,8 @@ export class Mayhem {
 	/** the enemy you're in a Madness Brawl with (the page shows the fight; the level waits) */
 	brawl: Fighter | null = null;
 	#brawlCool = 0;
+	/** the Brawl setting: off = walking into enemies starts nothing */
+	brawlOn = true;
 	#startGun: string;
 	#kit: GunStats | null;
 	/** the crazy toys (gadgets.ts): one slot, rocket boots fuel, their projectiles and fields */
@@ -1326,7 +1328,7 @@ export class Mayhem {
 	/** empty-handed (you threw your gun) and walking into an enemy starts a Madness Brawl (2026-11-29, the user's ask) */
 	#checkBrawl() {
 		const p = this.player;
-		if (this.#brawlCool > 0 || this.complete || p.hp <= 0 || p.held || this.carry || !p.onGround) return;
+		if (!this.brawlOn || this.#brawlCool > 0 || this.complete || p.hp <= 0 || p.held || this.carry || !p.onGround) return;
 		if (p.stance !== 'stand' && p.stance !== 'crouch') return;
 		for (const e of this.enemies) {
 			if (e.hp <= 0 || !e.onGround || e.entering || e.pull) continue;

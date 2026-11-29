@@ -117,7 +117,7 @@ export const mayhemText = {
 		['Z', 'dive in slow motion, shooting as you fly · away from where you aim = backwards dive · into an enemy = wrestling takedown'],
 		['Mouse', 'aim'],
 		['Click', 'shoot · punch · hold on an empty gun to wind up, let go to throw · behind an unaware enemy: takedown'],
-		['No gun', 'walk into an enemy: Madness Brawl, a one-round fight (J punch · K kick · L heavy · hold back = block)'],
+		['No gun', 'walk into an enemy: Madness Brawl, a one-round fight (U / I light / heavy punch · J / K light / heavy kick · hold back = block)'],
 		['F', 'throwing knife (silent; a headshot or an unaware enemy = dead) · walk over it to pick it up'],
 		['E / right click', 'pick up a gun · flip a switch · grab a body (carry it as a shield, E again drops it)'],
 		['Q', 'hold to wind up (pull back), let go to throw your gun or the body you carry · longer = harder (a hard-thrown body bowls enemies over)'],
@@ -235,7 +235,7 @@ export const mayhemText = {
 
 /** Madness Brawl (fight.ts / MadnessFight.svelte): the fighting-game duel when you walk unarmed into an enemy */
 export const FIGHT_TEXT = {
-	label: (tag: string) => `Madness Brawl against ${tag}: J punch, K kick, L heavy, hold back to block, Esc pauses`,
+	label: (tag: string) => `Madness Brawl against ${tag}: U light punch, I heavy punch, J light kick, K heavy kick, hold back to block, Esc pauses`,
 	round: 'ROUND 1',
 	fight: 'FIGHT!',
 	vs: 'VS',
@@ -249,19 +249,20 @@ export const FIGHT_TEXT = {
 	pause: 'Pause the brawl',
 	resume: 'Fight on',
 	keys: [
-		['J', 'Punch'],
-		['K', 'Kick'],
-		['L', 'Heavy'],
+		['U', 'Light punch'],
+		['I', 'Heavy punch'],
+		['J', 'Light kick'],
+		['K', 'Heavy kick'],
 		['◀', 'Block'],
 		['▼+K', 'Sweep'],
-		['▼+L', 'Uppercut'],
-		['J+K', 'Throw'],
-		['▶▶', 'Dash']
+		['▼+I', 'Uppercut'],
+		['U+J', 'Throw']
 	] as [string, string][],
 	/**
 	 * The "how to fight" guide (the user, 2026-11-29: "blev inslängd i en ring och fattade ingenting"): a Moves button
 	 * at the top right opens it any time (the fight waits), and it shows by itself before your first brawl.
-	 * Keys are tokens: F forward (towards them) · B back (away) · U jump · D crouch · P punch · K kick · H heavy;
+	 * Keys are tokens: F forward (towards them) · B back (away) · U jump · D crouch · P light punch · H heavy punch ·
+	 * K light kick · X heavy kick;
 	 * '+' = at the same time, a space = one after the other.
 	 */
 	guide: {
@@ -275,44 +276,73 @@ export const FIGHT_TEXT = {
 		later: 'Open this again any time with MOVES at the top right.',
 		then: 'then',
 		tabs: { basics: 'Basics', combos: 'Combos', specials: 'Specials', tips: 'How it works' },
+		legendKeys: 'U light punch · I heavy punch · J light kick · K heavy kick (like Tekken’s 1 2 / 3 4)',
+		legendTouch: 'P / H = light / heavy punch · K / X = light / heavy kick',
 		basics: [
+			{ k: 'P', t: 'Light punch', n: 'Your fastest move. Little damage, chains into more. High' },
+			{ k: 'H', t: 'Heavy punch', n: 'Slow haymaker that hurts and pushes them away. Mid' },
+			{ k: 'K', t: 'Light kick', n: 'Quick kick with long reach, chains into more. Mid' },
+			{ k: 'X', t: 'Heavy kick', n: 'Spinning heel kick: knocks down, but high and slow (duck it)' },
 			{ k: 'F', t: 'Walk towards them', n: '' },
-			{ k: 'B', t: 'Walk away = BLOCK', n: 'Hold it while they attack: stops punches and kicks' },
-			{ k: 'B+D', t: 'Low block', n: 'Stops sweeps and low jabs' },
-			{ k: 'D', t: 'Crouch', n: 'Punches (high) fly over your head' },
+			{ k: 'B', t: 'Walk away = BLOCK', n: 'Hold it while they attack: stops high and mid attacks' },
+			{ k: 'B+D', t: 'Low block', n: 'Stops sweeps, low kicks and low jabs' },
+			{ k: 'D', t: 'Crouch', n: 'High attacks fly over your head' },
 			{ k: 'U', t: 'Jump', n: 'Hold ▶ or ◀ as well to jump in or away' },
 			{ k: 'F F', t: 'Dash in', n: 'Tap twice' },
-			{ k: 'B B', t: 'Back-dash', n: 'Tap twice' },
-			{ k: 'P', t: 'Punch', n: 'Fast, short. High: a crouch dodges it' },
-			{ k: 'K', t: 'Kick', n: 'Longer reach. Mid: beats a crouch' },
-			{ k: 'H', t: 'Heavy punch', n: 'Slow but hurts. Easy to see coming' }
+			{ k: 'B B', t: 'Back-dash', n: 'Tap twice' }
 		],
 		combos: [
-			{ k: 'P P P', t: 'Triple jab', n: 'Jab, jab, cross: 3 hits' },
+			{ k: 'P P H', t: 'Jab, jab, cross', n: 'The bread and butter: 3 hits' },
+			{ k: 'P H X', t: 'One-two, heel kick', n: 'Ends with a knockdown' },
 			{ k: 'P P K', t: 'Jab, jab, snap kick', n: 'Ends with a mid kick' },
 			{ k: 'K K', t: 'Kick into roundhouse', n: 'Knocks them down' },
-			{ k: 'K H', t: 'Kick into axe kick', n: 'Knocks them down' },
+			{ k: 'K X', t: 'Kick into axe kick', n: 'Knocks them down' },
+			{ k: 'H X', t: 'Haymaker into heel kick', n: 'Two heavies: huge if both land' },
 			{ k: 'D+H P P K', t: 'Launcher juggle', n: 'Uppercut them into the air, keep hitting before they land' },
-			{ k: 'B+D P', t: 'Block, then punish', n: 'After you block a big move they can’t defend for a moment' }
+			{ k: 'B P', t: 'Block, then punish', n: 'Block a heavy, then jab: they can’t defend while they recover' }
 		],
 		specials: [
-			{ k: 'D+P', t: 'Low jab', n: 'Low: only a low block stops it' },
-			{ k: 'D+K', t: 'Sweep', n: 'Low, knocks them down' },
-			{ k: 'D+H', t: 'Uppercut', n: 'Launches them (also F+H)' },
-			{ k: 'P+K', t: 'Throw', n: 'Up close. Goes through a block, but a crouch dodges it' },
-			{ k: 'P+H', t: 'Holk Rage', n: 'Once, when you’re under 30 % health: a huge hit that can’t be interrupted' },
-			{ k: 'U P', t: 'Jump kick', n: 'P or K in the air' }
+			{ k: 'D+P', t: 'Low jab', n: 'Fast low poke' },
+			{ k: 'D+K', t: 'Low kick', n: 'Low with reach: only a low block stops it' },
+			{ k: 'D+H', t: 'Uppercut', n: 'Launches them into the air (also F+H)' },
+			{ k: 'D+X', t: 'Sweep', n: 'Low, knocks them down' },
+			{ k: 'P+K', t: 'Throw', n: 'Up close. Goes through a block; a crouch dodges it' },
+			{ k: 'P', t: 'Throw break', n: 'Press a punch right as they grab you' },
+			{ k: 'H+X', t: 'Holk Rage', n: 'Once, under 30 % health: a huge hit that can’t be interrupted' },
+			{ k: 'U K', t: 'Jump kick', n: 'Light in the air; heavy (H or X) = flying kick' }
 		],
 		tips: [
 			'Once you start an attack it has to finish: you can’t block in the middle of it, only chain the next hit of a combo. Don’t mash.',
 			'Hit them while they wind up an attack = COUNTER (extra damage).',
-			'Punches are high (crouch under them), kicks are mid (block standing), sweeps are low (block low).',
-			'Blocking a lot? They’ll throw you. Crouch to dodge throws.',
+			'Light attacks are fast and safe, heavy attacks are slow and hit hard: start with lights, finish with heavies.',
+			'Jabs and the heel kick are high (crouch under them), kicks and heavy punches are mid (block standing), low kicks and sweeps are low (block low).',
+			'Blocking a lot? They’ll throw you. Crouch to dodge throws, or press a punch as they grab you.',
 			'Win = they’re out cold in the level (a kill). Lose = you go down and start from the checkpoint.',
-			'Mouse: left click punches, right click kicks. Esc pauses.'
+			'Mouse: left click = light punch, right click = light kick. Esc pauses. ⚙ at the top right: difficulty and round time.'
 		]
 	},
-	touch: { left: 'Back / block', right: 'Forward', up: 'Jump', down: 'Crouch', p: 'Punch', k: 'Kick', h: 'Heavy', throw: 'Throw', rage: 'Holk Rage' },
+	touch: { left: 'Back / block', right: 'Forward', up: 'Jump', down: 'Crouch', p: 'Light punch', h: 'Heavy punch', k: 'Light kick', x: 'Heavy kick', throw: 'Throw', rage: 'Holk Rage' },
+	/** the brawl's own settings (BrawlSettings.svelte) */
+	set: {
+		title: 'Madness Brawl',
+		open: 'Brawl settings',
+		heading: 'BRAWL SETTINGS',
+		diff: 'Difficulty',
+		diffs: { easy: 'Easy', normal: 'Normal', hard: 'Hard', brutal: 'Brutal' },
+		diffHelp: {
+			easy: 'Slow to react, rarely blocks, hits softer',
+			normal: 'Each enemy fights as it is (sweats are the toughest)',
+			hard: 'Faster, blocks more, combos you',
+			brutal: 'Reacts at once, blocks a lot, hits hard. Good luck'
+		},
+		time: 'Round time',
+		timeHelp: 'How long the clock runs; ∞ = no clock',
+		timeLive: 'Counts from the next brawl',
+		secs: (n: number) => `${n} s`,
+		strip: 'Show the key strip at the bottom',
+		on: 'Start a brawl when you walk into an enemy empty-handed',
+		onHelp: 'Off = you just punch like before'
+	},
 	/** the HUD line when you're empty-handed */
 	hint: 'Fists only: walk into an enemy to start a Madness Brawl'
 } as const;

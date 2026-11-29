@@ -1,7 +1,7 @@
 // Madness Brawl (fight.ts): the fighting-game duel that starts when you walk unarmed into an enemy.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { FightAi, INTRO_F, MOVES, NO_FIN, ROUND_SECS, FPS, SKILL, fightStep, newFight } from '../src/lib/mayhem/fight.ts';
+import { FightAi, INTRO_F, MOVES, NO_FIN, ROUND_SECS, FPS, SKILL, fightStep, newFight, withDiff, fightAgainst } from '../src/lib/mayhem/fight.ts';
 import { rng } from '../src/lib/mayhem/engine.ts';
 
 const idle = { ...NO_FIN };
@@ -64,14 +64,14 @@ test('holding back blocks a mid, crouching ducks a high, a low beats a standing 
 	st = newFight();
 	skipIntro(st);
 	close(st);
-	ev = run(st, (i) => (i < 6 ? { ...NO_FIN, down: true, k: i === 1 } : idle), { ...NO_FIN, right: true }, 30);
+	ev = run(st, (i) => (i < 6 ? { ...NO_FIN, down: true, x: i === 1 } : idle), { ...NO_FIN, right: true }, 30);
 	assert.ok(st.f[1].hp < 100, 'sweep hits through a standing guard');
 	assert.ok(['air', 'down'].includes(st.f[1].state));
 	// sweep vs low guard: blocked
 	st = newFight();
 	skipIntro(st);
 	close(st);
-	ev = run(st, (i) => (i < 6 ? { ...NO_FIN, down: true, k: i === 1 } : idle), { ...NO_FIN, right: true, down: true }, 30);
+	ev = run(st, (i) => (i < 6 ? { ...NO_FIN, down: true, x: i === 1 } : idle), { ...NO_FIN, right: true, down: true }, 30);
 	assert.equal(st.f[1].hp, 100, 'low guard blocks it');
 });
 
@@ -103,14 +103,14 @@ test('rage only once under 30 %', () => {
 	const st = newFight();
 	skipIntro(st);
 	close(st);
-	const ev0 = run(st, tap({ p: true, h: true }), idle, 40);
+	const ev0 = run(st, tap({ h: true, x: true }), idle, 40);
 	assert.ok(!ev0.some((e) => e.t === 'rage'), 'no rage at full health');
 	const st2 = newFight();
 	skipIntro(st2);
 	close(st2);
 	st2.f[0].hp = 25;
 	st2.f[0].rage = true;
-	const ev = run(st2, tap({ p: true, h: true }), idle, 40);
+	const ev = run(st2, tap({ h: true, x: true }), idle, 40);
 	assert.ok(ev.some((e) => e.t === 'rage'));
 	assert.ok(st2.f[1].hp <= 100 - 30);
 	assert.equal(st2.f[0].rage, false);
@@ -170,7 +170,7 @@ test('an attack has to finish: holding back mid-move does not block, the hit lan
 	skipIntro(t);
 	t.f[0].x = 200;
 	t.f[1].x = 380;
-	run(t, (i) => (i < 3 ? { ...NO_FIN, down: true, k: i === 1 } : { ...NO_FIN, left: true }), idle, 10);
+	run(t, (i) => (i < 3 ? { ...NO_FIN, down: true, x: i === 1 } : { ...NO_FIN, left: true }), idle, 10);
 	assert.equal(t.f[0].state, 'attack', 'still in the sweep');
 	assert.equal(t.f[0].guard, false);
 });
@@ -214,4 +214,77 @@ test('in a level: empty-handed + walking into an enemy starts a brawl; winning K
 	for (let i = 0; i < 60 && !g.brawl; i++) g.step(1 / 60, { ...NO_INPUT, right: true, aimX: 900, aimY: FL - 60 });
 	g.endBrawl(false);
 	assert.ok(g.player.hp <= 0, 'you go down');
+});
+
+test('four buttons like the genre: light / heavy punch, light / heavy kick, and their crouching versions', () => {
+	const first = (keys) => {
+		const st = newFight();
+		skipIntro(st);
+		close(st, 200);
+		run(st, tap(keys), idle, 6);
+		return st.f[0].move;
+	};
+	assert.equal(first({ p: true }), 'jab');
+	assert.equal(first({ h: true }), 'heavy');
+	assert.equal(first({ k: true }), 'kick');
+	assert.equal(first({ x: true }), 'spin');
+	const low = (b) => {
+		const st = newFight();
+		skipIntro(st);
+		close(st, 200);
+		run(st, (i) => (i < 6 ? { ...NO_FIN, down: true, [b]: i === 1 } : idle), idle, 6);
+		return st.f[0].move;
+	};
+	assert.deepEqual(['p', 'h', 'k', 'x'].map(low), ['lowjab', 'upper', 'lowkick', 'sweep']);
+	// lights are faster than heavies, heavies hurt more
+	assert.ok(MOVES.jab.start < MOVES.heavy.start && MOVES.kick.start < MOVES.spin.start);
+	assert.ok(MOVES.heavy.dmg > MOVES.jab.dmg * 2 && MOVES.spin.dmg > MOVES.kick.dmg);
+	// heavy kick knocks down; light kick into heavy kick is a string
+	const st = newFight();
+	skipIntro(st);
+	close(st, 46);
+	run(st, tap({ x: true }), idle, 24);
+	assert.ok(['air', 'down'].includes(st.f[1].state), 'spinning heel kick knocks down');
+	const t = newFight();
+	skipIntro(t);
+	close(t);
+	const ev = run(t, (i) => (i === 0 ? { ...NO_FIN, k: true } : i === 8 ? { ...NO_FIN, x: true } : idle), idle, 60);
+	assert.equal(ev.filter((e) => e.t === 'hit' && e.by === 0).length, 2, 'LK HK = 2 hits');
+});
+
+test('a punch pressed as a throw grabs you breaks it', () => {
+	const st = newFight();
+	skipIntro(st);
+	close(st, 30);
+	const ev = run(st, tap({ p: true, k: true }), (i) => (i === 6 ? { ...NO_FIN, p: true } : idle), 40);
+	assert.equal(st.f[1].hp, 100, 'no damage');
+	assert.ok(st.callouts.some((c) => c.text === 'THROW BREAK!') || ev.some((e) => e.t === 'block'));
+});
+
+test('difficulty and round time settings', () => {
+	const e = withDiff('random', 'easy'), b = withDiff('random', 'brutal'), n = withDiff('random', 'normal');
+	assert.deepEqual({ ...n }, { ...SKILL.random, react: SKILL.random.react, dmg: 1, hp: 100 });
+	assert.ok(e.react > n.react && b.react < n.react && e.block < n.block && b.block > n.block && e.dmg < b.dmg);
+	// easy is beatable by a masher far more often than brutal
+	const wins = (diff) => {
+		let w = 0;
+		for (let seed = 1; seed <= 12; seed++) {
+			const { state: st, skill } = fightAgainst('sweat', diff);
+			const ai = new FightAi(skill, rng(seed * 31));
+			const mash = rng(seed);
+			for (let n = 0; st.phase !== 'over' && n < 9000; n++) {
+				const m = mash();
+				fightStep(st, { ...NO_FIN, right: m < 0.3, p: m > 0.55 && m < 0.68, k: m > 0.7 && m < 0.8, h: m > 0.8 && m < 0.84, x: m > 0.84 && m < 0.87 }, ai.input(st));
+			}
+			if (st.winner === 0) w++;
+		}
+		return w;
+	};
+	assert.ok(wins('easy') > wins('brutal'), 'easier on easy');
+	// no clock: never times out
+	const nc = newFight({}, {}, 0);
+	skipIntro(nc);
+	run(nc, idle, idle, ROUND_SECS * FPS * 2);
+	assert.equal(nc.phase, 'fight');
+	assert.equal(fightAgainst('random', 'normal', 30).state.timer, 30 * FPS);
 });

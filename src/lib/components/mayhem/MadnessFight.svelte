@@ -7,9 +7,10 @@
 	 */
 	import { onDestroy, onMount, untrack } from 'svelte';
 	import { FIGHT_TEXT as T } from '#lib/i18n/mayhem.ts';
-	import { FightAi, FLOOR_Y, FPS, MOVES, NO_FIN, ROUND_SECS, SKILL, STAGE_H, STAGE_W, fightStep, newFight, type FFighter, type FIn, type FightState, type Spark } from '#lib/mayhem/fight.ts';
+	import { FightAi, FLOOR_Y, FPS, MOVES, NO_FIN, STAGE_H, STAGE_W, fightStep, newFight, withDiff, type FFighter, type FIn, type FightState, type Spark } from '#lib/mayhem/fight.ts';
+	import BrawlSettingsBox from './BrawlSettings.svelte';
 	import { rng } from '#lib/mayhem/engine.ts';
-	import { keyLabel, type Keys } from '#lib/mayhem/controls.ts';
+	import { keyLabel, type BrawlSettings, type Keys } from '#lib/mayhem/controls.ts';
 	import { LOOKS, contactShadow, paintFigure, type Pose } from '#lib/mayhem/painter.ts';
 	import type { MayhemSound } from '#lib/mayhem/sound.ts';
 
@@ -22,15 +23,18 @@
 		sfx: MayhemSound;
 		touchy: boolean;
 		shake: boolean;
+		/** the brawl's settings (difficulty, round time, key strip, on / off) and how to save a change */
+		opts: BrawlSettings;
+		onopts: (o: BrawlSettings) => void;
 		onend: (won: boolean, perfect: boolean) => void;
 	}
-	let { op, name, kind, tag, keys, sfx, touchy, shake, onend }: Props = $props();
+	let { op, name, kind, tag, keys, sfx, touchy, shake, opts, onopts, onend }: Props = $props();
 
 	// a brawl is set up once from who you are and who you walked into (the page makes a new one for the next brawl)
-	const start = untrack(() => ({ kind, op }));
+	const start = untrack(() => ({ kind, op, diff: opts.diff, secs: opts.secs }));
 	const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-	const skill = SKILL[start.kind] ?? SKILL.random;
-	const st: FightState = newFight({}, skill);
+	const skill = withDiff(start.kind, start.diff);
+	const st: FightState = newFight({}, skill, start.secs);
 	const ai = new FightAi(skill, rng(Date.now() & 0xffff));
 	const you: FIn = { ...NO_FIN };
 	/** a press shorter than one step still counts */
@@ -42,7 +46,16 @@
 	let canvas: HTMLCanvasElement | undefined = $state();
 	let ctx: CanvasRenderingContext2D | null = null;
 	/** the cover over the fight: the guide before your first brawl, the moves list (MOVES button) or the pause screen */
-	let cover = $state<'first' | 'moves' | 'pause' | null>(null);
+	let cover = $state<'first' | 'moves' | 'pause' | 'settings' | null>(null);
+	/** a new difficulty counts at once: the enemy's reactions and how hard it hits (its health stays) */
+	function setOpts(o: BrawlSettings) {
+		if (o.diff !== opts.diff) {
+			const s2 = withDiff(start.kind, o.diff);
+			ai.skill = s2;
+			st.f[1].dmgMult = s2.dmg ?? 1;
+		}
+		onopts(o);
+	}
 	const paused = $derived(cover !== null);
 	type Tab = 'basics' | 'combos' | 'specials' | 'tips';
 	let tab = $state<Tab>('basics');
@@ -62,9 +75,11 @@
 		for (const k of [...dir('right'), 'ArrowRight']) m.set(k, 'right');
 		for (const k of [...dir('jump'), 'ArrowUp']) m.set(k, 'up');
 		for (const k of [...dir('down'), 'ArrowDown']) m.set(k, 'down');
-		for (const k of ['KeyJ', 'KeyU', 'Numpad1']) m.set(k, 'p');
-		for (const k of ['KeyK', 'KeyI', 'Numpad2']) m.set(k, 'k');
-		for (const k of ['KeyL', 'KeyO', 'Numpad3']) m.set(k, 'h');
+		// four attack buttons laid out like Tekken's 1 2 / 3 4: punches on top (U I), kicks below (J K); light on the left
+		for (const k of ['KeyU', 'Numpad4']) m.set(k, 'p');
+		for (const k of ['KeyI', 'Numpad5']) m.set(k, 'h');
+		for (const k of ['KeyJ', 'Numpad1']) m.set(k, 'k');
+		for (const k of ['KeyK', 'Numpad2']) m.set(k, 'x');
 		return m;
 	});
 	function press(k: keyof FIn, on: boolean) {
@@ -94,7 +109,7 @@
 		you[k] = false;
 	}
 	let coverBtn: HTMLButtonElement | undefined = $state();
-	function openCover(c: 'first' | 'moves' | 'pause') {
+	function openCover(c: 'first' | 'moves' | 'pause' | 'settings') {
 		if (st.phase === 'over') return;
 		cover = c;
 		Object.assign(you, NO_FIN);
@@ -115,9 +130,9 @@
 	}
 	/** a key token in the guide → what to press on this device */
 	function cap(tok: string): { t: string; c: string } {
-		if (touchy) return { t: ({ F: '▶', B: '◀', U: '▲', D: '▼' } as Record<string, string>)[tok] ?? tok, c: tok.toLowerCase() };
+		if (touchy) return { t: ({ F: '▶', B: '◀', U: '▲', D: '▼', P: 'LP', H: 'HP', K: 'LK', X: 'HK' } as Record<string, string>)[tok] ?? tok, c: tok.toLowerCase() };
 		const L = (a: 'left' | 'right' | 'jump' | 'down', arrow: string) => (keys[a][0] ? `${keyLabel(keys[a][0])} ${arrow}` : arrow);
-		const m: Record<string, string> = { F: L('right', '▶'), B: L('left', '◀'), U: L('jump', '▲'), D: L('down', '▼'), P: 'J', K: 'K', H: 'L' };
+		const m: Record<string, string> = { F: L('right', '▶'), B: L('left', '◀'), U: L('jump', '▲'), D: L('down', '▼'), P: 'U', H: 'I', K: 'J', X: 'K' };
 		return { t: m[tok] ?? tok, c: tok.toLowerCase() };
 	}
 	/** 'D+H P P K' → groups of keys pressed together, one after the other */
@@ -135,8 +150,8 @@
 				press('p', on);
 				press('k', on);
 			} else if (k === 'rage') {
-				press('p', on);
 				press('h', on);
+				press('x', on);
 			} else press(k, on);
 		};
 		return {
@@ -306,6 +321,13 @@
 				return { hf: [26, -64], hb: [24, -60], lean: 0.18 };
 			case 'jumpkick':
 				return { ff: [30, -28], fb: [-6, -20], lean: -0.25 };
+			case 'jumpheavy':
+				return { ff: [36, -34], fb: [-10, -14], hb: [-12, -70], lean: -0.4 };
+			case 'lowkick':
+				return { ff: [38, -10], fb: [-8, 0], drop: 14, lean: -0.1 };
+			case 'spin':
+				// turned away while winding up, then the heel swings round high
+				return { ff: wind > 0 ? [-10, -40] : [34, -72], hb: [-14, -64], hf: [-6, -70], lean: wind > 0 ? 0.2 : -0.45 };
 			case 'rage':
 				return { hb: wind > 0 ? [-18, -76] : [38, -70], hf: [30, -78], lean: wind > 0 ? -0.2 : 0.32 };
 		}
@@ -540,12 +562,14 @@
 		c.beginPath();
 		c.roundRect(STAGE_W / 2 - 24, 8, 48, 34, 6);
 		c.fill();
-		c.strokeStyle = secs <= 10 ? '#ff4a3a' : 'rgba(255,255,255,0.5)';
+		const endless = !Number.isFinite(st.timer);
+		const hurry = !endless && secs <= 10;
+		c.strokeStyle = hurry ? '#ff4a3a' : 'rgba(255,255,255,0.5)';
 		c.stroke();
 		c.font = '900 24px Bahnschrift, sans-serif';
 		c.textAlign = 'center';
-		c.fillStyle = secs <= 10 ? '#ff6a4a' : '#fff';
-		c.fillText(String(Math.max(0, Math.min(ROUND_SECS, secs))), STAGE_W / 2, 34);
+		c.fillStyle = hurry ? '#ff6a4a' : '#fff';
+		c.fillText(endless ? '∞' : String(Math.max(0, secs)), STAGE_W / 2, 34);
 		// callouts by the attacker's side
 		for (const co of st.callouts) {
 			const a = co.t < 50 ? 1 : 1 - (co.t - 50) / 20;
@@ -657,7 +681,7 @@
 	<canvas bind:this={canvas} aria-hidden="true"></canvas>
 	<p class="sr-only" aria-live="assertive">{live}</p>
 
-	{#if !touchy && (phase === 'intro' || phase === 'fight')}
+	{#if !touchy && opts.strip && (phase === 'intro' || phase === 'fight')}
 		<p class="mf-keys" aria-hidden="true">
 			{#each T.keys as k (k[0])}<span><b>{k[0]}</b> {k[1]}</span>{/each}
 		</p>
@@ -672,11 +696,17 @@
 				<button type="button" class="mf-b" aria-label={T.touch.right} {...hold('right')}>▶</button>
 			</div>
 			<div class="mf-pad">
-				<button type="button" class="mf-b atk p" aria-label={T.touch.p} {...hold('p')}>P</button>
-				<button type="button" class="mf-b atk k" aria-label={T.touch.k} {...hold('k')}>K</button>
-				<button type="button" class="mf-b atk h" aria-label={T.touch.h} {...hold('h')}>H</button>
-				<button type="button" class="mf-b sm" aria-label={T.touch.throw} {...hold('throw')}>THROW</button>
-				{#if rageReady}<button type="button" class="mf-b sm rage" aria-label={T.touch.rage} {...hold('rage')}>RAGE</button>{/if}
+				<div class="mf-extra">
+					{#if rageReady}<button type="button" class="mf-b sm rage" aria-label={T.touch.rage} {...hold('rage')}>RAGE</button>{/if}
+					<button type="button" class="mf-b sm" aria-label={T.touch.throw} {...hold('throw')}>THROW</button>
+				</div>
+				<!-- two by two like a pad's face buttons: heavy on top, light below; punches left, kicks right -->
+				<div class="mf-four">
+					<button type="button" class="mf-b atk h" aria-label={T.touch.h} {...hold('h')}>HP</button>
+					<button type="button" class="mf-b atk x" aria-label={T.touch.x} {...hold('x')}>HK</button>
+					<button type="button" class="mf-b atk p" aria-label={T.touch.p} {...hold('p')}>LP</button>
+					<button type="button" class="mf-b atk k" aria-label={T.touch.k} {...hold('k')}>LK</button>
+				</div>
 			</div>
 		</div>
 	{/if}
@@ -686,12 +716,22 @@
 			<svg viewBox="0 0 20 16" aria-hidden="true"><path d="M2 2h5.5c1.4 0 2.5 1 2.5 2.3V14c0-1-.9-1.8-2-1.8H2zM18 2h-5.5C11.1 2 10 3 10 4.3V14c0-1 .9-1.8 2-1.8h6z" /></svg>
 			{T.guide.open}
 		</button>
+		<button type="button" class="mf-gear" onclick={() => (cover === 'settings' ? closeCover() : openCover('settings'))} aria-label={T.set.open} title={T.set.open} aria-expanded={cover === 'settings'}>
+			<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-1.7-1L15 3.5h-4L10.7 6a7.6 7.6 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 1.7 1l.3 2.5h4l.3-2.5a7.6 7.6 0 0 0 1.7-1l2.4 1 2-3.4zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z" /></svg>
+		</button>
 		<button type="button" class="mf-pause" class:touchy onclick={() => (cover ? closeCover() : openCover('pause'))} aria-label={paused ? T.resume : T.pause} title={paused ? T.resume : T.pause}>{paused ? '▶' : '❚❚'}</button>
 	{/if}
 
 	{#if cover}
 		<div class="mf-cover" class:first={cover === 'first'} role="dialog" aria-modal="true" aria-labelledby="mf-guide-h">
 			<div class="mf-guide">
+				{#if cover === 'settings'}
+					<h2 id="mf-guide-h" class="mf-cover-t">{T.set.heading}</h2>
+					<div class="mf-panel mf-set">
+						<BrawlSettingsBox value={opts} onchange={setOpts} live />
+					</div>
+					<button type="button" class="mf-btn" bind:this={coverBtn} onclick={closeCover}>{T.guide.back}</button>
+				{:else}
 				{#if cover === 'first'}
 					<p class="mf-kick">{T.vs}&nbsp;{tag}</p>
 					<h2 id="mf-guide-h" class="mf-cover-t">{T.guide.firstTitle}</h2>
@@ -704,6 +744,7 @@
 						<button type="button" role="tab" class="mf-tab" aria-selected={tab === id} onclick={() => (tab = id)}>{T.guide.tabs[id]}</button>
 					{/each}
 				</div>
+				<p class="mf-legend">{touchy ? T.guide.legendTouch : T.guide.legendKeys}</p>
 				<div class="mf-panel" role="tabpanel">
 					{#if tab === 'tips'}
 						<ul class="mf-tips">
@@ -730,6 +771,7 @@
 				</div>
 				<button type="button" class="mf-btn" bind:this={coverBtn} onclick={closeCover}>{cover === 'first' ? T.guide.go : T.guide.back}</button>
 				{#if cover === 'first'}<p class="mf-later">{T.guide.later}</p>{/if}
+				{/if}
 			</div>
 		</div>
 	{/if}
@@ -800,7 +842,8 @@
 	}
 	.mf-pad {
 		display: flex;
-		flex-wrap: wrap;
+		flex-wrap: nowrap;
+		align-items: flex-end;
 		justify-content: flex-end;
 		gap: 5px;
 		max-width: 60%;
@@ -836,8 +879,26 @@
 		color: #4ac8ff;
 	}
 	.mf-b.h {
-		border-color: #ff5a4a;
-		color: #ff5a4a;
+		border-color: #ff8a2a;
+		color: #ff8a2a;
+	}
+	.mf-b.x {
+		border-color: #c48aff;
+		color: #c48aff;
+	}
+	.mf-b.atk {
+		font-size: 13px;
+	}
+	.mf-four {
+		display: grid;
+		grid-template-columns: repeat(2, 48px);
+		gap: 5px;
+	}
+	.mf-extra {
+		display: flex;
+		flex-direction: column;
+		justify-content: flex-end;
+		gap: 5px;
 	}
 	.mf-b.sm {
 		padding: 0 8px;
@@ -884,6 +945,39 @@
 		letter-spacing: 0.08em;
 		box-shadow: 0 0 14px rgba(255, 210, 58, 0.35);
 		cursor: pointer;
+	}
+	.mf-gear {
+		position: absolute;
+		top: 15.5%;
+		right: calc(2.6% + 118px);
+		width: 44px;
+		height: 44px;
+		display: grid;
+		place-items: center;
+		border-radius: 50%;
+		background: rgba(10, 4, 14, 0.78);
+		border: 1.5px solid rgba(255, 255, 255, 0.55);
+		color: #fff;
+		cursor: pointer;
+	}
+	.mf-gear svg {
+		width: 22px;
+		height: 22px;
+		fill: currentColor;
+	}
+	.mf-gear:hover,
+	.mf-gear:focus-visible {
+		background: #fff;
+		color: #1a0e04;
+	}
+	.mf-set {
+		color: #fff;
+	}
+	.mf-legend {
+		margin: 0;
+		color: #c9bccf;
+		font-size: 11.5px;
+		text-align: center;
 	}
 	.mf-moves:hover,
 	.mf-moves:focus-visible {
@@ -1014,8 +1108,12 @@
 		border-color: #4ac8ff;
 	}
 	kbd[data-k='h'] {
-		color: #ff5a4a;
-		border-color: #ff5a4a;
+		color: #ff8a2a;
+		border-color: #ff8a2a;
+	}
+	kbd[data-k='x'] {
+		color: #c48aff;
+		border-color: #c48aff;
 	}
 	.mf-plus,
 	.mf-then {
