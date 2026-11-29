@@ -55,6 +55,7 @@ test('a careful driver finishes every track; sitting still crashes', () => {
 /** a game with the Madness bar about to be full */
 function fullGame() {
 	const g = new Mayhem('w1', STARTER, [], 1);
+	g.nextSpecial = 'car';
 	g.player.x = 300;
 	g.player.y = FLOOR;
 	// one takedown fills it (kill + silent ≥ what's missing)

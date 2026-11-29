@@ -1,15 +1,27 @@
-// Abscars Madness' barricades (2026-11-29, the user: "outdoors or high ceilings, where we don't go up or down … barriers
+// Abscars Madness' barricades (2026-11-29; later the same day the levels' barricades became gates into rooms,
+// rooms.ts / madness-rooms.test.js: the barricade itself still works, so these tests put one in by hand) (2026-11-29, the user: "outdoors or high ceilings, where we don't go up or down … barriers
 // so you can't just jump-dash through the whole level"): full-height scrap barricades you have to break through.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BARRICADE_HP, FLOOR, LEVELS } from '../src/lib/mayhem/levels.ts';
+import { BARRICADE_HP, CEIL, FLOOR, LEVELS } from '../src/lib/mayhem/levels.ts';
+
+/** level 1 with a barricade where its first gate stands (the gate taken out) */
+function withBarricade() {
+	const g = new Mayhem('o1', undefined, [], 1);
+	g.enemies = [];
+	const at = g.blocks.find((b) => b.kind === 'gate');
+	g.blocks = g.blocks.filter((b) => b.kind !== 'gate');
+	const bar = { id: 'bx', x: at.x, y: CEIL, w: 30, h: FLOOR - CEIL, kind: 'barricade', hp: BARRICADE_HP, open: false, openT: 0, gone: false, hitT: 0 };
+	g.blocks.push(bar);
+	return { g, bar };
+}
 import { Mayhem, NO_INPUT } from '../src/lib/mayhem/engine.ts';
 
-test('every barricade stands on the ground, clear of spawns, pickups and puzzle pieces', () => {
+test('every gate (where the barricades stood) stands on the ground, clear of spawns, pickups and puzzle pieces', () => {
 	let n = 0;
 	for (const l of LEVELS)
 		for (const b of l.blocks) {
-			if (b.kind !== 'barricade') continue;
+			if (b.kind !== 'gate') continue;
 			n++;
 			const at = `${l.id} ${b.id}`;
 			assert.ok(l.ground.some(([a, z]) => b.x - 20 >= a && b.x + b.w + 20 <= z), `${at} stands on the ground`);
@@ -21,13 +33,11 @@ test('every barricade stands on the ground, clear of spawns, pickups and puzzle 
 			assert.ok(!near(l.start) && !near(l.exit), `${at}: not at the start or exit`);
 			for (const o of l.blocks) if (o !== b) assert.ok(o.x + o.w < b.x - 40 || o.x > b.x + b.w + 40, `${at}: not on ${o.id}`);
 		}
-	assert.ok(n >= 15, `barricades placed: ${n}`);
+	assert.ok(n >= 15, `gates placed: ${n}`);
 });
 
 test('a barricade stops jumping and dashing, and comes down when shot', () => {
-	const g = new Mayhem('o1', undefined, [], 1);
-	g.enemies = [];
-	const bar = g.blocks.find((b) => b.id === 'x1');
+	const { g, bar } = withBarricade();
 	assert.equal(bar.hp, BARRICADE_HP);
 	g.player.x = bar.x - 200;
 	g.player.y = FLOOR;
@@ -48,9 +58,7 @@ test('a barricade stops jumping and dashing, and comes down when shot', () => {
 });
 
 test('an explosion and fists hurt a barricade too', () => {
-	const g = new Mayhem('o1', undefined, [], 1);
-	g.enemies = [];
-	const bar = g.blocks.find((b) => b.id === 'x1');
+	const { g, bar } = withBarricade();
 	g.blast(bar.x - 30, FLOOR - 40, 1);
 	assert.ok(bar.hp < BARRICADE_HP, 'a blast hits it');
 	const after = bar.hp;
@@ -66,13 +74,10 @@ test('drawing a barricade always finishes (a plate loop once froze the game when
 	// a fake canvas: every call does nothing, gradients are fakes too
 	const ctx = new Proxy({}, { get: (_, k) => (k === 'createLinearGradient' || k === 'createRadialGradient' ? () => ({ addColorStop() {} }) : () => {}), set: () => true });
 	let n = 0;
-	for (const l of LEVELS)
-		for (const b of l.blocks) {
-			if (b.kind !== 'barricade') continue;
-			for (const hp of [b.hp, b.hp * 0.6, b.hp * 0.3, 1]) {
-				barricade(ctx, { ...b, hp, hitT: 0.1 }, b.hp, 1);
-				n++;
-			}
+	for (const x of [700, 1150, 2350])
+		for (const hp of [BARRICADE_HP, BARRICADE_HP * 0.6, BARRICADE_HP * 0.3, 1]) {
+			barricade(ctx, { x, y: CEIL, w: 30, h: FLOOR - CEIL, hp, hitT: 0.1 }, BARRICADE_HP, 1);
+			n++;
 		}
 	// odd sizes and spots too (the loop depended on where the plates happened to land)
 	for (let x = 0; x < 4000; x += 37) for (const h of [200, 460, 470]) { barricade(ctx, { x, y: 40, w: 30, h, hp: 450 }, 450, 0); n++; }

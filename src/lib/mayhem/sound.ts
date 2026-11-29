@@ -627,10 +627,103 @@ export class MayhemSound {
 					this.#tone(110, 90, 0.8, 0.14, 'triangle', 0.1);
 					break;
 				}
+				if (e.k === 'breach') break; // the breach has its own sounds ('breach' charge)
+				if (e.k === 'squad' || e.k === 'drive' || e.k === 'slot' || e.k === 'roll') {
+					// a short fanfare for the title card
+					[523, 659, 784].forEach((f, i) => this.#tone(f, f, 0.12, 0.16, 'square', i * 0.09));
+					break;
+				}
+				if (e.k === 'smoke') {
+					// a lighter flick and a long exhale
+					this.#burst(3000, 0.8, 0.08, 0.2, 'highpass');
+					this.#burst(700, 0.5, 1.1, 0.16, 'bandpass', 300);
+					break;
+				}
 				// a car horn: two honks
 				this.#tone(392, 392, 0.18, 0.18, 'square');
 				this.#tone(392, 392, 0.3, 0.18, 'square', 0.24);
 				this.#tone(494, 494, 0.3, 0.12, 'square', 0.24);
+				break;
+			case 'breach':
+				if (e.e === 'charge') {
+					// the charge beeps three times, faster
+					[0, 0.5, 0.85, 1.1, 1.3].forEach((at) => this.#tone(1400, 1400, 0.07, 0.14, 'square', at));
+				} else if (e.e === 'boom') {
+					this.#burst(140, 0.4, 1.1, 0.95, 'lowpass');
+					this.#burst(2200, 0.5, 0.5, 0.4, 'highpass');
+					this.#tone(90, 25, 0.9, 0.5);
+				} else if (e.e === 'shot') {
+					if (this.#ok('bshot', 0.05)) {
+						this.#burst(1800, 0.6, 0.09, 0.32, 'bandpass', 500);
+						this.#tone(160, 60, 0.08, 0.25, 'square');
+					}
+				} else if (e.e === 'kill' || e.e === 'head') {
+					this.#tone(e.e === 'head' ? 1300 : 900, e.e === 'head' ? 1300 : 900, 0.06, 0.16, 'square');
+					this.#burst(400, 0.6, 0.18, 0.2, 'lowpass');
+				} else if (e.e === 'hurt') {
+					this.#burst(300, 0.5, 0.2, 0.4, 'lowpass');
+					this.#tone(220, 120, 0.15, 0.2, 'sawtooth');
+				} else if (e.e === 'clear') {
+					[523, 659, 784, 1047].forEach((f, i) => this.#tone(f, f, 0.12, 0.18, 'square', i * 0.1));
+				} else if (e.e === 'fail' || e.e === 'hostage') {
+					this.#tone(392, 196, 0.6, 0.22, 'sawtooth');
+				} else if (e.e === 'back') this.#burst(900, 0.6, 0.35, 0.25, 'bandpass', 200);
+				break;
+			case 'loot':
+				if (e.e === 'start') [660, 880].forEach((f, i) => this.#tone(f, f, 0.1, 0.16, 'square', i * 0.1));
+				else if (e.e === 'cash' && this.#ok('lootc', 0.05)) this.#tone(1200, 1600, 0.07, 0.12, 'square');
+				else if (e.e === 'gold') [1300, 1700, 2100].forEach((f, i) => this.#tone(f, f, 0.06, 0.13, 'square', i * 0.05));
+				else if (e.e === 'alarm') {
+					this.#tone(880, 660, 0.2, 0.22, 'sawtooth');
+					this.#tone(880, 660, 0.2, 0.22, 'sawtooth', 0.22);
+				} else if (e.e === 'win') [523, 659, 784, 1047].forEach((f, i) => this.#tone(f, f, 0.14, 0.2, 'square', i * 0.14));
+				else if (e.e === 'bust') {
+					for (let i = 0; i < 4; i++) this.#tone(960, 640, 0.25, 0.2, 'sawtooth', i * 0.27);
+				}
+				break;
+			case 'smoke':
+				if (e.e === 'start') [392, 494, 587].forEach((f, i) => this.#tone(f, f, 0.18, 0.12, 'triangle', i * 0.16));
+				else if (e.e === 'inhale') this.#burst(1400, 0.6, 0.9, 0.08, 'bandpass', 2600);
+				else if (e.e === 'puff' || e.e === 'big') {
+					this.#burst(600, 0.5, e.e === 'big' ? 1.3 : 0.8, e.e === 'big' ? 0.24 : 0.15, 'bandpass', 200);
+					if (e.e === 'big') [523, 659, 784].forEach((f, i) => this.#tone(f, f, 0.1, 0.13, 'square', 0.3 + i * 0.08));
+				} else if (e.e === 'cough') {
+					for (let i = 0; i < 3; i++) this.#burst(500, 0.7, 0.14, 0.32, 'bandpass', 200 + i * 40);
+				} else if (e.e === 'win') [523, 659, 784, 1047].forEach((f, i) => this.#tone(f, f, 0.14, 0.2, 'square', i * 0.14));
+				else this.#tone(392, 196, 0.6, 0.2, 'sawtooth');
+				break;
+			case 'squad':
+				if (e.e === 'drop') {
+					// a plane passing over, then chutes popping
+					this.#burst(300, 0.5, 1.4, 0.2, 'lowpass', 120);
+					[0.6, 0.75, 0.9].forEach((at) => this.#tone(900, 300, 0.12, 0.1, 'triangle', at));
+				} else if (e.e === 'shot') {
+					if (this.#ok('mate', 0.07)) this.#burst(1500, 0.6, 0.07, 0.14, 'bandpass', 500);
+				} else this.#tone(660, 990, 0.25, 0.14, 'triangle');
+				break;
+			case 'mini': {
+				const k = e.e;
+				if (k === 'start') [440, 554, 659].forEach((f, i) => this.#tone(f, f, 0.1, 0.14, 'square', i * 0.08));
+				else if (k === 'good' || k === 'grind' || k === 'stop' || k === 'stage') {
+					if (this.#ok('mini-' + k, 0.04)) this.#tone(k === 'stage' ? 880 : k === 'stop' ? 520 : 1100, k === 'grind' ? 700 : k === 'stage' ? 1320 : 1100, 0.07, 0.13, 'square');
+				} else if (k === 'serve') [784, 1047].forEach((f, i) => this.#tone(f, f, 0.08, 0.14, 'square', i * 0.07));
+				else if (k === 'wrong' || k === 'bad' || k === 'spill') this.#tone(220, 140, 0.18, 0.18, 'sawtooth');
+				else if (k === 'honk') {
+					this.#tone(392, 392, 0.14, 0.14, 'square');
+					this.#tone(392, 392, 0.14, 0.14, 'square', 0.2);
+				} else if (k === 'pull') this.#burst(800, 0.6, 0.3, 0.2, 'bandpass', 200);
+				else if (k === 'jackpot') for (let i = 0; i < 8; i++) this.#tone(784 + (i % 4) * 131, 784 + (i % 4) * 131, 0.08, 0.15, 'square', i * 0.08);
+				else if (k === 'win') [523, 659, 784, 1047].forEach((f, i) => this.#tone(f, f, 0.14, 0.2, 'square', i * 0.14));
+				else if (k === 'lose') this.#tone(392, 196, 0.6, 0.2, 'sawtooth');
+				break;
+			}
+			case 'portal':
+				if (e.soft) {
+					if (this.#ok('portals', 0.4)) this.#burst(1200, 0.7, 0.3, 0.08, 'bandpass', 500);
+				} else {
+					this.#tone(300, 1200, 0.35, 0.16, 'sine');
+					this.#burst(2400, 0.6, 0.35, 0.15, 'bandpass', 600);
+				}
 				break;
 			case 'car':
 				if (e.e === 'start') {

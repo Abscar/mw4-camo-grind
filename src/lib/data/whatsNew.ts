@@ -21,7 +21,39 @@ export interface WhatsNewEntry {
 	tab?: WhatsNewTab;
 }
 
-export const WHATS_NEW: readonly WhatsNewEntry[
+export const WHATS_NEW: readonly WhatsNewEntry[] = [
+	{
+		id: 'madness-specials-4',
+		date: '2026-11-29',
+		kind: 'new',
+		title: 'Abscars Madness: 4 new Madness specials',
+		text: 'A full bar can now drop your squad in by parachute, open a Burgi Drive-Thru rush, spin the Madness Slot or start Who Mekkar Fastest?',
+		tab: 'madness'
+	},
+	{
+		id: 'madness-smoke-off',
+		date: '2026-11-29',
+		kind: 'new',
+		title: 'Abscars Madness: smoke-off + drift cars',
+		text: 'A full Madness bar can drop you on a couch for a smoke-off. The car chase has drift cars now, and the bar rests 45 s after a special.',
+		tab: 'madness'
+	},
+	{
+		id: 'madness-rooms',
+		date: '2026-11-29',
+		kind: 'new',
+		title: 'Abscars Madness: rooms behind the gates',
+		text: 'The barricades are gone: glowing doorways lead into random rooms. Drop down shafts, climb out, fight back the other way. New every run.',
+		tab: 'madness'
+	},
+	{
+		id: 'madness-breach',
+		date: '2026-11-29',
+		kind: 'new',
+		title: 'Abscars Madness: breach + portals',
+		text: 'A full Madness bar can blow a door: first person, shoot them all, then Loot Rush or a car chase. Doors sit in walls, portals hide loot.',
+		tab: 'madness'
+	},
 	{
 		id: 'madness-drift',
 		date: '2026-11-29',
@@ -44,6 +76,7 @@ export const WHATS_NEW: readonly WhatsNewEntry[
 		kind: 'new',
 		title: 'Abscars Madness: The Cave',
 		text: 'A crack in the Armory floor leads to one huge cave. Find a pickaxe and a headlamp, mine ore, cook at camps, craft gear, take the crystal.',
+		tab: 'madness'
 	},
 	{
 		id: 'madness-workshop',
@@ -51,6 +84,7 @@ export const WHATS_NEW: readonly WhatsNewEntry[
 		kind: 'new',
 		title: 'Abscars Madness: the Workshop',
 		text: 'A new HQ room past the helipad: spend your loot on upgrades, looks, pets, a money printer, a gold vault and a $1M statue. Burger stuff too.',
+		tab: 'madness'
 	},
 	{
 		id: 'widgets-button',
@@ -61,6 +95,11 @@ export const WHATS_NEW: readonly WhatsNewEntry[
 	},
 	{
 		id: 'madness-ladder-climb',
+		date: '2026-11-29',
+		kind: 'update',
+		title: 'Abscars Madness: real ladder climbing',
+		text: 'In the base your operator now climbs the ladders hand over hand, gun on the back, hands and feet on the rungs.',
+		tab: 'madness'
 	},
 	{
 		id: 'compact-gun-pictures',

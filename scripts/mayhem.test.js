@@ -43,7 +43,9 @@ test('every level loads, the player lands and the camera stays inside the level'
 		assert.equal(g.player.y, l.startY ?? FLOOR, l.id);
 		assert.ok(g.cam.x >= 0 && g.cam.x <= g.w, l.id);
 		assert.ok(g.cam.y >= (l.top ?? 0) - 1 && g.cam.y <= FLOOR, l.id);
-		assert.equal(g.totalEnemies, l.enemies.length, l.id);
+		// the level's own enemies + the ones in the rooms behind its gates (rooms.ts)
+		assert.equal(g.totalEnemies, g.level.enemies.length, l.id);
+		assert.ok(g.totalEnemies >= l.enemies.length, l.id);
 	}
 });
 
@@ -140,7 +142,7 @@ test('crates can be pushed, and stood on', () => {
 
 test('falling in a pit costs a death and sends you back to the last checkpoint', () => {
 	const g = empty('o1');
-	put(g, 1150);
+	put(g, 1110);
 	run(g, 0.3);
 	assert.equal(g.checkpoint, 1);
 	put(g, 980, 400);

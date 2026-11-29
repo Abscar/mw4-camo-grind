@@ -23,11 +23,14 @@
 import { drawArrivingCar, drawCarRun, drawMadnessCard } from './carRunArt.ts';
 import { drawShowdownScreen, drawShowdownWorld } from './showdownArt.ts';
 import { drawDrift } from './driftArt.ts';
-import { bodyOf, CAR_ARRIVE, CEIL, CRUMBLE_T, CRUSHER_HEAD, FLOOR, H, PAD_W, SPECIAL_DELAY, SPIKE_H, VH, VW, W, type Arena, type Corpse, type Fighter, type Mayhem, type Crumble, type Crusher, type Platform } from './engine.ts';
+import { bodyOf, BREACH_ARRIVE, CAR_ARRIVE, CEIL, CRUMBLE_T, CRUSHER_HEAD, FLOOR, H, PAD_W, SMOKE_ARRIVE, SPECIAL_DELAY, SPIKE_H, VH, VW, W, type Arena, type Corpse, type Fighter, type Mayhem, type Crumble, type Crusher, type Platform } from './engine.ts';
 import { gunOf, type GunKind } from './guns.ts';
 import { perkOf } from './perks.ts';
-import { BARRICADE_HP } from './levels.ts';
+import { BARRICADE_HP, DOOR_H, isWallDoor, type PortalStyle } from './levels.ts';
 import { caveCracked, cavePlank, drawCaveBack, drawCaveDark, drawCaveProps, drawCaveRock } from './caveArt.ts';
+import { drawBreach, drawBreachDoor, drawLootRush } from './breachArt.ts';
+import { drawSmokeOff } from './smokeArt.ts';
+import { drawMini } from './madMinisArt.ts';
 import { danceAround, drawClouds, drawCrate, drawFieldsBack, drawGadgetHud, drawGadgetsFront } from './gadgetArt.ts';
 import { contactShadow, gunPaint, LOOKS, paintFigure, paintRagdoll, RIG, type GunPic, type Pose } from './painter.ts';
 import { meleePose, type MeleeKit } from './melee.ts';
@@ -743,6 +746,46 @@ function drawEnemy(c: Ctx, f: Fighter, t: number) {
 	c.restore();
 }
 
+/** the squad airdrop's mates: who they are (never the operator you play) and their callsigns over their heads */
+const MATE_LOOKS = ['phillestar', 'lars', 'jeeven', 'ingman', 'aw', 'joker', 'meili', 'abscar'];
+const MATE_NAMES: Record<string, string> = { phillestar: 'Phillestar', lars: 'Drängen', jeeven: 'Da Jeeven', ingman: 'Ingman', aw: 'AW', joker: 'TheJoker', meili: 'Meili', abscar: 'Abscar' };
+function mateLook(m: Fighter, op: string) {
+	const list = MATE_LOOKS.filter((x) => x !== op);
+	return list[(Math.floor(m.uid / 3) * 3 + +m.tag) % list.length];
+}
+function drawMate(c: Ctx, m: Fighter, op: string, t: number, chute: boolean) {
+	const look = mateLook(m, op);
+	if (chute) {
+		// a parachute: a striped canopy with lines to the shoulders
+		const cy = m.y - 150;
+		c.strokeStyle = 'rgba(30,30,30,0.7)';
+		c.lineWidth = 0.8;
+		c.beginPath();
+		for (const dx of [-28, -10, 10, 28]) {
+			c.moveTo(m.x + dx, cy + 4);
+			c.lineTo(m.x + (dx < 0 ? -6 : 6), m.y - 70);
+		}
+		c.stroke();
+		for (let i = 0; i < 6; i++) {
+			c.fillStyle = i % 2 ? '#ff2aa8' : '#f2efe6';
+			c.beginPath();
+			c.moveTo(m.x, cy - 14);
+			c.arc(m.x, cy + 6, 34, Math.PI + (i * Math.PI) / 6, Math.PI + ((i + 1) * Math.PI) / 6);
+			c.closePath();
+			c.fill();
+		}
+	}
+	paintFigure(c, LOOKS[look] ?? LOOKS.random, m.x, m.y, 1, poseOf(m, t), 11 + +m.tag, null);
+	c.save();
+	c.font = '800 8px Bahnschrift, Arial Black, sans-serif';
+	c.textAlign = 'center';
+	c.fillStyle = '#5fd06a';
+	c.shadowColor = '#000';
+	c.shadowBlur = 3;
+	c.fillText(MATE_NAMES[look] ?? look, m.x, m.y - 100);
+	c.restore();
+}
+
 function drawPlayer(c: Ctx, f: Fighter, op: string, t: number, pic: GunPic | null, wind = 0) {
 	paintFigure(c, LOOKS[op] ?? LOOKS.abscar, f.x, f.y, 1, poseOf(f, t, wind), 7, meleePic(f.held?.id) ?? pic);
 }
@@ -959,6 +1002,237 @@ function cracked(c: Ctx, b: { x: number; y: number; w: number; h: number }) {
 	c.rotate(-Math.PI / 2);
 	c.textAlign = 'center';
 	c.fillText('WEAK', 0, 0);
+	c.restore();
+}
+
+/** what each lock looks like: the light's colour, the sign over the doorway */
+function lockLook(lock: unknown, open: boolean) {
+	const L = lock as { key?: keyof typeof KEY_COL; kill?: string; sw?: string } | undefined;
+	if (open) return { col: '#3bff6a', sign: 'OPEN', L };
+	if (L?.key) return { col: KEY_COL[L.key], sign: `${L.key.toUpperCase()} KEY`, L };
+	if (L?.sw) return { col: '#3be8ff', sign: 'SWITCH', L };
+	return { col: '#ff3b3b', sign: 'CLEAR AREA', L };
+}
+
+/** the shimmer in an open doorway / a portal: swirling rings in the door's colour */
+function portalField(c: Ctx, x: number, y: number, w: number, h: number, col: string, t: number, a = 1) {
+	c.save();
+	c.beginPath();
+	c.rect(x, y, w, h);
+	c.clip();
+	const g = c.createRadialGradient(x + w / 2, y + h * 0.55, 2, x + w / 2, y + h * 0.55, h * 0.7);
+	g.addColorStop(0, `rgba(255,255,255,${0.5 * a})`);
+	g.addColorStop(0.35, col);
+	g.addColorStop(1, 'rgba(0,0,0,0.85)');
+	c.globalAlpha = 0.85 * a;
+	c.fillStyle = g;
+	c.fillRect(x, y, w, h);
+	c.strokeStyle = 'rgba(255,255,255,0.55)';
+	c.lineWidth = 1.2;
+	for (let i = 0; i < 4; i++) {
+		const k = (t * 0.7 + i / 4) % 1;
+		c.globalAlpha = (1 - k) * 0.8 * a;
+		c.beginPath();
+		c.ellipse(x + w / 2, y + h * 0.55, w * 0.6 * k + 1, h * 0.55 * k + 1, Math.sin(t + i) * 0.2, 0, Math.PI * 2);
+		c.stroke();
+	}
+	c.restore();
+}
+
+/**
+ * A door in a solid wall (2026-11-29): a thick wall from the ceiling to the floor in the arena's colours, with a
+ * doorway at the bottom. The door's look tells the lock: a steel blast door (clear the area), a key-coloured
+ * security door with a card slot, a cyan roll-up shutter (a switch). Open = the panel slides up into the wall and
+ * the doorway shimmers like a portal.
+ */
+function wallDoor(c: Ctx, theme: Arena['id'], b: { x: number; y: number; w: number; h: number; openT: number; lock?: unknown }, t: number, over?: { col: string; sign: string; field: string }) {
+	const wx = b.x - 10, ww = b.w + 20;
+	const dTop = b.y + b.h - DOOR_H;
+	const base = theme === 'office' ? '#3e464b' : theme === 'diner' ? '#4d2622' : theme === 'tower' ? '#323840' : theme === 'depths' ? '#1f2a25' : '#4d402e';
+	// the wall: blocks with mortar lines, light on the left edge
+	const g = c.createLinearGradient(wx, 0, wx + ww, 0);
+	g.addColorStop(0, base);
+	g.addColorStop(0.45, '#616a70');
+	g.addColorStop(1, base);
+	c.fillStyle = g;
+	c.fillRect(wx, b.y, ww, b.h);
+	c.fillStyle = 'rgba(0,0,0,0.3)';
+	for (let y = b.y + 16, i = 0; y < dTop - 4; y += 16, i++) {
+		c.fillRect(wx, y, ww, 1.5);
+		c.fillRect(wx + (i % 2 ? ww / 2 : ww / 4), y - 16, 1.5, 16);
+	}
+	c.fillStyle = 'rgba(255,255,255,0.12)';
+	c.fillRect(wx, b.y, 2, b.h);
+	c.fillStyle = 'rgba(0,0,0,0.4)';
+	c.fillRect(wx + ww - 2, b.y, 2, b.h);
+	// the doorway: a dark opening with a steel frame
+	const look = lockLook(b.lock, b.openT > 0);
+	const { L } = look;
+	const col = over?.col ?? look.col, sign = over?.sign ?? look.sign;
+	c.fillStyle = '#07080a';
+	c.fillRect(b.x - 4, dTop, b.w + 8, DOOR_H);
+	if (b.openT > 0.05) portalField(c, b.x - 4, dTop, b.w + 8, DOOR_H, over?.field ?? (L?.key ? KEY_COL[L.key] : L?.sw ? '#3be8ff' : '#ff4a8a'), t, Math.min(1, b.openT * 1.5));
+	// the panel, sliding up into the wall
+	const ph = DOOR_H * (1 - b.openT);
+	if (ph > 1) {
+		const px = b.x - 3, pw = b.w + 6;
+		c.save();
+		c.beginPath();
+		c.rect(px, dTop, pw, ph);
+		c.clip();
+		const y0 = dTop - (DOOR_H - ph);
+		if (L?.sw) {
+			// roll-up shutter
+			c.fillStyle = '#6d7880';
+			c.fillRect(px, y0, pw, DOOR_H);
+			c.fillStyle = 'rgba(0,0,0,0.35)';
+			for (let y = y0 + 6; y < y0 + DOOR_H; y += 7) c.fillRect(px, y, pw, 2);
+			c.fillStyle = '#3be8ff';
+			c.fillRect(px, y0 + DOOR_H - 6, pw, 3);
+		} else if (L?.key) {
+			// security door in the key's colour with a card slot
+			const kc = KEY_COL[L.key];
+			c.fillStyle = '#41484e';
+			c.fillRect(px, y0, pw, DOOR_H);
+			c.fillStyle = kc;
+			c.fillRect(px, y0 + 20, pw, 6);
+			c.fillRect(px, y0 + DOOR_H - 34, pw, 6);
+			c.fillStyle = '#16181a';
+			c.fillRect(px + pw / 2 - 3, y0 + 54, 6, 14);
+			c.fillStyle = kc;
+			c.fillRect(px + pw / 2 - 1, y0 + 57, 2, 8);
+		} else {
+			// steel blast door, hazard foot
+			const sg = c.createLinearGradient(px, 0, px + pw, 0);
+			sg.addColorStop(0, '#5d666d');
+			sg.addColorStop(0.5, '#9aa3a9');
+			sg.addColorStop(1, '#4e565c');
+			c.fillStyle = sg;
+			c.fillRect(px, y0, pw, DOOR_H);
+			c.fillStyle = 'rgba(0,0,0,0.3)';
+			for (let y = y0 + 24; y < y0 + DOOR_H; y += 30) c.fillRect(px, y, pw, 3);
+			for (let x = px; x < px + pw; x += 7) {
+				c.fillStyle = (x - px) % 14 ? '#1a1a1a' : '#ffcc22';
+				c.fillRect(x, y0 + DOOR_H - 10, 7, 10);
+			}
+		}
+		c.restore();
+	}
+	// frame + lintel
+	c.fillStyle = '#1c2024';
+	c.fillRect(b.x - 7, dTop - 6, b.w + 14, 6);
+	c.fillRect(b.x - 7, dTop, 3, DOOR_H);
+	c.fillRect(b.x + b.w + 4, dTop, 3, DOOR_H);
+	// the light + sign over the doorway
+	c.save();
+	c.shadowColor = col;
+	c.shadowBlur = 10 + Math.sin(t * 5) * 3;
+	c.fillStyle = col;
+	c.fillRect(wx + 2, dTop - 22, ww - 4, 12);
+	c.restore();
+	c.save();
+	c.font = '800 6px Bahnschrift, Arial Black, sans-serif';
+	c.textAlign = 'center';
+	c.fillStyle = '#000';
+	c.fillText(sign, b.x + b.w / 2, dTop - 13.5);
+	c.restore();
+}
+
+const PORTAL_COL: Record<PortalStyle, string> = { stash: '#3bff6a', vault: '#ffcf3b', back: '#b46bff' };
+const PORTAL_SIGN: Record<PortalStyle, string> = { stash: 'STASH', vault: 'VAULT', back: 'BACK' };
+/** a portal door (levels.ts `portals`): a stone arch standing on the floor with a swirling field inside */
+function portalDoor(c: Ctx, o: { x: number; y: number; style: PortalStyle }, t: number, near: string | null) {
+	const w = 34, h = 96, x0 = o.x - w / 2, y0 = o.y - h;
+	const col = PORTAL_COL[o.style];
+	c.fillStyle = '#2a2d32';
+	c.fillRect(x0 - 6, y0 - 8, w + 12, h + 8);
+	c.fillStyle = '#3d4248';
+	c.fillRect(x0 - 6, y0 - 8, w + 12, 5);
+	portalField(c, x0, y0, w, h, col, t + o.x * 0.01);
+	c.save();
+	c.shadowColor = col;
+	c.shadowBlur = 12;
+	c.strokeStyle = col;
+	c.lineWidth = 1.5;
+	c.strokeRect(x0 - 1, y0 - 1, w + 2, h + 2);
+	c.font = '800 8px Bahnschrift, Arial Black, sans-serif';
+	c.textAlign = 'center';
+	c.fillStyle = col;
+	c.fillText(PORTAL_SIGN[o.style], o.x, y0 - 13);
+	if (near) {
+		c.fillStyle = '#fff';
+		c.font = '800 9px Bahnschrift, Arial Black, sans-serif';
+		c.fillText(`${near}: ENTER`, o.x, y0 - 25);
+	}
+	c.restore();
+}
+
+/** a room's EXIT: a door frame at the room's way out; red and shut until the room is clear, then a green portal */
+function roomExit(c: Ctx, x: number, y: number, open: boolean, t: number, near: boolean) {
+	const w = 34, h = 96, x0 = x - w / 2, y0 = y - h;
+	const col = open ? '#3bff6a' : '#ff3b3b';
+	c.fillStyle = '#1c2024';
+	c.fillRect(x0 - 6, y0 - 8, w + 12, h + 8);
+	if (open) portalField(c, x0, y0, w, h, col, t);
+	else {
+		c.fillStyle = '#4a2226';
+		c.fillRect(x0, y0, w, h);
+		c.fillStyle = 'rgba(0,0,0,0.35)';
+		for (let yy = y0 + 12; yy < y; yy += 14) c.fillRect(x0, yy, w, 2);
+	}
+	c.save();
+	c.shadowColor = col;
+	c.shadowBlur = 12;
+	c.fillStyle = col;
+	c.fillRect(x0 - 4, y0 - 22, w + 8, 12);
+	c.shadowBlur = 0;
+	c.font = '800 7px Bahnschrift, Arial Black, sans-serif';
+	c.textAlign = 'center';
+	c.fillStyle = '#000';
+	c.fillText(open ? 'EXIT' : 'CLEAR ROOM', x, y0 - 13.5);
+	if (near && !open) {
+		c.fillStyle = '#fff';
+		c.font = '800 9px Bahnschrift, Arial Black, sans-serif';
+		c.fillText('CLEAR THE ROOM FIRST', x, y0 - 30);
+	}
+	c.restore();
+}
+
+/** a room's back wall: darker than the level, its name painted big up top, a light strip along the ceiling */
+function roomBack(c: Ctx, r: { x0: number; x1: number; top: number; name: string }, n: number) {
+	// a tall room: above the arena's picture (which ends at the ceiling) its own wall of panels, pipes and lamps
+	if (r.top < 40) {
+		const top = r.top - 200;
+		const g = c.createLinearGradient(0, top, 0, 40);
+		g.addColorStop(0, '#15181d');
+		g.addColorStop(1, '#262b32');
+		c.fillStyle = g;
+		c.fillRect(r.x0, top, r.x1 - r.x0, 40 - top);
+		c.fillStyle = 'rgba(0,0,0,0.25)';
+		for (let x = r.x0 + 60; x < r.x1; x += 120) c.fillRect(x, top, 3, 40 - top);
+		for (let y = 40 - 90; y > top; y -= 90) c.fillRect(r.x0, y, r.x1 - r.x0, 2);
+		c.fillStyle = '#3a4048';
+		c.fillRect(r.x0, r.top + 14, r.x1 - r.x0, 6);
+		for (let x = r.x0 + 140; x < r.x1 - 60; x += 260) {
+			c.fillStyle = '#111';
+			c.fillRect(x - 1, r.top + 20, 2, 18);
+			c.fillStyle = '#ffe6a8';
+			c.fillRect(x - 10, r.top + 38, 20, 4);
+			const lg = c.createRadialGradient(x, r.top + 44, 2, x, r.top + 90, 120);
+			lg.addColorStop(0, 'rgba(255,230,170,0.18)');
+			lg.addColorStop(1, 'rgba(255,230,170,0)');
+			c.fillStyle = lg;
+			c.fillRect(x - 130, r.top + 40, 260, 200);
+		}
+	}
+	c.fillStyle = 'rgba(8,10,14,0.3)';
+	c.fillRect(r.x0, 40, r.x1 - r.x0, FLOOR - 40);
+	c.save();
+	c.font = '800 34px Bahnschrift, Arial Black, sans-serif';
+	c.textAlign = 'center';
+	c.fillStyle = 'rgba(255,255,255,0.06)';
+	const midY = Math.max(r.top + 80, 120);
+	c.fillText(`ROOM ${n} · ${r.name.toUpperCase()}`, (r.x0 + r.x1) / 2, midY);
 	c.restore();
 }
 
@@ -1565,6 +1839,22 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 		drawDrift(c, g.special.drift, v.pw, v.ph);
 		return;
 	}
+	if (g.special?.room) {
+		drawBreach(c, g.special.room, v.pw, v.ph, v.gun ?? null, v.shake !== false);
+		return;
+	}
+	if (g.special?.loot) {
+		drawLootRush(c, g.special.loot, v.pw, v.ph);
+		return;
+	}
+	if (g.special?.smoke) {
+		drawSmokeOff(c, g.special.smoke, v.pw, v.ph);
+		return;
+	}
+	if (g.special?.mini) {
+		drawMini(c, g.special.mini, v.pw, v.ph);
+		return;
+	}
 	const s = v.scale;
 	const sx = g.shake ? (Math.random() - 0.5) * g.shake : 0;
 	const sy = g.shake ? (Math.random() - 0.5) * g.shake : 0;
@@ -1607,18 +1897,31 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	for (let i = 0; i < g.cps.length; i++) if (inView(g.cps[i].x - 10, g.cps[i].x + 40)) flag(c, g.cps[i].x, g.checkpoint > i, g.t, g.cps[i].y);
 	if (inView(L.exit - 50, L.exit + 60)) exitDoor(c, L.exit, g.t, L.exitY ?? FLOOR);
 	if (L.secret && inView(L.secret.x - 40, L.secret.x + 40)) secretVent(c, L.secret.x, L.secret.y, g.t);
+	g.rooms.forEach((r, i) => {
+		if (inView(r.x0, r.x1)) roomBack(c, r, i + 1);
+	});
 	for (const l of g.lasers) if (inView(l.x - 10, l.x + 10)) laser(c, l, g.t);
 	for (const b of g.blocks) {
-		if (b.gone || !inView(b.x, b.x + b.w)) continue;
+		if (b.gone || !inView(b.x - 12, b.x + b.w + 12)) continue;
 		if (g.cave && (b.kind === 'wall' || b.y > cy + VH + 20 || b.y + b.h < cy - 20)) continue;
 		if (g.cave && b.kind === 'cracked') caveCracked(c, b, g.cave.def.hard.includes(b.id), g.t);
-		else if (b.kind === 'door') door(c, b, g.t);
+		else if (b.kind === 'door') {
+			if (isWallDoor(b)) wallDoor(c, g.arena.id, b, g.t);
+			else door(c, b, g.t);
+		} else if (b.kind === 'gate') {
+			// a gate: the doorway always glows (purple = a room waits behind it, green once you've been through)
+			wallDoor(c, g.arena.id, { ...b, openT: 1 }, g.t, b.open ? { col: '#3bff6a', sign: 'OPEN', field: '#3bff6a' } : { col: '#b46bff', sign: 'ROOM', field: '#b46bff' });
+		}
 		else if (b.kind === 'cracked') cracked(c, b);
 		else if (b.kind === 'barricade') barricade(c, b, L.blocks.find((x) => x.id === b.id)?.hp ?? BARRICADE_HP, g.t);
 		else wallBlock(c, g.arena.id, b);
 	}
 	for (const k of g.crushers) if (inView(k.x - 10, k.x + k.w + 10)) press(c, k, g.t);
 	for (const sw of g.switches) if (inView(sw.x - 12, sw.x + 12)) switchBox(c, sw, g.t);
+	for (const r of g.rooms)
+		if (r.entered && !r.done && inView(r.exit.x - 30, r.exit.x + 30)) roomExit(c, r.exit.x, r.exit.y, r.cleared, g.t, Math.abs(g.player.x - r.exit.x) < 60 && Math.abs(g.player.y - r.exit.y) < 40);
+	const pNear = g.portalNear;
+	for (const o of g.portals) if (inView(o.x - 30, o.x + 30)) portalDoor(c, o, g.t, pNear === o ? (v.grabKey ?? 'E') : null);
 	for (const k of g.crates) if (!k.gone && inView(k.x, k.x + k.w)) crate(c, k);
 	for (const b of g.barrels) if (b.alive && inView(b.x - 12, b.x + 12)) barrel(c, b.x, b.y, g.t, b.fuse);
 	for (const k of g.keys) if (!k.taken && inView(k.x - 12, k.x + 12)) keyCard(c, k, g.t);
@@ -1677,7 +1980,9 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	drawFieldsBack(c, g.kit, g.t);
 	for (const e of g.enemies) danceAround(c, e, g.t, () => drawEnemy(c, e, g.t));
 	for (const e of g.enemies) if (e.burn && inView(e.x - 30, e.x + 30)) onFire(c, e, g.t);
-	if (g.special && g.special.kind !== 'showdown') drawArrivingCar(c, g.special.carX, g.player.y, g.special.t, g.special.t < CAR_ARRIVE);
+	if ((g.special?.kind === 'car' || g.special?.kind === 'drift') && g.special.phase === 'arrive') drawArrivingCar(c, g.special.carX, g.player.y, g.special.t, g.special.t < CAR_ARRIVE);
+	if (g.special?.kind === 'breach' && g.special.phase === 'arrive') drawBreachDoor(c, g.special.carX, g.player.y, g.special.t, BREACH_ARRIVE);
+	for (const m of g.mates) drawMate(c, m, v.op, g.t, g.chutes.has(m.uid));
 	// the Showdown is seen in first person (2026-11-29, the user): no figure of you, a gun at the bottom of the screen instead
 	if (g.player.hp > 0 && !g.inCar && g.special?.kind !== 'showdown') drawPlayer(c, g.player, v.op, g.t, v.gun ?? null, g.windup >= 0 ? Math.max(0.05, g.windK()) : 0);
 	drawMeleeFx(c, g, g.t);
@@ -2034,6 +2339,22 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	}
 	for (const u of g.popups) if (u.screen) text(u, VW / 2, u.tone === 'wave' ? 120 : 160);
 	drawGadgetHud(c, g.kit, VW, VH, v.gadgetKey ?? 'T', g.t);
+	// the smoke-off rolling in: the screen fills with smoke
+	if (g.special?.kind === 'smoke' && g.special.phase === 'arrive') {
+		const k = Math.min(1, g.special.t / SMOKE_ARRIVE);
+		for (let i = 0; i < 14; i++) {
+			const a = i * 2.4;
+			c.fillStyle = `rgba(220,222,228,${0.25 + k * 0.6})`;
+			c.beginPath();
+			c.arc(VW / 2 + Math.cos(a) * (60 + i * 14) * (1.2 - k * 0.4), VH / 2 + Math.sin(a) * (30 + i * 7), 30 + k * 90, 0, Math.PI * 2);
+			c.fill();
+		}
+	}
+	// through a portal door: a quick white-purple flash
+	if (g.portalT > 0) {
+		c.fillStyle = `rgba(235,215,255,${Math.min(0.85, g.portalT * 1.9)})`;
+		c.fillRect(0, 0, VW, VH);
+	}
 	drawShowdownScreen(c, g, VW, VH);
-	if (g.madnessCard >= 0) drawMadnessCard(c, g.madnessCard, VW, VH, SPECIAL_DELAY, v.shake !== false, g.nextSpecial);
+	if (g.madnessCard >= 0) drawMadnessCard(c, g.madnessCard, VW, VH, SPECIAL_DELAY, v.shake !== false, g.nextSpecial === 'showdown' || g.nextSpecial === 'drift' ? g.nextSpecial : 'car');
 }

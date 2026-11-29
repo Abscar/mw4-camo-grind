@@ -26,7 +26,7 @@
 	import type { IconCamo } from '#lib/data/camos.ts';
 	import { FIGHT_TEXT, mayhemText as M } from '#lib/i18n/mayhem.ts';
 	import { t } from '#lib/i18n/en.ts';
-	import { BOOST_T, H, MADNESS_MAX, Mayhem, NO_INPUT, VH, VW, W, type GameEvent, type Input } from '#lib/mayhem/engine.ts';
+	import { BOOST_T, H, MADNESS_COOLDOWN, MADNESS_MAX, Mayhem, NO_INPUT, VH, VW, W, type GameEvent, type Input } from '#lib/mayhem/engine.ts';
 	import { gunOf, OUT_WEAPONS, STARTER } from '#lib/mayhem/guns.ts';
 	import { perkOf } from '#lib/mayhem/perks.ts';
 	import { isMelee, MELEE, meleeOf } from '#lib/mayhem/melee.ts';
@@ -422,6 +422,7 @@
 		winded: false,
 		stamFlash: false,
 		madness: 0,
+		madCool: 0,
 		boost: 0,
 		driving: false,
 		kills: 0,
@@ -780,8 +781,8 @@
 		render(ctx, g, { op, scale: (cssW * dpr) / VW, pw: canvas.width, ph: canvas.height, gun: g.player.held ? gunPic(g.player.held.id) : null, grabKey: touchy ? 'PICK' : keyLabel(settings.keys.pick[0] || settings.keys.pick[1]), throwKey: touchy ? 'THROW' : keyLabel(settings.keys.throw[0] || settings.keys.throw[1]), gadgetKey: touchy ? 'GADGET' : keyLabel(settings.keys.gadget[0] || settings.keys.gadget[1]), shake: !(reduce || !settings.shake) });
 		if (layerEl) {
 			layerEl.style.transform = `scale(${layerScale}) translate(${-g.cam.x}px, ${-g.cam.y}px)`;
-			// the car run fills the screen: no guns on the floor over the road
-			layerEl.style.visibility = g.special?.run || g.special?.drift ? 'hidden' : '';
+			// a full-screen special (car run, breach, loot rush): no guns on the floor over it
+			layerEl.style.visibility = g.takeover ? 'hidden' : '';
 		}
 		const p = g.player;
 
@@ -821,8 +822,9 @@
 			winded: g.winded,
 			stamFlash: g.staminaFlash > 0,
 			madness: Math.round(g.madness),
+			madCool: Math.ceil(g.madnessCool),
 			boost: Math.ceil(g.boostT),
-			driving: !!(g.special?.run || g.special?.drift),
+			driving: g.takeover,
 			kills: g.stats.kills,
 			total: g.totalEnemies,
 			wave: g.wave,
@@ -832,7 +834,7 @@
 			cash: wallet,
 			cp: g.checkpoint,
 			dead: p.hp <= 0,
-			hint: g.special?.run || g.special?.drift ? '' : settings.hints && g.time < (g.level.id === LEVELS[0].id ? 12 : 8) ? (g.level.id === LEVELS[0].id ? `${g.level.hint} ${M.hud.stealthTip}` : g.level.hint) : !p.held && p.hp > 0 && !g.carry ? FIGHT_TEXT.hint : ''
+			hint: g.takeover ? '' : settings.hints && g.time < (g.level.id === LEVELS[0].id ? 12 : 8) ? (g.level.id === LEVELS[0].id ? `${g.level.hint} ${M.hud.stealthTip}` : g.level.hint) : !p.held && p.hp > 0 && !g.carry ? FIGHT_TEXT.hint : ''
 		};
 		for (const k of Object.keys(next) as (keyof typeof next)[]) if (h[k] !== next[k]) (h as Record<string, unknown>)[k] = next[k];
 		if (g.cave) {
@@ -1200,8 +1202,8 @@
 						<div class="mh-stam" class:winded={hud.winded} class:flash={hud.stamFlash}>
 							<i style:width="{hud.stamina}%"></i><span>{hud.winded ? M.hud.winded : M.hud.stamina}</span>
 						</div>
-						<div class="mh-mad" class:full={hud.madness >= MADNESS_MAX} class:near={hud.madness >= MADNESS_MAX * 0.8 && hud.madness < MADNESS_MAX} data-pct={hud.madness}>
-							<i style:width="{(hud.madness / MADNESS_MAX) * 100}%"></i><span>{hud.madness >= MADNESS_MAX ? M.hud.madnessFull : M.hud.madness}</span>
+						<div class="mh-mad" class:full={hud.madness >= MADNESS_MAX} class:near={hud.madness >= MADNESS_MAX * 0.8 && hud.madness < MADNESS_MAX} class:cool={hud.madCool > 0} data-pct={hud.madness}>
+							<i style:width="{hud.madCool > 0 ? (1 - hud.madCool / MADNESS_COOLDOWN) * 100 : (hud.madness / MADNESS_MAX) * 100}%"></i><span>{hud.madCool > 0 ? M.hud.madnessCool(hud.madCool) : hud.madness >= MADNESS_MAX ? M.hud.madnessFull : M.hud.madness}</span>
 						</div>
 						{#if hud.boost > 0}
 							<div class="mh-boost"><i style:width="{(hud.boost / BOOST_T) * 100}%"></i><span>{M.hud.boost(hud.boost)}</span></div>
@@ -2046,6 +2048,10 @@
 		color: #fff;
 		white-space: nowrap;
 		text-shadow: 0 1px 1px #000;
+	}
+	/* the rest after a special: a grey bar filling back up with the seconds on it */
+	.mh-mad.cool i {
+		background: rgba(200, 200, 210, 0.45);
 	}
 	.mh-mad.full {
 		height: 19px;

@@ -30,9 +30,10 @@
  * gets the click, each enemy bullet (`block`) and each enemy's AI (`daze`).
  */
 import { gunOf, OUT_WEAPONS, STARTER, weaponsOfKind, type GunKind, type GunStats } from './guns.ts';
-import { BARRICADE_HP, CEIL, FLOOR, LEVEL_BY_ID, LEVELS, type Block, type KeyColour, type Level, type Spawn } from './levels.ts';
+import { BARRICADE_HP, CEIL, DOOR_H, FLOOR, LEVEL_BY_ID, LEVELS, isWallDoor, type Block, type KeyColour, type Level, type PortalStyle, type Spawn } from './levels.ts';
 import { makeRag, pushRag, ragCenter, ragHit, stepRag, type Rag } from './ragdoll.ts';
 import type { SkillId } from './skills.ts';
+import { PERK_OF as PERK_IDS } from './perks.ts';
 import { BOLT_DMG, BOLT_JUMPS, BOLT_R, BOUNCES, BURGER_DMG, BURGER_EVERY, BURGER_HEAL, BURGER_KEEP, BURGERS, BURN_DPS, BURN_SPREAD, BURN_T, CANNON_KICK, DICE_EVERY, DICE_FACES, FIREWORK_COLOURS, FIREWORK_FAN, FIREWORK_N, FIREWORK_T, FIVE_EVERY, FIVE_FAN, PERK_CALL, SPIN_DOWN, SPIN_UP, fanAngles, perkOf, spinRate, zigzag, type PerkId } from './perks.ts';
 import { Gadgets, type GadgetId, type GadgetSound } from './gadgets.ts';
 import { CaveRun } from './cave.ts';
@@ -40,6 +41,10 @@ import { Drift } from './drift.ts';
 import { CAVE_LEVEL } from './caveMap.ts';
 import { CarRun } from './carRun.ts';
 import { MeleeKit, meleeOf, type MeleeSound } from './melee.ts';
+import { BreachRoom, LootRush } from './breach.ts';
+import { withRooms, type PlacedRoom } from './rooms.ts';
+import { SmokeOff } from './smokeOff.ts';
+import { makeMini, type AnyMini, type MiniKind, type Prize } from './madMinis.ts';
 
 export { FLOOR, CEIL };
 /** the background tile width (render.ts repeats the arena picture every W) */
@@ -101,14 +106,22 @@ export const STAMINA_MAX = 100;
 export const MADNESS_MAX = 100;
 // halved 2026-11-29 (the user: "den ska fyllas upp kanske hälften så snabbt … den får lite för fort")
 export const MADNESS_GAIN = { kill: 5, head: 2.5, silent: 4, jugg: 7.5, combo: 0.5, comboMax: 2.5 } as const;
+/** after a special the bar rests this long before kills fill it again (2026-11-29, the user: "en cooldown period … 45 sekunder") */
+export const MADNESS_COOLDOWN = 45;
 /**
  * What a full Madness bar sets off (the user: "ofrivilliga random saker som händer när Madness-baren är full"): a
  * moment after it fills, one of these is picked at random and just happens. So far only the car run (carRun.ts): a
  * car drives in, you're in it, the game turns into a behind-the-car road dash; finish it without crashing = super
  * speed + fire bullets for BOOST_T seconds. Either way the bar empties.
  */
-export type SpecialKind = 'car' | 'showdown' | 'drift';
-export const SPECIALS: readonly SpecialKind[] = ['car', 'showdown', 'drift'];
+/**
+ * Every Madness special (2026-11-29, from several sessions): the car run, the Showdown, the drift run, the breach, the
+ * smoke-off, the squad airdrop and the minigames (madMinis.ts). One is picked at random when the bar fills (the Showdown
+ * only with somebody on screen); `nextSpecial` set beforehand forces one (tests, check scripts).
+ */
+export type SpecialKind = 'car' | 'showdown' | 'drift' | 'breach' | 'smoke' | 'squad' | MiniKind;
+export const SPECIALS: readonly SpecialKind[] = ['car', 'showdown', 'drift', 'breach', 'smoke', 'squad', 'drive', 'slot', 'roll'];
+const MINIS: readonly SpecialKind[] = ['drive', 'slot', 'roll'];
 /**
  * The Showdown (2026-11-29, the user's easter-egg idea of a western quick-draw ult, made our own): time stops, the
  * screen goes sepia, every enemy you can see on screen gets a target that fills while you hold still; click and you
@@ -121,6 +134,22 @@ export const SHOWDOWN = { aim: 6, rate: 260, max: 2400, gap: 0.13, after: 0.8, t
  * still meanwhile (render.ts drawMadnessCard, `madnessCard` = seconds into it).
  */
 export const SPECIAL_DELAY = 2.1;
+/** a minigame special's title card before it fills the screen */
+export const MINI_ARRIVE = 1;
+/** the squad airdrop (2026-11-29): three of the squad parachute in and fight with you this long */
+export const SQUAD_T = 20;
+export const SQUAD_DMG = 24;
+const SQUAD_SLOTS = [-70, 60, 125];
+/** the smoke-off (smokeOff.ts): smoke fills the screen for this long, then you're on the couch */
+export const SMOKE_ARRIVE = 1.2;
+/**
+ * The breach (breach.ts, 2026-11-29): a reinforced door appears in front of you with a charge on it (BREACH_ARRIVE),
+ * it blows and the game turns first person (BreachRoom); clear the room and it switches back to the level for
+ * BREACH_BACK, then an arcade minigame (the loot rush or the car run, picked at random). Kills in there pay cash;
+ * winning the minigame = the same super speed + fire bullets as the car run.
+ */
+export const BREACH_ARRIVE = 1.5;
+export const BREACH_BACK = 1.3;
 /** the car's drive in from the edge of the screen */
 export const CAR_ARRIVE = 1.7;
 /** the reward: super speed + fire bullets */
@@ -129,7 +158,7 @@ export const BOOST_SPEED = 1.6;
 export const BOOST_DMG = 1.5;
 export interface Special {
 	kind: SpecialKind;
-	phase: 'arrive' | 'drive' | 'aim' | 'fire';
+	phase: 'arrive' | 'drive' | 'aim' | 'fire' | 'breach' | 'back' | 'loot' | 'smoke' | 'mini';
 	/** the Showdown: who's targeted and how hard each shot will hit, shots fired, the next shot's timer, tracer lines, fire released once */
 	targets?: { uid: number; lock: number }[];
 	fired?: number;
@@ -137,12 +166,39 @@ export interface Special {
 	shots?: { x0: number; y0: number; x1: number; y1: number; t: number }[];
 	ready?: boolean;
 	t: number;
-	/** the arriving car's x (world) */
+	/** the arriving car's x (world); the breach door's x */
 	carX: number;
 	run: CarRun | null;
 	/** the drift run (drift.ts): the car picks you up like for the car run, then a top-down drift track */
 	drift?: Drift | null;
+	room?: BreachRoom | null;
+	loot?: LootRush | null;
+	smoke?: SmokeOff | null;
+	mini?: AnyMini | null;
+	/** which way the breach door is from you */
+	face?: 1 | -1;
 }
+/** a portal door (levels.ts `portals`) in play */
+export interface PortalState {
+	id: string;
+	x: number;
+	y: number;
+	to: string;
+	style: PortalStyle;
+	/** a vault door's cash has been handed out (at its far end, the first trip) */
+	paid: boolean;
+}
+/** a room behind a gate (rooms.ts) in play */
+export interface RoomState extends PlacedRoom {
+	/** you've been in it / its enemies are all down / you came out of it */
+	entered: boolean;
+	cleared: boolean;
+	done: boolean;
+}
+/** how close (x) you stand to a portal door to go through it with the pick key */
+export const PORTAL_REACH = 26;
+/** how far past a room's walls the camera may look */
+export const ROOM_EDGE = 40;
 
 export const STAM = { sprint: 20, slide: 20, dive: 30, dash: 12, regen: 32, wait: 0.7, winded: 30 } as const;
 /** Holk Glide: the slowest you fall while holding jump */
@@ -573,6 +629,12 @@ export type GameEvent =
 	| { t: 'madness' }
 	| { t: 'special'; k: SpecialKind }
 	| { t: 'car'; e: 'start' | 'crash' | 'win' | 'pass' }
+	| { t: 'breach'; e: 'charge' | 'boom' | 'shot' | 'hit' | 'kill' | 'head' | 'hurt' | 'hostage' | 'clear' | 'fail' | 'back' }
+	| { t: 'loot'; e: 'start' | 'cash' | 'gold' | 'alarm' | 'win' | 'bust' }
+	| { t: 'portal'; soft?: boolean }
+	| { t: 'smoke'; e: 'start' | 'inhale' | 'puff' | 'big' | 'cough' | 'win' | 'lose' }
+	| { t: 'mini'; k: MiniKind; e: string }
+	| { t: 'squad'; e: 'drop' | 'shot' | 'out' }
 	| { t: 'brawl' }
 	| { t: 'slam'; big: boolean }
 	| { t: 'jump'; n: number }
@@ -651,7 +713,7 @@ export interface Stats {
 	bestCombo: number;
 }
 
-type Rect = { x: number; y: number; w: number; h: number };
+type Rect = { x: number; y: number; w: number; h: number; slick?: boolean };
 const CRATE = 44;
 /** jump pads are this wide; spikes this tall */
 export const PAD_W = 44;
@@ -720,19 +782,51 @@ export class Mayhem {
 	get madnessFull() {
 		return this.madness >= MADNESS_MAX;
 	}
+	/** seconds left before the bar fills again after a special */
+	madnessCool = 0;
 	/** a Madness special going on (the world stands still meanwhile) */
 	special: Special | null = null;
+	/** the next special to set off instead of a random one (tests and check scripts) */
+	nextSpecial: SpecialKind | null = null;
 	#specialWait = 0;
 	/** seconds into the MADNESS BAR FULL title card (-1 = none) */
 	madnessCard = -1;
-	/** what the full bar sets off next (picked when it fills, so the title card can show it) */
-	nextSpecial: SpecialKind = 'car';
+	/** the squad airdrop: your squad mates in the level (their look: `tag` = a seat 0–2), seconds left, still under a chute */
+	mates: Fighter[] = [];
+	mateT = 0;
+	chutes = new Set<number>();
 	/** seconds of super speed + fire bullets left (the car run's reward) */
 	boostT = 0;
 	/** the player sits in the car (not drawn) */
 	get inCar() {
 		const s = this.special;
-		return !!s && s.kind !== 'showdown' && (s.phase === 'drive' || s.t >= CAR_ARRIVE * 0.92);
+		return !!s && s.kind !== 'showdown' && (s.phase === 'drive' || ((s.kind === 'car' || s.kind === 'drift') && s.phase === 'arrive' && s.t >= CAR_ARRIVE * 0.92));
+	}
+	/** a special that fills the whole screen (car run, first-person breach, loot rush): no HUD, no level */
+	get takeover() {
+		const s = this.special;
+		return !!s && !!(s.run || s.drift || s.room || s.loot || s.smoke || s.mini);
+	}
+	/** the rooms behind the gates (rooms.ts); the level's own width / top (the rooms lie beyond it) */
+	rooms: RoomState[] = [];
+	mainW = 0;
+	mainTop = 0;
+	/** jump the camera straight to where it should be (after a portal / room door) */
+	#snap = false;
+	/** the room you're in (null = the level itself) */
+	get room() {
+		const p = this.player.hp > 0 ? this.player : (this.corpses.find((c) => c.f.player) ?? this.player);
+		if (p.x <= this.mainW) return null;
+		return this.rooms.find((r) => p.x >= r.x0 - 40 && p.x <= r.x1 + 40) ?? null;
+	}
+	/** portal doors (levels.ts), and a white flash after going through one */
+	portals: PortalState[] = [];
+	portalT = 0;
+	/** the portal door you stand at (the page / art shows "E: ENTER") */
+	get portalNear() {
+		const p = this.player;
+		if (p.hp <= 0) return null;
+		return this.portals.find((o) => Math.abs(o.x - p.x) < PORTAL_REACH && Math.abs(o.y - p.y) < 14) ?? null;
 	}
 	/** the label for the next kill's popup (TAKEDOWN …), set right before the killing blow */
 	#label = '';
@@ -806,7 +900,13 @@ export class Mayhem {
 		this.r = rng(seed);
 		this.kit = new Gadgets(this, seed);
 		this.melee = new MeleeKit(this, seed);
-		this.level = LEVEL_BY_ID.get(levelId) ?? (levelId === CAVE_LEVEL.id ? CAVE_LEVEL : LEVELS[0]);
+		const base = LEVEL_BY_ID.get(levelId) ?? (levelId === CAVE_LEVEL.id ? CAVE_LEVEL : LEVELS[0]);
+		// the rooms behind the level's gates, picked at random for this run (rooms.ts)
+		const built = withRooms(base, seed);
+		this.level = built.level;
+		this.rooms = built.rooms.map((r) => ({ ...r, entered: false, cleared: false, done: false }));
+		this.mainW = base.w;
+		this.mainTop = base.top ?? 0;
 		const L = this.level;
 		this.w = L.w;
 		this.skills = new Set(skills);
@@ -817,6 +917,7 @@ export class Mayhem {
 		this.lasers = L.lasers.map((l) => ({ id: l.id, x: l.x, top: l.top, bottom: l.bottom ?? FLOOR, on: true, cycle: l.cycle }));
 		this.switches = L.switches.map((s) => ({ ...s, on: false }));
 		this.keys = L.keys.map((k) => ({ ...k, taken: false }));
+		this.portals = (L.portals ?? []).map((o) => ({ id: o.id, x: o.x, y: o.y ?? FLOOR, to: o.to, style: o.style, paid: false }));
 		this.top = L.top ?? 0;
 		this.movers = (L.movers ?? []).map((m) => ({ x: m.x, y: m.y, w: m.w, dx: 0, dy: 0 }));
 		this.#fixedPlats = [...L.platforms, ...(L.belts ?? []).filter((b) => (b.y ?? FLOOR) < FLOOR - 1).map((b) => ({ x: b.x, y: b.y!, w: b.w }))];
@@ -843,14 +944,19 @@ export class Mayhem {
 		this.knives = this.knivesStart;
 		this.stamina = this.staminaMax;
 		if (this.skills.has('starter')) this.holk = 100;
-		for (const s of L.enemies) this.#spawn(s.kind, s.x, s.y ?? FLOOR, s.zone, s.gun);
+		// the level's own enemies and guns first, the rooms' after (so a level plays out the same with or without rooms)
+		const spawnAll = (list: Level['enemies']) => {
+			for (const s of list) this.#spawn(s.kind, s.x, s.y ?? FLOOR, s.zone, s.gun);
+		};
+		spawnAll(L.enemies.slice(0, base.enemies.length));
+		for (const g of L.guns.slice(0, base.guns.length)) this.#floorGun(g);
+		// the rooms draw from a random series of their own, so the level's own randomness stays as it was
+		const mainR = this.r;
+		this.r = rng(seed ^ 0x51ed27);
+		spawnAll(L.enemies.slice(base.enemies.length));
+		for (const g of L.guns.slice(base.guns.length)) this.#floorGun(g);
+		this.r = mainR;
 		this.totalEnemies = this.enemies.length;
-		for (const g of L.guns) {
-			const list = weaponsOfKind(g.kind);
-			const w = list[Math.floor(this.r() * list.length)] ?? OUT_WEAPONS[0];
-			const gs = gunOf(w.id);
-			this.pickups.push({ uid: this.uid++, x: g.x, y: (g.y ?? FLOOR) - 6, vx: 0, vy: 0, gun: { id: w.id, ammo: this.#mag(gs) }, heal: 0, life: 1e9, spin: 0, onGround: true });
-		}
 		for (const b of L.burgers) this.pickups.push({ uid: this.uid++, x: b.x, y: (b.y ?? FLOOR) - 6, vx: 0, vy: 0, gun: null, heal: 35, life: 1e9, spin: 0, onGround: true });
 		this.cam.x = Math.max(0, Math.min(this.w - VW, L.start - VW / 3));
 		this.cam.y = Math.max(this.top, Math.min(H - VH, sy - 60 - VH * 0.55));
@@ -860,6 +966,14 @@ export class Mayhem {
 		this.popups.push({ x: 0, y: 0, text: L.name.toUpperCase(), t: 0, tone: 'wave', screen: true });
 		if (L.sim) this.waveT = 2.5;
 		this.melee.picked(this.player.held?.id);
+	}
+
+	/** a gun lying on the floor at the start (a random gun of its kind) */
+	#floorGun(g: Level['guns'][number]) {
+		const list = weaponsOfKind(g.kind);
+		const w = list[Math.floor(this.r() * list.length)] ?? OUT_WEAPONS[0];
+		const gs = gunOf(w.id);
+		this.pickups.push({ uid: this.uid++, x: g.x, y: (g.y ?? FLOOR) - 6, vx: 0, vy: 0, gun: { id: w.id, ammo: this.#mag(gs) }, heal: 0, life: 1e9, spin: 0, onGround: true });
 	}
 
 	// --- for gadgets.ts ---
@@ -1196,7 +1310,20 @@ export class Mayhem {
 		const out: Rect[] = [];
 		for (const b of this.blocks) {
 			if (b.gone) continue;
+			if (b.kind === 'gate') {
+				// a gate: solid until you've been through its room, then a doorway like an open door
+				if (b.open) out.push({ x: b.x, y: b.y, w: b.w, h: b.h - DOOR_H, slick: true });
+				else out.push(b);
+				continue;
+			}
 			if (b.kind === 'door') {
+				// a door in a wall (2026-11-29): only the doorway opens, the wall above it stays
+				if (isWallDoor(b)) {
+					const lintel = b.h - DOOR_H;
+					out.push({ x: b.x, y: b.y, w: b.w, h: lintel, slick: true });
+					if (b.openT < 0.95) out.push({ x: b.x, y: b.y + lintel, w: b.w, h: DOOR_H * (1 - b.openT) });
+					continue;
+				}
 				if (b.openT >= 0.95) continue;
 				const hh = b.h * (1 - b.openT);
 				out.push({ x: b.x, y: b.y, w: b.w, h: hh });
@@ -1273,6 +1400,8 @@ export class Mayhem {
 			if (this.boostT === 0) this.popups.push({ x: p.x, y: p.y - 120, text: 'BOOST OVER', t: 0, tone: 'info' });
 		}
 		if (this.player.hp > 0 && !this.complete) this.time += dt;
+		if (this.madnessCool > 0) this.madnessCool = Math.max(0, this.madnessCool - dt);
+		this.#squadStep(dt);
 
 		// Holk Time: the world slows, you a bit less
 		if (press('holk')) {
@@ -1465,14 +1594,22 @@ export class Mayhem {
 	#camera(dt: number, inp: Input) {
 		const p = this.player.hp > 0 ? this.player : (this.corpses.find((c) => c.f.player) ?? this.player);
 		const ahead = Math.max(-70, Math.min(70, (inp.aimX - p.x) * 0.22));
-		const tx = Math.max(0, Math.min(this.w - VW, p.x + ahead - VW / 2));
+		// the camera stays inside the room you're in (or the level itself): you never see the next room over
+		const rm = this.room;
+		const x0 = rm ? rm.x0 - ROOM_EDGE : 0, x1 = rm ? rm.x1 + ROOM_EDGE : this.mainW;
+		const top = rm ? rm.top : this.mainTop;
+		const tx = Math.max(x0, Math.min(x1 - VW, p.x + ahead - VW / 2));
 		// tall levels: look the way you're going (up while rising, down while falling)
 		const look = p.vy > 380 ? 90 : p.vy < -380 ? -50 : 0;
 		this.#camLook += (look - this.#camLook) * Math.min(1, dt * 3);
-		const ty = Math.max(this.top, Math.min(H - VH, p.y - 50 - VH * 0.55 + (this.top < 0 ? this.#camLook : 0)));
-		const k = Math.min(1, dt * 4);
+		const ty = Math.max(top, Math.min(H - VH, p.y - 50 - VH * 0.55 + (top < 0 ? this.#camLook : 0)));
+		const k = this.#snap ? 1 : Math.min(1, dt * 4);
+		this.#snap = false;
 		this.cam.x += (tx - this.cam.x) * k;
 		this.cam.y += (ty - this.cam.y) * k;
+		// never outside the room / level you're in, not even while gliding over from somewhere else
+		this.cam.x = Math.max(x0, Math.min(x1 - VW, this.cam.x));
+		this.cam.y = Math.max(top, this.cam.y);
 	}
 
 	#shoulder(f: Fighter) {
@@ -1795,7 +1932,7 @@ export class Mayhem {
 			// the cave's E: a camp, a mushroom, the pickaxe
 		} else if (press('pick')) {
 			if (this.carry) this.#dropBody(false);
-			else if (!this.#useSwitch()) {
+			else if (!this.#usePortal() && !this.#useSwitch()) {
 				const gt = this.#grabTarget();
 				if (gt && gt.d < this.#nearGun(p, 54)) this.#grab(gt.c, gt.i);
 				else this.#pickUp(p, true);
@@ -2133,6 +2270,80 @@ export class Mayhem {
 			return e;
 		}
 		return null;
+	}
+
+	/** walk into a gate's doorway = into its room; a cleared room's EXIT = out past the gate */
+	#rooms(p: Fighter) {
+		for (const r of this.rooms) {
+			const zoneLeft = this.enemies.some((e) => e.zone === r.zone && e.hp > 0);
+			if (r.entered && !r.cleared && !zoneLeft) {
+				r.cleared = true;
+				this.events.push({ t: 'door' });
+				if (this.room === r) this.popups.push({ x: 0, y: 0, text: 'ROOM CLEAR · FIND THE EXIT', t: 0, tone: 'combo', screen: true });
+			}
+			const gate = this.blocks.find((b) => b.kind === 'gate' && b.id === r.gate);
+			if (!gate) continue;
+			if (!r.done && !gate.open && p.x + BODY.half >= gate.x - 4 && p.x < gate.x + gate.w / 2 && p.y > FLOOR - 40) {
+				if (this.carry) this.#dropBody(false);
+				this.#teleport(p, r.entry.x, r.entry.y);
+				r.entered = true;
+				this.respawnX = r.entry.x;
+				this.respawnY = r.entry.y;
+				this.events.push({ t: 'portal' });
+				this.popups.push({ x: 0, y: 0, text: r.name.toUpperCase(), t: 0, tone: 'wave', screen: true });
+				return;
+			}
+			if (r.entered && !r.done && r.cleared && Math.abs(p.x - r.exit.x) < 20 && Math.abs(p.y - r.exit.y) < 24) {
+				this.#teleport(p, r.out.x, r.out.y);
+				r.done = true;
+				gate.open = true;
+				gate.openT = 1;
+				this.respawnX = r.out.x;
+				this.respawnY = r.out.y;
+				this.events.push({ t: 'portal' });
+				return;
+			}
+		}
+	}
+
+	#teleport(p: Fighter, x: number, y: number) {
+		p.x = x;
+		p.y = y;
+		p.vx = 0;
+		p.vy = 0;
+		p.safeT = Math.max(p.safeT, 1);
+		this.portalT = 0.45;
+		this.#snap = true;
+		this.#lastPx = NaN;
+		for (const b of this.bullets) if (!b.mine) b.life = 0;
+	}
+
+	/** the pick key at a portal door: out at its other end (a vault pays out the first time you get there) */
+	#usePortal() {
+		const at = this.portalNear;
+		if (!at) return false;
+		const to = this.portals.find((o) => o.id === at.to);
+		if (!to) return false;
+		const p = this.player;
+		p.x = to.x;
+		p.y = to.y;
+		p.vx = 0;
+		p.vy = 0;
+		p.safeT = Math.max(p.safeT, 0.6);
+		this.portalT = 0.45;
+		this.#snap = true;
+		this.events.push({ t: 'portal' });
+		for (let i = 0; i < 14; i++) {
+			const a = this.r() * Math.PI * 2;
+			this.parts.push({ x: to.x, y: to.y - 50, vx: Math.cos(a) * 160, vy: Math.sin(a) * 160, life: 0.5, max: 0.5, kind: 'spark', r: 2 });
+		}
+		if (at.style === 'vault' && !at.paid) {
+			at.paid = true;
+			for (let i = 0; i < 4; i++)
+				this.pickups.push({ uid: this.uid++, x: to.x + (i - 1.5) * 18, y: to.y - 60, vx: (i - 1.5) * 60, vy: -200 - this.r() * 80, gun: null, heal: 0, life: CASH_LIFE, spin: (this.r() - 0.5) * 10, onGround: false, cash: 25 });
+			this.popups.push({ x: to.x, y: to.y - 130, text: 'VAULT!', t: 0, tone: 'cash' });
+		}
+		return true;
 	}
 
 	#useSwitch() {
@@ -2775,7 +2986,8 @@ export class Mayhem {
 		if (f.player && !f.onGround) {
 			f.wall = 0;
 			for (const s of this.solids())
-				if (f.y > s.y + 2 && f.y - top < s.y + s.h) {
+				// the wall over an open doorway is too smooth to kick off (a door must not hand out wall jumps)
+				if (!s.slick && f.y > s.y + 2 && f.y - top < s.y + s.h) {
 					if (Math.abs(f.x + hw - s.x) < 3) f.wall = 1;
 					else if (Math.abs(f.x - hw - (s.x + s.w)) < 3) f.wall = -1;
 				}
@@ -2901,9 +3113,20 @@ export class Mayhem {
 		}
 	}
 
+	#lastPx = NaN;
 	#puzzles(dt: number) {
 		const p = this.player;
 		const alive = p.hp > 0;
+		this.portalT = Math.max(0, this.portalT - dt);
+		// walking through an open door in a wall: a soft portal whoosh (the doorway shimmers, render.ts)
+		if (alive && !Number.isNaN(this.#lastPx))
+			for (const b of this.blocks)
+				if (b.kind === 'door' && b.openT >= 0.95 && isWallDoor(b) && (this.#lastPx - (b.x + b.w / 2)) * (p.x - (b.x + b.w / 2)) < 0 && Math.abs(p.x - this.#lastPx) < 60) {
+					this.portalT = Math.max(this.portalT, 0.1);
+					this.events.push({ t: 'portal', soft: true });
+				}
+		this.#lastPx = p.x;
+		if (alive) this.#rooms(p);
 		// doors: clear the area, bring the key, or flip the switch
 		for (const b of this.blocks) {
 			if (b.kind !== 'door') continue;
@@ -2963,7 +3186,7 @@ export class Mayhem {
 		// checkpoints
 		for (let i = this.cps.length - 1; i >= this.checkpoint; i--) {
 			const c = this.cps[i];
-			const hit = c.line ? p.x >= c.x : p.onGround && Math.abs(p.x - c.x) < 60 && Math.abs(p.y - c.y) < 30;
+			const hit = c.line ? p.x >= c.x && p.x <= this.mainW : p.onGround && Math.abs(p.x - c.x) < 60 && Math.abs(p.y - c.y) < 30;
 			if (!hit) continue;
 			this.respawnX = c.x;
 			this.respawnY = c.y;
@@ -3005,7 +3228,7 @@ export class Mayhem {
 		}
 		// the exit
 		const ey = this.level.exitY;
-		const atExit = ey === undefined ? p.x >= this.level.exit : p.x >= this.level.exit - 6 && p.x <= this.level.exit + 54 && Math.abs(p.y - ey) < 4;
+		const atExit = p.x > this.mainW ? false : ey === undefined ? p.x >= this.level.exit : p.x >= this.level.exit - 6 && p.x <= this.level.exit + 54 && Math.abs(p.y - ey) < 4;
 		if (!this.complete && atExit && p.onGround && !this.level.sim) {
 			this.complete = true;
 			this.over = true;
@@ -3134,7 +3357,7 @@ export class Mayhem {
 
 	/** a kill of yours fills the Madness bar; reaching full says so once */
 	#fillMadness(f: Fighter, head: boolean, silent: boolean) {
-		if (this.madnessFull) return;
+		if (this.madnessFull || this.madnessCool > 0) return;
 		const G = MADNESS_GAIN;
 		const gain = G.kill + (head ? G.head : 0) + (silent ? G.silent : 0) + (f.kind === 'jugg' ? G.jugg : 0) + Math.min(G.comboMax, (this.combo - 1) * G.combo);
 		this.madness = Math.min(MADNESS_MAX, this.madness + gain);
@@ -3143,23 +3366,55 @@ export class Mayhem {
 			this.shake = Math.max(this.shake, 6);
 			this.#specialWait = SPECIAL_DELAY;
 			this.madnessCard = 0;
-			// the Showdown only when there's somebody on screen to draw on
-			// the drift run (2026-11-29) a third of the time; the Showdown only with somebody on screen to draw on
-			const pick = this.r();
-			this.nextSpecial = pick < 1 / 3 ? 'drift' : this.#showdownTargets().length && pick < 2 / 3 ? 'showdown' : 'car';
+			// picked now so the title card can show it (a forced one stays)
+			if (!this.nextSpecial) this.nextSpecial = this.#pickSpecial();
 		}
+	}
+
+	/** a random special: any of them, the Showdown only with somebody on screen to draw on */
+	#pickSpecial(): SpecialKind {
+		const can = SPECIALS.filter((k) => k !== 'showdown' || this.#showdownTargets().length > 0);
+		return can[Math.floor(this.r() * can.length)];
 	}
 
 	/** the full bar sets off a random special */
 	#startSpecial() {
-		const kind = this.nextSpecial;
+		const kind = this.nextSpecial ?? this.#pickSpecial();
+		this.nextSpecial = null;
 		const p = this.player;
 		if (this.carry) this.#dropBody(false);
 		this.holkOn = false;
 		Object.assign(p, { vx: 0, sprint: false, kick: 0, slideT: 0, dashT: 0, stance: 'stand' as const });
 		this.events.push({ t: 'special', k: kind });
+		if (kind === 'breach') {
+			// the door goes up in front of you, on the side with more room
+			const face: 1 | -1 = p.x + 70 > this.w - 40 ? -1 : p.facing < 0 && p.x - 70 > 40 ? -1 : 1;
+			this.special = { kind, phase: 'arrive', t: 0, carX: p.x + face * 46, run: null, room: null, loot: null, face };
+			p.facing = face;
+			this.popups.push({ x: 0, y: 0, text: 'BREACH!', t: 0, tone: 'madness', screen: true });
+			this.events.push({ t: 'breach', e: 'charge' });
+			return;
+		}
+		if (kind === 'squad') {
+			this.#dropSquad();
+			this.madness = 0;
+			this.madnessCool = MADNESS_COOLDOWN;
+			return;
+		}
+		if (MINIS.includes(kind)) {
+			this.special = { kind, phase: 'arrive', t: 0, carX: p.x, run: null, mini: null };
+			const title = kind === 'drive' ? 'DRIVE-THRU RUSH!' : kind === 'slot' ? 'MADNESS SLOT!' : 'WHO MEKKAR FASTEST?';
+			this.popups.push({ x: 0, y: 0, text: title, t: 0, tone: 'madness', screen: true });
+			return;
+		}
+		if (kind === 'smoke') {
+			this.special = { kind, phase: 'arrive', t: 0, carX: p.x, run: null, smoke: null };
+			this.popups.push({ x: 0, y: 0, text: 'SMOKE-OFF!', t: 0, tone: 'madness', screen: true });
+			return;
+		}
 		if (kind === 'showdown') {
 			this.special = { kind, phase: 'aim', t: 0, carX: 0, run: null, targets: [], fired: 0, fireT: 0, shots: [], ready: false };
+			this.popups.push({ x: 0, y: 0, text: 'SHOWDOWN', t: 0, tone: 'madness', screen: true });
 			return;
 		}
 		this.special = { kind, phase: 'arrive', t: 0, carX: Math.min(p.x - 60, this.cam.x - 90), run: null };
@@ -3236,9 +3491,291 @@ export class Mayhem {
 		if (s.fired! >= list.length && s.fireT! <= -SHOWDOWN.after) {
 			this.special = null;
 			this.madness = 0;
+			this.madnessCool = MADNESS_COOLDOWN;
 			p.safeT = Math.max(p.safeT, 1.2);
 			if (!list.length) this.popups.push({ x: 0, y: 0, text: 'NOBODY TO DRAW ON', t: 0, tone: 'info', screen: true });
 		}
+	}
+
+	/** the level holds still around you: only you, particles and popups move (the specials' in-between moments) */
+	#stillWorld(dt: number) {
+		const p = this.player;
+		p.vx = 0;
+		p.safeT = Math.max(p.safeT, 0.5);
+		this.#physics(p, dt);
+		for (let i = this.parts.length - 1; i >= 0; i--) {
+			const q = this.parts[i];
+			q.x += q.vx * dt;
+			q.y += q.vy * dt;
+			q.life -= dt;
+			if (q.life <= 0) this.parts.splice(i, 1);
+		}
+		for (const u of this.popups) u.t += dt;
+		this.popups = this.popups.filter((u) => u.t < 2.2);
+		this.shake = Math.max(0, this.shake - dt * 40);
+	}
+
+	/** the breach special: door → first-person room → back in the level → an arcade minigame */
+	#breachStep(dt: number, inp: Input) {
+		const s = this.special!;
+		const p = this.player;
+		if (s.phase === 'arrive') {
+			this.#stillWorld(dt);
+			if (s.t >= BREACH_ARRIVE) {
+				s.phase = 'breach';
+				s.t = 0;
+				s.room = new BreachRoom(Math.floor(this.r() * 2 ** 31));
+				this.shake = 0;
+			}
+			return;
+		}
+		if (s.phase === 'breach') {
+			const room = s.room!;
+			// the crosshair: the aim point as a share of the (frozen) camera view
+			room.step(dt, (inp.aimX - this.cam.x) / VW, (inp.aimY - this.cam.y) / VH, inp.fire);
+			for (const e of room.events) {
+				if (e.t === 'kill') {
+					this.cash += e.n;
+					this.score += e.head ? 150 : 100;
+					this.events.push({ t: 'cash', n: e.n }, { t: 'breach', e: e.head ? 'head' : 'kill' });
+				} else if (e.t !== 'hit') this.events.push({ t: 'breach', e: e.t });
+			}
+			if (!room.ended) return;
+			s.room = null;
+			s.t = 0;
+			if (!room.won) {
+				this.#endSpecial(false, room.hostageHit ? 'HOSTAGE DOWN!' : 'BREACH FAILED');
+				return;
+			}
+			// back to the side view for a moment, then the arcade
+			s.phase = 'back';
+			this.events.push({ t: 'breach', e: 'back' });
+			this.popups.push({ x: 0, y: 0, text: `ROOM CLEAR · ${room.kills} DOWN`, t: 0, tone: 'madness', screen: true });
+			return;
+		}
+		if (s.phase === 'back') {
+			this.#stillWorld(dt);
+			if (s.t >= BREACH_BACK) {
+				s.t = 0;
+				if (this.r() < 0.5) {
+					s.phase = 'loot';
+					s.loot = new LootRush(Math.floor(this.r() * 2 ** 31));
+					this.events.push({ t: 'loot', e: 'start' });
+				} else {
+					s.phase = 'drive';
+					s.run = new CarRun(Math.floor(this.r() * 2 ** 31));
+					this.events.push({ t: 'car', e: 'start' });
+				}
+			}
+			return;
+		}
+		if (s.phase === 'loot') {
+			const loot = s.loot!;
+			loot.step(dt, inp.left, inp.right);
+			for (const e of loot.events) {
+				if (e.t === 'cash') {
+					this.cash += e.n;
+					this.events.push({ t: 'cash', n: e.n }, { t: 'loot', e: e.gold ? 'gold' : 'cash' });
+				} else this.events.push({ t: 'loot', e: e.t });
+			}
+			if (!loot.ended) return;
+			s.loot = null;
+			this.#endSpecial(loot.won, 'BUSTED!');
+			return;
+		}
+		void p;
+	}
+
+	/** a minigame special (madMinis.ts): a title card, then the game fills the screen; its reward when it ends */
+	#miniStep(dt: number, inp: Input) {
+		const s = this.special!;
+		if (s.phase === 'arrive') {
+			this.#stillWorld(dt);
+			if (s.t >= MINI_ARRIVE) {
+				s.phase = 'mini';
+				s.t = 0;
+				s.mini = makeMini(s.kind as MiniKind, Math.floor(this.r() * 2 ** 31));
+				this.events.push({ t: 'mini', k: s.mini.kind, e: 'start' });
+			}
+			return;
+		}
+		const m = s.mini!;
+		m.step(dt, { left: inp.left, right: inp.right, up: inp.jump, down: inp.down, fire: inp.fire, ax: (inp.aimX - this.cam.x) / VW, ay: (inp.aimY - this.cam.y) / VH });
+		for (const e of m.events) {
+			if (e.t === 'cash') {
+				this.cash += e.n;
+				this.events.push({ t: 'cash', n: e.n });
+			} else this.events.push({ t: 'mini', k: m.kind, e: e.e });
+		}
+		if (!m.ended) return;
+		s.mini = null;
+		if (m.kind === 'slot') {
+			this.#endSpecial(false, '');
+			this.popups = this.popups.filter((u) => u.text !== '');
+			this.slotPrize(m.prize ?? { sym: null, big: false });
+			return;
+		}
+		if (m.kind === 'roll' && m.won) this.holk = 100;
+		this.#endSpecial(m.won, m.kind === 'drive' ? 'TOO SLOW!' : 'OUT-ROLLED!');
+	}
+
+	/** what the Madness Slot pays (three of a kind = big): also used by the tests */
+	slotPrize(pr: Prize) {
+		const p = this.player;
+		const say = (text: string) => this.popups.push({ x: 0, y: 0, text, t: 0, tone: 'madness', screen: true });
+		const cash = (n: number) => {
+			this.cash += n;
+			this.events.push({ t: 'cash', n });
+		};
+		switch (pr.sym) {
+			case 'cash':
+				cash(pr.big ? 300 : 80);
+				say(pr.big ? 'JACKPOT! +$300' : '+$80');
+				break;
+			case 'burger':
+				p.hp = pr.big ? p.maxHp : Math.min(p.maxHp, p.hp + 60);
+				if (pr.big) for (let i = 0; i < 2; i++) this.pickups.push({ uid: this.uid++, x: p.x + (i ? 40 : -40), y: p.y - 80, vx: 0, vy: -100, gun: null, heal: 35, life: 30, spin: 0, onGround: false });
+				say(pr.big ? 'BURGER FEAST! FULL HP' : '+60 HP');
+				break;
+			case 'skull':
+				this.boostT = pr.big ? 25 : 10;
+				say(pr.big ? 'MADNESS MODE: 25 S BOOST' : '10 S BOOST');
+				break;
+			case 'gun': {
+				const ids = Object.keys(PERK_IDS);
+				const id = pr.big ? ids[Math.floor(this.r() * ids.length)] : (weaponsOfKind((['ar', 'smg', 'shotgun', 'lmg'] as GunKind[])[Math.floor(this.r() * 4)])[0] ?? OUT_WEAPONS[0]).id;
+				this.pickups.push({ uid: this.uid++, x: p.x + 30 * p.facing, y: p.y - 60, vx: 0, vy: -150, gun: { id, ammo: this.#mag(gunOf(id)) }, heal: 0, life: 1e9, spin: 6, onGround: false });
+				if (!pr.big && p.held && this.statsOf(p.held).kind !== 'melee') p.held.ammo = Math.max(p.held.ammo, this.#mag(this.statsOf(p.held)));
+				say(pr.big ? 'SECRET GUN!' : 'NEW GUN + AMMO');
+				break;
+			}
+			case 'leaf':
+				this.holk = pr.big ? 100 : Math.min(100, this.holk + 50);
+				if (pr.big) this.boostT = Math.max(this.boostT, 8);
+				say(pr.big ? 'HOLK HEAVEN!' : '+50 HOLK TIME');
+				break;
+			case 'bomb':
+				this.grenades += pr.big ? 5 : 2;
+				if (pr.big) this.knives = this.knivesMax;
+				say(pr.big ? '+5 GRENADES + KNIVES' : '+2 GRENADES');
+				break;
+			default:
+				cash(25);
+				say('NO MATCH · +$25');
+		}
+	}
+
+	/** the squad airdrop: three squad mates parachute down around you */
+	#dropSquad() {
+		const p = this.player;
+		this.mates = [];
+		this.chutes.clear();
+		const gun = weaponsOfKind('ar')[0] ?? OUT_WEAPONS[0];
+		for (let i = 0; i < 3; i++) {
+			const m = this.#fighter(false, 'random', p.x + SQUAD_SLOTS[i], p.y - 190 - i * 35, { id: gun.id, ammo: 999 });
+			m.tag = String(i);
+			m.hp = m.maxHp = 9999;
+			m.facing = p.facing;
+			this.mates.push(m);
+			this.chutes.add(m.uid);
+		}
+		this.mateT = SQUAD_T;
+		this.events.push({ t: 'squad', e: 'drop' });
+		this.popups.push({ x: 0, y: 0, text: 'SQUAD DROP!', t: 0, tone: 'madness', screen: true });
+	}
+
+	#squadStep(dt: number) {
+		if (!this.mates.length) return;
+		const p = this.player;
+		this.mateT -= dt;
+		if (this.mateT <= 0) {
+			for (const m of this.mates)
+				for (let i = 0; i < 8; i++) this.parts.push({ x: m.x + (this.r() - 0.5) * 20, y: m.y - this.r() * 80, vx: (this.r() - 0.5) * 60, vy: -40 - this.r() * 60, life: 1, max: 1, kind: 'smoke', r: 6 + this.r() * 6 });
+			this.mates = [];
+			this.events.push({ t: 'squad', e: 'out' });
+			this.popups.push({ x: 0, y: 0, text: 'SQUAD OUT · GG', t: 0, tone: 'info', screen: true });
+			return;
+		}
+		for (const m of this.mates) {
+			const slot = SQUAD_SLOTS[+m.tag] * (p.facing || 1);
+			// far behind (a room door, a portal, a respawn): drop back in next to you
+			if (Math.abs(m.x - p.x) > 520 || Math.abs(m.y - p.y) > 420) {
+				Object.assign(m, { x: p.x + slot, y: p.y - 260, vx: 0, vy: 0 });
+				this.chutes.add(m.uid);
+			}
+			const dx = p.x + slot - m.x;
+			m.vx = Math.abs(dx) > 26 ? Math.sign(dx) * 240 : m.vx * 0.6;
+			if (m.onGround && Math.abs(dx) > 50 && m.wall !== 0) m.vy = -640;
+			if (this.chutes.has(m.uid)) {
+				m.vy = Math.min(m.vy, 120);
+				if (m.onGround) this.chutes.delete(m.uid);
+			}
+			this.#physics(m, dt);
+			m.cool -= dt;
+			m.recoil = Math.max(0, m.recoil - dt * 6);
+			// shoot the nearest enemy they can see
+			const sh = this.#shoulder(m);
+			let best: Fighter | null = null, bd = 560;
+			for (const e of this.enemies) {
+				if (e.hp <= 0) continue;
+				const d = Math.hypot(e.x - m.x, e.y - m.y);
+				if (d < bd && this.clearLine(sh.x, sh.y, e.x, e.y - 60 * e.scale)) [best, bd] = [e, d];
+			}
+			if (!best) {
+				m.aim = m.facing > 0 ? 0 : Math.PI;
+				continue;
+			}
+			m.facing = best.x < m.x ? -1 : 1;
+			m.aim = Math.atan2(best.y - 60 * best.scale - sh.y, best.x - sh.x);
+			if (m.cool <= 0 && !this.chutes.has(m.uid)) {
+				m.cool = 0.28 + this.r() * 0.14;
+				m.recoil = 1;
+				const mz = this.muzzle(m);
+				const a = m.aim + (this.r() - 0.5) * 0.06;
+				const sp = 1500;
+				this.bullets.push({ x: mz.x, y: mz.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, dmg: SQUAD_DMG, mine: true, life: 0.6, pierce: 0, hit: [], kind: 'bullet', from: m.uid });
+				this.events.push({ t: 'squad', e: 'shot' });
+			}
+		}
+	}
+
+	/** the smoke-off: smoke rolls in, then the couch (hold fire / jump to breathe in) */
+	#smokeStep(dt: number, inp: Input) {
+		const s = this.special!;
+		if (s.phase === 'arrive') {
+			this.#stillWorld(dt);
+			if (s.t >= SMOKE_ARRIVE) {
+				s.phase = 'smoke';
+				s.t = 0;
+				s.smoke = new SmokeOff(Math.floor(this.r() * 2 ** 31));
+				this.events.push({ t: 'smoke', e: 'start' });
+			}
+			return;
+		}
+		const so = s.smoke!;
+		so.step(dt, inp.fire || inp.jump);
+		for (const e of so.events) {
+			if (e.t === 'puff') this.events.push({ t: 'smoke', e: e.n >= 90 ? 'big' : 'puff' });
+			else this.events.push({ t: 'smoke', e: e.t });
+		}
+		if (!so.ended) return;
+		const won = so.won;
+		s.smoke = null;
+		if (won) this.holk = 100;
+		this.#endSpecial(won, 'OUT-SMOKED!');
+	}
+
+	/** back in the level where you were: the bar empties; a win = super speed + fire bullets */
+	#endSpecial(won: boolean, lost: string) {
+		const p = this.player;
+		this.special = null;
+		this.madness = 0;
+		this.madnessCool = MADNESS_COOLDOWN;
+		p.safeT = Math.max(p.safeT, 1.5);
+		if (won) {
+			this.boostT = BOOST_T;
+			this.popups.push({ x: 0, y: 0, text: 'SUPER SPEED + FIRE BULLETS!', t: 0, tone: 'madness', screen: true });
+		} else this.popups.push({ x: 0, y: 0, text: lost, t: 0, tone: 'alert', screen: true });
 	}
 
 	#specialStep(dt: number, inp: Input) {
@@ -3246,6 +3783,18 @@ export class Mayhem {
 		const p = this.player;
 		if (s.kind === 'showdown') return this.#showdown(s, dt, inp);
 		s.t += dt;
+		if (s.kind === 'breach' && s.phase !== 'drive') {
+			this.#breachStep(dt, inp);
+			return;
+		}
+		if (s.kind === 'smoke') {
+			this.#smokeStep(dt, inp);
+			return;
+		}
+		if (MINIS.includes(s.kind)) {
+			this.#miniStep(dt, inp);
+			return;
+		}
 		if (s.phase === 'arrive') {
 			// the car drives in to you (only you and the car move); then you're in and the road takes over
 			p.vx = 0;
@@ -3285,6 +3834,7 @@ export class Mayhem {
 			if (!d.ended) return;
 			this.special = null;
 			this.madness = 0;
+			this.madnessCool = MADNESS_COOLDOWN;
 			p.safeT = Math.max(p.safeT, 1.5);
 			if (d.cash > 0) {
 				this.cash += d.cash;
@@ -3307,14 +3857,7 @@ export class Mayhem {
 			else this.events.push({ t: 'car', e: 'pass' });
 		}
 		if (!run.ended) return;
-		// back in the level where you were
-		this.special = null;
-		this.madness = 0;
-		p.safeT = Math.max(p.safeT, 1.5);
-		if (run.won) {
-			this.boostT = BOOST_T;
-			this.popups.push({ x: 0, y: 0, text: 'SUPER SPEED + FIRE BULLETS!', t: 0, tone: 'madness', screen: true });
-		} else this.popups.push({ x: 0, y: 0, text: 'CRASHED!', t: 0, tone: 'alert', screen: true });
+		this.#endSpecial(run.won, 'CRASHED!');
 	}
 
 	/** a killed enemy spills cash: 1–3 bundles (5 from a juggernaut), more for headshots and takedowns / knife kills */

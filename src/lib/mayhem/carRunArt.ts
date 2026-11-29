@@ -1,6 +1,6 @@
 /**
  * Abscars Madness: drawings for the car run (carRun.ts), our own:
- * - `drawArrivingCar`: the black muscle car with flames that drives in from the side in the level (side view);
+ * - `drawArrivingCar`: a Japanese-style drift coupé that slides in from the side in the level (side view);
  * - `drawCarRun`: the road dash seen from behind the car: a night highway into a city skyline (pseudo-3D rows,
  *   bending road, red/white kerbs, lane dashes), parked cars / barrel stacks / concrete barriers / cash in the
  *   lanes, the car from behind with Abscar's red eyes in the rear window, a progress strip, GO / CRASHED / FINISH.
@@ -11,115 +11,139 @@ import { drawRevolver } from './showdownArt.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
-const TONES = ['#2f6fd6', '#d8d8d8', '#e0b020', '#3aa860', '#9a3ad0'];
+/** parked drift cars' paint: midnight blue, champagne, lime, sky, hot orange, purple pearl */
+const TONES = ['#22306e', '#d9c9a0', '#9be03a', '#5ab8f0', '#ff7a1a', '#7a3ad0'];
 
 // ---------- the car arriving in the level (side view, world units; wheels on y) ----------
 
+/**
+ * A Japanese-style drift coupé (2026-11-29, the user: "alla bilarna … ska vara japanska, ser ut som japanska
+ * driftingbilar"), our own drawing: long low body, wide arches, a big wing on stilts, a front lip, deep-dish bronze
+ * wheels, a white livery with a pink slash and a katakana sticker; it slides in sideways with tyre smoke.
+ */
 export function drawArrivingCar(c: Ctx, x: number, y: number, t: number, moving: boolean) {
 	c.save();
 	c.translate(x, y);
-	// shadow
+	// tyre smoke behind it while it slides in
+	if (moving)
+		for (let i = 0; i < 6; i++) {
+			const k = (t * 2.2 + i / 6) % 1;
+			c.fillStyle = `rgba(235,235,240,${0.35 * (1 - k)})`;
+			c.beginPath();
+			c.arc(-40 - k * 70, -8 - k * 26, 8 + k * 22, 0, Math.PI * 2);
+			c.fill();
+		}
 	c.fillStyle = 'rgba(0,0,0,0.35)';
 	c.beginPath();
-	c.ellipse(0, -1, 46, 4, 0, 0, Math.PI * 2);
+	c.ellipse(0, -1, 50, 4, 0, 0, Math.PI * 2);
 	c.fill();
-	const bounce = moving ? Math.sin(t * 40) * 0.6 : 0;
+	const bounce = moving ? Math.sin(t * 40) * 0.5 : 0;
 	c.translate(0, bounce);
-	// body
-	const body = c.createLinearGradient(0, -30, 0, -6);
-	body.addColorStop(0, '#3a3a44');
-	body.addColorStop(0.5, '#141418');
-	body.addColorStop(1, '#050506');
+	// body: low and long, a sloping roof, a short boot
+	const body = c.createLinearGradient(0, -32, 0, -5);
+	body.addColorStop(0, '#ffffff');
+	body.addColorStop(0.55, '#e4e6ea');
+	body.addColorStop(1, '#a9adb4');
 	c.fillStyle = body;
-	c.strokeStyle = '#000';
-	c.lineWidth = 1.2;
+	c.strokeStyle = '#1a1a1a';
+	c.lineWidth = 1.1;
 	c.beginPath();
-	c.moveTo(-46, -9);
-	c.lineTo(-46, -20);
-	c.lineTo(-40, -23);
-	c.lineTo(-18, -25);
-	c.lineTo(-8, -36);
-	c.lineTo(16, -36);
-	c.lineTo(26, -25);
-	c.lineTo(44, -22);
-	c.lineTo(48, -16);
-	c.lineTo(48, -9);
+	c.moveTo(-48, -8);
+	c.lineTo(-48, -18);
+	c.lineTo(-42, -21);
+	c.lineTo(-22, -22);
+	c.lineTo(-12, -31);
+	c.lineTo(10, -32);
+	c.lineTo(22, -22);
+	c.lineTo(46, -19);
+	c.lineTo(51, -13);
+	c.lineTo(52, -7);
 	c.closePath();
 	c.fill();
 	c.stroke();
-	// windows
-	c.fillStyle = '#5a8fb8';
-	c.beginPath();
-	c.moveTo(-14, -25);
-	c.lineTo(-6, -34);
-	c.lineTo(3, -34);
-	c.lineTo(3, -25);
-	c.closePath();
-	c.moveTo(6, -25);
-	c.lineTo(6, -34);
-	c.lineTo(15, -34);
-	c.lineTo(23, -25);
-	c.closePath();
-	c.fill();
-	c.fillStyle = 'rgba(255,255,255,0.35)';
-	c.fillRect(-4, -33, 3, 7);
-	// hot-rod flames on the side
-	c.fillStyle = '#ff5a14';
-	c.beginPath();
-	c.moveTo(36, -18);
-	for (let i = 0; i < 5; i++) {
-		const fx = 30 - i * 11;
-		c.quadraticCurveTo(fx - 2, -23 + (i % 2) * 2, fx - 8, -17);
-		c.quadraticCurveTo(fx - 4, -15, fx - 9, -12);
+	// wide arches
+	c.fillStyle = '#d6d9de';
+	for (const wx of [-30, 32]) {
+		c.beginPath();
+		c.arc(wx, -8, 11.5, Math.PI, 0);
+		c.fill();
+		c.stroke();
 	}
-	c.lineTo(36, -12);
-	c.closePath();
-	c.fill();
-	c.fillStyle = '#ffcf3a';
+	// windows (tinted)
+	c.fillStyle = '#1c2634';
 	c.beginPath();
-	c.moveTo(36, -16);
-	for (let i = 0; i < 4; i++) {
-		const fx = 30 - i * 11;
-		c.quadraticCurveTo(fx - 2, -19, fx - 6, -16);
-		c.quadraticCurveTo(fx - 3, -15, fx - 7, -13);
-	}
-	c.lineTo(36, -13);
+	c.moveTo(-18, -22);
+	c.lineTo(-10, -29.5);
+	c.lineTo(0, -30);
+	c.lineTo(0, -22);
+	c.closePath();
+	c.moveTo(3, -22);
+	c.lineTo(3, -30);
+	c.lineTo(9, -30);
+	c.lineTo(18, -22);
 	c.closePath();
 	c.fill();
-	// head + tail lights
+	// livery: a pink slash, a black stripe, a katakana sticker on the door
+	c.fillStyle = '#ff2a8a';
+	c.beginPath();
+	c.moveTo(-44, -12);
+	c.lineTo(-10, -20);
+	c.lineTo(-4, -20);
+	c.lineTo(-38, -10);
+	c.closePath();
+	c.fill();
+	c.fillStyle = '#111';
+	c.fillRect(-46, -11, 96, 1.6);
+	c.font = '700 6px "Yu Gothic", "Meiryo", "MS Gothic", sans-serif';
+	c.fillStyle = '#111';
+	c.textAlign = 'center';
+	c.fillText('ドリフト', 10, -14);
+	// the wing on two stilts, the front lip
+	c.fillStyle = '#16161a';
+	c.fillRect(-44, -30, 2, 9);
+	c.fillRect(-36, -30, 2, 9);
+	c.fillRect(-50, -32, 20, 3);
+	c.fillRect(42, -7, 12, 1.8);
+	// lights
 	c.fillStyle = '#fff6c8';
-	c.fillRect(44, -20, 4, 4);
+	c.fillRect(47, -17, 4, 3);
 	c.fillStyle = '#ff2020';
-	c.fillRect(-46, -19, 3, 4);
+	c.beginPath();
+	c.arc(-46.5, -16, 1.8, 0, Math.PI * 2);
+	c.fill();
 	if (moving) {
-		const beam = c.createLinearGradient(48, 0, 120, 0);
+		const beam = c.createLinearGradient(52, 0, 124, 0);
 		beam.addColorStop(0, 'rgba(255,245,200,0.45)');
 		beam.addColorStop(1, 'rgba(255,245,200,0)');
 		c.fillStyle = beam;
 		c.beginPath();
-		c.moveTo(48, -19);
-		c.lineTo(120, -30);
-		c.lineTo(120, -2);
+		c.moveTo(51, -16);
+		c.lineTo(124, -28);
+		c.lineTo(124, -2);
 		c.closePath();
 		c.fill();
 	}
-	// wheels
-	for (const wx of [-30, 30]) {
+	// deep-dish bronze wheels, low profile tyres
+	for (const wx of [-30, 32]) {
 		c.fillStyle = '#0a0a0a';
 		c.beginPath();
-		c.arc(wx, -8, 8, 0, Math.PI * 2);
+		c.arc(wx, -8, 8.5, 0, Math.PI * 2);
 		c.fill();
-		c.fillStyle = '#9aa0a8';
+		c.fillStyle = '#b58a3a';
 		c.beginPath();
-		c.arc(wx, -8, 4, 0, Math.PI * 2);
+		c.arc(wx, -8, 6, 0, Math.PI * 2);
 		c.fill();
-		c.strokeStyle = '#333';
-		c.lineWidth = 1.2;
+		c.fillStyle = '#6e5220';
+		c.beginPath();
+		c.arc(wx, -8, 3.2, 0, Math.PI * 2);
+		c.fill();
+		c.strokeStyle = '#d8b062';
+		c.lineWidth = 1;
 		const a = moving ? t * 30 : 0;
 		c.beginPath();
-		for (let k = 0; k < 3; k++) {
-			c.moveTo(wx, -8);
-			c.lineTo(wx + Math.cos(a + (k * Math.PI * 2) / 3) * 4, -8 + Math.sin(a + (k * Math.PI * 2) / 3) * 4);
+		for (let k = 0; k < 6; k++) {
+			c.moveTo(wx + Math.cos(a + (k * Math.PI) / 3) * 3.2, -8 + Math.sin(a + (k * Math.PI) / 3) * 3.2);
+			c.lineTo(wx + Math.cos(a + (k * Math.PI) / 3) * 6, -8 + Math.sin(a + (k * Math.PI) / 3) * 6);
 		}
 		c.stroke();
 	}
@@ -315,25 +339,8 @@ function blocker(c: Ctx, b: Blocker, x: number, y: number, lane: number) {
 	c.fillStyle = 'rgba(0,0,0,0.35)';
 	c.fillRect(-w / 2, -w * 0.04, w, w * 0.06);
 	if (b.kind === 'car') {
-		// a parked car from behind
-		const h = w * 0.55;
-		c.fillStyle = TONES[b.tone % TONES.length];
-		c.beginPath();
-		c.roundRect(-w / 2, -h * 0.62, w, h * 0.62, w * 0.06);
-		c.fill();
-		c.beginPath();
-		c.roundRect(-w * 0.36, -h, w * 0.72, h * 0.42, w * 0.08);
-		c.fill();
-		c.fillStyle = '#1b2733';
-		c.fillRect(-w * 0.3, -h * 0.93, w * 0.6, h * 0.3);
-		c.fillStyle = '#ff2a2a';
-		c.fillRect(-w * 0.46, -h * 0.5, w * 0.16, h * 0.1);
-		c.fillRect(w * 0.3, -h * 0.5, w * 0.16, h * 0.1);
-		c.fillStyle = '#eee';
-		c.fillRect(-w * 0.1, -h * 0.3, w * 0.2, h * 0.09);
-		c.fillStyle = '#0a0a0a';
-		c.fillRect(-w * 0.48, -h * 0.08, w * 0.16, h * 0.1);
-		c.fillRect(w * 0.32, -h * 0.08, w * 0.16, h * 0.1);
+		// a parked drift car from behind
+		parkedCar(c, w, b.tone);
 	} else if (b.kind === 'barrels') {
 		// three red barrels with a hazard band
 		const r = w * 0.17;
@@ -404,95 +411,185 @@ function cashStack(c: Ctx, x: number, y: number, lane: number, t: number) {
 	c.restore();
 }
 
-/** the car from behind: wide black body, tail lights, plate, Abscar's red eyes in the rear window */
+/** a parked drift car from behind: three body styles (wing coupé, boxy sedan, hatch), round or bar tail lights,
+ * cambered wheels sticking out of wide arches */
+function parkedCar(c: Ctx, w: number, tone: number) {
+	const h = w * 0.52;
+	const style = tone % 3;
+	const col = TONES[tone % TONES.length];
+	// cambered tyres: tilted in at the top
+	c.fillStyle = '#060606';
+	for (const s of [-1, 1]) {
+		c.save();
+		c.translate(s * w * 0.42, -h * 0.12);
+		c.rotate(s * -0.18);
+		c.fillRect(-w * 0.07, -h * 0.16, w * 0.14, h * 0.3);
+		c.restore();
+	}
+	c.fillStyle = col;
+	c.beginPath();
+	c.roundRect(-w * 0.5, -h * 0.58, w, h * 0.5, w * 0.04);
+	c.fill();
+	// cabin: low coupé / tall boxy sedan / round hatch
+	const cabW = style === 1 ? 0.7 : 0.62, cabH = style === 1 ? 0.46 : 0.38;
+	c.beginPath();
+	c.roundRect(-w * cabW * 0.5, -h * (0.58 + cabH), w * cabW, h * cabH + 1, style === 2 ? w * 0.12 : w * 0.04);
+	c.fill();
+	c.fillStyle = '#141c26';
+	c.fillRect(-w * cabW * 0.42, -h * (0.54 + cabH), w * cabW * 0.84, h * cabH * 0.62);
+	// tail lights: two round pairs (coupé), a red bar (sedan), squares (hatch)
+	c.fillStyle = '#ff2a2a';
+	c.shadowColor = '#ff2a2a';
+	c.shadowBlur = w * 0.03;
+	if (style === 0)
+		for (const s of [-1, 1])
+			for (const k of [0.36, 0.24]) {
+				c.beginPath();
+				c.arc(s * w * k, -h * 0.44, w * 0.045, 0, Math.PI * 2);
+				c.fill();
+			}
+	else if (style === 1) c.fillRect(-w * 0.44, -h * 0.48, w * 0.88, h * 0.07);
+	else {
+		c.fillRect(-w * 0.46, -h * 0.5, w * 0.12, h * 0.12);
+		c.fillRect(w * 0.34, -h * 0.5, w * 0.12, h * 0.12);
+	}
+	c.shadowBlur = 0;
+	// a wing on the coupé, a roof spoiler on the hatch
+	c.fillStyle = '#121214';
+	if (style === 0) {
+		c.fillRect(-w * 0.3, -h * 0.7, w * 0.025, h * 0.13);
+		c.fillRect(w * 0.275, -h * 0.7, w * 0.025, h * 0.13);
+		c.fillRect(-w * 0.46, -h * 0.74, w * 0.92, h * 0.05);
+	} else if (style === 2) c.fillRect(-w * 0.32, -h * (0.58 + cabH) - h * 0.03, w * 0.64, h * 0.05);
+	// plate, a little sticker strip, the diffuser
+	c.fillStyle = '#eee';
+	c.fillRect(-w * 0.09, -h * 0.3, w * 0.18, h * 0.09);
+	c.fillStyle = 'rgba(255,255,255,0.55)';
+	c.fillRect(-w * cabW * 0.4, -h * (0.54 + cabH), w * cabW * 0.8, h * 0.05);
+	c.fillStyle = '#0c0c0c';
+	c.fillRect(-w * 0.44, -h * 0.12, w * 0.88, h * 0.05);
+}
+
+/** the car from behind: a white drift coupé with a big wing, quad round tail lights, cambered wheels, a fat exhaust,
+ * Abscar's red eyes in the rear window and a katakana banner over it; tyre smoke pours off when you steer hard */
 function carBack(c: Ctx, x: number, y: number, w: number, run: CarRun) {
 	const h = w * 0.5;
 	const tilt = run.crashed ? 0 : Math.max(-0.12, Math.min(0.12, run.vx * 0.03));
 	c.save();
 	c.translate(x, y);
+	// drift smoke off the rear tyres
+	const slide = run.crashed ? 0 : Math.min(1, Math.abs(run.vx) / 3.5);
+	if (slide > 0.2)
+		for (let i = 0; i < 8; i++) {
+			const k = (run.t * 2.5 + i / 8) % 1;
+			const side = i % 2 ? 1 : -1;
+			c.fillStyle = `rgba(230,230,236,${0.4 * slide * (1 - k)})`;
+			c.beginPath();
+			c.arc(side * w * (0.45 + k * 0.25) - run.vx * w * 0.05 * k, -h * (0.05 + k * 0.6), w * (0.08 + k * 0.22), 0, Math.PI * 2);
+			c.fill();
+		}
 	c.rotate(tilt);
 	c.fillStyle = 'rgba(0,0,0,0.45)';
 	c.beginPath();
-	c.ellipse(0, 0, w * 0.55, w * 0.06, 0, 0, Math.PI * 2);
+	c.ellipse(0, 0, w * 0.58, w * 0.06, 0, 0, Math.PI * 2);
 	c.fill();
-	// tyres
+	// cambered tyres in wide arches
 	c.fillStyle = '#060606';
-	c.fillRect(-w * 0.5, -h * 0.28, w * 0.18, h * 0.3);
-	c.fillRect(w * 0.32, -h * 0.28, w * 0.18, h * 0.3);
-	// body
+	for (const s of [-1, 1]) {
+		c.save();
+		c.translate(s * w * 0.42, -h * 0.13);
+		c.rotate(s * -0.2);
+		c.fillRect(-w * 0.085, -h * 0.17, w * 0.17, h * 0.32);
+		c.restore();
+	}
+	// body: wide at the arches, low roof
 	const body = c.createLinearGradient(0, -h, 0, 0);
-	body.addColorStop(0, '#3c3c46');
-	body.addColorStop(0.45, '#16161a');
-	body.addColorStop(1, '#050506');
+	body.addColorStop(0, '#ffffff');
+	body.addColorStop(0.5, '#dfe2e6');
+	body.addColorStop(1, '#9ea3aa');
 	c.fillStyle = body;
 	c.beginPath();
-	c.moveTo(-w * 0.5, -h * 0.12);
-	c.lineTo(-w * 0.5, -h * 0.5);
-	c.lineTo(-w * 0.36, -h * 0.62);
-	c.lineTo(-w * 0.26, -h * 0.98);
-	c.lineTo(w * 0.26, -h * 0.98);
-	c.lineTo(w * 0.36, -h * 0.62);
-	c.lineTo(w * 0.5, -h * 0.5);
-	c.lineTo(w * 0.5, -h * 0.12);
+	c.moveTo(-w * 0.52, -h * 0.12);
+	c.lineTo(-w * 0.53, -h * 0.42);
+	c.lineTo(-w * 0.4, -h * 0.58);
+	c.lineTo(-w * 0.27, -h * 0.9);
+	c.lineTo(w * 0.27, -h * 0.9);
+	c.lineTo(w * 0.4, -h * 0.58);
+	c.lineTo(w * 0.53, -h * 0.42);
+	c.lineTo(w * 0.52, -h * 0.12);
 	c.closePath();
 	c.fill();
-	// rear window with Abscar's head: dark skull, two red eyes
-	c.fillStyle = '#1e2c3c';
+	// a pink stripe up the middle
+	c.fillStyle = '#ff2a8a';
+	c.fillRect(-w * 0.05, -h * 0.9, w * 0.1, h * 0.3);
+	c.fillRect(-w * 0.05, -h * 0.42, w * 0.1, h * 0.12);
+	// rear window: the katakana banner along the top, Abscar's head under it
+	c.fillStyle = '#1a2533';
 	c.beginPath();
-	c.moveTo(-w * 0.31, -h * 0.64);
-	c.lineTo(-w * 0.23, -h * 0.92);
-	c.lineTo(w * 0.23, -h * 0.92);
-	c.lineTo(w * 0.31, -h * 0.64);
+	c.moveTo(-w * 0.33, -h * 0.6);
+	c.lineTo(-w * 0.24, -h * 0.86);
+	c.lineTo(w * 0.24, -h * 0.86);
+	c.lineTo(w * 0.33, -h * 0.6);
 	c.closePath();
 	c.fill();
+	c.fillStyle = '#ff2a8a';
+	c.fillRect(-w * 0.24, -h * 0.86, w * 0.48, h * 0.08);
+	c.fillStyle = '#fff';
+	c.font = `700 ${h * 0.065}px "Yu Gothic", "Meiryo", "MS Gothic", sans-serif`;
+	c.textAlign = 'center';
+	c.fillText('アブスカー', 0, -h * 0.8);
 	c.fillStyle = '#0a0a0c';
 	c.beginPath();
-	c.ellipse(-w * 0.04, -h * 0.72, w * 0.08, h * 0.16, 0, 0, Math.PI * 2);
+	c.ellipse(-w * 0.04, -h * 0.68, w * 0.08, h * 0.12, 0, 0, Math.PI * 2);
 	c.fill();
 	c.fillStyle = '#ff1a1a';
 	c.shadowColor = '#ff1a1a';
 	c.shadowBlur = w * 0.04;
-	c.fillRect(-w * 0.085, -h * 0.79, w * 0.03, h * 0.035);
-	c.fillRect(-w * 0.025, -h * 0.79, w * 0.03, h * 0.035);
+	c.fillRect(-w * 0.085, -h * 0.72, w * 0.03, h * 0.035);
+	c.fillRect(-w * 0.025, -h * 0.72, w * 0.03, h * 0.035);
 	c.shadowBlur = 0;
-	// spoiler
-	c.fillStyle = '#0c0c0e';
-	c.fillRect(-w * 0.46, -h * 0.66, w * 0.92, h * 0.06);
-	// flames along the boot
-	c.fillStyle = '#ff5a14';
-	c.beginPath();
-	c.moveTo(-w * 0.44, -h * 0.3);
-	for (let i = 0; i <= 8; i++) c.lineTo(-w * 0.44 + (i * w * 0.88) / 8, -h * (i % 2 ? 0.48 : 0.36));
-	c.lineTo(w * 0.44, -h * 0.3);
-	c.closePath();
-	c.fill();
-	// tail lights (brighter on the crash)
+	// the big wing on two stilts
+	c.fillStyle = '#121214';
+	c.fillRect(-w * 0.3, -h * 0.74, w * 0.03, h * 0.18);
+	c.fillRect(w * 0.27, -h * 0.74, w * 0.03, h * 0.18);
+	c.fillRect(-w * 0.52, -h * 0.8, w * 1.04, h * 0.07);
+	c.fillRect(-w * 0.53, -h * 0.86, w * 0.03, h * 0.14);
+	c.fillRect(w * 0.5, -h * 0.86, w * 0.03, h * 0.14);
+	// quad round tail lights (brighter on the crash)
 	c.fillStyle = '#ff2020';
 	c.shadowColor = '#ff2020';
 	c.shadowBlur = w * (run.crashed ? 0.12 : 0.05);
-	c.fillRect(-w * 0.48, -h * 0.46, w * 0.15, h * 0.1);
-	c.fillRect(w * 0.33, -h * 0.46, w * 0.15, h * 0.1);
-	c.shadowBlur = 0;
-	// plate
-	c.fillStyle = '#f2e6b0';
-	c.fillRect(-w * 0.12, -h * 0.26, w * 0.24, h * 0.11);
-	c.fillStyle = '#111';
-	c.font = `900 ${h * 0.085}px Bahnschrift, Arial Black, sans-serif`;
-	c.textAlign = 'center';
-	c.fillText('ABSCAR', 0, -h * 0.175);
-	// exhaust flames while driving, smoke + fire after a crash
-	if (!run.crashed) {
-		const f = 0.6 + Math.random() * 0.6;
-		for (const ex of [-0.2, 0.2]) {
-			const fl = c.createRadialGradient(w * ex, -h * 0.06, 0, w * ex, -h * 0.06, w * 0.07 * f);
-			fl.addColorStop(0, 'rgba(255,240,170,0.95)');
-			fl.addColorStop(0.5, 'rgba(255,120,30,0.8)');
-			fl.addColorStop(1, 'rgba(255,40,0,0)');
-			c.fillStyle = fl;
+	for (const s of [-1, 1])
+		for (const k of [0.4, 0.27]) {
 			c.beginPath();
-			c.arc(w * ex, -h * 0.06, w * 0.07 * f, 0, Math.PI * 2);
+			c.arc(s * w * k, -h * 0.4, w * 0.05, 0, Math.PI * 2);
 			c.fill();
 		}
+	c.shadowBlur = 0;
+	// plate + diffuser
+	c.fillStyle = '#f2e6b0';
+	c.fillRect(-w * 0.12, -h * 0.28, w * 0.24, h * 0.11);
+	c.fillStyle = '#111';
+	c.font = `900 ${h * 0.085}px Bahnschrift, Arial Black, sans-serif`;
+	c.fillText('ABSCAR', 0, -h * 0.195);
+	c.fillStyle = '#18181b';
+	c.fillRect(-w * 0.4, -h * 0.13, w * 0.8, h * 0.06);
+	for (let i = -3; i <= 3; i++) c.fillRect(i * w * 0.1 - w * 0.008, -h * 0.13, w * 0.016, h * 0.1);
+	// one fat exhaust on the right: flames while driving, smoke + fire after a crash
+	c.fillStyle = '#8a8f96';
+	c.beginPath();
+	c.arc(w * 0.3, -h * 0.09, w * 0.045, 0, Math.PI * 2);
+	c.fill();
+	if (!run.crashed) {
+		const f = 0.6 + Math.random() * 0.7;
+		const fl = c.createRadialGradient(w * 0.3, -h * 0.09, 0, w * 0.3, -h * 0.09, w * 0.09 * f);
+		fl.addColorStop(0, 'rgba(200,230,255,0.95)');
+		fl.addColorStop(0.45, 'rgba(90,140,255,0.8)');
+		fl.addColorStop(1, 'rgba(255,60,0,0)');
+		c.fillStyle = fl;
+		c.beginPath();
+		c.arc(w * 0.3, -h * 0.09, w * 0.09 * f, 0, Math.PI * 2);
+		c.fill();
 	} else {
 		for (let i = 0; i < 6; i++) {
 			const sy = -h - ((run.hold * 60 + i * 18) % 90) * (w / 200);
