@@ -19,6 +19,7 @@
 	import { t } from '#lib/i18n/en.ts';
 	import { H, Mayhem, NO_INPUT, VH, VW, W, type GameEvent, type Input } from '#lib/mayhem/engine.ts';
 	import { gunOf, OUT_WEAPONS, STARTER } from '#lib/mayhem/guns.ts';
+	import { perkOf } from '#lib/mayhem/perks.ts';
 	import { ALL_LEVELS, BONUS, CHAPTERS, chapterOf, LEVEL_BY_ID, LEVELS, levelOpen, pointsOf, secretOf, type Level, type LevelRecord } from '#lib/mayhem/levels.ts';
 	import { addClear, ATTACHMENTS, buyPart, canBuyPart, cleanArmory, costOf, equipPart, kitStats, nextRankAt, rankOf, SLOTS, takesParts, type Armory, type Mods, type Slot } from '#lib/mayhem/gunsmith.ts';
 	import { bitsOf, difficultyOf, levelMax, levelPay } from '#lib/mayhem/rewards.ts';
@@ -1247,6 +1248,7 @@
 									{#if l}<WeaponIcon look={l} camo={camoFor(id)} />{/if}
 									<span class="mh-gn">{gunOf(id).name}</span>
 									<span class="mh-armrank">{M.armory.rank(rankOf(a.n))}{#if takesParts(id)} · {M.armory.on(Object.keys(a.eq).length, SLOTS.length)}{/if}</span>
+									{#if perkOf(id)}<span class="mh-secret" title={M.secretGun.label}>{M.secretGun.tag}</span>{/if}
 									{#if start === id}<span class="mh-armstar" aria-hidden="true">★</span>{/if}
 								</button>
 							{/each}
@@ -1259,7 +1261,7 @@
 								<div class="mh-armtop">
 									{#if l}<div class="mh-armpic"><WeaponIcon look={l} camo={camoFor(armGun)} /></div>{/if}
 									<div class="mh-armtitle">
-										<h3 class="mh-armname font-head">{gunOf(armGun).name}</h3>
+										<h3 class="mh-armname font-head">{gunOf(armGun).name}{#if perkOf(armGun)} <span class="mh-secret" title={M.secretGun.label}>{M.secretGun.tag}</span>{/if}</h3>
 										<p class="mh-armsub">{M.armory.rank(rankOf(a.n))} · {M.armory.clears(a.n)} · {nx ? M.armory.nextRank(nx - a.n, rankOf(nx)) : M.armory.maxRank}</p>
 									</div>
 									<button
@@ -1346,10 +1348,12 @@
 								<span class="mh-gn">{g.name}</span>
 								<span class="mh-gc" data-camo={g.camo}>{g.camo ? CAMO_NAME[g.camo] : g.id === STARTER ? M.starter : M.noCamo}</span>
 								{#if g.arm}<span class="mh-garm">{M.armory.picked} · {M.armory.rank(g.arm)}</span>{/if}
+								{#if perkOf(g.id)}<span class="mh-secret" title={M.secretGun.label}>{M.secretGun.tag}</span>{/if}
 							</button>
 						{/each}
 					</div>
 					<p class="mh-note">{M.gunHint}</p>
+					<p class="mh-note">{M.secretGun.note}</p>
 				</div>
 			{/if}
 		</div>
@@ -2983,6 +2987,23 @@
 		font-size: 9.5px;
 		font-weight: 800;
 		color: #ffd23a;
+	}
+	/* a gun with a secret effect (mayhem/perks.ts) */
+	.mh-secret {
+		display: inline-block;
+		padding: 1px 6px;
+		border-radius: 999px;
+		font-size: 9.5px;
+		font-weight: 800;
+		letter-spacing: 0.04em;
+		vertical-align: middle;
+		color: #2a1a00;
+		background: linear-gradient(90deg, #ffd84a, #ff9fe0);
+		box-shadow: 0 0 8px rgba(255, 200, 90, 0.45);
+	}
+	.mh-armname .mh-secret {
+		margin-left: 6px;
+		font-size: 10px;
 	}
 
 	/* the HQ's station panels (MadnessHQ.svelte opens them) */

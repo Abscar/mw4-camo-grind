@@ -8,6 +8,8 @@
  * - the level pieces (levels.ts): pits, walkways, walls, doors with lock lights, cracked walls, crates, red
  *   barrels, laser gates, switches, key cards, checkpoint flags and the EXIT;
  * - bullets, ketchup, explosions, floating texts, arrows for enemies off camera.
+ * - the secret gun effects (perks.ts, 2026-11-29): coloured tracers, flying burgers, lightning bolts, flames on
+ *   burning enemies, firework rockets and glitter, the PPSh-41's glowing barrel, a sparkle over a secret gun.
  * - chapter 2 (2026-11-23): two more arenas, a skyscraper going up at night (tower) and the depths under the
  *   city (sewer bricks, pipes, glowing slime), each with a tile that repeats upwards for the tall levels; moving
  *   platforms, jump pads, spikes and the rising sludge.
@@ -17,6 +19,7 @@
  */
 import { bodyOf, CEIL, FLOOR, H, PAD_W, SPIKE_H, VH, VW, W, type Arena, type Corpse, type Fighter, type Mayhem, type Platform } from './engine.ts';
 import { gunOf, type GunKind } from './guns.ts';
+import { perkOf } from './perks.ts';
 import { contactShadow, gunPaint, LOOKS, paintFigure, paintRagdoll, RIG, type GunPic, type Pose } from './painter.ts';
 
 type Ctx = CanvasRenderingContext2D;
@@ -504,6 +507,69 @@ function cashBundle(c: Ctx, x: number, y: number, t: number, spin: number, onGro
 	c.font = 'bold 6px system-ui, sans-serif';
 	c.textAlign = 'center';
 	c.fillText('$', 0, 0.6);
+	c.restore();
+}
+
+/** tracer colours for the secret gun effects (perks.ts) */
+const TRACER: Record<string, { head: string; tail: string; glow: string; w: number }> = {
+	gold: { head: 'rgba(255,236,140,1)', tail: 'rgba(255,200,40,0)', glow: '#ffc93a', w: 2.6 },
+	fire: { head: 'rgba(255,180,80,1)', tail: 'rgba(255,60,20,0)', glow: '#ff5a1a', w: 2 },
+	bolt: { head: 'rgba(220,250,255,1)', tail: 'rgba(90,200,255,0)', glow: '#7fdcff', w: 1.8 },
+	cannon: { head: 'rgba(255,255,255,1)', tail: 'rgba(200,210,255,0)', glow: '#c8d4ff', w: 3 },
+	bounce: { head: 'rgba(210,240,255,1)', tail: 'rgba(140,190,255,0)', glow: '#9cc8ff', w: 1.6 }
+};
+
+/** flames licking up a burning enemy (.50 GS) and the orange light around them */
+function onFire(c: Ctx, f: Fighter, t: number) {
+	const s = f.scale;
+	c.save();
+	c.globalCompositeOperation = 'lighter';
+	const lg = c.createRadialGradient(f.x, f.y - 46 * s, 0, f.x, f.y - 46 * s, 70 * s);
+	lg.addColorStop(0, 'rgba(255,140,40,0.32)');
+	lg.addColorStop(1, 'rgba(255,60,10,0)');
+	c.fillStyle = lg;
+	c.fillRect(f.x - 70 * s, f.y - 116 * s, 140 * s, 140 * s);
+	for (let i = 0; i < 5; i++) {
+		const x = f.x + (i - 2) * 6 * s + Math.sin(t * 9 + i * 2.1) * 2 * s;
+		const base = f.y - (18 + ((i * 17) % 50)) * s;
+		const h = (16 + Math.sin(t * 13 + i * 1.7) * 6) * s;
+		const fg = c.createLinearGradient(x, base, x, base - h);
+		fg.addColorStop(0, 'rgba(255,90,20,0.85)');
+		fg.addColorStop(0.6, 'rgba(255,190,60,0.7)');
+		fg.addColorStop(1, 'rgba(255,240,170,0)');
+		c.fillStyle = fg;
+		c.beginPath();
+		c.moveTo(x - 5 * s, base);
+		c.quadraticCurveTo(x - 4 * s, base - h * 0.6, x + Math.sin(t * 11 + i) * 3 * s, base - h);
+		c.quadraticCurveTo(x + 4 * s, base - h * 0.6, x + 5 * s, base);
+		c.closePath();
+		c.fill();
+	}
+	c.restore();
+}
+
+/** a four-point star that flashes now and then (secret guns on the floor, the Mosin's golden round) */
+function twinkle(c: Ctx, x: number, y: number, t: number, col = '#fff6c8') {
+	const k = Math.max(0, Math.sin(t * 2.4)) ** 6;
+	if (k < 0.04) return;
+	const r = 2 + k * 5;
+	c.save();
+	c.globalCompositeOperation = 'lighter';
+	c.globalAlpha = k;
+	c.fillStyle = col;
+	c.shadowColor = col;
+	c.shadowBlur = 8;
+	c.beginPath();
+	c.moveTo(x, y - r);
+	c.lineTo(x + r * 0.22, y - r * 0.22);
+	c.lineTo(x + r, y);
+	c.lineTo(x + r * 0.22, y + r * 0.22);
+	c.lineTo(x, y + r);
+	c.lineTo(x - r * 0.22, y + r * 0.22);
+	c.lineTo(x - r, y);
+	c.lineTo(x - r * 0.22, y - r * 0.22);
+	c.closePath();
+	c.fill();
 	c.restore();
 }
 
@@ -1050,7 +1116,26 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 		if (gy < H && gy - f.y < 400) contactShadow(c, f.x, gy, f.scale, gy - f.y);
 	}
 	for (const e of g.enemies) drawEnemy(c, e, g.t);
+	for (const e of g.enemies) if (e.burn && inView(e.x - 30, e.x + 30)) onFire(c, e, g.t);
 	if (g.player.hp > 0) drawPlayer(c, g.player, v.op, g.t, v.gun ?? null);
+	// a secret gun lying on the floor twinkles now and then
+	for (const k of g.pickups) if (k.gun && perkOf(k.gun.id) && inView(k.x - 20, k.x + 20)) twinkle(c, k.x + 10, k.y - 14, g.t + k.uid * 0.37);
+	// the PPSh-41 glows as it spins up; the Mosin's golden round glints in the chamber
+	if (g.player.hp > 0 && g.player.held) {
+		const perk = perkOf(g.player.held.id);
+		const m = g.muzzle(g.player);
+		if (perk === 'spin' && g.heat > 0.04) {
+			c.save();
+			c.globalCompositeOperation = 'lighter';
+			const r = 7 + g.heat * 13;
+			const hg = c.createRadialGradient(m.x, m.y, 0, m.x, m.y, r);
+			hg.addColorStop(0, `rgba(255,${Math.round(220 - g.heat * 120)},90,${0.25 + g.heat * 0.6})`);
+			hg.addColorStop(1, 'rgba(255,40,10,0)');
+			c.fillStyle = hg;
+			c.fillRect(m.x - r, m.y - r, r * 2, r * 2);
+			c.restore();
+		} else if (perk === 'gold' && g.player.held.ammo === 1) twinkle(c, m.x - Math.cos(g.player.aim) * 14, m.y - Math.sin(g.player.aim) * 14, g.t * 1.6, '#ffd84a');
+	}
 
 	if (g.flood < Infinity && g.flood < cy + VH + 40) sludge(c, g.flood, cx - 20, cx + VW + 20, g.t);
 
@@ -1102,7 +1187,46 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 
 	c.lineCap = 'round';
 	for (const b of g.bullets) {
-		if (b.kind === 'rocket') {
+		if (b.perk === 'burger') {
+			c.save();
+			c.translate(b.x, b.y);
+			c.rotate(g.t * (b.spin ?? 8));
+			c.scale(0.7, 0.7);
+			burger(c, 0, 4, 0);
+			c.restore();
+		} else if (b.perk === 'mini') {
+			c.save();
+			c.globalCompositeOperation = 'lighter';
+			c.fillStyle = b.colour ?? '#ffe14a';
+			c.shadowColor = b.colour ?? '#ffe14a';
+			c.shadowBlur = 8;
+			c.beginPath();
+			c.arc(b.x, b.y, 2.6, 0, Math.PI * 2);
+			c.fill();
+			c.restore();
+		} else if (b.kind === 'rocket' && b.perk === 'fireworks') {
+			// a firework rocket: striped body, a sparkling tail
+			c.save();
+			c.translate(b.x, b.y);
+			c.rotate(Math.atan2(b.vy, b.vx));
+			c.fillStyle = '#ff4fd8';
+			c.fillRect(-10, -3, 20, 6);
+			c.fillStyle = '#ffe14a';
+			c.fillRect(-6, -3, 3, 6);
+			c.fillRect(1, -3, 3, 6);
+			c.fillStyle = '#4ff0ff';
+			c.beginPath();
+			c.moveTo(10, -3);
+			c.lineTo(15, 0);
+			c.lineTo(10, 3);
+			c.fill();
+			c.globalCompositeOperation = 'lighter';
+			c.fillStyle = '#fff3a8';
+			c.beginPath();
+			c.arc(-12, 0, 3 + Math.random() * 2, 0, Math.PI * 2);
+			c.fill();
+			c.restore();
+		} else if (b.kind === 'rocket') {
 			c.fillStyle = '#2a2d33';
 			c.save();
 			c.translate(b.x, b.y);
@@ -1129,16 +1253,18 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 		} else {
 			// a glowing tracer
 			const sp = Math.hypot(b.vx, b.vy) || 1;
-			const tx = b.x - (b.vx / sp) * 22, ty = b.y - (b.vy / sp) * 22;
+			const tint = b.perk ? TRACER[b.perk] : null;
+			const len = b.perk === 'gold' ? 46 : b.perk === 'cannon' ? 34 : 22;
+			const tx = b.x - (b.vx / sp) * len, ty = b.y - (b.vy / sp) * len;
 			const tg = c.createLinearGradient(tx, ty, b.x, b.y);
-			tg.addColorStop(0, 'rgba(255,200,120,0)');
-			tg.addColorStop(1, b.mine ? 'rgba(255,240,170,1)' : 'rgba(255,140,100,1)');
+			tg.addColorStop(0, tint ? tint.tail : 'rgba(255,200,120,0)');
+			tg.addColorStop(1, tint ? tint.head : b.mine ? 'rgba(255,240,170,1)' : 'rgba(255,140,100,1)');
 			c.save();
 			c.globalCompositeOperation = 'lighter';
 			c.strokeStyle = tg;
-			c.lineWidth = 1.4;
-			c.shadowColor = b.mine ? '#ffd27a' : '#ff6a4a';
-			c.shadowBlur = 6;
+			c.lineWidth = tint ? tint.w : 1.4;
+			c.shadowColor = tint ? tint.glow : b.mine ? '#ffd27a' : '#ff6a4a';
+			c.shadowBlur = tint ? 10 : 6;
 			c.beginPath();
 			c.moveTo(tx, ty);
 			c.lineTo(b.x, b.y);
@@ -1188,6 +1314,27 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 			c.globalAlpha = 0.35 * k;
 			paintFigure(c, LOOKS[v.op] ?? LOOKS.abscar, q.x, q.y, 1, poseOf(g.player, g.t), 7, null);
 			c.restore();
+		} else if (q.kind === 'flame') {
+			c.save();
+			c.globalCompositeOperation = 'lighter';
+			const fg = c.createRadialGradient(q.x, q.y, 0, q.x, q.y, q.r * 1.6);
+			fg.addColorStop(0, `rgba(255,240,160,${0.9 * k})`);
+			fg.addColorStop(0.45, `rgba(255,130,30,${0.75 * k})`);
+			fg.addColorStop(1, 'rgba(200,30,10,0)');
+			c.fillStyle = fg;
+			c.beginPath();
+			c.arc(q.x, q.y, q.r * 1.6, 0, Math.PI * 2);
+			c.fill();
+			c.restore();
+		} else if (q.kind === 'glitter') {
+			// a coloured spark that twinkles as it falls
+			const tw = 0.55 + 0.45 * Math.sin(q.life * 40 + q.x);
+			c.save();
+			c.globalCompositeOperation = 'lighter';
+			c.globalAlpha = Math.min(1, k * 1.4) * tw;
+			c.fillStyle = q.c ?? '#ffe14a';
+			c.fillRect(q.x - q.r, q.y - q.r, q.r * 2, q.r * 2);
+			c.restore();
 		} else if (q.kind === 'boom') {
 			c.save();
 			c.globalCompositeOperation = 'lighter';
@@ -1206,6 +1353,27 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 			c.arc(q.x, q.y, q.r, 0, Math.PI * 2);
 			c.fill();
 		}
+	}
+
+	for (const bo of g.bolts) {
+		const k = Math.max(0, bo.life / bo.max);
+		const flick = 0.6 + 0.4 * Math.sin(bo.life * 90);
+		c.save();
+		c.globalCompositeOperation = 'lighter';
+		c.lineJoin = 'round';
+		c.beginPath();
+		c.moveTo(bo.pts[0], bo.pts[1]);
+		for (let i = 2; i < bo.pts.length; i += 2) c.lineTo(bo.pts[i], bo.pts[i + 1]);
+		c.strokeStyle = `rgba(90,200,255,${0.45 * k * flick})`;
+		c.lineWidth = 6;
+		c.shadowColor = '#7fdcff';
+		c.shadowBlur = 14;
+		c.stroke();
+		c.strokeStyle = `rgba(255,255,255,${k * flick})`;
+		c.lineWidth = 1.6;
+		c.shadowBlur = 0;
+		c.stroke();
+		c.restore();
 	}
 
 	const text = (u: (typeof g.popups)[number], x: number, y: number) => {

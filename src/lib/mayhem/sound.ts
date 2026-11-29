@@ -318,6 +318,49 @@ export class MayhemSound {
 				this.#tone(1800, 1800, 0.05, 0.1, 'triangle');
 				this.#tone(2700, 2700, 0.12, 0.09, 'triangle', 0.05);
 				break;
+			case 'perk':
+				// the secret gun effects (perks.ts)
+				switch (e.fx) {
+					case 'five':
+						this.#tone(900, 1400, 0.1, 0.12, 'square');
+						break;
+					case 'bounce':
+						// a ricochet whine
+						this.#tone(3200, 1400, 0.16, 0.08, 'triangle');
+						this.#burst(5000, 3, 0.05, 0.1, 'highpass');
+						break;
+					case 'zap':
+						this.#burst(3000, 0.6, 0.35, 0.5, 'highpass');
+						this.#tone(1200, 90, 0.3, 0.3, 'sawtooth');
+						this.#tone(70, 40, 0.5, 0.5, 'sine', 0.04);
+						break;
+					case 'ignite':
+						this.#burst(900, 0.8, 0.4, 0.25, 'lowpass', 2200);
+						break;
+					case 'gold':
+						this.#tone(1500, 1500, 0.08, 0.12, 'triangle');
+						this.#tone(2250, 2250, 0.18, 0.1, 'triangle', 0.06);
+						this.#tone(3000, 3000, 0.3, 0.08, 'triangle', 0.12);
+						break;
+					case 'burger':
+						// a squishy boing
+						this.#tone(180, 520, 0.18, 0.25, 'triangle');
+						this.#tone(520, 260, 0.2, 0.15, 'sine', 0.1);
+						break;
+					case 'cannon':
+						this.#tone(120, 50, 0.35, 0.5);
+						this.#burst(400, 1, 0.2, 0.3, 'lowpass');
+						break;
+					case 'firework':
+						this.#burst(1500, 0.7, 0.25, 0.35, 'bandpass', 4000);
+						for (let i = 0; i < 4; i++) this.#tone(2400 + i * 500, 2400 + i * 500, 0.06, 0.06, 'triangle', 0.08 + i * 0.07);
+						break;
+					case 'dice':
+						for (let i = 0; i < 3; i++) this.#burst(2600, 4, 0.03, 0.15, 'bandpass', 2600 + i * 400);
+						this.#tone(700, 1200, 0.12, 0.1, 'triangle', 0.15);
+						break;
+				}
+				break;
 			case 'empty':
 				this.#tone(1600, 1600, 0.03, 0.12, 'square');
 				break;

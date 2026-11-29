@@ -22,11 +22,15 @@
  * Chapter 2 (2026-11-23, the user: "fler banor där man använder movement … uppåt eller neråt … mer fantasi"):
  * tall levels (`top` above 0: the camera follows up and down), moving platforms that carry you, jump pads,
  * spikes, horizontal cracked floors, and rising sludge that chases you up (see levels.ts).
+ * Secret gun effects (2026-11-29, perks.ts): ten guns do one funny thing in the player's hands (every 5th shot five
+ * bullets, bouncing trick shots, chain lightning, fire rounds, a golden last bullet, spin-up, burgers, a body cannon,
+ * fireworks, a dice roll). `#shoot` starts them, the bullet loop and `#perkHit` finish them.
  */
 import { gunOf, OUT_WEAPONS, STARTER, weaponsOfKind, type GunKind, type GunStats } from './guns.ts';
 import { CEIL, FLOOR, LEVEL_BY_ID, LEVELS, type Block, type KeyColour, type Level } from './levels.ts';
 import { makeRag, pushRag, ragCenter, ragHit, stepRag, type Rag } from './ragdoll.ts';
 import type { SkillId } from './skills.ts';
+import { BOLT_DMG, BOLT_JUMPS, BOLT_R, BOUNCES, BURGER_DMG, BURGER_EVERY, BURGER_HEAL, BURGER_KEEP, BURGERS, BURN_DPS, BURN_SPREAD, BURN_T, CANNON_KICK, DICE_EVERY, DICE_FACES, FIREWORK_COLOURS, FIREWORK_FAN, FIREWORK_N, FIREWORK_T, FIVE_EVERY, FIVE_FAN, PERK_CALL, SPIN_DOWN, SPIN_UP, fanAngles, perkOf, spinRate, zigzag, type PerkId } from './perks.ts';
 
 export { FLOOR, CEIL };
 /** the background tile width (render.ts repeats the arena picture every W) */
@@ -119,6 +123,10 @@ export interface Held {
 	ammo: number;
 	/** your own Armory gun (its parts change its stats: statsOf) */
 	own?: 1;
+	/** secret effects (perks.ts): shots fired with it in your hands, Oden's dice face and shots left on it */
+	n?: number;
+	die?: PerkId;
+	dn?: number;
 }
 
 export interface Fighter {
@@ -193,6 +201,8 @@ export interface Fighter {
 	diveDir: 1 | -1;
 	proneT: number;
 	tackled: boolean;
+	/** set alight by the .50 GS: seconds left (they run around in a panic) */
+	burn?: number;
 }
 
 /** how a fighter's body sits: how far it sinks and how much it tips round the hip (+ = forward). The painter draws the same. */
@@ -237,6 +247,12 @@ export interface Bullet {
 	gun?: Held;
 	spin?: number;
 	from: number;
+	/** a secret effect riding on this bullet (perks.ts); bounces left, whether it already bounced, seconds flown, a firework colour */
+	perk?: PerkId | 'mini';
+	bounce?: number;
+	bounced?: boolean;
+	age?: number;
+	colour?: string;
 }
 
 export interface Pickup {
@@ -285,9 +301,21 @@ export interface Particle {
 	vy: number;
 	life: number;
 	max: number;
-	kind: 'spark' | 'ketchup' | 'smoke' | 'shell' | 'flash' | 'boom' | 'debris' | 'ring' | 'ghost';
+	kind: 'spark' | 'ketchup' | 'smoke' | 'shell' | 'flash' | 'boom' | 'debris' | 'ring' | 'ghost' | 'flame' | 'glitter';
 	r: number;
+	/** a colour of its own (fireworks glitter, gold sparks) */
+	c?: string;
 }
+
+/** a lightning bolt on screen (KG-7 Vulcan): its jagged line as flat x, y pairs */
+export interface Bolt {
+	pts: number[];
+	life: number;
+	max: number;
+}
+
+/** what a secret gun effect sounds like (sound.ts) */
+export type PerkFx = 'five' | 'bounce' | 'zap' | 'ignite' | 'gold' | 'burger' | 'cannon' | 'firework' | 'dice';
 
 export interface Splat {
 	x: number;
@@ -374,6 +402,7 @@ export type GameEvent =
 	| { t: 'spotted' }
 	| { t: 'pickup'; id: string | null }
 	| { t: 'cash'; n: number }
+	| { t: 'perk'; fx: PerkFx }
 	| { t: 'empty' }
 	| { t: 'wave'; n: number }
 	| { t: 'clear'; n: number }
@@ -508,6 +537,12 @@ export class Mayhem {
 	cash = 0;
 	/** a short slow-motion kill cam (takedowns, knife headshots) */
 	slowT = 0;
+	/** the PPSh-41's spin-up, 0 … 1 (it fires faster the longer you hold the trigger; the barrel glows) */
+	heat = 0;
+	/** lightning bolts on screen (KG-7 Vulcan) */
+	bolts: Bolt[] = [];
+	/** a funny name for the next kill's popup that pays nothing extra (unlike #label): GOLDEN BULLET, TOASTED … */
+	#flair = '';
 	/** sprint / slide / dive fuel (the bar under Holk Time); `winded` = ran dry, no sprint until it's back to STAM.winded */
 	stamina: number = STAMINA_MAX;
 	winded = false;
@@ -855,6 +890,7 @@ export class Mayhem {
 		this.grenades = this.skills.has('frag') ? 3 : 0;
 		this.knives = Math.max(this.knives, KNIVES_START);
 		this.slowT = 0;
+		this.heat = 0;
 		this.holk = Math.max(this.holk, 40);
 		this.stamina = STAMINA_MAX;
 		this.winded = false;
@@ -1110,6 +1146,9 @@ export class Mayhem {
 			}
 		}
 		p.cool -= dt;
+		// PPSh-41: holding the trigger spins it up, letting go cools it down
+		const spinning = !!g && perkOf(p.held?.id) === 'spin' && inp.fire && (p.held?.ammo ?? 0) > 0 && !p.sprint && p.ready <= 0;
+		this.heat = spinning ? Math.min(1, this.heat + dt / SPIN_UP) : Math.max(0, this.heat - dt / SPIN_DOWN);
 		// self repair
 		if (this.skills.has('regen') && p.quiet > 3 && p.hp < p.maxHp) p.hp = Math.min(p.maxHp, p.hp + 7 * dt);
 
@@ -1399,7 +1438,7 @@ export class Mayhem {
 		this.pickups = this.pickups.filter((k) => k !== best);
 		if (f.player) {
 			this.events.push({ t: 'pickup', id: best.gun.id });
-			this.popups.push({ x: f.x, y: f.y - 110, text: gunOf(best.gun.id).name, t: 0, tone: 'gun' });
+			this.popups.push({ x: f.x, y: f.y - 110, text: (perkOf(best.gun.id) ? '✦ ' : '') + gunOf(best.gun.id).name, t: 0, tone: 'gun' });
 		}
 	}
 
@@ -1455,9 +1494,26 @@ export class Mayhem {
 				if (o !== e && o.asleep && Math.abs(o.x - e.x) < 260 && Math.abs(o.y - e.y) < 120 && this.clearLine(o.x, o.y - 70, e.x, e.y - 70)) this.#alert(o, react + 0.5, false);
 	}
 
+	/** the secret effect of the gun in the player's hands (Oden rolls its dice: a new face every DICE_EVERY shots) */
+	#perkFor(h: Held): PerkId | null {
+		const perk = perkOf(h.id);
+		if (perk !== 'dice') return perk;
+		if (!h.die || (h.dn ?? 0) <= 0) {
+			h.die = DICE_FACES[Math.floor(this.r() * DICE_FACES.length)];
+			h.dn = DICE_EVERY;
+			h.n = 0;
+			this.popups.push({ x: this.player.x, y: this.player.y - 124, text: `DICE: ${PERK_CALL[h.die]}`, t: 0, tone: 'combo' });
+			this.events.push({ t: 'perk', fx: 'dice' });
+		}
+		h.dn = (h.dn ?? 1) - 1;
+		return h.die;
+	}
+
 	#shoot(f: Fighter, g: GunStats, dmgMult: number, steady = 1) {
 		if (!f.held) return;
-		f.cool = f.player ? g.rate : g.rate * 2.4;
+		const perk = f.player ? this.#perkFor(f.held) : null;
+		// the PPSh keeps what's left over of the last frame, so a spun-up fire rate isn't rounded down to whole frames
+		f.cool = f.player ? (perk === 'spin' ? spinRate(g.rate, this.heat) + Math.max(-0.03, Math.min(0, f.cool)) : g.rate) : g.rate * 2.4;
 		if (f.player) {
 			f.held.ammo--;
 			this.stats.shots++;
@@ -1465,12 +1521,43 @@ export class Mayhem {
 		f.recoil = 1;
 		const m = this.muzzle(f);
 		const err = f.player ? 0 : (this.r() - 0.5) * f.err;
-		for (let i = 0; i < g.pellets; i++) {
-			const a = f.aim + err + (this.r() - 0.5) * 2 * g.spread * steady;
-			const base = g.speed * (f.player ? MY_BULLET : THEIR_BULLET);
+		const base = g.speed * (f.player ? MY_BULLET : THEIR_BULLET);
+		const n = f.player ? (f.held.n = (f.held.n ?? 0) + 1) : 0;
+		const kind = g.kind === 'launcher' ? 'rocket' : 'bullet';
+		const fire = (a: number) => {
 			const sp = base * (g.pellets > 1 ? 0.85 + this.r() * 0.3 : 1);
-			this.bullets.push({ x: m.x, y: m.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, dmg: g.dmg * dmgMult, mine: f.player, life: g.reach / base, pierce: g.pierce, hit: [], kind: g.kind === 'launcher' ? 'rocket' : 'bullet', from: f.uid });
-		}
+			const b: Bullet = { x: m.x, y: m.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, dmg: g.dmg * dmgMult, mine: f.player, life: g.reach / base, pierce: g.pierce, hit: [], kind, from: f.uid };
+			if (perk === 'bounce') b.bounce = BOUNCES;
+			if (perk === 'bolt' || perk === 'fire' || perk === 'cannon' || perk === 'bounce') b.perk = perk;
+			if (perk === 'fireworks' && kind === 'rocket') {
+				b.perk = 'fireworks';
+				b.age = 0;
+			}
+			this.bullets.push(b);
+		};
+		const spread = () => (this.r() - 0.5) * 2 * g.spread * steady;
+		if (perk === 'gold' && f.held.ammo === 0) {
+			// Mosin-Nagant: the last round in the magazine is gold (one shot, through everyone, faster)
+			const a = f.aim;
+			const sp = base * 1.5;
+			this.bullets.push({ x: m.x, y: m.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, dmg: 9999, mine: true, life: (g.reach * 1.6) / sp, pierce: 99, hit: [], kind: 'bullet', from: f.uid, perk: 'gold' });
+			for (let i = 0; i < 14; i++) this.parts.push({ x: m.x, y: m.y, vx: Math.cos(a) * 160 + (this.r() - 0.5) * 260, vy: Math.sin(a) * 160 - this.r() * 200, life: 0.6, max: 0.6, kind: 'glitter', r: 1.6, c: '#ffd84a' });
+			this.events.push({ t: 'perk', fx: 'gold' });
+		} else if (perk === 'burger' && n % BURGER_EVERY === 0) {
+			// Rezi 12: burgers instead of buckshot, lobbed in an arc
+			for (const a of fanAngles(f.aim - 0.08, BURGERS, 0.5)) {
+				const sp = base * (0.36 + this.r() * 0.1);
+				this.bullets.push({ x: m.x, y: m.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 90, dmg: BURGER_DMG, mine: true, life: 2.4, pierce: 0, hit: [], kind: 'bullet', from: f.uid, perk: 'burger', spin: (this.r() - 0.5) * 16 });
+			}
+			this.popups.push({ x: m.x, y: m.y - 16, text: 'BURGER BLAST!', t: 0, tone: 'combo' });
+			this.events.push({ t: 'perk', fx: 'burger' });
+		} else if (perk === 'five' && n % FIVE_EVERY === 0) {
+			// Hyeon Burst: every 5th shot is five bullets in a fan
+			for (const a of fanAngles(f.aim + spread() * 0.5, 5, FIVE_FAN)) fire(a);
+			this.popups.push({ x: m.x, y: m.y - 16, text: '×5', t: 0, tone: 'combo' });
+			this.events.push({ t: 'perk', fx: 'five' });
+		} else for (let i = 0; i < g.pellets; i++) fire(f.aim + err + spread());
+		if (perk === 'gold' && f.held.ammo === 1) this.popups.push({ x: f.x, y: f.y - 118, text: 'GOLDEN ROUND LOADED', t: 0, tone: 'cash' });
 		this.parts.push({ x: m.x, y: m.y, vx: 0, vy: 0, life: 0.06, max: 0.06, kind: 'flash', r: g.kind === 'shotgun' || g.kind === 'sniper' ? 16 : 11 });
 		if (g.kind !== 'launcher') this.parts.push({ x: m.x - Math.cos(f.aim) * 18, y: m.y, vx: -f.facing * (60 + this.r() * 80), vy: -180 - this.r() * 120, life: 1.2, max: 1.2, kind: 'shell', r: 2 });
 		if (f.player) {
@@ -1525,6 +1612,7 @@ export class Mayhem {
 		const p = this.player;
 		const spec = ENEMY[e.kind as EnemyKind];
 		if (e.hp <= 0) return;
+		if (e.burn && this.#burning(e, dt)) return;
 		e.cool -= dt;
 		e.think -= dt;
 		e.laserCool -= dt;
@@ -1639,6 +1727,173 @@ export class Mayhem {
 				e.burst = 0;
 				e.rest = 1.2 + this.r() * 1.3;
 			}
+		}
+	}
+
+	/** .50 GS: set someone alight (or keep them burning) */
+	#ignite(e: Fighter, k = 1) {
+		if (!e.burn) this.events.push({ t: 'perk', fx: 'ignite' });
+		e.burn = Math.max(e.burn ?? 0, BURN_T * k * (e.kind === 'jugg' ? 0.6 : 1));
+		e.asleep = false;
+		e.charge = 0;
+	}
+
+	/** a burning enemy runs around in a panic (no shooting), takes damage, and sets whoever it bumps into alight. false = the fire is out */
+	#burning(e: Fighter, dt: number) {
+		e.burn = (e.burn ?? 0) - dt;
+		if (e.burn <= 0) {
+			e.burn = 0;
+			return false;
+		}
+		e.charge = 0;
+		e.rest = 0;
+		if (this.r() < dt * 34)
+			this.parts.push({ x: e.x + (this.r() - 0.5) * 18 * e.scale, y: e.y - this.r() * 84 * e.scale, vx: (this.r() - 0.5) * 30, vy: -50 - this.r() * 70, life: 0.55, max: 0.55, kind: 'flame', r: 3 + this.r() * 4 });
+		for (const o of this.enemies) if (o !== e && o.hp > 0 && !o.burn && Math.abs(o.x - e.x) < BURN_SPREAD && Math.abs(o.y - e.y) < 60) this.#ignite(o, 0.7);
+		e.think -= dt;
+		if (e.think <= 0) {
+			e.think = 0.3 + this.r() * 0.5;
+			if (this.r() < 0.4) e.facing = -e.facing as 1 | -1;
+			if (e.onGround && this.r() < 0.2) {
+				e.vy = -JUMP * 0.55;
+				e.onGround = false;
+			}
+		}
+		if (e.onGround && (!this.#footing(e.x + e.facing * 18, e.y) || e.wall === e.facing)) e.facing = -e.facing as 1 | -1;
+		e.aim = e.facing > 0 ? -1.1 : Math.PI + 1.1;
+		const sp = RUN * (e.kind === 'jugg' ? 0.55 : 0.95);
+		const acc = e.onGround ? 1500 : 700;
+		if (e.stun <= 0) e.vx += Math.max(-acc * dt, Math.min(acc * dt, e.facing * sp - e.vx));
+		e.hp -= BURN_DPS * dt;
+		if (e.hp <= 0) {
+			e.hp = 0.5;
+			this.#flair = 'TOASTED';
+			this.#damage(e, 1, false, this.player, e.facing * 140, -220);
+		}
+		return true;
+	}
+
+	/** KG-7 Vulcan: lightning strikes the one you headshot, then jumps to the nearest enemies */
+	#lightning(f: Fighter) {
+		const hx = f.x, hy = f.y - BODY.head * f.scale;
+		this.bolts.push({ pts: zigzag(hx + (this.r() - 0.5) * 50, Math.min(this.cam.y - 10, hy - 220), hx, hy, this.r, 16), life: 0.4, max: 0.4 });
+		this.parts.push({ x: hx, y: hy, vx: 0, vy: 0, life: 0.12, max: 0.12, kind: 'flash', r: 26 });
+		this.events.push({ t: 'perk', fx: 'zap' });
+		this.shake = Math.max(this.shake, 8);
+		let from = { x: hx, y: f.y - 50 * f.scale };
+		const done = new Set([f.uid]);
+		for (let j = 0; j < BOLT_JUMPS; j++) {
+			let best: Fighter | null = null;
+			let bd = BOLT_R;
+			for (const e of this.enemies) {
+				if (e.hp <= 0 || done.has(e.uid)) continue;
+				const d = Math.hypot(e.x - from.x, e.y - 50 * e.scale - from.y);
+				if (d < bd) {
+					bd = d;
+					best = e;
+				}
+			}
+			if (!best) break;
+			done.add(best.uid);
+			const to = { x: best.x, y: best.y - 50 * best.scale };
+			this.bolts.push({ pts: zigzag(from.x, from.y, to.x, to.y, this.r, 9), life: 0.34, max: 0.34 });
+			for (let i = 0; i < 10; i++) this.parts.push({ x: to.x, y: to.y, vx: (this.r() - 0.5) * 380, vy: (this.r() - 0.5) * 380, life: 0.4, max: 0.4, kind: 'glitter', r: 1.6, c: '#a8ecff' });
+			best.stun = Math.max(best.stun, 0.8);
+			this.#flair = 'CHAIN LIGHTNING';
+			this.#damage(best, BOLT_DMG, false, this.player, (Math.sign(to.x - from.x) || 1) * 220, -260);
+			from = to;
+		}
+		this.#flair = '';
+	}
+
+	/** a burger from the Rezi 12 left lying around: eat it for a little health */
+	#burgerDrop(x: number, y: number) {
+		this.pickups.push({ uid: this.uid++, x: Math.max(10, Math.min(this.w - 10, x)), y: Math.min(y, FLOOR - 6), vx: (this.r() - 0.5) * 80, vy: -160, gun: null, heal: BURGER_HEAL, life: 12, spin: 0, onGround: false });
+	}
+
+	/** JOKR: the rocket bursts into small coloured rockets that rain down */
+	#fireworks(b: Bullet) {
+		const a0 = Math.atan2(b.vy, b.vx);
+		const mid = a0 + (b.vx >= 0 ? 0.35 : -0.35);
+		fanAngles(mid, FIREWORK_N, FIREWORK_FAN).forEach((a, i) => {
+			const sp = 440 + this.r() * 140;
+			this.bullets.push({ x: b.x, y: b.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, dmg: b.dmg * 0.5, mine: b.mine, life: 1.05 + this.r() * 0.35, pierce: 0, hit: [], kind: 'rocket', from: b.from, perk: 'mini', colour: FIREWORK_COLOURS[i % FIREWORK_COLOURS.length] });
+		});
+		for (let i = 0; i < 30; i++) {
+			const a = this.r() * Math.PI * 2, v = 80 + this.r() * 280;
+			this.parts.push({ x: b.x, y: b.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.7 + this.r() * 0.5, max: 1.2, kind: 'glitter', r: 1.4 + this.r(), c: FIREWORK_COLOURS[i % FIREWORK_COLOURS.length] });
+		}
+		this.parts.push({ x: b.x, y: b.y, vx: 0, vy: 0, life: 0.1, max: 0.1, kind: 'flash', r: 22 });
+		this.events.push({ t: 'perk', fx: 'firework' });
+	}
+
+	/** a rocket goes off (a firework's small one: a small bang in its colour) */
+	#rocketBoom(b: Bullet, x = b.x, y = b.y) {
+		const mini = b.perk === 'mini';
+		this.#boom(x, y, b.mine, mini ? 0.55 : 1);
+		if (mini)
+			for (let i = 0; i < 18; i++) {
+				const a = this.r() * Math.PI * 2, v = 60 + this.r() * 220;
+				this.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.6 + this.r() * 0.5, max: 1.1, kind: 'glitter', r: 1.5, c: b.colour ?? '#ffe14a' });
+			}
+	}
+
+	/** a secret-effect bullet hits someone: before the damage (returns the knock-back) … */
+	#perkHit(b: Bullet, f: Fighter, kx: number, ky: number): [number, number] {
+		const dir = Math.sign(b.vx) || 1;
+		switch (b.perk) {
+			case 'bounce':
+				if (b.bounced) this.#label = 'TRICK SHOT';
+				break;
+			case 'gold':
+				this.#flair = 'GOLDEN BULLET';
+				this.slowT = Math.max(this.slowT, 0.6);
+				for (let i = 0; i < 12; i++) this.parts.push({ x: b.x, y: b.y, vx: (this.r() - 0.5) * 320, vy: -this.r() * 280, life: 0.7, max: 0.7, kind: 'glitter', r: 1.7, c: '#ffd84a' });
+				return [dir * 520, -320];
+			case 'cannon':
+				this.#flair = 'HUMAN CANNONBALL';
+				f.vx += dir * (f.kind === 'jugg' ? 420 : 900);
+				f.vy = -560;
+				f.onGround = false;
+				f.stun = Math.max(f.stun, 1.2);
+				this.shake = Math.max(this.shake, 9);
+				this.events.push({ t: 'perk', fx: 'cannon' });
+				return [dir * CANNON_KICK, -720];
+			case 'burger':
+				this.#flair = 'BURGERED';
+				f.vx += dir * (f.kind === 'jugg' ? 120 : 380);
+				f.vy = Math.min(f.vy, -380);
+				f.onGround = false;
+				f.stun = Math.max(f.stun, 1);
+				return [dir * 560, -420];
+			case 'fire':
+				this.#flair = 'TOASTED';
+				break;
+		}
+		return [kx, ky];
+	}
+
+	/** … and after it */
+	#perkAfter(b: Bullet, f: Fighter, head: boolean) {
+		switch (b.perk) {
+			case 'fire':
+				if (f.hp > 0) this.#ignite(f);
+				break;
+			case 'bolt':
+				if (head) this.#lightning(f);
+				break;
+			case 'cannon': {
+				// a killed one flies through the level and bowls the others over
+				const c = f.hp <= 0 ? this.corpses.find((c) => c.f === f) : null;
+				if (c) {
+					c.fly = 1.6;
+					c.hits = [];
+				}
+				break;
+			}
+			case 'burger':
+				if (this.r() < BURGER_KEEP.hit) this.#burgerDrop(f.x, f.y - 50);
+				break;
 		}
 	}
 
@@ -2055,6 +2310,7 @@ export class Mayhem {
 			if (by?.player || by === null) this.#scoreKill(f, head);
 		}
 		this.#label = '';
+		this.#flair = '';
 	}
 
 	#scoreKill(f: Fighter, head: boolean) {
@@ -2066,10 +2322,11 @@ export class Mayhem {
 		this.stats.bestCombo = Math.max(this.stats.bestCombo, this.combo);
 		const mult = Math.min(this.combo, 6);
 		const label = this.#label;
+		const flair = this.#flair;
 		const pts = (spec.score + (head ? 75 : 0) + (label ? 150 : 0)) * mult;
 		this.score += pts;
 		this.holk = Math.min(100, this.holk + (head ? 14 : 9) + (label ? 10 : 0));
-		this.popups.push({ x: f.x, y: f.y - 100 * f.scale, text: label ? `${label} +${pts}` : head ? `HEADSHOT +${pts}` : `+${pts}`, t: 0, tone: label ? 'stealth' : head ? 'head' : 'kill' });
+		this.popups.push({ x: f.x, y: f.y - 100 * f.scale, text: label ? `${label} +${pts}` : flair ? `${flair} +${pts}` : head ? `HEADSHOT +${pts}` : `+${pts}`, t: 0, tone: label ? 'stealth' : flair ? 'combo' : head ? 'head' : 'kill' });
 		if (this.combo >= 2) this.popups.push({ x: f.x, y: f.y - 124 * f.scale, text: `×${mult} COMBO`, t: 0, tone: 'combo' });
 		this.events.push({ t: 'kill', head });
 		this.#dropCash(f, head, !!label);
@@ -2182,10 +2439,20 @@ export class Mayhem {
 			const y0 = b.y;
 			if (b.kind === 'thrown' || b.kind === 'frag') b.vy += GRAV * 0.55 * dt;
 			if (b.kind === 'knife') b.vy += GRAV * 0.32 * dt;
-			if (b.kind === 'rocket') this.parts.push({ x: b.x, y: b.y, vx: -b.vx * 0.05, vy: -30, life: 0.5, max: 0.5, kind: 'smoke', r: 5 });
+			if (b.perk === 'burger') b.vy += GRAV * 0.45 * dt;
+			if (b.perk === 'mini') b.vy += GRAV * 0.3 * dt;
+			if (b.age !== undefined) b.age += dt;
+			if (b.perk === 'mini') this.parts.push({ x: b.x, y: b.y, vx: -b.vx * 0.05 + (this.r() - 0.5) * 40, vy: -20, life: 0.4, max: 0.4, kind: 'glitter', r: 1.3, c: b.colour });
+			else if (b.kind === 'rocket') this.parts.push({ x: b.x, y: b.y, vx: -b.vx * 0.05, vy: -30, life: 0.5, max: 0.5, kind: 'smoke', r: 5 });
 			b.x += b.vx * dt;
 			b.y += b.vy * dt;
 			b.life -= dt;
+			// JOKR: the rocket bursts into fireworks
+			if (b.perk === 'fireworks' && (b.age ?? 0) >= FIREWORK_T) {
+				this.#fireworks(b);
+				b.life = 0;
+				continue;
+			}
 			if (b.kind === 'frag') {
 				// bounces, then goes off
 				if (inSolid(b.x, b.y) || (b.y >= FLOOR - 3 && this.#onGroundAt(b.x))) {
@@ -2211,6 +2478,8 @@ export class Mayhem {
 			if (b.life <= 0) {
 				// a knife that ran out of air (or hit a switch / barrel) drops to the floor
 				if (b.kind === 'knife') this.#dropKnife(b.x, b.y, false, 0);
+				// a firework's small rocket goes off in the air
+				if (b.perk === 'mini') this.#rocketBoom(b);
 				continue;
 			}
 			// a body in your hand is a shield: enemy bullets stop in it
@@ -2235,7 +2504,7 @@ export class Mayhem {
 				if (!where) continue;
 				b.hit.push(f.uid);
 				if (b.kind === 'rocket') {
-					this.#boom(b.x, b.y, b.mine);
+					this.#rocketBoom(b);
 					b.life = 0;
 					break;
 				}
@@ -2257,13 +2526,16 @@ export class Mayhem {
 				}
 				const head = where === 'head' && b.kind !== 'thrown';
 				const sp = Math.hypot(b.vx, b.vy) || 1;
-				const kx = (b.vx / sp) * (b.kind === 'thrown' ? 360 : Math.min(260, b.dmg * 3));
+				let kx = (b.vx / sp) * (b.kind === 'thrown' ? 360 : Math.min(260, b.dmg * 3));
+				let ky = -200;
 				if (b.kind === 'thrown') {
 					f.stun = 0.9;
 					f.vx += kx;
 					f.vy = -300;
 				}
-				this.#damage(f, b.dmg, head, b.mine ? this.player : (this.enemies.find((e) => e.uid === b.from) ?? null), kx, -200);
+				if (b.perk && b.mine) [kx, ky] = this.#perkHit(b, f, kx, ky);
+				this.#damage(f, b.dmg, head, b.mine ? this.player : (this.enemies.find((e) => e.uid === b.from) ?? null), kx, ky);
+				if (b.perk && b.mine) this.#perkAfter(b, f, head);
 				for (let i = 0; i < 4; i++) this.parts.push({ x: b.x, y: b.y, vx: (this.r() - 0.5) * 300, vy: (this.r() - 0.5) * 300, life: 0.2, max: 0.2, kind: 'spark', r: 1.5 });
 				if (b.pierce-- <= 0) {
 					b.life = 0;
@@ -2285,10 +2557,38 @@ export class Mayhem {
 					for (let j = 0; j < 3; j++) this.parts.push({ x: q.x, y: q.y, vx: (b.vx / sp) * 120 + (this.r() - 0.5) * 160, vy: -this.r() * 160, life: 0.6, max: 0.6, kind: 'ketchup', r: 1.5 + this.r() * 2 });
 				}
 			}
+			// Mojave .357: a bullet with a bounce left comes off walls, the floor and the ceiling
+			if (b.life > 0 && b.bounce && b.kind === 'bullet') {
+				const floor = b.y >= FLOOR && this.#onGroundAt(b.x);
+				const roof = this.top >= 0 && b.y < CEIL;
+				if (floor || roof || inSolid(b.x, b.y)) {
+					b.bounce--;
+					b.bounced = true;
+					if (floor) {
+						b.y = FLOOR - 1;
+						b.vy = -Math.abs(b.vy);
+					} else if (roof) {
+						b.y = CEIL + 1;
+						b.vy = Math.abs(b.vy);
+					} else if (!inSolid(x0, b.y)) {
+						b.x = x0;
+						b.vx = -b.vx;
+					} else {
+						b.y = y0;
+						b.vy = -b.vy;
+					}
+					b.life += 0.4;
+					for (let i = 0; i < 6; i++) this.parts.push({ x: b.x, y: b.y, vx: (this.r() - 0.5) * 260, vy: (this.r() - 0.5) * 260, life: 0.3, max: 0.3, kind: 'spark', r: 1.6 });
+					this.events.push({ t: 'perk', fx: 'bounce' });
+					continue;
+				}
+			}
 			// walls, the floor
 			if (b.life > 0 && (inSolid(b.x, b.y) || (b.y >= FLOOR && this.#onGroundAt(b.x)))) {
-				if (b.kind === 'rocket') this.#boom(b.x - Math.sign(b.vx) * 6, Math.min(b.y, FLOOR - 4), b.mine);
-				else if (b.kind === 'bullet') for (let i = 0; i < 3; i++) this.parts.push({ x: b.x, y: b.y, vx: (this.r() - 0.5) * 200, vy: -this.r() * 200, life: 0.25, max: 0.25, kind: 'spark', r: 1.5 });
+				if (b.kind === 'rocket') this.#rocketBoom(b, b.x - Math.sign(b.vx) * 6, Math.min(b.y, FLOOR - 4));
+				else if (b.perk === 'burger') {
+					if (this.r() < BURGER_KEEP.floor) this.#burgerDrop(b.x - Math.sign(b.vx) * 4, b.y - 4);
+				} else if (b.kind === 'bullet') for (let i = 0; i < 3; i++) this.parts.push({ x: b.x, y: b.y, vx: (this.r() - 0.5) * 200, vy: -this.r() * 200, life: 0.25, max: 0.25, kind: 'spark', r: 1.5 });
 				if (b.kind === 'thrown') {
 					b.x = x0;
 					b.y = Math.min(y0, FLOOR - 8);
@@ -2389,7 +2689,11 @@ export class Mayhem {
 				q.vx *= 0.92;
 				q.vy = q.vy * 0.92 - 40 * dt;
 				q.r += dt * 14;
-			} else if (q.kind !== 'flash') q.vy += GRAV * (q.kind === 'spark' ? 0.4 : 0.8) * dt;
+			} else if (q.kind === 'flame') {
+				q.vx *= 0.95;
+				q.vy -= 90 * dt;
+				q.r = Math.max(0.6, q.r - dt * 6);
+			} else if (q.kind !== 'flash') q.vy += GRAV * (q.kind === 'spark' ? 0.4 : q.kind === 'glitter' ? 0.22 : 0.8) * dt;
 			const py = q.y;
 			q.x += q.vx * dt;
 			q.y += q.vy * dt;
@@ -2417,6 +2721,8 @@ export class Mayhem {
 		if (this.parts.length > 600) this.parts.splice(0, this.parts.length - 600);
 		if (this.splats.length > 160) this.splats.splice(0, this.splats.length - 160);
 		for (const u of this.popups) u.t += pdt;
+		for (const bo of this.bolts) bo.life -= pdt;
+		if (this.bolts.length) this.bolts = this.bolts.filter((bo) => bo.life > 0);
 		this.popups = this.popups.filter((u) => u.t < (u.tone === 'wave' ? 2.2 : 1.3));
 		this.shake = Math.max(0, this.shake - pdt * 40);
 	}

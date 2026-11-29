@@ -82,6 +82,12 @@ export const mayhemText = {
 	gunHint: 'Guns you have a camo on (in the tracker or the Camo Armory) and guns in your Armory can be your starting gun. Armory guns keep their attachments.',
 	starter: 'Starter',
 	noCamo: 'No camo',
+	/** secret gun effects (mayhem/perks.ts): marked, never explained, so you find out by playing */
+	secretGun: {
+		tag: '✦ Secret',
+		label: 'This gun has a secret effect. Play with it to find out what it does.',
+		note: '✦ Secret = the gun does something special in your hands. You can also find them on the floor and on enemies.'
+	},
 	play: 'Play',
 	playAgain: 'Play again',
 	menu: 'Back to HQ',
