@@ -10,6 +10,7 @@
 <script lang="ts">
 	import { CARD_SKINS, cardSkin } from '#lib/cardSkin.svelte.ts';
 	import { TV_SIZES, tvSize } from '#lib/tvSize.svelte.ts';
+	import { headerWidgets } from '#lib/headerWidgets.svelte.ts';
 	import { hidden } from '#lib/hidden.svelte.ts';
 	import { t } from '#lib/i18n/en.ts';
 	import { motion } from '#lib/motion.svelte.ts';
@@ -227,6 +228,29 @@
 					</button>
 				{/each}
 			</div>
+			<!-- arrange the header's parts as widgets (WidgetLayer, 2026-11-29) -->
+			<button
+				type="button"
+				class="wg-entry font-head flex min-h-11 items-center gap-2.5 rounded-[calc(var(--t-radius)+2px)] px-3 text-left text-[13px] font-semibold transition-colors hover:bg-panel-2"
+				onclick={() => {
+					open = false;
+					headerWidgets.editing = true;
+					scrollTo({ top: 0, behavior: 'smooth' });
+				}}
+			>
+				<svg viewBox="0 0 24 24" class="size-4 flex-none" aria-hidden="true" focusable="false"
+					><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"
+						><rect x="3" y="3" width="8" height="8" rx="1.5" /><rect x="13" y="3" width="8" height="5" rx="1.5" /><rect
+							x="13"
+							y="10"
+							width="8"
+							height="11"
+							rx="1.5"
+						/><rect x="3" y="13" width="8" height="8" rx="1.5" /></g
+					></svg
+				>
+				{t.widgets.menu}
+			</button>
 		</div></div>
 		<!-- the "What to show" list (HiddenBar, 2026-11-20): reachable here before anything is hidden -->
 		<hr class="mx-1 my-0.5 border-line" />
@@ -278,6 +302,10 @@
 		.tv-size-menu {
 			display: none;
 		}
+	}
+	/* arranging needs the header's desktop layout, and compact mode hides the header's parts */
+	:global(html[data-compact]) .wg-entry {
+		display: none;
 	}
 	/* a little TV whose size grows per option */
 	.tv-size-ico {

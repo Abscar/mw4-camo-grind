@@ -23,6 +23,13 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'header-widgets',
+		date: '2026-11-29',
+		kind: 'new',
+		title: 'Arrange the top of the page',
+		text: 'On a computer: theme menu → “Move & resize the top…”. Drag the squad, the TV, the buddy and What’s new where you want them, any size.'
+	},
+	{
 		id: 'madness-bar',
 		date: '2026-11-29',
 		kind: 'new',

@@ -166,6 +166,17 @@ export const en = {
 		heading: 'TV size (PC)',
 		names: { small: 'Small', medium: 'Medium', large: 'Large', huge: 'Huge' }
 	},
+	widgets: {
+		menu: 'Move & resize the top…',
+		layer: 'Arrange the top of the page',
+		hint: 'Drag a box to move it, drag its yellow corner to resize. Arrow keys and + / − work too.',
+		done: 'Done',
+		reset: 'Back to normal',
+		names: { squad: 'Squad', tv: 'TV', buddy: 'Buddy', board: 'What’s new' },
+		frame: (name: string) => `${name}: drag to move, arrow keys move, + and − resize`,
+		saved: 'Top of the page arranged: saved on this device',
+		resetDone: 'The top of the page is back to normal'
+	},
 	/** Weapon-card looks (cardSkin.svelte.ts, theme menu, Abscar only; 2026-11-28). */
 	/** "Choose skins" next to each class's name (SkinPicker, skinPick.ts; 2026-11-29). */
 	skins: {

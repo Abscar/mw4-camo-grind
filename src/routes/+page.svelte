@@ -20,6 +20,7 @@
 	import NewsBuddy from '#lib/components/NewsBuddy.svelte';
 	import WhatsNewBoard from '#lib/components/WhatsNewBoard.svelte';
 	import RetroTv from '#lib/components/RetroTv.svelte';
+	import WidgetLayer from '#lib/components/WidgetLayer.svelte';
 	import hotrodCamo from '#lib/assets/hotrod-camo.webp';
 	import { WORN_METAL } from '#lib/kpiCamos.ts';
 	import KpiBar from '#lib/components/KpiBar.svelte';
@@ -159,6 +160,7 @@
 
 	/** Abscar's header grid without the parts that are hidden (no empty rows keeping their gaps) */
 	const areas = $derived(headerAreas(hidden.ids));
+	let headerEl = $state<HTMLElement>();
 
 	/** The user's own pictures under Meta top 5 (Abscar only), each with its own "Hide" */
 	const BANNERS = [
@@ -318,6 +320,7 @@
 		<!-- Abscar lays this out as a grid (style block below); the other themes only show the title.
 		     Squad frame, HUD + title, the news buddy, and the old TV beside them (the user's layout). -->
 		<header
+			bind:this={headerEl}
 			class="abscar-header relative mx-auto flex max-w-[1240px] flex-wrap items-stretch justify-between gap-4 px-4 pt-3 pb-5 sm:px-5 sm:pt-4"
 			style:--hdr-phone={areas.phone}
 			style:--hdr-mid={areas.mid}
@@ -325,22 +328,26 @@
 			style:--hdr-mid-cols={areas.midCols}
 			style:--hdr-wide-cols={areas.wideCols}
 		>
-			<div class="hdr-squad abscar-only compact-hide relative z-[1] min-w-0" hidden={hidden.is('squad')}>
-				<OperatorTag />
+			<div class="hdr-squad abscar-only compact-hide relative z-[1] min-w-0" data-wg="squad" hidden={hidden.is('squad')}>
+				<div class="wg-in"><OperatorTag /></div>
 			</div>
 			<!-- the visible MW4 // CAMO GRIND title was removed at the user's ask (2026-11-24); the heading stays
 			     for screen readers only -->
 			<h1 class="sr-only">{t.pageTitle}</h1>
 			<!-- the old TV with CoD montages; z above the fixed scanline layer (z 30), so nothing is
 			     drawn over the video -->
-			<div class="hdr-tv abscar-only compact-hide relative z-[31]" hidden={hidden.is('tv')}><RetroTv /></div>
+			<div class="hdr-tv abscar-only compact-hide relative z-[31]" data-wg="tv" hidden={hidden.is('tv')}><div class="wg-in"><RetroTv /></div></div>
 			<!-- the buddy's row: the news buddy and, beside him, the "What's new" billboard (2026-11-23; every theme) -->
 			<div class="hdr-buddy compact-hide relative z-[1]" hidden={hidden.is('buddy') && hidden.is('whatsNew')}>
-				<div class="hdr-buddy-in abscar-only relative" hidden={hidden.is('buddy')}><NewsBuddy /><HideButton id="buddy" /></div>
-				<div class="hdr-board relative" hidden={hidden.is('whatsNew')}>
-					<WhatsNewBoard ongo={goTab} /><HideButton id="whatsNew" />
+				<div class="hdr-buddy-in abscar-only relative" data-wg="buddy" hidden={hidden.is('buddy')}>
+					<div class="wg-in relative"><NewsBuddy /><HideButton id="buddy" /></div>
+				</div>
+				<div class="hdr-board relative" data-wg="board" hidden={hidden.is('whatsNew')}>
+					<div class="wg-in relative"><WhatsNewBoard ongo={goTab} /><HideButton id="whatsNew" /></div>
 				</div>
 			</div>
+			<!-- the header's parts as widgets you drag and resize (headerWidgets.ts, 2026-11-29; wide Abscar only) -->
+			<WidgetLayer header={headerEl} />
 		</header>
 		<!-- compact mode hides the squad frame: a small box with every operator instead (2026-11-28, the user's ask) -->
 		<div class="compact-only abscar-only relative mx-auto max-w-[1240px] px-4 pb-3 sm:px-5" hidden={hidden.is('squad')}>
@@ -792,6 +799,14 @@
 		justify-self: stretch;
 		max-width: 100%;
 	}
+	/* each part's size: --ws = the size picked when arranging the header as widgets (WidgetLayer); the TV
+	   also grows with the screen / its TV size (--tvz) */
+	.wg-in {
+		zoom: var(--ws, 1);
+	}
+	.hdr-tv > .wg-in {
+		zoom: calc(var(--tvz, 1) * var(--ws, 1));
+	}
 	/* the buddy and the billboard side by side where they fit, the billboard under him otherwise */
 	.hdr-buddy {
 		display: flex;
@@ -841,10 +856,9 @@
 	@media (min-width: 1140px) {
 		:global([data-theme='blackout']) .hdr-tv {
 			--tvz: 1.2;
-			zoom: var(--tvz);
 		}
 		:global([data-theme='blackout']) .hdr-tv :global(.hide-btn) {
-			zoom: calc(1 / var(--tvz));
+			zoom: calc(1 / (var(--tvz) * var(--ws, 1)));
 		}
 		:global([data-theme='blackout']) .abscar-header {
 			max-width: 1600px;
