@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-haze',
+		date: '2026-11-29',
+		kind: 'new',
+		title: 'Abscars Madness: Holk Haze',
+		text: 'Enemies sometimes drop a holk. Grab it: the world goes green and wobbly, enemies slow down and get so confused they shoot each other.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-munchies',
 		date: '2026-11-29',
 		kind: 'new',

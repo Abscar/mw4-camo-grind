@@ -69,6 +69,8 @@ function fullGame() {
 	for (let i = 0; i < 4; i++) g.step(1 / 60, aim);
 	g.step(1 / 60, { ...aim, fire: true });
 	assert.ok(g.madnessFull, 'bar full');
+	// the full bar picks one of several specials at random: this file is about the car
+	g.nextSpecial = 'car';
 	return g;
 }
 

@@ -128,6 +128,12 @@ const MINIS: readonly SpecialKind[] = ['drive', 'slot', 'roll'];
  * for `t` seconds; eat as many as you can (they count even at full health). Every burger makes you a bit bigger and
  * your hits a bit harder (up to the caps); when it's over: FOOD COMA, back to size, $ per burger.
  */
+/**
+ * Holk Haze (2026-11-29, from the user's list): a holk that now and then falls from a killed enemy. Pick it up and for
+ * `t` seconds the world goes green and wobbly, the enemies move in slow motion and get so confused they fight each
+ * other (their shots then hit each other, not you; the kills are yours).
+ */
+export const HAZE = { t: 10, slow: 0.5, drop: 0.07, range: 460 } as const;
 export const MUNCH = { t: 15, every: 0.22, grow: 0.035, maxGrow: 0.75, dmg: 0.05, maxDmg: 1, cash: 5, heal: 12, holkCool: 0.3, holkDmg: 42, holkSpeed: 560 } as const;
 // (2026-11-29, the user: "under munchies … förvandla vapnet till en stor jävla holk"): the gun turns into the Holk
 // Cannon while it lasts: fat green smoke balls that go through two enemies and shove them; your own gun comes back after.
@@ -361,6 +367,8 @@ export interface Fighter {
 	diveDir: 1 | -1;
 	proneT: number;
 	tackled: boolean;
+	/** Holk Haze: the other enemy this one is confused into fighting (uid) */
+	foe?: number;
 	/** set alight by the .50 GS: seconds left (they run around in a panic) */
 	burn?: number;
 	/** gadgets (gadgets.ts): dancing to a Disco Bomb, baked in a Holk Cloud, sucked into a Black Hole (seconds left) */
@@ -451,6 +459,8 @@ export interface Pickup {
 	uses?: number;
 	/** a Munchies burger (eaten even at full health) */
 	munch?: true;
+	/** a holk: Holk Haze when you pick it up */
+	haze?: true;
 }
 
 export interface Corpse {
@@ -732,6 +742,9 @@ const CRATE = 44;
 export const PAD_W = 44;
 export const SPIKE_H = 14;
 
+/** a confused enemy's shots are fired at another enemy: they count as yours (they hit enemies, not you) */
+const e_foe = (f: Fighter) => !f.player && f.foe !== undefined;
+
 export class Mayhem {
 	r: () => number;
 	t = 0;
@@ -810,6 +823,8 @@ export class Mayhem {
 	chutes = new Set<number>();
 	/** Munchies: seconds left, burgers eaten, the next burger's timer */
 	munchT = 0;
+	/** Holk Haze: seconds left */
+	hazeT = 0;
 	munchAte = 0;
 	#munchSpawn = 0;
 	/** the gun you had before the Holk Cannon (undefined = none saved) */
@@ -1448,8 +1463,11 @@ export class Mayhem {
 		this.#mechanics(wdt);
 		this.#moveMovers();
 		this.#playerStep(pdt, inp, press);
-		for (const e of this.enemies) this.#ai(e, wdt);
-		for (const f of [this.player, ...this.enemies]) this.#physics(f, f.player ? pdt : wdt);
+		// Holk Haze: everyone but you in slow motion
+		if (this.hazeT > 0) this.hazeT = Math.max(0, this.hazeT - dt);
+		const hz = this.hazeT > 0 ? HAZE.slow : 1;
+		for (const e of this.enemies) this.#ai(e, wdt * hz);
+		for (const f of [this.player, ...this.enemies]) this.#physics(f, f.player ? pdt : wdt * hz);
 		this.#crates(wdt);
 		this.#puzzles(dt);
 		this.cave?.step(dt);
@@ -2527,7 +2545,7 @@ export class Mayhem {
 		const kind = g.kind === 'launcher' ? 'rocket' : 'bullet';
 		const fire = (a: number) => {
 			const sp = base * (g.pellets > 1 ? 0.85 + this.r() * 0.3 : 1);
-			const b: Bullet = { x: m.x, y: m.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, dmg: g.dmg * dmgMult, mine: f.player, life: g.reach / base, pierce: g.pierce, hit: [], kind, from: f.uid };
+			const b: Bullet = { x: m.x, y: m.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, dmg: g.dmg * dmgMult, mine: f.player || e_foe(f), life: g.reach / base, pierce: g.pierce, hit: [], kind, from: f.uid };
 			if (perk === 'bounce') b.bounce = BOUNCES;
 			// the car run's reward: fire bullets (they set enemies alight, like the .50 GS)
 			if (f.player && this.boostT > 0 && kind === 'bullet' && !perk) {
@@ -2672,9 +2690,20 @@ export class Mayhem {
 		e.react -= dt;
 		// a rubber chicken close by: they go for it instead
 		const lure = this.kit.lure(e);
-		const tx = lure ? lure.x : p.x;
+		// Holk Haze: confused, they go for the nearest other enemy instead of you
+		let foe: Fighter | null = null;
+		if (this.hazeT > 0 && !lure) {
+			let bd: number = HAZE.range;
+			for (const o of this.enemies) {
+				if (o === e || o.hp <= 0) continue;
+				const d = Math.hypot(o.x - e.x, o.y - e.y);
+				if (d < bd) (bd = d), (foe = o);
+			}
+		}
+		e.foe = foe?.uid;
+		const tx = lure ? lure.x : foe ? foe.x : p.x;
 		// they aim at a crouching player's lowered chest, at a body lying flat; a slide or a dive is too quick, they still aim where you stood
-		const ty = lure ? lure.y : p.stance === 'prone' ? bodyPoint(p, 0, -40).y : p.y - BODY.shoulder * (p.stance === 'crouch' ? LOW.crouch : 1) + 6;
+		const ty = lure ? lure.y : foe ? foe.y - 50 * foe.scale : p.stance === 'prone' ? bodyPoint(p, 0, -40).y : p.y - BODY.shoulder * (p.stance === 'crouch' ? LOW.crouch : 1) + 6;
 		const dx = tx - e.x;
 		const dist = Math.abs(dx);
 		e.facing = dx < 0 ? -1 : 1;
@@ -3976,7 +4005,12 @@ export class Mayhem {
 			this.respawnT = 1.6;
 			this.holkOn = false;
 			this.events.push({ t: 'dead' });
-		} else this.enemies = this.enemies.filter((e) => e !== f);
+		} else {
+			this.enemies = this.enemies.filter((e) => e !== f);
+			// now and then a holk falls out of their pocket (Holk Haze); not in the side worlds
+			if (!this.level.sim && !this.cave && !this.home && this.hazeT <= 0 && this.r() < HAZE.drop)
+				this.pickups.push({ uid: this.uid++, x: f.x, y: f.y - 50, vx: (this.r() - 0.5) * 120, vy: -280, gun: null, heal: 0, life: 15, spin: 6, onGround: false, haze: true });
+		}
 		if (this.corpses.length > 22) {
 			const old = this.corpses.findIndex((c) => c !== this.carry);
 			this.corpses.splice(old, 1);
@@ -4283,6 +4317,14 @@ export class Mayhem {
 				}
 				// a magnet: bills close by slide over to you
 				if (d < CASH_PULL && k.onGround && Math.abs(dy) < 60) k.x += (dx / d) * 280 * dt;
+			}
+			// a holk: Holk Haze
+			if (k.haze && p.hp > 0 && Math.hypot(k.x - p.x, k.y - (p.y - 20)) < 40) {
+				this.hazeT = HAZE.t;
+				this.popups.push({ x: 0, y: 0, text: 'HOLK HAZE!', t: 0, tone: 'madness', screen: true });
+				this.events.push({ t: 'pickup', id: null });
+				k.life = 0;
+				continue;
 			}
 			// Munchies burgers: eaten even at full health, the reach grows with you
 			if (k.munch && p.hp > 0 && Math.hypot(k.x - p.x, k.y - (p.y - 30 * p.scale)) < 42 * p.scale) {

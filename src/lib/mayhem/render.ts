@@ -1993,6 +1993,32 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	for (const k of g.corpses) drawCorpse(c, k, v.op);
 	for (const k of g.pickups) if (k.heal > 0) burger(c, k.x, k.y, g.t);
 	for (const k of g.pickups) if (k.cash && inView(k.x - 14, k.x + 14)) cashBundle(c, k.x, k.y, g.t, k.spin, k.onGround, k.life);
+	// a holk on the floor (Holk Haze): small, glowing green, blinking before it fades
+	for (const k of g.pickups) {
+		if (!k.haze || !inView(k.x - 20, k.x + 20) || (k.life < 3 && Math.floor(k.life * 6) % 2)) continue;
+		c.save();
+		c.translate(k.x, k.y - 4 + (k.onGround ? Math.sin(g.t * 4) * 1.5 : 0));
+		c.rotate(k.onGround ? -0.2 : g.t * k.spin);
+		c.globalCompositeOperation = 'lighter';
+		const hg = c.createRadialGradient(0, 0, 0, 0, 0, 18);
+		hg.addColorStop(0, 'rgba(120,255,120,0.45)');
+		hg.addColorStop(1, 'rgba(120,255,120,0)');
+		c.fillStyle = hg;
+		c.fillRect(-18, -18, 36, 36);
+		c.globalCompositeOperation = 'source-over';
+		c.fillStyle = '#f2ead6';
+		c.beginPath();
+		c.moveTo(-9, -1.4);
+		c.lineTo(9, -3);
+		c.lineTo(9, 3);
+		c.lineTo(-9, 1.4);
+		c.fill();
+		c.fillStyle = '#ff9a3a';
+		c.fillRect(9, -3, 2, 6);
+		c.fillStyle = '#4a9a3a';
+		c.fillRect(0, -1, 3, 2);
+		c.restore();
+	}
 	for (const k of g.pickups) {
 		if (!k.knife || !inView(k.x - 20, k.x + 20)) continue;
 		c.save();
@@ -2036,6 +2062,22 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	drawFieldsBack(c, g.kit, g.t);
 	for (const e of g.enemies) danceAround(c, e, g.t, () => drawEnemy(c, e, g.t));
 	for (const e of g.enemies) if (e.burn && inView(e.x - 30, e.x + 30)) onFire(c, e, g.t);
+	// Holk Haze: a green swirl over the confused ones
+	if (g.hazeT > 0)
+		for (const e of g.enemies) {
+			if (e.foe === undefined || !inView(e.x - 20, e.x + 20)) continue;
+			const hy = e.y - (RIG.top + 20) * e.scale;
+			c.strokeStyle = 'rgba(140,255,120,0.85)';
+			c.lineWidth = 1.5;
+			c.beginPath();
+			for (let a = 0; a < Math.PI * 4; a += 0.3) {
+				const r = a * 1.1, an = a + g.t * 6;
+				const x = e.x + Math.cos(an) * r, y = hy + Math.sin(an) * r * 0.4;
+				if (a === 0) c.moveTo(x, y);
+				else c.lineTo(x, y);
+			}
+			c.stroke();
+		}
 	if ((g.special?.kind === 'car' || g.special?.kind === 'drift') && g.special.phase === 'arrive') drawArrivingCar(c, g.special.carX, g.player.y, g.special.t, g.special.t < CAR_ARRIVE);
 	if (g.special?.kind === 'breach' && g.special.phase === 'arrive') drawBreachDoor(c, g.special.carX, g.player.y, g.special.t, BREACH_ARRIVE);
 	for (const m of g.mates) drawMate(c, m, v.op, g.t, g.chutes.has(m.uid));
@@ -2391,7 +2433,42 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	c.restore();
 
 	// screen space: colour grade, vignette (green in Holk Time), arrows to enemies off camera, banners
+	// Holk Haze: the picture sways in slow waves (strips of the canvas shifted sideways), then a green fog
+	if (g.hazeT > 0 && v.shake !== false) {
+		const k = Math.min(1, g.hazeT / 1.5, (10 - g.hazeT) / 0.8 + 0.2);
+		c.setTransform(1, 0, 0, 1, 0, 0);
+		const strip = Math.max(4, Math.round(v.ph / 60));
+		for (let y = 0; y < v.ph; y += strip) {
+			const off = Math.sin(y * 0.02 + g.t * 3) * 6 * s * k;
+			c.drawImage(c.canvas, 0, y, v.pw, strip, off, y, v.pw, strip);
+		}
+	}
 	c.setTransform(s, 0, 0, s, 0, 0);
+	if (g.hazeT > 0) {
+		const a = Math.min(1, g.hazeT / 1.5);
+		c.save();
+		c.globalCompositeOperation = 'soft-light';
+		c.fillStyle = `rgba(80,255,90,${0.55 * a})`;
+		c.fillRect(0, 0, VW, VH);
+		c.restore();
+		for (let i = 0; i < 9; i++) {
+			const fx = ((i * 97 + g.t * (12 + i * 3)) % (VW + 120)) - 60;
+			const fy = 40 + ((i * 53) % (VH - 60)) + Math.sin(g.t + i) * 10;
+			const fg = c.createRadialGradient(fx, fy, 0, fx, fy, 60);
+			fg.addColorStop(0, `rgba(180,255,170,${0.13 * a})`);
+			fg.addColorStop(1, 'rgba(180,255,170,0)');
+			c.fillStyle = fg;
+			c.fillRect(fx - 60, fy - 60, 120, 120);
+		}
+		c.font = '900 13px Bahnschrift, Arial Black, sans-serif';
+		c.textAlign = 'center';
+		c.lineWidth = 4;
+		c.strokeStyle = 'rgba(0,0,0,0.8)';
+		const ht = `HOLK HAZE ${Math.ceil(g.hazeT)}s`;
+		c.strokeText(ht, VW / 2, 50);
+		c.fillStyle = '#9dff7a';
+		c.fillText(ht, VW / 2, 50);
+	}
 	const grade = c.createLinearGradient(0, 0, 0, VH);
 	grade.addColorStop(0, 'rgba(255,170,90,0.07)');
 	grade.addColorStop(1, 'rgba(40,90,120,0.10)');
