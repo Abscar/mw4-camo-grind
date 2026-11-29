@@ -325,7 +325,8 @@
 	type Screen = 'menu' | 'play' | 'done';
 	let screen = $state<Screen>('menu');
 	let paused = $state(false);
-	let game: Mayhem | null = null;
+	// raw: only a new game counts as a change (the cave screen reads game.cave); the engine is never proxied
+	let game = $state.raw<Mayhem | null>(null);
 	/** a Madness Brawl on screen (MadnessFight): the level holds still until it's settled */
 	let brawl = $state<{ n: number; kind: string; tag: string } | null>(null);
 	let brawlN = 0;
