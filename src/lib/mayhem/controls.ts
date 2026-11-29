@@ -17,7 +17,7 @@ export const ACTIONS: { a: Action; name: string }[] = [
 	{ a: 'dive', name: 'Dive (slow motion) · into an enemy = takedown' },
 	{ a: 'dash', name: 'Dash' },
 	{ a: 'pick', name: 'Pick up · grab body · use' },
-	{ a: 'throw', name: 'Throw gun / body' },
+	{ a: 'throw', name: 'Throw gun / body (hold to wind up)' },
 	{ a: 'knife', name: 'Throwing knife' },
 	{ a: 'nade', name: 'Grenade' },
 	{ a: 'gadget', name: 'Gadget (the crazy stuff in the glowing crates)' },

@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-wind-up-throw',
+		date: '2026-11-29',
+		kind: 'update',
+		title: 'Abscars Madness: wind up your throws',
+		text: 'Hold Q (or THROW) to pull the gun or body back behind you, let go to throw. Hold longer for a harder throw.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-melee',
 		date: '2026-11-29',
 		kind: 'new',

@@ -365,6 +365,17 @@ export interface Corpse {
 export const GRAB_R = 46;
 export const CARRY_SPEED = 0.78;
 export const BODY_THROW = 860;
+/**
+ * "Ta sats" (2026-11-29, the user: "som i verkligheten ta sats lite bakom dig och liksom slänga"): holding THROW pulls the
+ * gun / body back behind you, letting go throws it. Seconds to full power, the power of a quick tap and of a full wind-up
+ * (× the old fixed throw), and how fast you walk while winding up.
+ */
+export const WIND_FULL = 0.55;
+export const WIND_MIN = 0.4;
+export const WIND_MAX = 1.2;
+export const WIND_WALK = 0.72;
+/** throw power after winding up for `t` seconds */
+export const windPower = (t: number) => WIND_MIN + (WIND_MAX - WIND_MIN) * Math.min(1, Math.max(0, t) / WIND_FULL);
 
 export interface Particle {
 	x: number;
@@ -498,6 +509,7 @@ export type GameEvent =
 	| { t: 'boom' }
 	| { t: 'punch' }
 	| { t: 'throw' }
+	| { t: 'wind' }
 	| { t: 'knife' }
 	| { t: 'takedown' }
 	| { t: 'spotted' }
@@ -626,6 +638,10 @@ export class Mayhem {
 	/** seconds the current body has been carried (the THROW hint fades out) */
 	carryT = 0;
 	#carryPt = 0;
+	/** seconds THROW has been held to wind up (-1 = not winding up), what will fly, and the key that lets it go */
+	windup = -1;
+	windFor: 'gun' | 'body' | null = null;
+	#windKey: 'throw' | 'fire' = 'throw';
 	parts: Particle[] = [];
 	splats: Splat[] = [];
 	popups: Popup[] = [];
@@ -1357,6 +1373,7 @@ export class Mayhem {
 		fresh.safeT = 1.5;
 		this.player = fresh;
 		this.carry = null;
+		this.#cancelWind();
 		this.corpses = this.corpses.filter((c) => c.f !== p);
 		this.windUsed = false;
 		this.grenades = this.skills.has('frag') ? 3 : 0;
@@ -1435,7 +1452,7 @@ export class Mayhem {
 			if (p.flowT <= 0) p.flowMoves = [];
 		}
 		const flow = this.flowMult;
-		const speed = RUN * (g?.weight ?? 1.05) * (this.carry ? CARRY_SPEED : 1) * (this.boostT > 0 ? BOOST_SPEED : 1) * flow * this.melee.speed();
+		const speed = RUN * (g?.weight ?? 1.05) * (this.carry ? CARRY_SPEED : 1) * (this.windup >= 0 ? WIND_WALK : 1) * (this.boostT > 0 ? BOOST_SPEED : 1) * flow * this.melee.speed();
 		if (press('jump')) p.buffer = BUFFER;
 		// movement tech comes from the skill tree: one jump, then Double / Triple Jump
 		const maxJumps = 1 + (this.skills.has('double') ? 1 : 0) + (this.skills.has('triple') ? 1 : 0);
@@ -1685,11 +1702,21 @@ export class Mayhem {
 			}
 		} else if (!p.held) this.#pickUp(p, false);
 
+		// winding up: holding the key builds power, letting go throws; losing the thing, diving or sprinting stops it
+		if (this.windup >= 0) {
+			const lost = this.windFor === 'body' ? !this.carry : !p.held;
+			if (lost || p.hp <= 0 || p.stance === 'dive' || p.stance === 'prone' || p.sprint) this.#cancelWind();
+			else if (!inp[this.#windKey]) this.#releaseWind(p);
+			else this.windup += dt * (this.skills.has('quickthrow') ? 1.6 : 1);
+		}
+
 		// walk up behind someone who hasn't seen you and click: a takedown, gun in hand or not
-		const td = press('fire') && p.cool <= 0 ? this.canTakedown() : null;
+		const td = this.windup < 0 && press('fire') && p.cool <= 0 ? this.canTakedown() : null;
 		if (td) this.#punch(p);
-		else if (press('throw') && this.carry) this.#dropBody(true);
-		else if (press('throw') && p.held && armed) this.#throw(p);
+		else if (this.windup >= 0) {
+			// pulling back to throw: no shooting meanwhile
+		} else if (press('throw') && this.carry) this.#startWind('body', 'throw');
+		else if (press('throw') && p.held && armed) this.#startWind('gun', 'throw');
 		else if (g && p.held) {
 			if (g.kind === 'melee') {
 				if (!this.melee.step(dt, inp, press) && press('fire') && p.cool <= 0) this.#slash(p, g);
@@ -1698,17 +1725,48 @@ export class Mayhem {
 				if (armed && (g.auto ? inp.fire : press('fire')) && p.cool <= 0) this.#shoot(p, g, (this.skills.has('aim') ? 1.2 : 1) * (!p.onGround && this.skills.has('airace') ? 1.25 : 1), steady * (this.carry ? 1.7 : 1));
 			} else if (press('fire') && armed) {
 				this.events.push({ t: 'empty' });
-				this.#throw(p);
+				this.#startWind('gun', 'fire');
 			}
 		} else if (press('fire') && p.cool <= 0) {
-			// empty hands and a body: the click throws it
-			if (this.carry) this.#dropBody(true);
+			// empty hands and a body: the click (held) winds up to throw it
+			if (this.carry) this.#startWind('body', 'fire');
 			else this.#punch(p);
 		}
 	}
 
+	/** how far the wind-up has come, 0..1 (the arm and the power meter) */
+	windK() {
+		return this.windup < 0 ? 0 : Math.min(1, this.windup / WIND_FULL);
+	}
+
+	#startWind(what: 'gun' | 'body', key: 'throw' | 'fire') {
+		this.windup = 0;
+		this.windFor = what;
+		this.#windKey = key;
+		this.events.push({ t: 'wind' });
+	}
+
+	#cancelWind() {
+		this.windup = -1;
+		this.windFor = null;
+	}
+
+	#releaseWind(p: Fighter) {
+		const k = windPower(this.windup);
+		const what = this.windFor;
+		this.#cancelWind();
+		if (what === 'body') this.#dropBody(true, k);
+		else this.#throw(p, k);
+		if (k >= WIND_MAX - 0.01) this.shake = Math.max(this.shake, 4);
+	}
+
 	/** where the player's free hand holds a body */
 	#hand(p: Fighter) {
+		// winding up: the hand (and the body it holds) swings back behind you and up
+		if (this.windup >= 0 && this.windFor === 'body') {
+			const w = this.windK();
+			return { x: p.x - p.facing * (8 + 16 * w) * p.scale, y: p.y - (62 + 12 * w) * p.scale };
+		}
 		return { x: p.x + p.facing * 17 * p.scale, y: p.y - 58 * p.scale };
 	}
 
@@ -1756,7 +1814,7 @@ export class Mayhem {
 	}
 
 	/** let go of the body: dropped (keeps your speed) or thrown at where you aim */
-	#dropBody(thrown: boolean) {
+	#dropBody(thrown: boolean, power = 1) {
 		const c = this.carry;
 		if (!c) return;
 		const p = this.player;
@@ -1778,7 +1836,7 @@ export class Mayhem {
 		for (const q of c.rag.p) {
 			// the end you hold flies a bit faster: the body turns over in the air
 			const near = 1 - Math.min(1, Math.hypot(q.x - hx, q.y - hy) / 90);
-			const k = BODY_THROW * (0.82 + near * 0.35);
+			const k = BODY_THROW * power * (0.82 + near * 0.35);
 			q.vx = ax * k + p.vx * 0.5;
 			q.vy = ay * k - 230 + Math.min(0, p.vy) * 0.3;
 		}
@@ -2027,16 +2085,17 @@ export class Mayhem {
 		this.pickups.push({ uid: this.uid++, x: f.x, y: f.y - 50, vx: vx + f.facing * 60, vy: -260, gun, heal: 0, life: 30, spin: (this.r() - 0.5) * 8, onGround: false });
 	}
 
-	#throw(f: Fighter) {
+	#throw(f: Fighter, power = 1) {
 		if (!f.held) return;
 		const m = this.muzzle(f);
 		const quick = f.player && this.skills.has('quickthrow');
 		// a thrown Pitchfork flies like a spear (melee.ts)
 		const spear = this.melee.spear(f);
-		const sp = spear ? 1350 : quick ? 1350 : 980;
-		this.bullets.push({ x: m.x, y: m.y, vx: Math.cos(f.aim) * sp + f.vx * 0.3, vy: Math.sin(f.aim) * sp - (spear ? 40 : quick ? 80 : 120), dmg: spear ? 150 : quick ? 70 : 45, mine: f.player, life: 1.6, pierce: spear ? 3 : 0, hit: [], kind: 'thrown', gun: f.held, spin: spear ? 0 : 18 * f.facing, from: f.uid, spear: spear || undefined });
+		const sp = (spear ? 1350 : quick ? 1350 : 980) * power;
+		this.bullets.push({ x: m.x, y: m.y, vx: Math.cos(f.aim) * sp + f.vx * 0.3, vy: Math.sin(f.aim) * sp - (spear ? 40 : quick ? 80 : 120), dmg: Math.round((spear ? 150 : quick ? 70 : 45) * Math.max(0.6, power)), mine: f.player, life: 1.6, pierce: spear ? 3 : 0, hit: [], kind: 'thrown', gun: f.held, spin: spear ? 0 : 18 * f.facing, from: f.uid, spear: spear || undefined });
 		f.held = null;
 		f.cool = 0.25;
+		f.punch = 0.16;
 		this.events.push({ t: 'throw' });
 	}
 

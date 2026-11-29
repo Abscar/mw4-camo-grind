@@ -183,7 +183,11 @@ test('in the game: grab a body with E, carry it, throw it into an enemy; a carri
 	b.home = b.x;
 	const aimB = { ...NO_INPUT, aimX: b.x, aimY: FLOOR - 50 };
 	step(0.05, aimB);
-	step(0.02, { ...aimB, throw: true });
+	// hold THROW to wind up (the body swings back behind you), let go to throw
+	step(0.6, { ...aimB, throw: true });
+	assert.notEqual(g.carry, null, 'still holding while winding up');
+	assert.ok(g.windK() >= 1, 'full wind-up');
+	step(0.02, aimB);
 	assert.equal(g.carry, null, 'let go');
 	step(1, aimB);
 	assert.ok(b.hp <= 0, 'the thrown body bowled the enemy over');

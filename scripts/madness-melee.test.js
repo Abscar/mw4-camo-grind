@@ -261,7 +261,9 @@ test('Pitchfork: one thrust skewers a whole line; thrown it flies like a spear',
 	for (const e of r2.foes) e.hp = 140;
 	const p = r2.p;
 	r2.g.step(DT, { ...idle, aimX: p.x + 300, aimY: FLOOR - 66 });
-	r2.g.step(DT, { ...idle, throw: true, aimX: p.x + 300, aimY: FLOOR - 66 });
+	// hold THROW to wind up (ta sats), let go to throw
+	for (let t = 0; t < 0.6; t += DT) r2.g.step(DT, { ...idle, throw: true, aimX: p.x + 300, aimY: FLOOR - 66 });
+	r2.g.step(DT, { ...idle, aimX: p.x + 300, aimY: FLOOR - 66 });
 	const spear = r2.g.bullets.find((b) => b.spear);
 	assert.ok(spear && spear.pierce >= 2 && spear.dmg >= 140, 'a spear');
 	run(r2.g, 1);

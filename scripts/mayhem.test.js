@@ -175,8 +175,27 @@ test('shooting uses ammo, an empty gun gets thrown, then fists', () => {
 	}
 	assert.equal(g.player.held?.ammo, 0);
 	run(g, 0.02, { ...idle, fire: true });
+	assert.ok(g.player.held, 'clicking an empty gun winds up first');
+	run(g, 0.02);
 	assert.equal(g.player.held, null);
 	assert.ok(g.bullets.some((b) => b.kind === 'thrown'));
+});
+
+test('ta sats: a quick tap tosses the gun weakly, holding THROW longer throws it much harder', () => {
+	const speedAfter = (hold) => {
+		const g = empty('o2');
+		run(g, 0.2);
+		run(g, hold, { ...idle, throw: true });
+		assert.ok(g.player.held, 'nothing flies while you hold');
+		assert.ok(g.windup >= 0);
+		run(g, 0.02);
+		assert.equal(g.player.held, null);
+		assert.equal(g.windup, -1);
+		const b = g.bullets.find((q) => q.kind === 'thrown');
+		return Math.hypot(b.vx, b.vy);
+	};
+	const tap = speedAfter(0.02), full = speedAfter(0.7);
+	assert.ok(full > tap * 2.2, `full ${full} vs tap ${tap}`);
 });
 
 test('killing an enemy scores, drops its gun, and the gun can be picked up', () => {

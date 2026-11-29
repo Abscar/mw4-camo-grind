@@ -421,6 +421,10 @@ export class MayhemSound {
 				this.#burst(400, 1, 0.08, 0.4);
 				this.#tone(140, 60, 0.1, 0.4);
 				break;
+			case 'wind':
+				// pulling back to throw: a soft cloth swish going up
+				this.#burst(500, 1, 0.16, 0.06, 'bandpass', 1400);
+				break;
 			case 'throw':
 				this.#burst(700, 2, 0.18, 0.14, 'bandpass', 3000);
 				break;

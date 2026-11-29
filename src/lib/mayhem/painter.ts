@@ -187,6 +187,8 @@ export interface Pose {
 	 * +x forward, before the sink / tip). hf / hb = front / back fist, ff / fb = front / back foot.
 	 */
 	strike?: { hf?: P; hb?: P; ff?: P; fb?: P };
+	/** winding up to throw, 0..1: the front hand (and the gun in it) swings back over the shoulder, the other arm points ahead */
+	wind?: number;
 }
 
 function leanOf(p: Pose) {
@@ -1253,7 +1255,17 @@ export function paintFigure(c: Ctx, L: Look, x: number, y: number, s: number, p0
 		shB[1] -= sw * 1.1;
 	}
 	let handF: P, handB: P;
-	if (p.limp) {
+	let gunAng = Math.atan2(dy, dx);
+	const wind = p.limp ? 0 : (p.wind ?? 0);
+	if (wind > 0) {
+		// from where the hand is now towards up-and-behind the head
+		const from = p.gun ? la : 1.05;
+		const a = from + (-2.7 - from) * Math.min(1, wind * 1.15);
+		const r = p.gun ? 15 : 17;
+		handF = [shF[0] + Math.cos(a) * r, shF[1] + Math.sin(a) * r];
+		handB = [shB[0] + 16 + 4 * wind, shB[1] + 6 - 6 * wind];
+		gunAng = a;
+	} else if (p.limp) {
 		handF = [9, -46];
 		handB = [-9, -48];
 	} else if (!p.gun && p.strike?.hf) {
@@ -1296,7 +1308,7 @@ export function paintFigure(c: Ctx, L: Look, x: number, y: number, s: number, p0
 	if (p.gun && !p.limp) {
 		c.save();
 		c.translate(handF[0], handF[1]);
-		c.rotate(Math.atan2(dy, dx));
+		c.rotate(gunAng);
 		if (pic) c.drawImage(pic.img, -pic.px, -pic.py, pic.w, pic.h);
 		else {
 			c.scale(1.25, 1.25); // a bit bigger than real, like the player's

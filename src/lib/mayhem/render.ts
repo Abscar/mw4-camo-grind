@@ -690,8 +690,9 @@ function platform(c: Ctx, theme: Arena['id'], p: Platform) {
 
 const gunShape = gunPaint;
 
-function poseOf(f: Fighter, t: number): Pose {
+function poseOf(f: Fighter, t: number, wind = 0): Pose {
 	const pose: Pose = { facing: f.facing, aim: f.aim, walk: f.walk, onGround: f.onGround, vx: f.vx, recoil: f.recoil, gun: f.held ? gunOf(f.held.id).kind : null, punch: f.punch, t };
+	if (wind > 0) pose.wind = wind;
 	if (f.player) {
 		// crouch / slide / dive / lying flat / sprint: the engine says how the body sits, the painter draws it the same way
 		const b = bodyOf(f);
@@ -739,8 +740,8 @@ function drawEnemy(c: Ctx, f: Fighter, t: number) {
 	c.restore();
 }
 
-function drawPlayer(c: Ctx, f: Fighter, op: string, t: number, pic: GunPic | null) {
-	paintFigure(c, LOOKS[op] ?? LOOKS.abscar, f.x, f.y, 1, poseOf(f, t), 7, meleePic(f.held?.id) ?? pic);
+function drawPlayer(c: Ctx, f: Fighter, op: string, t: number, pic: GunPic | null, wind = 0) {
+	paintFigure(c, LOOKS[op] ?? LOOKS.abscar, f.x, f.y, 1, poseOf(f, t, wind), 7, meleePic(f.held?.id) ?? pic);
 }
 
 function drawCorpse(c: Ctx, k: Corpse, op: string) {
@@ -1662,7 +1663,7 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	for (const e of g.enemies) danceAround(c, e, g.t, () => drawEnemy(c, e, g.t));
 	for (const e of g.enemies) if (e.burn && inView(e.x - 30, e.x + 30)) onFire(c, e, g.t);
 	if (g.special) drawArrivingCar(c, g.special.carX, g.player.y, g.special.t, g.special.t < CAR_ARRIVE);
-	if (g.player.hp > 0 && !g.inCar) drawPlayer(c, g.player, v.op, g.t, v.gun ?? null);
+	if (g.player.hp > 0 && !g.inCar) drawPlayer(c, g.player, v.op, g.t, v.gun ?? null, g.windup >= 0 ? Math.max(0.05, g.windK()) : 0);
 	drawMeleeFx(c, g, g.t);
 	// a secret gun lying on the floor twinkles now and then
 	for (const k of g.pickups) if (k.gun && perkOf(k.gun.id) && inView(k.x - 20, k.x + 20)) twinkle(c, k.x + 10, k.y - 14, g.t + k.uid * 0.37);
@@ -1730,7 +1731,24 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	const grabKey = v.grabKey ?? 'E', throwKey = v.throwKey ?? 'Q';
 	const grab = g.player.hp > 0 ? g.canGrab() : null;
 	if (grab) hint(`${grabKey}: GRAB`, grab.x, grab.y - 34, 0.7 + Math.sin(g.t * 7) * 0.25);
-	if (g.carry && g.carryT < 4) hint(`${throwKey}: THROW · ${grabKey}: DROP`, g.player.x, g.player.y - 112 * g.player.scale, Math.min(1, (4 - g.carryT) / 1.5));
+	if (g.carry && g.carryT < 4 && g.windup < 0) hint(`HOLD ${throwKey}: THROW · ${grabKey}: DROP`, g.player.x, g.player.y - 112 * g.player.scale, Math.min(1, (4 - g.carryT) / 1.5));
+	// winding up: a small power arc over the head that fills, white-hot when it's full
+	if (g.windup >= 0 && g.player.hp > 0) {
+		const k = g.windK(), px = g.player.x, py = g.player.y - 128 * g.player.scale;
+		c.save();
+		c.lineCap = 'round';
+		c.lineWidth = 4;
+		c.strokeStyle = 'rgba(0,0,0,0.55)';
+		c.beginPath();
+		c.arc(px, py, 11, Math.PI * 0.8, Math.PI * 2.2);
+		c.stroke();
+		c.lineWidth = 2.6;
+		c.strokeStyle = k >= 1 ? `rgba(255,250,220,${0.75 + Math.sin(g.t * 30) * 0.25})` : `rgb(255,${Math.round(120 + 100 * k)},70)`;
+		c.beginPath();
+		c.arc(px, py, 11, Math.PI * 0.8, Math.PI * (0.8 + 1.4 * Math.max(0.04, k)));
+		c.stroke();
+		c.restore();
+	}
 
 	c.lineCap = 'round';
 	for (const b of g.bullets) {
