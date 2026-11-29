@@ -212,6 +212,9 @@ export class HomeRun {
 		const m = this.m;
 		const p = m.player;
 		this.events = [];
+		// nothing to pick up on this job (the melee kit and the gadget crates place things in every level): just the bag
+		if (m.pickups.some((k) => k.gun || k.gadget)) m.pickups = m.pickups.filter((k) => !k.gun && !k.gadget);
+		if (p.held) p.held = null;
 		this.#noBagMsg -= dt;
 		for (const [i, t] of this.#trapCool) this.#trapCool.set(i, t - dt);
 		for (const [i, t] of this.sprung) if (t - dt <= 0) this.sprung.delete(i);
