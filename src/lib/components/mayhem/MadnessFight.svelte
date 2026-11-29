@@ -9,7 +9,7 @@
 	import { FIGHT_TEXT as T } from '#lib/i18n/mayhem.ts';
 	import { FightAi, FLOOR_Y, FPS, MOVES, NO_FIN, ROUND_SECS, SKILL, STAGE_H, STAGE_W, fightStep, newFight, type FFighter, type FIn, type FightState, type Spark } from '#lib/mayhem/fight.ts';
 	import { rng } from '#lib/mayhem/engine.ts';
-	import type { Keys } from '#lib/mayhem/controls.ts';
+	import { keyLabel, type Keys } from '#lib/mayhem/controls.ts';
 	import { LOOKS, contactShadow, paintFigure, type Pose } from '#lib/mayhem/painter.ts';
 	import type { MayhemSound } from '#lib/mayhem/sound.ts';
 
@@ -41,7 +41,13 @@
 	let wrap: HTMLDivElement | undefined = $state();
 	let canvas: HTMLCanvasElement | undefined = $state();
 	let ctx: CanvasRenderingContext2D | null = null;
-	let paused = $state(false);
+	/** the cover over the fight: the guide before your first brawl, the moves list (MOVES button) or the pause screen */
+	let cover = $state<'first' | 'moves' | 'pause' | null>(null);
+	const paused = $derived(cover !== null);
+	type Tab = 'basics' | 'combos' | 'specials' | 'tips';
+	let tab = $state<Tab>('basics');
+	const TABS: Tab[] = ['basics', 'combos', 'specials', 'tips'];
+	const SEEN = 'mw4-camo-grind:brawl-guide';
 	let ended = false;
 	// HUD copies for the DOM (screen readers + touch RAGE button)
 	let rageReady = $state(false);
@@ -69,7 +75,10 @@
 		if (e.code === 'Escape' || e.code === 'KeyP') {
 			e.preventDefault();
 			e.stopPropagation();
-			if (!e.repeat) setPaused(!paused);
+			if (!e.repeat) {
+				if (cover) closeCover();
+				else openCover('pause');
+			}
 			return;
 		}
 		const k = keyOf.get(e.code);
@@ -84,15 +93,37 @@
 		e.stopPropagation();
 		you[k] = false;
 	}
-	function setPaused(on: boolean) {
+	let coverBtn: HTMLButtonElement | undefined = $state();
+	function openCover(c: 'first' | 'moves' | 'pause') {
 		if (st.phase === 'over') return;
-		paused = on;
-		if (on) Object.assign(you, NO_FIN);
+		cover = c;
+		Object.assign(you, NO_FIN);
 		last = 0;
-		if (!on) wrap?.focus();
+		setTimeout(() => coverBtn?.focus(), 0);
 	}
+	function closeCover() {
+		if (cover === 'first') {
+			try {
+				localStorage.setItem(SEEN, '1');
+			} catch {
+				/* private mode: shows again next time */
+			}
+		}
+		cover = null;
+		last = 0;
+		wrap?.focus();
+	}
+	/** a key token in the guide → what to press on this device */
+	function cap(tok: string): { t: string; c: string } {
+		if (touchy) return { t: ({ F: '▶', B: '◀', U: '▲', D: '▼' } as Record<string, string>)[tok] ?? tok, c: tok.toLowerCase() };
+		const L = (a: 'left' | 'right' | 'jump' | 'down', arrow: string) => (keys[a][0] ? `${keyLabel(keys[a][0])} ${arrow}` : arrow);
+		const m: Record<string, string> = { F: L('right', '▶'), B: L('left', '◀'), U: L('jump', '▲'), D: L('down', '▼'), P: 'J', K: 'K', H: 'L' };
+		return { t: m[tok] ?? tok, c: tok.toLowerCase() };
+	}
+	/** 'D+H P P K' → groups of keys pressed together, one after the other */
+	const steps = (k: string) => k.split(' ').map((g) => g.split('+'));
 	function mouse(e: PointerEvent) {
-		if (touchy || e.pointerType === 'touch' || paused) return;
+		if (touchy || e.pointerType === 'touch' || paused || (e.target as HTMLElement).closest('button')) return;
 		const k = e.button === 0 ? 'p' : e.button === 2 ? 'k' : null;
 		if (!k) return;
 		press(k, true);
@@ -583,8 +614,16 @@
 		if (wrap) ro.observe(wrap);
 		window.addEventListener('keydown', keydown, true);
 		window.addEventListener('keyup', keyup, true);
-		const blur = () => setPaused(true);
-		const vis = () => document.hidden && setPaused(true);
+		const blur = () => !cover && openCover('pause');
+		const vis = () => document.hidden && !cover && openCover('pause');
+		// never fought before: the guide first, the round starts when you press FIGHT!
+		let seen = false;
+		try {
+			seen = localStorage.getItem(SEEN) === '1';
+		} catch {
+			/* no storage: show it */
+		}
+		if (!seen) openCover('first');
 		window.addEventListener('blur', blur);
 		document.addEventListener('visibilitychange', vis);
 		sfx.fight('start');
@@ -642,15 +681,56 @@
 		</div>
 	{/if}
 
-	<button type="button" class="mf-pause" class:touchy onclick={() => setPaused(!paused)} aria-label={paused ? T.resume : T.pause} title={paused ? T.resume : T.pause}>{paused ? '▶' : '❚❚'}</button>
+	{#if phase !== 'over'}
+		<button type="button" class="mf-moves" onclick={() => (cover === 'moves' ? closeCover() : openCover('moves'))} aria-label={T.guide.openLabel} title={T.guide.openLabel} aria-expanded={cover === 'moves'}>
+			<svg viewBox="0 0 20 16" aria-hidden="true"><path d="M2 2h5.5c1.4 0 2.5 1 2.5 2.3V14c0-1-.9-1.8-2-1.8H2zM18 2h-5.5C11.1 2 10 3 10 4.3V14c0-1 .9-1.8 2-1.8h6z" /></svg>
+			{T.guide.open}
+		</button>
+		<button type="button" class="mf-pause" class:touchy onclick={() => (cover ? closeCover() : openCover('pause'))} aria-label={paused ? T.resume : T.pause} title={paused ? T.resume : T.pause}>{paused ? '▶' : '❚❚'}</button>
+	{/if}
 
-	{#if paused}
-		<div class="mf-cover">
-			<p class="mf-cover-t">{T.paused}</p>
-			<ul class="mf-list">
-				{#each T.moves as m (m[0])}<li><b>{m[0]}</b><span>{m[1]}</span></li>{/each}
-			</ul>
-			<button type="button" class="mf-btn" onclick={() => setPaused(false)}>{T.resume}</button>
+	{#if cover}
+		<div class="mf-cover" class:first={cover === 'first'} role="dialog" aria-modal="true" aria-labelledby="mf-guide-h">
+			<div class="mf-guide">
+				{#if cover === 'first'}
+					<p class="mf-kick">{T.vs}&nbsp;{tag}</p>
+					<h2 id="mf-guide-h" class="mf-cover-t">{T.guide.firstTitle}</h2>
+					<p class="mf-sub">{T.guide.firstSub}</p>
+				{:else}
+					<h2 id="mf-guide-h" class="mf-cover-t">{cover === 'pause' ? T.paused : T.guide.title}</h2>
+				{/if}
+				<div class="mf-tabs" role="tablist">
+					{#each TABS as id (id)}
+						<button type="button" role="tab" class="mf-tab" aria-selected={tab === id} onclick={() => (tab = id)}>{T.guide.tabs[id]}</button>
+					{/each}
+				</div>
+				<div class="mf-panel" role="tabpanel">
+					{#if tab === 'tips'}
+						<ul class="mf-tips">
+							{#each T.guide.tips as tip (tip)}<li>{tip}</li>{/each}
+						</ul>
+					{:else}
+						<ul class="mf-rows">
+							{#each T.guide[tab] as row (row.k + row.t)}
+								<li>
+									<span class="mf-combo">
+										{#each steps(row.k) as group, gi (gi)}
+											{#if gi > 0}<i class="mf-then" aria-label={T.guide.then}>›</i>{/if}
+											{#each group as tok, ti (ti)}
+												{@const c = cap(tok)}
+												{#if ti > 0}<i class="mf-plus">+</i>{/if}<kbd data-k={c.c}>{c.t}</kbd>
+											{/each}
+										{/each}
+									</span>
+									<span class="mf-what"><b>{row.t}</b>{#if row.n}<small>{row.n}</small>{/if}</span>
+								</li>
+							{/each}
+						</ul>
+					{/if}
+				</div>
+				<button type="button" class="mf-btn" bind:this={coverBtn} onclick={closeCover}>{cover === 'first' ? T.guide.go : T.guide.back}</button>
+				{#if cover === 'first'}<p class="mf-later">{T.guide.later}</p>{/if}
+			</div>
 		</div>
 	{/if}
 </div>
@@ -786,42 +866,226 @@
 		right: 50%;
 		transform: translateX(50%);
 	}
+	/* the MOVES button: top right, under their health bar's name */
+	.mf-moves {
+		position: absolute;
+		top: 15.5%;
+		right: 2.6%;
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		min-height: 44px;
+		padding: 0 14px;
+		border-radius: 999px;
+		background: rgba(10, 4, 14, 0.78);
+		border: 1.5px solid #ffd23a;
+		color: #ffd23a;
+		font: 900 13px Bahnschrift, Impact, sans-serif;
+		letter-spacing: 0.08em;
+		box-shadow: 0 0 14px rgba(255, 210, 58, 0.35);
+		cursor: pointer;
+	}
+	.mf-moves:hover,
+	.mf-moves:focus-visible {
+		background: #ffd23a;
+		color: #1a0e04;
+	}
+	.mf-moves svg {
+		width: 18px;
+		height: 15px;
+		fill: currentColor;
+	}
 	.mf-cover {
 		position: absolute;
 		inset: 0;
 		display: flex;
-		flex-direction: column;
 		align-items: center;
 		justify-content: center;
-		gap: 10px;
-		padding: 12px;
-		background: rgba(4, 2, 8, 0.86);
+		padding: 10px;
+		background: rgba(4, 2, 8, 0.84);
 		color: #fff;
-		overflow: auto;
+		z-index: 2;
+	}
+	.mf-guide {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 8px;
+		width: min(640px, 100%);
+		max-height: 100%;
+		padding: 14px 16px;
+		border-radius: 14px;
+		background: linear-gradient(180deg, #1c0f22, #0e0712);
+		border: 1.5px solid rgba(255, 90, 140, 0.55);
+		box-shadow: 0 0 30px rgba(255, 42, 106, 0.25);
+	}
+	.mf-kick {
+		margin: 0;
+		color: #ff7aa4;
+		font: 800 12px Bahnschrift, sans-serif;
+		letter-spacing: 0.12em;
+		text-transform: uppercase;
 	}
 	.mf-cover-t {
 		margin: 0;
-		font: 900 28px Bahnschrift, Impact, sans-serif;
+		font: 900 26px Bahnschrift, Impact, sans-serif;
 		color: #ffd23a;
 		letter-spacing: 0.06em;
+		text-align: center;
 	}
-	.mf-list {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-		gap: 4px 18px;
-		width: min(560px, 100%);
+	.mf-sub {
+		margin: 0;
+		max-width: 52ch;
+		text-align: center;
+		color: #e6dce8;
+		font-size: 13px;
+	}
+	.mf-tabs {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: 4px;
+	}
+	.mf-tab {
+		min-height: 44px;
+		padding: 0 14px;
+		border-radius: 10px;
+		background: rgba(255, 255, 255, 0.06);
+		border: 1px solid rgba(255, 255, 255, 0.18);
+		color: #ddd;
+		font: 800 13px Bahnschrift, sans-serif;
+	}
+	.mf-tab[aria-selected='true'] {
+		background: #ff3a7a;
+		border-color: #ff3a7a;
+		color: #fff;
+	}
+	.mf-panel {
+		width: 100%;
+		min-height: 0;
+		flex: 1 1 auto;
+		overflow: auto;
+		overscroll-behavior: contain;
+	}
+	.mf-rows,
+	.mf-tips {
 		margin: 0;
 		padding: 0;
 		list-style: none;
+		display: grid;
+		gap: 6px;
+	}
+	.mf-rows li {
+		display: grid;
+		grid-template-columns: minmax(118px, auto) 1fr;
+		align-items: center;
+		gap: 4px 12px;
+		padding: 6px 8px;
+		border-radius: 8px;
+		background: rgba(255, 255, 255, 0.04);
+	}
+	.mf-combo {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 3px;
+	}
+	kbd {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-width: 26px;
+		height: 26px;
+		padding: 0 6px;
+		border-radius: 6px;
+		background: #2a2030;
+		border: 1px solid rgba(255, 255, 255, 0.35);
+		border-bottom-width: 3px;
+		color: #fff;
+		font: 800 12px Bahnschrift, sans-serif;
+		white-space: nowrap;
+	}
+	kbd[data-k='p'] {
+		color: #ffd23a;
+		border-color: #ffd23a;
+	}
+	kbd[data-k='k'] {
+		color: #4ac8ff;
+		border-color: #4ac8ff;
+	}
+	kbd[data-k='h'] {
+		color: #ff5a4a;
+		border-color: #ff5a4a;
+	}
+	.mf-plus,
+	.mf-then {
+		font-style: normal;
+		color: #aaa;
+		font-weight: 800;
 		font-size: 12px;
 	}
-	.mf-list li {
-		display: flex;
-		gap: 8px;
+	.mf-then {
+		color: #ff7aa4;
+		font-size: 16px;
+		padding: 0 1px;
 	}
-	.mf-list b {
-		min-width: 64px;
-		color: #ffd23a;
+	.mf-what {
+		display: flex;
+		flex-direction: column;
+		font-size: 13px;
+		line-height: 1.3;
+	}
+	.mf-what b {
+		color: #fff;
+	}
+	.mf-what small {
+		color: #b9aec0;
+		font-size: 12px;
+	}
+	.mf-tips li {
+		padding: 7px 10px 7px 26px;
+		position: relative;
+		border-radius: 8px;
+		background: rgba(255, 255, 255, 0.04);
+		font-size: 13px;
+		line-height: 1.35;
+	}
+	.mf-tips li::before {
+		content: '◆';
+		position: absolute;
+		left: 9px;
+		color: #ff5a8a;
+		font-size: 10px;
+		top: 9px;
+	}
+	.mf-later {
+		margin: 0;
+		color: #a99fb0;
+		font-size: 11px;
+		text-align: center;
+	}
+	@media (max-height: 420px) {
+		.mf-guide {
+			padding: 8px 10px;
+			gap: 5px;
+		}
+		.mf-cover-t {
+			font-size: 18px;
+		}
+		.mf-sub {
+			font-size: 12px;
+		}
+		.mf-rows li {
+			padding: 4px 6px;
+		}
+		.mf-later {
+			display: none;
+		}
+	}
+	@media (max-width: 480px) {
+		.mf-rows li {
+			grid-template-columns: 1fr;
+		}
 	}
 	.mf-btn {
 		min-height: 44px;

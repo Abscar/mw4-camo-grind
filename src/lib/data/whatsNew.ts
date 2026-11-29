@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-brawl-guide',
+		date: '2026-11-29',
+		kind: 'update',
+		title: 'Madness Brawl: how to fight',
+		text: 'A MOVES button at the top right of every brawl lists every move, combo and special with its keys. It shows before your first fight too.',
+		tab: 'madness'
+	},
+	{
 		id: 'kpi-camo-pictures',
 		date: '2026-11-29',
 		kind: 'update',

@@ -258,22 +258,60 @@ export const FIGHT_TEXT = {
 		['J+K', 'Throw'],
 		['▶▶', 'Dash']
 	] as [string, string][],
-	moves: [
-		['J J J', 'Jab, jab, cross (3-hit string)'],
-		['J J K', 'Jab, jab, snap kick'],
-		['K K', 'Front kick into a roundhouse (knocks down)'],
-		['K L', 'Front kick into an axe kick (knocks down)'],
-		['L', 'Haymaker: slow, hits hard'],
-		['▼ + J', 'Low jab (low)'],
-		['▼ + K', 'Sweep (low, knocks down)'],
-		['▼ + L', 'Uppercut: launches them, juggle with J J K'],
-		['J + K', 'Throw: beats a block, ducked by crouching'],
-		['J + L', 'Holk Rage: once, under 30 % health'],
-		['Hold ◀', 'Block high and mid (can’t block mid-attack)'],
-		['◀ + ▼', 'Block low · highs whiff over a crouch'],
-		['▶▶ / ◀◀', 'Dash in / back-dash · ▲ jump, J or K in the air = jump kick'],
-		['Mouse', 'Left click punch, right click kick']
-	] as [string, string][],
+	/**
+	 * The "how to fight" guide (the user, 2026-11-29: "blev inslängd i en ring och fattade ingenting"): a Moves button
+	 * at the top right opens it any time (the fight waits), and it shows by itself before your first brawl.
+	 * Keys are tokens: F forward (towards them) · B back (away) · U jump · D crouch · P punch · K kick · H heavy;
+	 * '+' = at the same time, a space = one after the other.
+	 */
+	guide: {
+		open: 'MOVES',
+		openLabel: 'Show all moves and how to fight (the fight waits)',
+		title: 'HOW TO FIGHT',
+		firstTitle: 'MADNESS BRAWL',
+		firstSub: 'No gun, so it’s fists. One round, 60 seconds: knock them out, or have more health when the clock runs out.',
+		go: 'FIGHT!',
+		back: 'Back to the fight',
+		later: 'Open this again any time with MOVES at the top right.',
+		then: 'then',
+		tabs: { basics: 'Basics', combos: 'Combos', specials: 'Specials', tips: 'How it works' },
+		basics: [
+			{ k: 'F', t: 'Walk towards them', n: '' },
+			{ k: 'B', t: 'Walk away = BLOCK', n: 'Hold it while they attack: stops punches and kicks' },
+			{ k: 'B+D', t: 'Low block', n: 'Stops sweeps and low jabs' },
+			{ k: 'D', t: 'Crouch', n: 'Punches (high) fly over your head' },
+			{ k: 'U', t: 'Jump', n: 'Hold ▶ or ◀ as well to jump in or away' },
+			{ k: 'F F', t: 'Dash in', n: 'Tap twice' },
+			{ k: 'B B', t: 'Back-dash', n: 'Tap twice' },
+			{ k: 'P', t: 'Punch', n: 'Fast, short. High: a crouch dodges it' },
+			{ k: 'K', t: 'Kick', n: 'Longer reach. Mid: beats a crouch' },
+			{ k: 'H', t: 'Heavy punch', n: 'Slow but hurts. Easy to see coming' }
+		],
+		combos: [
+			{ k: 'P P P', t: 'Triple jab', n: 'Jab, jab, cross: 3 hits' },
+			{ k: 'P P K', t: 'Jab, jab, snap kick', n: 'Ends with a mid kick' },
+			{ k: 'K K', t: 'Kick into roundhouse', n: 'Knocks them down' },
+			{ k: 'K H', t: 'Kick into axe kick', n: 'Knocks them down' },
+			{ k: 'D+H P P K', t: 'Launcher juggle', n: 'Uppercut them into the air, keep hitting before they land' },
+			{ k: 'B+D P', t: 'Block, then punish', n: 'After you block a big move they can’t defend for a moment' }
+		],
+		specials: [
+			{ k: 'D+P', t: 'Low jab', n: 'Low: only a low block stops it' },
+			{ k: 'D+K', t: 'Sweep', n: 'Low, knocks them down' },
+			{ k: 'D+H', t: 'Uppercut', n: 'Launches them (also F+H)' },
+			{ k: 'P+K', t: 'Throw', n: 'Up close. Goes through a block, but a crouch dodges it' },
+			{ k: 'P+H', t: 'Holk Rage', n: 'Once, when you’re under 30 % health: a huge hit that can’t be interrupted' },
+			{ k: 'U P', t: 'Jump kick', n: 'P or K in the air' }
+		],
+		tips: [
+			'Once you start an attack it has to finish: you can’t block in the middle of it, only chain the next hit of a combo. Don’t mash.',
+			'Hit them while they wind up an attack = COUNTER (extra damage).',
+			'Punches are high (crouch under them), kicks are mid (block standing), sweeps are low (block low).',
+			'Blocking a lot? They’ll throw you. Crouch to dodge throws.',
+			'Win = they’re out cold in the level (a kill). Lose = you go down and start from the checkpoint.',
+			'Mouse: left click punches, right click kicks. Esc pauses.'
+		]
+	},
 	touch: { left: 'Back / block', right: 'Forward', up: 'Jump', down: 'Crouch', p: 'Punch', k: 'Kick', h: 'Heavy', throw: 'Throw', rage: 'Holk Rage' },
 	/** the HUD line when you're empty-handed */
 	hint: 'Fists only: walk into an enemy to start a Madness Brawl'
