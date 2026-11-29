@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-bar-cards',
+		date: '2026-11-29',
+		kind: 'update',
+		title: 'Madness: a new card for every special',
+		text: 'Every special now gets its own full-bar card: a six-shooter in the dust, burgers, smoke, parachutes, slot reels, a chopper. New lines too.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-arcade-specials',
 		date: '2026-11-29',
 		kind: 'new',

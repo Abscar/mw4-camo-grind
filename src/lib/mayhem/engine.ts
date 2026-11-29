@@ -862,6 +862,8 @@ export class Mayhem {
 	#specialWait = 0;
 	/** seconds into the MADNESS BAR FULL title card (-1 = none) */
 	madnessCard = -1;
+	/** how many times the bar has filled this level: the title card rotates its lines with it (madnessCard.ts) */
+	madnessFills = 0;
 	/** the squad airdrop: your squad mates in the level (their look: `tag` = a seat 0–2), seconds left, still under a chute */
 	mates: Fighter[] = [];
 	mateT = 0;
@@ -3626,6 +3628,7 @@ export class Mayhem {
 		this.shake = Math.max(this.shake, 6);
 		this.#specialWait = SPECIAL_DELAY;
 		this.madnessCard = 0;
+		this.madnessFills++;
 		// picked now so the title card can show it (a forced one stays)
 		if (!this.nextSpecial) this.nextSpecial = this.#pickSpecial();
 	}

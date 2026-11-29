@@ -20,7 +20,8 @@
  * The camera (engine `cam`, VW × VH) is zoomed in and follows the player. The player's head + gun and the guns
  * on the floor are SVG on top (MayhemPage); every character is painted by painter.ts.
  */
-import { drawArrivingCar, drawCarRun, drawMadnessCard, drawMunchHud } from './carRunArt.ts';
+import { drawArrivingCar, drawCarRun, drawMunchHud } from './carRunArt.ts';
+import { drawMadnessCard } from './madnessCardArt.ts';
 import { drawShowdownScreen, drawShowdownWorld } from './showdownArt.ts';
 import { drawDrift } from './driftArt.ts';
 import { drawBag, drawHomeBack, drawHomeHud, drawHomeProps, homeBlock, homeTable } from './homeArt.ts';
@@ -2562,5 +2563,5 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	drawShowdownScreen(c, g, VW, VH);
 	if (g.home) drawHomeHud(c, g, VW);
 	if (g.munchT > 0) drawMunchHud(c, g.munchT, g.munchAte, VW, VH, g.t);
-	if (g.madnessCard >= 0) drawMadnessCard(c, g.madnessCard, VW, VH, SPECIAL_DELAY, v.shake !== false, g.nextSpecial === 'showdown' || g.nextSpecial === 'drift' || g.nextSpecial === 'munchies' ? g.nextSpecial : 'car');
+	if (g.madnessCard >= 0) drawMadnessCard(c, g.madnessCard, VW, VH, SPECIAL_DELAY, v.shake !== false, g.nextSpecial, g.madnessFills - 1);
 }
