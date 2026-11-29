@@ -17,7 +17,7 @@
 	import type { IconCamo } from '#lib/data/camos.ts';
 	import { mayhemText as M } from '#lib/i18n/mayhem.ts';
 	import { t } from '#lib/i18n/en.ts';
-	import { H, MADNESS_MAX, Mayhem, NO_INPUT, VH, VW, W, type GameEvent, type Input } from '#lib/mayhem/engine.ts';
+	import { BOOST_T, H, MADNESS_MAX, Mayhem, NO_INPUT, VH, VW, W, type GameEvent, type Input } from '#lib/mayhem/engine.ts';
 	import { gunOf, OUT_WEAPONS, STARTER } from '#lib/mayhem/guns.ts';
 	import { perkOf } from '#lib/mayhem/perks.ts';
 	import { ALL_LEVELS, BONUS, CHAPTERS, chapterOf, LEVEL_BY_ID, LEVELS, levelOpen, pointsOf, secretOf, type Level, type LevelRecord } from '#lib/mayhem/levels.ts';
@@ -307,6 +307,8 @@
 		winded: false,
 		stamFlash: false,
 		madness: 0,
+		boost: 0,
+		driving: false,
 		kills: 0,
 		total: 0,
 		keys: '',
@@ -552,8 +554,12 @@
 		if (!game || !ctx || !canvas) return;
 		const g = game;
 		if (reduce || !settings.shake) g.shake = 0;
-		render(ctx, g, { op, scale: (cssW * dpr) / VW, pw: canvas.width, ph: canvas.height, gun: g.player.held ? gunPic(g.player.held.id) : null, grabKey: touchy ? 'PICK' : keyLabel(settings.keys.pick[0] || settings.keys.pick[1]), throwKey: touchy ? 'THROW' : keyLabel(settings.keys.throw[0] || settings.keys.throw[1]), gadgetKey: touchy ? 'GADGET' : keyLabel(settings.keys.gadget[0] || settings.keys.gadget[1]) });
-		if (layerEl) layerEl.style.transform = `scale(${layerScale}) translate(${-g.cam.x}px, ${-g.cam.y}px)`;
+		render(ctx, g, { op, scale: (cssW * dpr) / VW, pw: canvas.width, ph: canvas.height, gun: g.player.held ? gunPic(g.player.held.id) : null, grabKey: touchy ? 'PICK' : keyLabel(settings.keys.pick[0] || settings.keys.pick[1]), throwKey: touchy ? 'THROW' : keyLabel(settings.keys.throw[0] || settings.keys.throw[1]), gadgetKey: touchy ? 'GADGET' : keyLabel(settings.keys.gadget[0] || settings.keys.gadget[1]), shake: !(reduce || !settings.shake) });
+		if (layerEl) {
+			layerEl.style.transform = `scale(${layerScale}) translate(${-g.cam.x}px, ${-g.cam.y}px)`;
+			// the car run fills the screen: no guns on the floor over the road
+			layerEl.style.visibility = g.special?.run ? 'hidden' : '';
+		}
 		const p = g.player;
 
 		// guns on the floor
@@ -592,6 +598,8 @@
 			winded: g.winded,
 			stamFlash: g.staminaFlash > 0,
 			madness: Math.round(g.madness),
+			boost: Math.ceil(g.boostT),
+			driving: !!g.special?.run,
 			kills: g.stats.kills,
 			total: g.totalEnemies,
 			keys: [...g.have].sort().join(','),
@@ -600,7 +608,7 @@
 			cash: wallet,
 			cp: g.checkpoint,
 			dead: p.hp <= 0,
-			hint: settings.hints && g.time < (g.level.id === LEVELS[0].id ? 12 : 8) ? (g.level.id === LEVELS[0].id ? `${g.level.hint} ${M.hud.stealthTip}` : g.level.hint) : ''
+			hint: !g.special?.run && settings.hints && g.time < (g.level.id === LEVELS[0].id ? 12 : 8) ? (g.level.id === LEVELS[0].id ? `${g.level.hint} ${M.hud.stealthTip}` : g.level.hint) : ''
 		};
 		for (const k of Object.keys(next) as (keyof typeof next)[]) if (h[k] !== next[k]) (h as Record<string, unknown>)[k] = next[k];
 	}
@@ -932,7 +940,7 @@
 			{/if}
 			{#if screen === 'play'}
 				<!-- HUD -->
-				<div class="mh-hud" aria-hidden="true">
+				<div class="mh-hud" class:driving={hud.driving} aria-hidden="true">
 					<div class="mh-hud-l">
 						<span class="mh-wave-sm font-head">{noOf(level)}. {level.name}</span>
 						<div class="mh-hp" data-tone={hpTone}><i style:width="{(hud.hp / hud.maxHp) * 100}%"></i><span class="num">{hud.hp} HP</span></div>
@@ -945,6 +953,9 @@
 						<div class="mh-mad" class:full={hud.madness >= MADNESS_MAX} data-pct={hud.madness}>
 							<i style:width="{(hud.madness / MADNESS_MAX) * 100}%"></i><span>{hud.madness >= MADNESS_MAX ? M.hud.madnessFull : M.hud.madness}</span>
 						</div>
+						{#if hud.boost > 0}
+							<div class="mh-boost"><i style:width="{(hud.boost / BOOST_T) * 100}%"></i><span>{M.hud.boost(hud.boost)}</span></div>
+						{/if}
 						<div class="mh-inv">
 							{#each hud.keys ? hud.keys.split(',') : [] as k (k)}<span class="mh-key" style:background={KEY_COL[k]} title="{k} key"></span>{/each}
 							<span class="mh-knives num" title={M.hud.knives} aria-label="{M.hud.knives}: {hud.knives}">🔪 {hud.knives}</span>{#if skillSet.has('frag')}<span class="mh-nades num">💣 {hud.nades}</span>{/if}<span class="mh-cash num" title={M.cash.label}>{M.cash.amount(hud.cash)}</span>
@@ -1724,6 +1735,37 @@
 		.mh-mad.full {
 			box-shadow: 0 0 10px #ff3fbf;
 		}
+	}
+	.mh-hud.driving {
+		visibility: hidden;
+	}
+	.mh-boost {
+		position: relative;
+		height: 13px;
+		border-radius: 4px;
+		background: rgba(0, 0, 0, 0.55);
+		border: 1px solid #ffb04a;
+		overflow: hidden;
+		box-shadow: 0 0 8px rgba(255, 110, 20, 0.6);
+	}
+	.mh-boost i {
+		position: absolute;
+		inset: 0 auto 0 0;
+		background: linear-gradient(90deg, #c41a0a, #ff6a14 55%, #ffd23a);
+		transition: width 0.3s linear;
+	}
+	.mh-boost span {
+		position: relative;
+		display: block;
+		padding-left: 6px;
+		font-size: 9.5px;
+		font-weight: 800;
+		line-height: 11px;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: #fff;
+		white-space: nowrap;
+		text-shadow: 0 1px 1px #000;
 	}
 	.mh-wave-sm {
 		display: none;

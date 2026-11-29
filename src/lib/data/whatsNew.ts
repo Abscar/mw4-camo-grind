@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-car',
+		date: '2026-11-29',
+		kind: 'new',
+		title: 'Madness: a full bar = a car chase',
+		text: 'A full Madness bar brings a car: drive a road dash seen from behind. Reach the finish without crashing for super speed + fire bullets.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-strut',
 		date: '2026-11-29',
 		kind: 'update',

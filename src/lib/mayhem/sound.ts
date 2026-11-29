@@ -481,6 +481,28 @@ export class MayhemSound {
 				this.#tone(210, 840, 0.7, 0.16, 'square', 0.05);
 				this.#burst(3000, 0.7, 0.4, 0.25, 'highpass');
 				break;
+			case 'special':
+				// a car horn: two honks
+				this.#tone(392, 392, 0.18, 0.18, 'square');
+				this.#tone(392, 392, 0.3, 0.18, 'square', 0.24);
+				this.#tone(494, 494, 0.3, 0.12, 'square', 0.24);
+				break;
+			case 'car':
+				if (e.e === 'start') {
+					// the engine revs up
+					this.#tone(60, 220, 0.9, 0.22, 'sawtooth');
+					this.#tone(90, 330, 0.9, 0.1, 'square', 0.05);
+				} else if (e.e === 'crash') {
+					this.#burst(180, 0.4, 1, 0.8, 'lowpass');
+					this.#burst(2600, 0.6, 0.5, 0.35, 'highpass');
+					this.#tone(120, 30, 0.7, 0.4, 'sawtooth');
+				} else if (e.e === 'win') {
+					this.#tone(523, 523, 0.14, 0.2, 'square');
+					this.#tone(659, 659, 0.14, 0.2, 'square', 0.14);
+					this.#tone(784, 784, 0.14, 0.2, 'square', 0.28);
+					this.#tone(1047, 1047, 0.4, 0.22, 'square', 0.42);
+				} else if (this.#ok('carpass', 0.15)) this.#burst(900, 0.7, 0.22, 0.18, 'bandpass', 300);
+				break;
 			case 'winded':
 				// out of breath: a short low puff
 				this.#burst(700, 0.8, 0.3, 0.1, 'bandpass', 400);

@@ -32,6 +32,7 @@ import { makeRag, pushRag, ragCenter, ragHit, stepRag, type Rag } from './ragdol
 import type { SkillId } from './skills.ts';
 import { BOLT_DMG, BOLT_JUMPS, BOLT_R, BOUNCES, BURGER_DMG, BURGER_EVERY, BURGER_HEAL, BURGER_KEEP, BURGERS, BURN_DPS, BURN_SPREAD, BURN_T, CANNON_KICK, DICE_EVERY, DICE_FACES, FIREWORK_COLOURS, FIREWORK_FAN, FIREWORK_N, FIREWORK_T, FIVE_EVERY, FIVE_FAN, PERK_CALL, SPIN_DOWN, SPIN_UP, fanAngles, perkOf, spinRate, zigzag, type PerkId } from './perks.ts';
 import { Gadgets, type GadgetId, type GadgetSound } from './gadgets.ts';
+import { CarRun } from './carRun.ts';
 
 export { FLOOR, CEIL };
 /** the background tile width (render.ts repeats the arena picture every W) */
@@ -90,6 +91,30 @@ export const STAMINA_MAX = 100;
  */
 export const MADNESS_MAX = 100;
 export const MADNESS_GAIN = { kill: 10, head: 5, silent: 8, jugg: 15, combo: 1, comboMax: 5 } as const;
+/**
+ * What a full Madness bar sets off (the user: "ofrivilliga random saker som händer när Madness-baren är full"): a
+ * moment after it fills, one of these is picked at random and just happens. So far only the car run (carRun.ts): a
+ * car drives in, you're in it, the game turns into a behind-the-car road dash; finish it without crashing = super
+ * speed + fire bullets for BOOST_T seconds. Either way the bar empties.
+ */
+export type SpecialKind = 'car';
+export const SPECIALS: readonly SpecialKind[] = ['car'];
+/** seconds between the bar filling and the special starting */
+export const SPECIAL_DELAY = 1.1;
+/** the car's drive in from the edge of the screen */
+export const CAR_ARRIVE = 1.7;
+/** the reward: super speed + fire bullets */
+export const BOOST_T = 15;
+export const BOOST_SPEED = 1.6;
+export const BOOST_DMG = 1.5;
+export interface Special {
+	kind: SpecialKind;
+	phase: 'arrive' | 'drive';
+	t: number;
+	/** the arriving car's x (world) */
+	carX: number;
+	run: CarRun | null;
+}
 
 export const STAM = { sprint: 20, slide: 20, dive: 30, regen: 32, wait: 0.7, winded: 30 } as const;
 const DIVE_VX = 560;
@@ -437,6 +462,8 @@ export type GameEvent =
 	| { t: 'winded' }
 	| { t: 'gadget'; k: GadgetSound }
 	| { t: 'madness' }
+	| { t: 'special'; k: SpecialKind }
+	| { t: 'car'; e: 'start' | 'crash' | 'win' | 'pass' }
 	| { t: 'slam'; big: boolean }
 	| { t: 'jump'; n: number }
 	| { t: 'wall' }
@@ -574,6 +601,16 @@ export class Mayhem {
 	madness = 0;
 	get madnessFull() {
 		return this.madness >= MADNESS_MAX;
+	}
+	/** a Madness special going on (the world stands still meanwhile) */
+	special: Special | null = null;
+	#specialWait = 0;
+	/** seconds of super speed + fire bullets left (the car run's reward) */
+	boostT = 0;
+	/** the player sits in the car (not drawn) */
+	get inCar() {
+		const s = this.special;
+		return !!s && (s.phase === 'drive' || s.t >= CAR_ARRIVE * 0.92);
 	}
 	/** the label for the next kill's popup (TAKEDOWN …), set right before the killing blow */
 	#label = '';
@@ -890,6 +927,22 @@ export class Mayhem {
 			this.#camera(dt, inp);
 			return;
 		}
+		if (this.special) {
+			this.#specialStep(dt, inp);
+			return;
+		}
+		if (this.#specialWait > 0) {
+			this.#specialWait -= dt;
+			if (this.#specialWait <= 0 && this.madnessFull && this.player.hp > 0 && !this.complete) this.#startSpecial();
+			if (this.special) return;
+		}
+		if (this.boostT > 0) {
+			this.boostT = Math.max(0, this.boostT - dt);
+			const p = this.player;
+			if (p.hp > 0 && Math.abs(p.vx) > 120 && this.r() < 0.7)
+				this.parts.push({ x: p.x - Math.sign(p.vx) * 8, y: p.y - 6 - this.r() * 30, vx: -p.vx * 0.15, vy: -40 - this.r() * 50, life: 0.4, max: 0.4, kind: 'flame', r: 2.5 + this.r() * 3 });
+			if (this.boostT === 0) this.popups.push({ x: p.x, y: p.y - 120, text: 'BOOST OVER', t: 0, tone: 'info' });
+		}
 		if (this.player.hp > 0 && !this.complete) this.time += dt;
 
 		// Holk Time: the world slows, you a bit less
@@ -953,6 +1006,8 @@ export class Mayhem {
 		this.heat = 0;
 		this.holk = Math.max(this.holk, 40);
 		this.madness = Math.floor(this.madness / 2);
+		this.#specialWait = 0;
+		this.boostT = 0;
 		this.stamina = STAMINA_MAX;
 		this.winded = false;
 		this.kit.reset();
@@ -998,7 +1053,7 @@ export class Mayhem {
 		p.aim = Math.atan2(inp.aimY - s.y, inp.aimX - s.x);
 		p.facing = inp.aimX < p.x ? -1 : 1;
 		const g = p.held ? this.statsOf(p.held) : null;
-		const speed = RUN * (g?.weight ?? 1.05) * (this.carry ? CARRY_SPEED : 1);
+		const speed = RUN * (g?.weight ?? 1.05) * (this.carry ? CARRY_SPEED : 1) * (this.boostT > 0 ? BOOST_SPEED : 1);
 		const want = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
 		this.#held = inp.jump;
 		this.#want = want;
@@ -1594,6 +1649,11 @@ export class Mayhem {
 			const sp = base * (g.pellets > 1 ? 0.85 + this.r() * 0.3 : 1);
 			const b: Bullet = { x: m.x, y: m.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, dmg: g.dmg * dmgMult, mine: f.player, life: g.reach / base, pierce: g.pierce, hit: [], kind, from: f.uid };
 			if (perk === 'bounce') b.bounce = BOUNCES;
+			// the car run's reward: fire bullets (they set enemies alight, like the .50 GS)
+			if (f.player && this.boostT > 0 && kind === 'bullet' && !perk) {
+				b.perk = 'fire';
+				b.dmg *= BOOST_DMG;
+			}
 			if (perk === 'bolt' || perk === 'fire' || perk === 'cannon' || perk === 'bounce') b.perk = perk;
 			if (perk === 'fireworks' && kind === 'rocket') {
 				b.perk = 'fireworks';
@@ -2414,7 +2474,72 @@ export class Mayhem {
 			this.events.push({ t: 'madness' });
 			this.popups.push({ x: 0, y: 0, text: 'MADNESS FULL!', t: 0, tone: 'madness', screen: true });
 			this.shake = Math.max(this.shake, 6);
+			this.#specialWait = SPECIAL_DELAY;
 		}
+	}
+
+	/** the full bar sets off a random special */
+	#startSpecial() {
+		const kind = SPECIALS[Math.floor(this.r() * SPECIALS.length)];
+		const p = this.player;
+		if (this.carry) this.#dropBody(false);
+		this.holkOn = false;
+		Object.assign(p, { vx: 0, sprint: false, slideT: 0, dashT: 0, stance: 'stand' as const });
+		this.special = { kind, phase: 'arrive', t: 0, carX: Math.min(p.x - 60, this.cam.x - 90), run: null };
+		this.events.push({ t: 'special', k: kind });
+		this.popups.push({ x: 0, y: 0, text: 'GET IN!', t: 0, tone: 'madness', screen: true });
+	}
+
+	#specialStep(dt: number, inp: Input) {
+		const s = this.special!;
+		const p = this.player;
+		s.t += dt;
+		if (s.phase === 'arrive') {
+			// the car drives in to you (only you and the car move); then you're in and the road takes over
+			p.vx = 0;
+			p.safeT = Math.max(p.safeT, 0.5);
+			this.#physics(p, dt);
+			const k = Math.min(1, s.t / CAR_ARRIVE);
+			const from = Math.min(p.x - 60, this.cam.x - 90);
+			s.carX = from + (p.x - from) * (1 - (1 - k) ** 3);
+			if (this.r() < 0.6) this.parts.push({ x: s.carX - 40, y: p.y - 6, vx: -60 - this.r() * 60, vy: -20 - this.r() * 30, life: 0.5, max: 0.5, kind: 'smoke', r: 3 + this.r() * 3 });
+			for (let i = this.parts.length - 1; i >= 0; i--) {
+				const q = this.parts[i];
+				q.x += q.vx * dt;
+				q.y += q.vy * dt;
+				q.life -= dt;
+				if (q.life <= 0) this.parts.splice(i, 1);
+			}
+			for (const u of this.popups) u.t += dt;
+			this.popups = this.popups.filter((u) => u.t < 2.2);
+			this.shake = Math.max(0, this.shake - dt * 40);
+			if (s.t >= CAR_ARRIVE) {
+				s.phase = 'drive';
+				s.t = 0;
+				s.run = new CarRun(Math.floor(this.r() * 2 ** 31));
+				this.events.push({ t: 'car', e: 'start' });
+			}
+			return;
+		}
+		const run = s.run!;
+		run.step(dt, inp.left, inp.right);
+		for (const e of run.events) {
+			if (e.t === 'cash') {
+				this.cash += e.n;
+				this.events.push({ t: 'cash', n: e.n });
+			} else if (e.t === 'crash') this.events.push({ t: 'car', e: 'crash' });
+			else if (e.t === 'finish') this.events.push({ t: 'car', e: 'win' });
+			else this.events.push({ t: 'car', e: 'pass' });
+		}
+		if (!run.ended) return;
+		// back in the level where you were
+		this.special = null;
+		this.madness = 0;
+		p.safeT = Math.max(p.safeT, 1.5);
+		if (run.won) {
+			this.boostT = BOOST_T;
+			this.popups.push({ x: 0, y: 0, text: 'SUPER SPEED + FIRE BULLETS!', t: 0, tone: 'madness', screen: true });
+		} else this.popups.push({ x: 0, y: 0, text: 'CRASHED!', t: 0, tone: 'alert', screen: true });
 	}
 
 	/** a killed enemy spills cash: 1–3 bundles (5 from a juggernaut), more for headshots and takedowns / knife kills */
@@ -2807,7 +2932,7 @@ export class Mayhem {
 		for (const u of this.popups) u.t += pdt;
 		for (const bo of this.bolts) bo.life -= pdt;
 		if (this.bolts.length) this.bolts = this.bolts.filter((bo) => bo.life > 0);
-		this.popups = this.popups.filter((u) => u.t < (u.tone === 'wave' ? 2.2 : 1.3));
+		this.popups = this.popups.filter((u) => u.t < (u.tone === 'wave' || u.tone === 'madness' ? 2.2 : 1.3));
 		this.shake = Math.max(0, this.shake - pdt * 40);
 	}
 }

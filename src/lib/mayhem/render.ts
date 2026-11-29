@@ -17,7 +17,8 @@
  * The camera (engine `cam`, VW × VH) is zoomed in and follows the player. The player's head + gun and the guns
  * on the floor are SVG on top (MayhemPage); every character is painted by painter.ts.
  */
-import { bodyOf, CEIL, FLOOR, H, PAD_W, SPIKE_H, VH, VW, W, type Arena, type Corpse, type Fighter, type Mayhem, type Platform } from './engine.ts';
+import { drawArrivingCar, drawCarRun } from './carRunArt.ts';
+import { bodyOf, CAR_ARRIVE, CEIL, FLOOR, H, PAD_W, SPIKE_H, VH, VW, W, type Arena, type Corpse, type Fighter, type Mayhem, type Platform } from './engine.ts';
 import { gunOf, type GunKind } from './guns.ts';
 import { perkOf } from './perks.ts';
 import { danceAround, drawClouds, drawCrate, drawFieldsBack, drawGadgetHud, drawGadgetsFront } from './gadgetArt.ts';
@@ -1021,9 +1022,16 @@ export interface View {
 	throwKey?: string;
 	/** the gadget key's label for the gadget readout (T, or GADGET on touch) */
 	gadgetKey?: string;
+	/** false = no screen shake (Settings / reduced motion) */
+	shake?: boolean;
 }
 
 export function render(c: Ctx, g: Mayhem, v: View) {
+	// a Madness special: the car run fills the screen
+	if (g.special?.run) {
+		drawCarRun(c, g.special.run, v.pw, v.ph, v.shake !== false);
+		return;
+	}
 	const s = v.scale;
 	const sx = g.shake ? (Math.random() - 0.5) * g.shake : 0;
 	const sy = g.shake ? (Math.random() - 0.5) * g.shake : 0;
@@ -1125,7 +1133,8 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	drawFieldsBack(c, g.kit, g.t);
 	for (const e of g.enemies) danceAround(c, e, g.t, () => drawEnemy(c, e, g.t));
 	for (const e of g.enemies) if (e.burn && inView(e.x - 30, e.x + 30)) onFire(c, e, g.t);
-	if (g.player.hp > 0) drawPlayer(c, g.player, v.op, g.t, v.gun ?? null);
+	if (g.special) drawArrivingCar(c, g.special.carX, g.player.y, g.special.t, g.special.t < CAR_ARRIVE);
+	if (g.player.hp > 0 && !g.inCar) drawPlayer(c, g.player, v.op, g.t, v.gun ?? null);
 	// a secret gun lying on the floor twinkles now and then
 	for (const k of g.pickups) if (k.gun && perkOf(k.gun.id) && inView(k.x - 20, k.x + 20)) twinkle(c, k.x + 10, k.y - 14, g.t + k.uid * 0.37);
 	// the PPSh-41 glows as it spins up; the Mosin's golden round glints in the chamber
