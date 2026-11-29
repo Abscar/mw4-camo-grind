@@ -187,7 +187,18 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 	sky.addColorStop(1, '#ff6a2a');
 	c.fillStyle = sky;
 	c.fillRect(0, 0, pw, hor + oy + 1);
-	// moon
+	// stars (twinkle a little)
+	for (let i = 0; i < 40; i++) {
+		const x = ((i * 0.6180339) % 1) * pw, y = ((i * 0.381966 * 7) % 1) * hor * 0.75;
+		c.fillStyle = `rgba(255,255,255,${0.35 + 0.35 * Math.sin(run.t * 3 + i)})`;
+		c.fillRect(x, y, 1.2 * u, 1.2 * u);
+	}
+	// moon with a glow
+	const mg = c.createRadialGradient(pw * 0.8, hor * 0.32, 0, pw * 0.8, hor * 0.32, 40 * u);
+	mg.addColorStop(0, 'rgba(255,240,210,0.35)');
+	mg.addColorStop(1, 'rgba(255,240,210,0)');
+	c.fillStyle = mg;
+	c.fillRect(pw * 0.8 - 40 * u, hor * 0.32 - 40 * u, 80 * u, 80 * u);
 	c.fillStyle = 'rgba(255,240,210,0.9)';
 	c.beginPath();
 	c.arc(pw * 0.8, hor * 0.32, 14 * u, 0, Math.PI * 2);
@@ -266,6 +277,12 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 		const z = k.z - run.dist;
 		if (!k.taken && z > Z_NEAR * 0.8 && z < Z_FAR) things.push({ z, draw: () => cashStack(c, sx(k.lane, z), sy(z), LW * (P / z), run.t) });
 	}
+	const lampStep = 26;
+	for (let z0 = Math.ceil(run.dist / lampStep) * lampStep; z0 < run.dist + Z_FAR; z0 += lampStep) {
+		const z = z0 - run.dist;
+		if (z < Z_NEAR * 0.8) continue;
+		for (const side of [-1, 1]) things.push({ z, draw: () => lamp(c, sx(side * 2.05, z), sy(z), LW * (P / z), side) });
+	}
 	things.sort((a, b) => b.z - a.z);
 	for (const t of things) t.draw();
 
@@ -289,6 +306,11 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 		}
 	}
 
+	const vg = c.createRadialGradient(pw / 2, ph * 0.55, ph * 0.35, pw / 2, ph * 0.55, Math.hypot(pw, ph) * 0.6);
+	vg.addColorStop(0, 'rgba(0,0,0,0)');
+	vg.addColorStop(1, 'rgba(10,0,20,0.55)');
+	c.fillStyle = vg;
+	c.fillRect(0, 0, pw, ph);
 	// HUD: progress strip with a flag, speed, the call-outs
 	const bw = Math.min(pw * 0.42, 260 * u), bx = (pw - bw) / 2, by = 10 * u;
 	c.fillStyle = 'rgba(0,0,0,0.55)';
@@ -387,6 +409,38 @@ function blocker(c: Ctx, b: Blocker, x: number, y: number, lane: number) {
 		c.arc(0, -h - w * 0.04, w * 0.04, 0, Math.PI * 2);
 		c.fill();
 	}
+	c.restore();
+}
+
+/** a street lamp at the road's edge: pole, arm over the road, a warm light and a pool on the asphalt */
+function lamp(c: Ctx, x: number, y: number, lane: number, side: number) {
+	const h = lane * 1.5;
+	c.save();
+	c.globalCompositeOperation = 'lighter';
+	const pool = c.createRadialGradient(x - side * lane * 0.4, y, 0, x - side * lane * 0.4, y, lane * 0.9);
+	pool.addColorStop(0, 'rgba(255,200,120,0.22)');
+	pool.addColorStop(1, 'rgba(255,200,120,0)');
+	c.fillStyle = pool;
+	c.beginPath();
+	c.ellipse(x - side * lane * 0.4, y, lane * 0.9, lane * 0.25, 0, 0, Math.PI * 2);
+	c.fill();
+	c.restore();
+	c.strokeStyle = '#1a1424';
+	c.lineWidth = Math.max(1, lane * 0.05);
+	c.beginPath();
+	c.moveTo(x, y);
+	c.lineTo(x, y - h);
+	c.lineTo(x - side * lane * 0.35, y - h);
+	c.stroke();
+	c.save();
+	c.globalCompositeOperation = 'lighter';
+	const g = c.createRadialGradient(x - side * lane * 0.35, y - h, 0, x - side * lane * 0.35, y - h, lane * 0.35);
+	g.addColorStop(0, 'rgba(255,230,170,0.95)');
+	g.addColorStop(1, 'rgba(255,180,90,0)');
+	c.fillStyle = g;
+	c.beginPath();
+	c.arc(x - side * lane * 0.35, y - h, lane * 0.35, 0, Math.PI * 2);
+	c.fill();
 	c.restore();
 }
 

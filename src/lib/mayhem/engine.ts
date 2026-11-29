@@ -46,6 +46,7 @@ import { BreachRoom, LootRush } from './breach.ts';
 import { withRooms, type PlacedRoom } from './rooms.ts';
 import { SmokeOff } from './smokeOff.ts';
 import { makeMini, type AnyMini, type MiniKind, type Prize } from './madMinis.ts';
+import { ARC_KINDS, makeArc, type ArcGame, type ArcKind } from './madArcade.ts';
 import type { LabSettings } from './simLab.ts';
 
 export { FLOOR, CEIL };
@@ -121,8 +122,23 @@ export const MADNESS_COOLDOWN = 45;
  * smoke-off, the squad airdrop and the minigames (madMinis.ts). One is picked at random when the bar fills (the Showdown
  * only with somebody on screen); `nextSpecial` set beforehand forces one (tests, check scripts).
  */
-export type SpecialKind = 'car' | 'showdown' | 'drift' | 'breach' | 'smoke' | 'squad' | 'munchies' | MiniKind;
-export const SPECIALS: readonly SpecialKind[] = ['car', 'showdown', 'drift', 'breach', 'smoke', 'squad', 'munchies', 'drive', 'slot', 'roll'];
+export type SpecialKind = 'car' | 'showdown' | 'drift' | 'breach' | 'smoke' | 'squad' | 'munchies' | MiniKind | ArcKind;
+export const SPECIALS: readonly SpecialKind[] = ['car', 'showdown', 'drift', 'breach', 'smoke', 'squad', 'munchies', 'drive', 'slot', 'roll', ...ARC_KINDS];
+/**
+ * The five arcade specials (madArcade.ts, 2026-11-29, "kom på 5 andra idéer … Bygg alla 5"), each with its own
+ * reward: heli = full health + grenades, burger = cash + god mode, duel = the nearest drop dead and the rest are
+ * stunned, trip = full Holk + the world in slow motion, hack = enemies near you fight for you.
+ */
+const ARCS: readonly SpecialKind[] = ARC_KINDS;
+export const GOD_T = 6;
+export const BURGER_CASH = 150;
+export const SLOWMO_T = 10;
+export const SLOWMO = 0.4;
+export const HACK_T = 15;
+export const HACK_R = 700;
+export const HELI_NADES = 3;
+export const DUEL_KILLS = 3;
+export const DUEL_SCARE_R = 600;
 const MINIS: readonly SpecialKind[] = ['drive', 'slot', 'roll'];
 /**
  * Munchies (2026-11-29, from the user's list of ideas): the world keeps going, burgers rain from the top of the screen
@@ -190,7 +206,7 @@ export const BOOST_SPEED = 1.6;
 export const BOOST_DMG = 1.5;
 export interface Special {
 	kind: SpecialKind;
-	phase: 'arrive' | 'drive' | 'aim' | 'fire' | 'breach' | 'back' | 'loot' | 'smoke' | 'mini';
+	phase: 'arrive' | 'drive' | 'aim' | 'fire' | 'breach' | 'back' | 'loot' | 'smoke' | 'mini' | 'arc';
 	/** the Showdown: who's targeted and how hard each shot will hit, shots fired, the next shot's timer, tracer lines, fire released once */
 	targets?: { uid: number; lock: number }[];
 	fired?: number;
@@ -207,6 +223,8 @@ export interface Special {
 	loot?: LootRush | null;
 	smoke?: SmokeOff | null;
 	mini?: AnyMini | null;
+	/** one of the five arcade specials (madArcade.ts) */
+	arc?: ArcGame | null;
 	/** which way the breach door is from you */
 	face?: 1 | -1;
 }
@@ -389,6 +407,8 @@ export interface Fighter {
 	allyT?: number;
 	/** Holk Haze: the other enemy this one is confused into fighting (uid) */
 	foe?: number;
+	/** hacked (the hack special's reward): seconds left fighting on your side */
+	hacked?: number;
 	/** set alight by the .50 GS: seconds left (they run around in a panic) */
 	burn?: number;
 	/** gadgets (gadgets.ts): dancing to a Disco Bomb, baked in a Holk Cloud, sucked into a Black Hole (seconds left) */
@@ -677,6 +697,7 @@ export type GameEvent =
 	| { t: 'portal'; soft?: boolean }
 	| { t: 'smoke'; e: 'start' | 'inhale' | 'puff' | 'big' | 'cough' | 'win' | 'lose' }
 	| { t: 'mini'; k: MiniKind; e: string }
+	| { t: 'arc'; k: ArcKind; e: 'shot' | 'hit' | 'good' | 'bad' | 'flap' | 'draw' | 'win' | 'lose' }
 	| { t: 'squad'; e: 'drop' | 'shot' | 'out' }
 	| { t: 'brawl' }
 	| { t: 'slam'; big: boolean }
@@ -859,6 +880,19 @@ export class Mayhem {
 	#munchGun: Held | null | undefined = undefined;
 	/** seconds of super speed + fire bullets left (the car run's reward) */
 	boostT = 0;
+	/** the arcade specials' rewards: nothing hurts you (burger), the world in slow motion (trip), enemies on your side (hack) */
+	godT = 0;
+	slowmoT = 0;
+	hackT = 0;
+	/** the reward timers running now, for the HUD */
+	get buffs() {
+		const out: { id: 'boost' | 'god' | 'slowmo' | 'hack'; left: number; max: number }[] = [];
+		if (this.boostT > 0) out.push({ id: 'boost', left: this.boostT, max: Math.max(BOOST_T, this.boostT) });
+		if (this.godT > 0) out.push({ id: 'god', left: this.godT, max: GOD_T });
+		if (this.slowmoT > 0) out.push({ id: 'slowmo', left: this.slowmoT, max: SLOWMO_T });
+		if (this.hackT > 0) out.push({ id: 'hack', left: this.hackT, max: HACK_T });
+		return out;
+	}
 	/** the player sits in the car (not drawn) */
 	get inCar() {
 		const s = this.special;
@@ -867,7 +901,7 @@ export class Mayhem {
 	/** a special that fills the whole screen (car run, first-person breach, loot rush): no HUD, no level */
 	get takeover() {
 		const s = this.special;
-		return !!s && !!(s.run || s.drift || s.room || s.loot || s.smoke || s.mini);
+		return !!s && !!(s.run || s.drift || s.room || s.loot || s.smoke || s.mini || s.arc);
 	}
 	/** the rooms behind the gates (rooms.ts); the level's own width / top (the rooms lie beyond it) */
 	rooms: RoomState[] = [];
@@ -1544,6 +1578,12 @@ export class Mayhem {
 				this.parts.push({ x: p.x - Math.sign(p.vx) * 8, y: p.y - 6 - this.r() * 30, vx: -p.vx * 0.15, vy: -40 - this.r() * 50, life: 0.4, max: 0.4, kind: 'flame', r: 2.5 + this.r() * 3 });
 			if (this.boostT === 0) this.popups.push({ x: p.x, y: p.y - 120, text: 'BOOST OVER', t: 0, tone: 'info' });
 		}
+		if (this.godT > 0) {
+			this.godT = Math.max(0, this.godT - dt);
+			this.player.safeT = Math.max(this.player.safeT, this.godT);
+		}
+		if (this.slowmoT > 0) this.slowmoT = Math.max(0, this.slowmoT - dt);
+		if (this.hackT > 0) this.hackT = Math.max(0, this.hackT - dt);
 		if (this.player.hp > 0 && !this.complete) this.time += dt;
 		if (this.madnessCool > 0) this.madnessCool = Math.max(0, this.madnessCool - dt);
 		if (this.lab) this.#labStep();
@@ -1565,7 +1605,7 @@ export class Mayhem {
 		if (this.slowT > 0) this.slowT -= dt;
 		// a dive in the air: Max Payne slow motion (the world much slower, you a bit)
 		const dodge = this.player.stance === 'dive' && this.player.hp > 0 && !this.holkOn ? DIVE_SLOW : 1;
-		const wdt = (this.holkOn ? dt * 0.35 : dt) * slow * dodge;
+		const wdt = (this.holkOn ? dt * 0.35 : dt) * slow * dodge * (this.slowmoT > 0 ? SLOWMO : 1);
 		const pdt = (this.holkOn ? dt * 0.75 : dt) * (slow < 1 ? 0.5 : 1) * (dodge < 1 ? 0.7 : 1);
 		this.t += wdt;
 
@@ -1754,6 +1794,7 @@ export class Mayhem {
 		this.#specialWait = 0;
 		this.madnessCard = -1;
 		this.boostT = 0;
+		this.godT = 0;
 		this.stamina = this.staminaMax;
 		this.winded = false;
 		this.kit.reset();
@@ -2677,7 +2718,7 @@ export class Mayhem {
 		const kind = g.kind === 'launcher' ? 'rocket' : 'bullet';
 		const fire = (a: number) => {
 			const sp = base * (g.pellets > 1 ? 0.85 + this.r() * 0.3 : 1);
-			const b: Bullet = { x: m.x, y: m.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, dmg: g.dmg * dmgMult, mine: f.player || e_foe(f), life: g.reach / base, pierce: g.pierce, hit: [], kind, from: f.uid };
+			const b: Bullet = { x: m.x, y: m.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, dmg: g.dmg * dmgMult, mine: f.player || e_foe(f) || (f.hacked ?? 0) > 0, life: g.reach / base, pierce: g.pierce, hit: [], kind, from: f.uid };
 			if (perk === 'bounce') b.bounce = BOUNCES;
 			// the car run's reward: fire bullets (they set enemies alight, like the .50 GS)
 			if (f.player && this.boostT > 0 && kind === 'bullet' && !perk) {
@@ -2825,15 +2866,21 @@ export class Mayhem {
 		const lure = this.kit.lure(e);
 		// Holk Haze: confused, they go for the nearest other enemy instead of you
 		let foe: Fighter | null = null;
-		if (this.hazeT > 0 && !lure) {
-			let bd: number = HAZE.range;
+		const hacked = (e.hacked ?? 0) > 0;
+		if (e.hacked) e.hacked = Math.max(0, e.hacked - dt);
+		if ((this.hazeT > 0 || hacked) && !lure) {
+			let bd: number = hacked ? HACK_R * 1.5 : HAZE.range;
 			for (const o of this.enemies) {
-				if (o === e || o.hp <= 0) continue;
+				if (o === e || o.hp <= 0 || (hacked && (o.hacked ?? 0) > 0)) continue;
 				const d = Math.hypot(o.x - e.x, o.y - e.y);
 				if (d < bd) (bd = d), (foe = o);
 			}
 		}
 		e.foe = foe?.uid;
+		if (hacked && !foe) {
+			e.vx += Math.max(-1700 * dt, Math.min(1700 * dt, -e.vx));
+			return;
+		}
 		const tx = lure ? lure.x : foe ? foe.x : p.x;
 		// they aim at a crouching player's lowered chest, at a body lying flat; a slide or a dive is too quick, they still aim where you stood
 		const ty = lure ? lure.y : foe ? foe.y - 50 * foe.scale : p.stance === 'prone' ? bodyPoint(p, 0, -40).y : p.y - BODY.shoulder * (p.stance === 'crouch' ? LOW.crouch : 1) + 6;
@@ -3644,6 +3691,11 @@ export class Mayhem {
 			this.madnessCool = MADNESS_COOLDOWN;
 			return;
 		}
+		if (ARCS.includes(kind)) {
+			// the game shows its own title card
+			this.special = { kind, phase: 'arc', t: 0, carX: p.x, run: null, arc: makeArc(kind as ArcKind, Math.floor(this.r() * 2 ** 31)) };
+			return;
+		}
 		if (MINIS.includes(kind)) {
 			this.special = { kind, phase: 'arrive', t: 0, carX: p.x, run: null, mini: null };
 			const title = kind === 'drive' ? 'DRIVE-THRU RUSH!' : kind === 'slot' ? 'MADNESS SLOT!' : 'WHO MEKKAR FASTEST?';
@@ -4030,6 +4082,61 @@ export class Mayhem {
 		} else this.popups.push({ x: 0, y: 0, text: lost, t: 0, tone: 'alert', screen: true });
 	}
 
+	/** an arcade special is over: the bar empties and rests, a win pays that game's own reward */
+	#arcEnd(kind: ArcKind, won: boolean) {
+		const p = this.player;
+		this.special = null;
+		this.madness = 0;
+		this.madnessCool = MADNESS_COOLDOWN;
+		p.safeT = Math.max(p.safeT, 1.5);
+		const say = (text: string, tone: 'madness' | 'alert' = 'madness') => this.popups.push({ x: 0, y: 0, text, t: 0, tone, screen: true });
+		if (!won) return say('FAILED!', 'alert');
+		const near = () => this.enemies.filter((e) => e.hp > 0).sort((a, b) => Math.abs(a.x - p.x) - Math.abs(b.x - p.x));
+		switch (kind) {
+			case 'heli':
+				p.hp = p.maxHp;
+				this.grenades += HELI_NADES;
+				return say(`FULL HEALTH + ${HELI_NADES} GRENADES!`);
+			case 'burger':
+				this.cash += BURGER_CASH;
+				this.events.push({ t: 'cash', n: BURGER_CASH });
+				this.godT = GOD_T;
+				p.safeT = Math.max(p.safeT, GOD_T);
+				return say(`+${BURGER_CASH} + GOD MODE!`);
+			case 'duel': {
+				// the nearest drop dead, the rest of the room runs
+				const alive = near();
+				for (const e of alive.slice(0, DUEL_KILLS)) {
+					this.#label = 'QUICK DRAW';
+					this.#damage(e, 9999, true, p, Math.sign(e.x - p.x) * 300, -260);
+				}
+				for (const e of alive.slice(DUEL_KILLS))
+					if (Math.abs(e.x - p.x) < DUEL_SCARE_R) {
+						e.asleep = false;
+						e.stun = Math.max(e.stun, 2.5);
+						e.vx = Math.sign(e.x - p.x || 1) * 320;
+					}
+				return say('QUICK DRAW!');
+			}
+			case 'trip':
+				this.holk = 100;
+				this.slowmoT = SLOWMO_T;
+				return say('SLOW-MO + FULL HOLK!');
+			case 'hack': {
+				// everyone near you; nobody near = the three nearest, wherever they are
+				const alive = near();
+				const close = alive.filter((e) => Math.abs(e.x - p.x) < HACK_R && Math.abs(e.y - p.y) < 400);
+				const pick = close.length ? close : alive.slice(0, 3);
+				for (const e of pick) {
+					e.hacked = HACK_T;
+					e.asleep = false;
+				}
+				this.hackT = pick.length ? HACK_T : 0;
+				return say(pick.length ? `${pick.length} ENEMIES HACKED!` : 'HACKED (NOBODY LEFT)');
+			}
+		}
+	}
+
 	#specialStep(dt: number, inp: Input) {
 		const s = this.special!;
 		const p = this.player;
@@ -4045,6 +4152,13 @@ export class Mayhem {
 		}
 		if (MINIS.includes(s.kind)) {
 			this.#miniStep(dt, inp);
+			return;
+		}
+		if (s.arc) {
+			const m = s.arc;
+			m.step(dt, { left: inp.left, right: inp.right, up: inp.jump, down: inp.down, fire: inp.fire, mx: (inp.aimX - this.cam.x) / VW, my: (inp.aimY - this.cam.y) / VH });
+			for (const e of m.events) this.events.push({ t: 'arc', k: m.kind, e: e.t });
+			if (m.ended) this.#arcEnd(m.kind, m.won);
 			return;
 		}
 		if (s.phase === 'arrive') {
@@ -4298,6 +4412,7 @@ export class Mayhem {
 			for (const f of fighters) {
 				if (f.hp <= 0 || f.uid === b.from || b.hit.includes(f.uid)) continue;
 				if (b.mine === f.player && !b.ff) continue;
+				if (b.mine && !f.player && (f.hacked ?? 0) > 0) continue;
 				const where = this.#touch(f, x0, y0, b.x, b.y);
 				if (!where) continue;
 				b.hit.push(f.uid);

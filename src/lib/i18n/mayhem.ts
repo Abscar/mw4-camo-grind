@@ -137,7 +137,7 @@ export const mayhemText = {
 		squad: 'Squad calls: a mate fights with you for 10 s (one per level, again at checkpoints)',
 		madnessFull: '⚡ MADNESS FULL ⚡',
 		madnessCool: (s: number) => `Madness · cooling ${s}s`,
-		boost: (s: number) => `Super speed · fire bullets · ${s}s`,
+		buff: { boost: 'Super speed · fire bullets', god: 'God mode', slowmo: 'Slow-mo', hack: 'Hacked allies' } as Record<'boost' | 'god' | 'slowmo' | 'hack', string>,
 		fists: 'Fists',
 		knives: 'Throwing knives',
 		stealthTip: 'Take it slow: hold S to crouch and sneak up behind them, click for a silent takedown, or throw a knife (F). Double-tap a direction and hold it to sprint, R (or S while running) slides, Z dives.',
@@ -356,7 +356,12 @@ export const mayhemText = {
 				munchies: 'Munchies',
 				drive: 'Drive-thru',
 				slot: 'Madness slot',
-				roll: 'Who Mekkar Fastest?'
+				roll: 'Who Mekkar Fastest?',
+				heli: 'Chopper gunner',
+				burger: 'Burger rain',
+				duel: 'Quick draw',
+				trip: 'Holk trip',
+				hack: 'Hack attack'
 			} as Record<string, string>,
 			homeOver: 'Simulation · Run Home',
 			toSim: 'Back to the sim room'

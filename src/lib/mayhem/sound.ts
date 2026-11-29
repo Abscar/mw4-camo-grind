@@ -618,6 +618,11 @@ export class MayhemSound {
 				this.#burst(3000, 0.7, 0.4, 0.25, 'highpass');
 				break;
 			case 'special':
+				// the arcade specials: a rising siren
+				if (e.k === 'heli' || e.k === 'burger' || e.k === 'duel' || e.k === 'trip' || e.k === 'hack') {
+					this.#tone(300, 900, 0.5, 0.18, 'sawtooth');
+					break;
+				}
 				// Munchies: a big hungry stomach rumble
 				if (e.k === 'munchies') {
 					this.#tone(90, 60, 0.6, 0.22, 'sawtooth');
@@ -706,6 +711,24 @@ export class MayhemSound {
 				} else if (e.e === 'shot') {
 					if (this.#ok('mate', 0.07)) this.#burst(1500, 0.6, 0.07, 0.14, 'bandpass', 500);
 				} else this.#tone(660, 990, 0.25, 0.14, 'triangle');
+				break;
+			case 'arc':
+				if (e.e === 'shot') {
+					if (this.#ok('arcshot', 0.05)) this.#burst(1800, 0.7, 0.06, e.k === 'duel' ? 0.6 : 0.3, 'bandpass');
+				} else if (e.e === 'hit') {
+					this.#tone(e.k === 'duel' ? 160 : 900, e.k === 'duel' ? 60 : 1300, 0.12, 0.3, e.k === 'duel' ? 'sawtooth' : 'square');
+					if (e.k === 'duel') this.#burst(2400, 0.6, 0.25, 0.5, 'highpass');
+				} else if (e.e === 'good') this.#tone(e.k === 'hack' ? 1200 : 700, e.k === 'hack' ? 1200 : 1050, 0.08, 0.18, 'square');
+				else if (e.e === 'bad') this.#tone(220, 90, 0.3, 0.3, 'sawtooth');
+				else if (e.e === 'flap') this.#tone(300, 520, 0.12, 0.12, 'sine');
+				else if (e.e === 'draw') {
+					this.#tone(1500, 1500, 0.05, 0.3, 'square');
+					this.#tone(1500, 1500, 0.05, 0.3, 'square', 0.08);
+				} else if (e.e === 'win') {
+					this.#tone(523, 523, 0.12, 0.2, 'square');
+					this.#tone(784, 784, 0.12, 0.2, 'square', 0.12);
+					this.#tone(1047, 1047, 0.35, 0.22, 'square', 0.24);
+				} else if (e.e === 'lose') this.#tone(330, 110, 0.6, 0.25, 'sawtooth');
 				break;
 			case 'mini': {
 				const k = e.e;

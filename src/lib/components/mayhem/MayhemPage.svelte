@@ -31,7 +31,7 @@
 	import type { IconCamo } from '#lib/data/camos.ts';
 	import { FIGHT_TEXT, mayhemText as M } from '#lib/i18n/mayhem.ts';
 	import { t } from '#lib/i18n/en.ts';
-	import { BOOST_T, H, MADNESS_COOLDOWN, MADNESS_MAX, Mayhem, NO_INPUT, VH, VW, W, type GameEvent, type Input } from '#lib/mayhem/engine.ts';
+	import { H, MADNESS_COOLDOWN, MADNESS_MAX, Mayhem, NO_INPUT, VH, VW, W, type GameEvent, type Input } from '#lib/mayhem/engine.ts';
 	import { gunOf, OUT_WEAPONS, STARTER } from '#lib/mayhem/guns.ts';
 	import { perkOf } from '#lib/mayhem/perks.ts';
 	import { isMelee, MELEE, meleeOf } from '#lib/mayhem/melee.ts';
@@ -483,7 +483,7 @@
 		stamFlash: false,
 		madness: 0,
 		madCool: 0,
-		boost: 0,
+		buffs: '',
 		driving: false,
 		kills: 0,
 		total: 0,
@@ -911,7 +911,7 @@
 			stamFlash: g.staminaFlash > 0,
 			madness: Math.round(g.madness),
 			madCool: Math.ceil(g.madnessCool),
-			boost: Math.ceil(g.boostT),
+			buffs: g.buffs.map((b) => `${b.id}:${Math.ceil(b.left)}:${Math.round((b.left / b.max) * 100)}`).join(','),
 			driving: g.takeover,
 			kills: g.stats.kills,
 			total: g.totalEnemies,
@@ -1004,6 +1004,10 @@
 		const el = e.target as HTMLElement | null;
 		return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
 	}
+	/** during an arcade special (madArcade.ts) an unbound ↑ is jump (the hack game asks for arrow keys) */
+	function arcKey(code: string): keyof Input | null {
+		return code === 'ArrowUp' && !keymap.get(code) && game?.special?.arc ? 'jump' : null;
+	}
 	function keydown(e: KeyboardEvent) {
 		if (!active) return;
 		// waiting for a new key in the settings
@@ -1051,14 +1055,14 @@
 			else pause(!paused);
 			return;
 		}
-		const k = act ? inputOf(act) : null;
+		const k = act ? inputOf(act) : arcKey(e.code);
 		if (!k || paused) return;
 		e.preventDefault();
 		(input as unknown as Record<string, boolean>)[k] = true;
 	}
 	function keyup(e: KeyboardEvent) {
 		const act = keymap.get(e.code);
-		const k = act ? inputOf(act) : null;
+		const k = act ? inputOf(act) : e.code === 'ArrowUp' ? 'jump' : null;
 		if (k) (input as unknown as Record<string, boolean>)[k] = false;
 	}
 
@@ -1295,9 +1299,10 @@
 						<div class="mh-mad" class:full={hud.madness >= MADNESS_MAX} class:near={hud.madness >= MADNESS_MAX * 0.8 && hud.madness < MADNESS_MAX} class:cool={hud.madCool > 0} data-pct={hud.madness}>
 							<i style:width="{hud.madCool > 0 ? (1 - hud.madCool / MADNESS_COOLDOWN) * 100 : (hud.madness / MADNESS_MAX) * 100}%"></i><span>{hud.madCool > 0 ? M.hud.madnessCool(hud.madCool) : hud.madness >= MADNESS_MAX ? M.hud.madnessFull : M.hud.madness}</span>
 						</div>
-						{#if hud.boost > 0}
-							<div class="mh-boost"><i style:width="{(hud.boost / BOOST_T) * 100}%"></i><span>{M.hud.boost(hud.boost)}</span></div>
-						{/if}
+						{#each hud.buffs ? hud.buffs.split(',') : [] as b (b.split(':')[0])}
+							{@const [id, s, pct] = b.split(':')}
+							<div class="mh-boost" data-buff={id}><i style:width="{pct}%"></i><span>{M.hud.buff[id as 'boost']} · {s}s</span></div>
+						{/each}
 						<div class="mh-inv">
 							{#each hud.keys ? hud.keys.split(',') : [] as k (k)}<span class="mh-key" style:background={KEY_COL[k]} title="{k} key"></span>{/each}
 							<span class="mh-knives num" title={M.hud.knives} aria-label="{M.hud.knives}: {hud.knives}">🔪 {hud.knives}</span><span class="mh-calls num" class:on={hud.ally} title={M.hud.squad}>📣 {hud.calls}{#if !touchy && settings.keys.call?.[0]}<em> · {keyLabel(settings.keys.call[0])}</em>{/if}</span>{#if skillSet.has('frag')}<span class="mh-nades num">💣 {hud.nades}</span>{/if}<span class="mh-cash num" title={M.cash.label}>{M.cash.amount(hud.cash)}</span>
@@ -2242,6 +2247,27 @@
 		inset: 0 auto 0 0;
 		background: linear-gradient(90deg, #c41a0a, #ff6a14 55%, #ffd23a);
 		transition: width 0.3s linear;
+	}
+	.mh-boost[data-buff='god'] {
+		border-color: #ffe98a;
+		box-shadow: 0 0 8px rgba(255, 230, 120, 0.7);
+	}
+	.mh-boost[data-buff='god'] i {
+		background: linear-gradient(90deg, #b8901a, #ffe98a);
+	}
+	.mh-boost[data-buff='slowmo'] {
+		border-color: #8ad0ff;
+		box-shadow: 0 0 8px rgba(120, 190, 255, 0.6);
+	}
+	.mh-boost[data-buff='slowmo'] i {
+		background: linear-gradient(90deg, #2a4ac4, #8ad0ff);
+	}
+	.mh-boost[data-buff='hack'] {
+		border-color: #4aff8a;
+		box-shadow: 0 0 8px rgba(60, 255, 120, 0.6);
+	}
+	.mh-boost[data-buff='hack'] i {
+		background: linear-gradient(90deg, #0a7a2a, #4aff8a);
 	}
 	.mh-boost span {
 		position: relative;

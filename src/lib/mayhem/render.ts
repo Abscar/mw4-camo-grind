@@ -32,6 +32,7 @@ import { caveCracked, cavePlank, drawCaveBack, drawCaveDark, drawCaveProps, draw
 import { drawBreach, drawBreachDoor, drawLootRush } from './breachArt.ts';
 import { drawSmokeOff } from './smokeArt.ts';
 import { drawMini } from './madMinisArt.ts';
+import { drawArc } from './madArcadeArt.ts';
 import { danceAround, drawClouds, drawCrate, drawFieldsBack, drawGadgetHud, drawGadgetsFront } from './gadgetArt.ts';
 import { paintBuilt } from './gymArt.ts';
 import { contactShadow, gunPaint, LOOKS, paintFigure, paintRagdoll, RIG, type GunPic, type Pose } from './painter.ts';
@@ -1910,6 +1911,10 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 		drawMini(c, g.special.mini, v.pw, v.ph);
 		return;
 	}
+	if (g.special?.arc) {
+		drawArc(c, g.special.arc, v.pw, v.ph);
+		return;
+	}
 	const s = v.scale;
 	const sx = g.shake ? (Math.random() - 0.5) * g.shake : 0;
 	const sy = g.shake ? (Math.random() - 0.5) * g.shake : 0;
@@ -2084,6 +2089,18 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 		c.restore();
 	}
 	for (const e of g.enemies) if (e.burn && inView(e.x - 30, e.x + 30)) onFire(c, e, g.t);
+	// hacked enemies fight for you (the hack special's reward): a green tag over them
+	c.textAlign = 'center';
+	for (const e of g.enemies) {
+		if (!e.hacked || e.hacked <= 0 || e.hp <= 0 || !inView(e.x - 30, e.x + 30)) continue;
+		c.font = '800 9px Bahnschrift, Arial Black, sans-serif';
+		c.lineWidth = 3;
+		c.strokeStyle = 'rgba(0,0,0,0.8)';
+		c.fillStyle = `rgba(0,255,110,${0.75 + Math.sin(g.t * 8) * 0.25})`;
+		c.strokeText('HACKED', e.x, e.y - 118 * e.scale);
+		c.fillText('HACKED', e.x, e.y - 118 * e.scale);
+	}
+	c.textAlign = 'start';
 	// Holk Haze: a green swirl over the confused ones
 	if (g.hazeT > 0)
 		for (const e of g.enemies) {
