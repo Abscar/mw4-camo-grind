@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-munchies',
+		date: '2026-11-29',
+		kind: 'new',
+		title: 'Abscars Madness: Munchies',
+		text: 'A full Madness bar can now give you the munchies: burgers rain for 15 seconds, each one makes you bigger and hit harder. Then: food coma.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-run-home',
 		date: '2026-11-29',
 		kind: 'new',

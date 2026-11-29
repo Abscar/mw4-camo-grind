@@ -20,7 +20,7 @@
  * The camera (engine `cam`, VW × VH) is zoomed in and follows the player. The player's head + gun and the guns
  * on the floor are SVG on top (MayhemPage); every character is painted by painter.ts.
  */
-import { drawArrivingCar, drawCarRun, drawMadnessCard } from './carRunArt.ts';
+import { drawArrivingCar, drawCarRun, drawMadnessCard, drawMunchHud } from './carRunArt.ts';
 import { drawShowdownScreen, drawShowdownWorld } from './showdownArt.ts';
 import { drawDrift } from './driftArt.ts';
 import { drawBag, drawHomeBack, drawHomeHud, drawHomeProps, homeBlock, homeTable } from './homeArt.ts';
@@ -788,7 +788,8 @@ function drawMate(c: Ctx, m: Fighter, op: string, t: number, chute: boolean) {
 }
 
 function drawPlayer(c: Ctx, f: Fighter, op: string, t: number, pic: GunPic | null, wind = 0) {
-	paintFigure(c, LOOKS[op] ?? LOOKS.abscar, f.x, f.y, 1, poseOf(f, t, wind), 7, meleePic(f.held?.id) ?? pic);
+	// the player's own scale (Munchies makes you bigger)
+	paintFigure(c, LOOKS[op] ?? LOOKS.abscar, f.x, f.y, f.scale, poseOf(f, t, wind), 7, meleePic(f.held?.id) ?? pic);
 }
 
 function drawCorpse(c: Ctx, k: Corpse, op: string) {
@@ -2374,5 +2375,6 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	}
 	drawShowdownScreen(c, g, VW, VH);
 	if (g.home) drawHomeHud(c, g, VW);
-	if (g.madnessCard >= 0) drawMadnessCard(c, g.madnessCard, VW, VH, SPECIAL_DELAY, v.shake !== false, g.nextSpecial === 'showdown' || g.nextSpecial === 'drift' ? g.nextSpecial : 'car');
+	if (g.munchT > 0) drawMunchHud(c, g.munchT, g.munchAte, VW, VH, g.t);
+	if (g.madnessCard >= 0) drawMadnessCard(c, g.madnessCard, VW, VH, SPECIAL_DELAY, v.shake !== false, g.nextSpecial === 'showdown' || g.nextSpecial === 'drift' || g.nextSpecial === 'munchies' ? g.nextSpecial : 'car');
 }

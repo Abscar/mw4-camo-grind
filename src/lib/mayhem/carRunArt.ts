@@ -615,7 +615,7 @@ function carBack(c: Ctx, x: number, y: number, w: number, run: CarRun) {
  * över hela skärmen så det verkligen syns". A white flash, black bars slam in, a tilted pink-and-yellow band with
  * MADNESS BAR FULL, then LET'S FUCKING GO!, and the car (huge) tears across the whole screen. About 2 seconds.
  */
-export function drawMadnessCard(c: Ctx, t: number, vw: number, vh: number, total: number, shake: boolean, next: 'car' | 'showdown' | 'drift' = 'car') {
+export function drawMadnessCard(c: Ctx, t: number, vw: number, vh: number, total: number, shake: boolean, next: 'car' | 'showdown' | 'drift' | 'munchies' = 'car') {
 	const fadeOut = Math.max(0, Math.min(1, (total - t) / 0.25));
 	const sx = shake && t < 1.6 ? (Math.random() - 0.5) * 4 : 0;
 	const sy = shake && t < 1.6 ? (Math.random() - 0.5) * 4 : 0;
@@ -698,6 +698,7 @@ export function drawMadnessCard(c: Ctx, t: number, vw: number, vh: number, total
 		c.scale(scale, scale);
 		// the Showdown is next: a giant spinning six-shooter instead of the car
 		if (next === 'showdown') drawRevolver(c, Math.sin(t * 9) * 0.25);
+		else if (next === 'munchies') drawBigBurger(c, Math.sin(t * 7) * 0.2);
 		else drawArrivingCar(c, 0, 0, t, true);
 		c.restore();
 		// a burst of flame and smoke off the back
@@ -715,4 +716,69 @@ export function drawMadnessCard(c: Ctx, t: number, vw: number, vh: number, total
 		c.fillRect(0, 0, vw, vh);
 	}
 	c.restore();
+}
+
+/** a burger (about 44 wide, 30 tall, bottom at 0): the giant one on the Munchies card */
+export function drawBigBurger(c: Ctx, tilt = 0) {
+	c.save();
+	c.rotate(tilt);
+	c.translate(0, -2);
+	c.fillStyle = '#d8913a';
+	c.beginPath();
+	c.ellipse(0, -4, 22, 5, 0, 0, Math.PI * 2);
+	c.fill();
+	c.fillStyle = '#5a2e14';
+	c.fillRect(-21, -12, 42, 6);
+	c.fillStyle = '#ffd23a';
+	c.beginPath();
+	c.moveTo(-22, -12);
+	c.lineTo(22, -12);
+	c.lineTo(16, -8);
+	c.lineTo(8, -12);
+	c.lineTo(-4, -7);
+	c.lineTo(-12, -12);
+	c.closePath();
+	c.fill();
+	c.fillStyle = '#5ab83a';
+	c.fillRect(-22, -15, 44, 3);
+	c.fillStyle = '#e8a04a';
+	c.beginPath();
+	c.moveTo(-22, -15);
+	c.quadraticCurveTo(-22, -32, 0, -32);
+	c.quadraticCurveTo(22, -32, 22, -15);
+	c.fill();
+	c.fillStyle = '#fff3c8';
+	for (const [x, y] of [
+		[-10, -24],
+		[-2, -28],
+		[7, -25],
+		[13, -20],
+		[-15, -19]
+	])
+		c.fillRect(x, y, 2.4, 1.4);
+	c.restore();
+}
+
+/** the Munchies on the screen: seconds left, burgers eaten, a hungry orange rim */
+export function drawMunchHud(c: Ctx, left: number, ate: number, vw: number, vh: number, t: number) {
+	const pulse = 0.1 + Math.sin(t * 6) * 0.04;
+	const rim = c.createRadialGradient(vw / 2, vh / 2, vh * 0.4, vw / 2, vh / 2, vh);
+	rim.addColorStop(0, 'rgba(255,150,40,0)');
+	rim.addColorStop(1, `rgba(255,150,40,${pulse + 0.15})`);
+	c.fillStyle = rim;
+	c.fillRect(0, 0, vw, vh);
+	c.save();
+	c.translate(vw / 2 - 70, 54);
+	c.scale(0.55, 0.55);
+	drawBigBurger(c, Math.sin(t * 8) * 0.15);
+	c.restore();
+	c.font = '900 14px Bahnschrift, Arial Black, sans-serif';
+	c.textAlign = 'center';
+	c.textBaseline = 'middle';
+	c.lineWidth = 4;
+	c.strokeStyle = 'rgba(0,0,0,0.8)';
+	const txt = `MUNCHIES ${Math.ceil(left)}s · ${ate} EATEN`;
+	c.strokeText(txt, vw / 2 + 10, 46);
+	c.fillStyle = '#ffd23a';
+	c.fillText(txt, vw / 2 + 10, 46);
 }

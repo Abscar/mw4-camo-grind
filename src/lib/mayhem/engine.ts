@@ -120,9 +120,15 @@ export const MADNESS_COOLDOWN = 45;
  * smoke-off, the squad airdrop and the minigames (madMinis.ts). One is picked at random when the bar fills (the Showdown
  * only with somebody on screen); `nextSpecial` set beforehand forces one (tests, check scripts).
  */
-export type SpecialKind = 'car' | 'showdown' | 'drift' | 'breach' | 'smoke' | 'squad' | MiniKind;
-export const SPECIALS: readonly SpecialKind[] = ['car', 'showdown', 'drift', 'breach', 'smoke', 'squad', 'drive', 'slot', 'roll'];
+export type SpecialKind = 'car' | 'showdown' | 'drift' | 'breach' | 'smoke' | 'squad' | 'munchies' | MiniKind;
+export const SPECIALS: readonly SpecialKind[] = ['car', 'showdown', 'drift', 'breach', 'smoke', 'squad', 'munchies', 'drive', 'slot', 'roll'];
 const MINIS: readonly SpecialKind[] = ['drive', 'slot', 'roll'];
+/**
+ * Munchies (2026-11-29, from the user's list of ideas): the world keeps going, burgers rain from the top of the screen
+ * for `t` seconds; eat as many as you can (they count even at full health). Every burger makes you a bit bigger and
+ * your hits a bit harder (up to the caps); when it's over: FOOD COMA, back to size, $ per burger.
+ */
+export const MUNCH = { t: 15, every: 0.22, grow: 0.035, maxGrow: 0.75, dmg: 0.05, maxDmg: 1, cash: 5, heal: 12 } as const;
 /**
  * The Showdown (2026-11-29, the user's easter-egg idea of a western quick-draw ult, made our own): time stops, the
  * screen goes sepia, every enemy you can see on screen gets a target that fills while you hold still; click and you
@@ -439,6 +445,8 @@ export interface Pickup {
 	/** a gadget crate (gadgets.ts); `uses` = what a dropped one still holds */
 	gadget?: GadgetId;
 	uses?: number;
+	/** a Munchies burger (eaten even at full health) */
+	munch?: true;
 }
 
 export interface Corpse {
@@ -796,6 +804,10 @@ export class Mayhem {
 	mates: Fighter[] = [];
 	mateT = 0;
 	chutes = new Set<number>();
+	/** Munchies: seconds left, burgers eaten, the next burger's timer */
+	munchT = 0;
+	munchAte = 0;
+	#munchSpawn = 0;
 	/** seconds of super speed + fire bullets left (the car run's reward) */
 	boostT = 0;
 	/** the player sits in the car (not drawn) */
@@ -1439,6 +1451,7 @@ export class Mayhem {
 		this.#world(wdt, pdt);
 		this.kit.world(wdt);
 		this.melee.world(wdt);
+		if (this.munchT > 0) this.#munchies(dt);
 		if (this.level.sim) this.#sim(wdt);
 		this.#checkBrawl();
 		this.#camera(dt, inp);
@@ -3301,6 +3314,8 @@ export class Mayhem {
 		if (f.player && head && this.skills.has('skull')) head = false;
 		const mult = head ? (by?.player && this.skills.has('head') ? 2.5 : 2) : 1;
 		let real = dmg * mult * (f.player && this.skills.has('armor') ? 0.85 : 1);
+		// Munchies: every burger eaten hits a bit harder
+		if (by?.player && this.munchT > 0) real *= 1 + Math.min(MUNCH.maxDmg, this.munchAte * MUNCH.dmg);
 		f.hurt = 0.12;
 		const hx = f.x;
 		const hy = f.y - (head ? BODY.head : 44) * f.scale;
@@ -3377,6 +3392,32 @@ export class Mayhem {
 		}
 	}
 
+	/** Munchies: burgers fall from the top of the screen; you grow with every one; then the food coma */
+	#munchies(dt: number) {
+		const p = this.player;
+		this.munchT = Math.max(0, this.munchT - dt);
+		this.#munchSpawn -= dt;
+		if (this.munchT > 0.6 && this.#munchSpawn <= 0) {
+			this.#munchSpawn = MUNCH.every;
+			const x = this.cam.x + 24 + this.r() * (VW - 48);
+			this.pickups.push({ uid: this.uid++, x: Math.max(10, Math.min(this.w - 10, x)), y: this.cam.y - 10, vx: (this.r() - 0.5) * 60, vy: 40, gun: null, heal: MUNCH.heal, life: 6, spin: 0, onGround: false, munch: true });
+		}
+		p.scale = 1 + Math.min(MUNCH.maxGrow, this.munchAte * MUNCH.grow);
+		if (this.munchT <= 0) {
+			p.scale = 1;
+			this.madness = 0;
+			this.madnessCool = MADNESS_COOLDOWN;
+			const n = this.munchAte;
+			this.popups.push({ x: 0, y: 0, text: `FOOD COMA · ${n} BURGERS`, t: 0, tone: 'combo', screen: true });
+			if (n > 0) {
+				this.cash += n * MUNCH.cash;
+				this.events.push({ t: 'cash', n: n * MUNCH.cash });
+			}
+			for (let i = 0; i < 12; i++) this.parts.push({ x: p.x, y: p.y - 50, vx: (this.r() - 0.5) * 300, vy: -this.r() * 260, life: 0.6, max: 0.6, kind: 'smoke', r: 4 + this.r() * 4 });
+			this.pickups = this.pickups.filter((k) => !k.munch);
+		}
+	}
+
 	/** a random special: any of them, the Showdown only with somebody on screen to draw on */
 	#pickSpecial(): SpecialKind {
 		const can = SPECIALS.filter((k) => k !== 'showdown' || this.#showdownTargets().length > 0);
@@ -3416,6 +3457,13 @@ export class Mayhem {
 		if (kind === 'smoke') {
 			this.special = { kind, phase: 'arrive', t: 0, carX: p.x, run: null, smoke: null };
 			this.popups.push({ x: 0, y: 0, text: 'SMOKE-OFF!', t: 0, tone: 'madness', screen: true });
+			return;
+		}
+		if (kind === 'munchies') {
+			this.munchT = MUNCH.t;
+			this.munchAte = 0;
+			this.#munchSpawn = 0;
+			this.popups.push({ x: 0, y: 0, text: 'MUNCHIES!', t: 0, tone: 'madness', screen: true });
 			return;
 		}
 		if (kind === 'showdown') {
@@ -4206,6 +4254,15 @@ export class Mayhem {
 				}
 				// a magnet: bills close by slide over to you
 				if (d < CASH_PULL && k.onGround && Math.abs(dy) < 60) k.x += (dx / d) * 280 * dt;
+			}
+			// Munchies burgers: eaten even at full health, the reach grows with you
+			if (k.munch && p.hp > 0 && Math.hypot(k.x - p.x, k.y - (p.y - 30 * p.scale)) < 42 * p.scale) {
+				this.munchAte++;
+				p.hp = Math.min(p.maxHp, p.hp + k.heal);
+				this.popups.push({ x: p.x, y: p.y - 110 * p.scale, text: this.munchAte % 5 === 0 ? `NOM ×${this.munchAte}!` : 'NOM!', t: 0, tone: 'heal' });
+				this.events.push({ t: 'pickup', id: null });
+				k.life = 0;
+				continue;
 			}
 			if (k.heal > 0 && p.hp > 0 && Math.hypot(k.x - p.x, k.y - (p.y - 20)) < 40 && p.hp < p.maxHp) {
 				const heal = k.heal * (this.skills.has('burger') ? 2 : 1);

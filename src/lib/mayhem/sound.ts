@@ -618,6 +618,12 @@ export class MayhemSound {
 				this.#burst(3000, 0.7, 0.4, 0.25, 'highpass');
 				break;
 			case 'special':
+				// Munchies: a big hungry stomach rumble
+				if (e.k === 'munchies') {
+					this.#tone(90, 60, 0.6, 0.22, 'sawtooth');
+					this.#tone(70, 110, 0.5, 0.16, 'triangle', 0.35);
+					break;
+				}
 				// the Showdown: a church bell and a low twang
 				if (e.k === 'showdown') {
 					[0, 0.5].forEach((at) => {
