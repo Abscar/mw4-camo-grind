@@ -4,7 +4,7 @@
 	import type { Weapon } from '#lib/data/weapons.ts';
 	import { t } from '#lib/i18n/en.ts';
 	import { progress } from '#lib/progress.svelte.ts';
-	import { WEAPON_LOOKS } from '#lib/data/weaponLooks.ts';
+	import { skinFor } from '#lib/skinPick.svelte.ts';
 	import { META_RANKS } from '#lib/data/metaRanks.ts';
 	import { BALANCE, BALANCE_PATCH } from '#lib/data/balance.ts';
 	import { LOADOUT_CODES } from '#lib/data/loadoutCodes.ts';
@@ -52,7 +52,8 @@
 	);
 	const allDone = $derived(ladderDone && prestigeDoneHere);
 	const rows = $derived((ladderDone ? 0 : 1) + (prestigeDoneHere ? 0 : 1));
-	const look = $derived(WEAPON_LOOKS[weapon.id]);
+	/** The mini picture: its own look, or the skin picked in the class's "Choose skins" (skinPick). */
+	const skin = $derived(skinFor(weapon.id));
 	const balance = $derived(BALANCE[weapon.id]);
 	const note = $derived(progress.note(weapon.id));
 	/**
@@ -130,9 +131,9 @@
 			>
 		</span>
 		<span class="weapon-badges flex flex-wrap items-center gap-1">
-			{#if look}
+			{#if skin}
 				<span class="relative flex-none">
-					<WeaponIcon {look} />
+					<WeaponIcon look={skin.look} camo={skin.camo} />
 				</span>
 			{/if}
 			{#if weapon.season === 'season1'}

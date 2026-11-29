@@ -162,6 +162,23 @@ export const en = {
 		}
 	},
 	/** Weapon-card looks (cardSkin.svelte.ts, theme menu, Abscar only; 2026-11-28). */
+	/** "Choose skins" next to each class's name (SkinPicker, skinPick.ts; 2026-11-29). */
+	skins: {
+		button: 'Choose skins',
+		buttonLabel: (cls: string) => `Choose skins for the ${cls} pictures`,
+		title: (cls: string) => `${cls}: choose skins`,
+		intro: 'Pick what each gun’s little picture wears in the list: a camo you’ve unlocked, or a Counter-Strike skin. Saved on this device.',
+		original: 'Original',
+		camos: 'Your camos',
+		cs2: 'Counter-Strike skins',
+		locked: 'Locked',
+		lockedHint: (camo: string) => `${camo}: tick it in the list to unlock it`,
+		allOriginal: 'All original',
+		allBest: 'Best camo on each',
+		wearing: (skin: string) => `Wearing: ${skin}`,
+		close: 'Close'
+	},
+
 	cardSkin: {
 		heading: 'Weapon cards',
 		names: { metal: 'Gunmetal', ghillie: 'Ghillie moss', t800: 'Terminator vision', crate: 'Ammo crate' } as Record<string, string>,
@@ -227,7 +244,6 @@ export const en = {
 			season: 'Season countdown',
 			kpi: 'Progress tiles',
 			camos: 'Camo list (all weapons)',
-			classMeta: 'Class meta (when you pick a class)',
 			mastery: 'Divergence & Mastery (whole box)',
 			masteryMp: 'Multiplayer Mastery',
 			masteryWz: 'Warzone Mastery',
@@ -649,8 +665,6 @@ export const en = {
 		searchPlaceholder: 'Search weapons…',
 		clearSearch: 'Clear search',
 		hideMaxed: 'Hide maxed weapons',
-		classFilter: 'Show class',
-		allClasses: 'All',
 		statusFilter: 'Show weapons that are',
 		status: {
 			started: 'Started',
@@ -966,12 +980,6 @@ export const en = {
 		openHint: 'open its meta class',
 		snapshot: (source: string, sourceDate: string, date: string) =>
 			`Our own estimate from the game’s optic stats as ${source} lists them (${sourceDate}), checked ${date}. Nobody has published a measured visual-recoil test for MW4 yet.`
-	},
-
-	/** The picked class's meta top 5 above its weapons (ClassMeta). */
-	classMeta: {
-		heading: (cls: string) => `${cls}: meta top 5`,
-		snapshot: (sources: string, date: string) => `Snapshot of ${sources}, ${date}. Tap a gun for its build.`
 	},
 
 	/** Loadout codes: the META copy button in every weapon row (WeaponCode), the copy buttons on the
@@ -3352,7 +3360,6 @@ export const en = {
 
 	empty: {
 		noMatch: (q: string) => `No weapons match “${q}”.`,
-		noMatchInClass: (q: string, cls: string) => `No weapons in ${cls} match “${q}”.`,
 		noMatchFilters: 'No weapons match these filters.',
 		hideMaxedOn: '“Hide maxed weapons” is on too.',
 		showAll: 'Show everything'

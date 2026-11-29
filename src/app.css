@@ -1491,63 +1491,6 @@ main > footer {
 	box-shadow: 0 1px 2px rgb(0 0 0 / 0.55);
 }
 
-/* Abscar: the class filter buttons are the user's own blunt picture (assets/blunt.webp, cut out of
-   its black background) with green text on the wrap. They all have the same width so the picture
-   never stretches; the selected one glows like the boxes (fire since 2026-11-10) and sits a little bigger. */
-[data-theme='blackout'] .class-chips {
-	gap: 4px;
-	/* room for the glow: the row scrolls sideways on phones, which clips anything outside it */
-	padding-block: 8px;
-	margin-block: -8px;
-}
-@media (min-width: 640px) {
-	[data-theme='blackout'] .class-chips {
-		padding-inline: 10px;
-		margin-inline: -10px;
-	}
-}
-[data-theme='blackout'] .class-chip {
-	width: 116px;
-	/* the text sits on the wrap, clear of the folded end (left) and the ember (right) */
-	padding: 9px 8px 0 0;
-	border: 0;
-	border-radius: 10px;
-	background: var(--blunt) center / 100% auto no-repeat;
-	/* glowing orange text (2026-11-22, the user's ask "make the text glow", then "glowing orange!"):
-	   a warm light core, a thin dark edge so the letters stay crisp, then orange halos on the wrap */
-	color: #ffc74a;
-	font-size: 13px;
-	font-weight: 800;
-	letter-spacing: 0.04em;
-	text-shadow:
-		0 0 1px #1a0500,
-		0 0 2px #1a0500,
-		0 0 5px #ff9d1a,
-		0 0 10px #ff8000,
-		0 0 18px rgb(255 110 0 / 0.95),
-		0 0 30px rgb(255 80 0 / 0.75);
-	filter: brightness(0.9) saturate(0.95);
-	transition:
-		filter 0.15s,
-		transform 0.15s;
-}
-[data-theme='blackout'] .class-chip:hover {
-	color: #ffd870;
-	filter: none;
-}
-[data-theme='blackout'] .class-chip[aria-pressed='true'] {
-	color: #ffe48a;
-	text-shadow:
-		0 0 1px #1a0500,
-		0 0 2px #1a0500,
-		0 0 5px #ffb030,
-		0 0 11px #ff8000,
-		0 0 20px rgb(255 110 0 / 1),
-		0 0 34px rgb(255 80 0 / 0.85);
-	filter: drop-shadow(0 0 2px rgb(255 196 60 / 0.95)) drop-shadow(0 0 9px rgb(255 90 20 / 0.65));
-	transform: scale(1.06);
-}
-
 /*
  * Abscar: a ticked box wears its camo (2026-11-11, the user's ask: "make the checkboxes the camo
  * instead of the cannabis things, the Gold box gold and so on"): brushed gold, brushed platinum,

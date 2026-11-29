@@ -8,6 +8,7 @@
 	import CardSkinDeco from './CardSkinDeco.svelte';
 	import ClassChallenges from './ClassChallenges.svelte';
 	import NukeOperator from './NukeOperator.svelte';
+	import SkinPicker from './SkinPicker.svelte';
 	import WeaponCard from './WeaponCard.svelte';
 
 	/** The class box the nuke operator peeks out of (he carries an SMG). */
@@ -92,6 +93,8 @@
 			{#if maxed}
 				<span class="ml-auto text-[11px] font-bold tracking-wider text-div-ink uppercase">{t.cls.maxed}</span>
 			{/if}
+			<!-- "Choose skins" right under the class name (in the header it pushed long names onto two lines) -->
+			<span class="flex {maxed ? '' : 'ml-auto'}"><SkinPicker {cls} /></span>
 		</div>
 	</div>
 

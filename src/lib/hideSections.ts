@@ -22,7 +22,6 @@ export const HIDE_SECTIONS = [
 	{ id: 'season', group: 'grind' },
 	{ id: 'kpi', group: 'grind' },
 	{ id: 'camos', group: 'grind' },
-	{ id: 'classMeta', group: 'grind', parent: 'camos' },
 	{ id: 'mastery', group: 'grind' },
 	{ id: 'masteryMp', group: 'grind', parent: 'mastery' },
 	{ id: 'masteryWz', group: 'grind', parent: 'mastery' },
@@ -80,7 +79,6 @@ export function cleanHidden(raw: unknown): HideId[] {
 export const KEEP_CAMOS_META: readonly HideId[] = [
 	'kpi',
 	'camos',
-	'classMeta',
 	'mastery',
 	'masteryMp',
 	'masteryWz',

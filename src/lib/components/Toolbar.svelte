@@ -1,19 +1,16 @@
 <!--
-	Search and filters above the weapon list: search, "hide maxed", the class buttons, the status
+	Search and filters above the weapon list: search, "hide maxed", the status
+	(the class buttons, drawn as blunts in Abscar, were removed 2026-11-29 at the user's ask)
 	buttons (filters.ts says what each one means; the chosen one's meaning shows under the row), how
 	many weapons match, and "Clear filters". Not sticky, so nothing covers the list on a phone; the
 	button rows scroll sideways there instead of wrapping into a tall block.
 -->
 <script lang="ts">
-	import { CLASSES } from '#lib/data/weapons.ts';
 	import { STATUS_FILTERS } from '#lib/filters.ts';
 	import { t } from '#lib/i18n/en.ts';
 	import { progress } from '#lib/progress.svelte.ts';
 	import { codeView } from '#lib/codeView.svelte.ts';
 	import HideButton from './HideButton.svelte';
-	// the user's own blunt picture (Abscar theme: every class button is drawn as this blunt)
-	import bluntPic from '#lib/assets/blunt.webp';
-	// the user's own white holk picture lying in an ashtray, end of the search row (Abscar only)
 
 	let {
 		query = $bindable(''),
@@ -22,9 +19,8 @@
 		onclear
 	}: { query: string; shown: number; total: number; onclear: () => void } = $props();
 
-	const chips = [{ id: null, label: t.toolbar.allClasses }, ...CLASSES.map((c) => ({ id: c.id, label: c.short }))];
 	const filtered = $derived(
-		query.trim() !== '' || progress.prefs.classFilter !== null || progress.prefs.status !== null || progress.prefs.hideMaxed
+		query.trim() !== '' || progress.prefs.status !== null || progress.prefs.hideMaxed
 	);
 	const status = $derived(progress.prefs.status);
 </script>
@@ -78,25 +74,6 @@
 
 		<!-- hides the whole camo list (search, filters and every weapon; 2026-11-20, the "Hide" buttons) -->
 		<HideButton id="camos" inline label={t.hide.listButton} class="ml-auto" />
-	</div>
-
-	<div
-		class="class-chips no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0"
-		role="group"
-		aria-label={t.toolbar.classFilter}
-		style:--blunt="url({bluntPic})"
-	>
-		{#each chips as chip (chip.id ?? 'all')}
-			{@const on = progress.prefs.classFilter === chip.id}
-			<button
-				type="button"
-				class="class-chip font-head min-h-11 flex-none rounded-full border px-4 text-[13px] font-semibold transition-colors {on
-					? 'border-accent bg-accent text-on-accent'
-					: 'border-line bg-panel text-muted hover:text-fg'}"
-				aria-pressed={on}
-				onclick={() => progress.setPref('classFilter', chip.id)}>{chip.label}</button
-			>
-		{/each}
 	</div>
 
 	<div class="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0" role="group" aria-label={t.toolbar.statusFilter}>

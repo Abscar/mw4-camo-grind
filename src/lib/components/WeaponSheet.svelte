@@ -18,7 +18,7 @@
 	import { LADDER, PRESTIGE, PRESTIGE_SOURCE } from '#lib/data/camos.ts';
 	import { LOADOUTS, LOADOUTS_AS_OF } from '#lib/data/loadouts.ts';
 	import { META_RANKS } from '#lib/data/metaRanks.ts';
-	import { WEAPON_LOOKS } from '#lib/data/weaponLooks.ts';
+	import { skinFor } from '#lib/skinPick.svelte.ts';
 	import { CLASSES, WEAPON_BY_ID } from '#lib/data/weapons.ts';
 	import { t } from '#lib/i18n/en.ts';
 	import { NOTE_MAX } from '#lib/progress-codec.ts';
@@ -35,7 +35,7 @@
 	const id = $props.id();
 	const weapon = $derived(weaponSheet.weaponId ? WEAPON_BY_ID.get(weaponSheet.weaponId) : undefined);
 	const cls = $derived(weapon ? CLASSES.find((c) => c.id === weapon.classId) : undefined);
-	const look = $derived(weapon ? WEAPON_LOOKS[weapon.id] : undefined);
+	const skin = $derived(weapon ? skinFor(weapon.id) : undefined);
 	const balance = $derived(weapon ? BALANCE[weapon.id] : undefined);
 	const steps = $derived(weapon ? stepsOf(weapon.id) : []);
 	const specials = $derived(steps.filter((s) => s.kind === 'special'));
@@ -117,7 +117,7 @@
 					<p class="wc-kicker"><span aria-hidden="true">▸ </span>{t.sheet.file} // {cls?.name} · {season}</p>
 					<h2 id={titleId} class="wc-title">{weapon.name}</h2>
 				</div>
-				{#if look}<div class="wc-gun"><WeaponIcon {look} /></div>{/if}
+				{#if skin}<div class="wc-gun"><WeaponIcon look={skin.look} camo={skin.camo} /></div>{/if}
 				<div class="flex">
 					<button type="button" class="icon-btn wc-x" aria-label={t.sheet.closeCard} title={t.sheet.closeCard} onclick={() => weaponSheet.close()}>
 						<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"

@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'choose-skins',
+		date: '2026-11-29',
+		kind: 'new',
+		title: 'Choose skins for your guns',
+		text: 'Tap “Choose skins” under a class name: give each gun’s picture a camo you’ve unlocked or a Counter-Strike skin. The class buttons are gone.',
+		tab: 'grind'
+	},
+	{
 		id: 'madness-secret-guns',
 		date: '2026-11-29',
 		kind: 'new',

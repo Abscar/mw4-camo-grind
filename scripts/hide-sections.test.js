@@ -22,7 +22,6 @@ test('parents exist and come before their children', () => {
 		assert.ok(ids.indexOf(parent) >= 0 && ids.indexOf(parent) < ids.indexOf(child), `${child} → ${parent}`);
 	}
 	assert.equal(PARENT.masteryWz, 'mastery');
-	assert.equal(PARENT.classMeta, 'camos');
 });
 
 test('cleanHidden keeps only known ids, once each, in page order', () => {

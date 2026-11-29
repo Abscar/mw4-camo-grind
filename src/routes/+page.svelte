@@ -12,7 +12,6 @@
 	import { toast } from '#lib/toast.svelte.ts';
 	import AbscarFx from '#lib/components/AbscarFx.svelte';
 	import MatrixRain from '#lib/components/MatrixRain.svelte';
-	import ClassMeta from '#lib/components/ClassMeta.svelte';
 	import ClassSection from '#lib/components/ClassSection.svelte';
 	import CollectionsSection from '#lib/components/CollectionsSection.svelte';
 	import Dialog from '#lib/components/Dialog.svelte';
@@ -199,7 +198,6 @@
 			return { cls, number: i + 1, visible };
 		}).filter(
 			(s) =>
-				(progress.prefs.classFilter === null || s.cls.id === progress.prefs.classFilter) &&
 				((needle === '' && progress.prefs.status === null) || s.visible.length > 0)
 		)
 	);
@@ -451,11 +449,6 @@
 			<Toolbar bind:query shown={shownCount} total={WEAPONS.length} onclear={clearFilters} />
 		</div>
 
-		<!-- the picked class's meta top 5, above its weapons -->
-		{#if progress.prefs.classFilter}
-			<div class="compact-hide mt-4" hidden={hidden.is('classMeta')}><ClassMeta classId={progress.prefs.classFilter} /></div>
-		{/if}
-
 		<!-- 5. the weapon list -->
 		{#if sections.length > 0}
 			<div class="mt-4 grid grid-cols-[repeat(auto-fill,minmax(min(100%,340px),1fr))] gap-4">
@@ -464,11 +457,10 @@
 				{/each}
 			</div>
 		{:else}
-			{@const cls = CLASSES.find((c) => c.id === progress.prefs.classFilter)}
 			<div class="mt-4 rounded-card bg-panel px-4 py-6 text-center shadow-card">
 				<p class="text-muted">
 					{#if needle !== ''}
-						{cls ? t.empty.noMatchInClass(query.trim(), cls.name) : t.empty.noMatch(query.trim())}
+						{t.empty.noMatch(query.trim())}
 					{:else}
 						{t.empty.noMatchFilters}
 					{/if}
