@@ -26,8 +26,8 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
 		id: 'madness-new-art',
 		date: '2026-11-29',
 		kind: 'update',
-		title: 'Madness: sharper gear art',
-		text: 'New art for the Showdown revolver, the enemy drum SMG, and the Rubber Chicken, Knife Bundle and Tesla Glove crates.',
+		title: 'Madness: new weapon art + Laser Blade',
+		text: 'Fresh art for every melee weapon, the Showdown revolver, the enemy SMG and gadget crates. The katana is now a glowing Laser Blade.',
 		tab: 'madness'
 	},
 	{

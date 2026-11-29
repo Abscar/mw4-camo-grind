@@ -56,7 +56,7 @@ export interface MeleeInfo {
 
 /** Never rename or reuse an id: the Armory keeps them. */
 export const MELEE: readonly MeleeInfo[] = [
-	{ id: 'm-katana', key: 'katana', name: 'Ninja Katana', blurb: 'hold click to block bullets back', dmg: 110, rate: 0.28, weight: 1.1, reach: 68, arc: 60, knock: 300, swing: 0.2, enemy: 26, col: '#bfe8ff' },
+	{ id: 'm-katana', key: 'katana', name: 'Laser Blade', blurb: 'hold click to block bullets back', dmg: 110, rate: 0.28, weight: 1.1, reach: 68, arc: 60, knock: 300, swing: 0.2, enemy: 26, col: '#5ad0ff' },
 	{ id: 'm-banhammer', key: 'banhammer', name: 'Ban Hammer', blurb: 'slow, huge, the floor shakes', dmg: 190, rate: 0.95, weight: 0.84, reach: 64, arc: 70, knock: 520, swing: 0.42, enemy: 34, col: '#ff4a3a' },
 	{ id: 'm-chainsaw', key: 'chainsaw', name: 'Chainsaw', blurb: 'hold click to saw through them', dmg: 22, rate: 0.06, weight: 0.86, reach: 54, arc: 50, knock: 40, swing: 0.08, enemy: 22, col: '#ffb020', auto: true },
 	{ id: 'm-bat', key: 'bat', name: 'Home Run Bat', blurb: 'sends them flying, bats rockets back', dmg: 80, rate: 0.55, weight: 1, reach: 66, arc: 64, knock: 900, swing: 0.28, enemy: 26, col: '#ffe08a' },

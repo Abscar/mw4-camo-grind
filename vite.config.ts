@@ -15,6 +15,20 @@ const dropPageOptions: Plugin = {
 	}
 };
 
+/**
+ * The offline file is one classic script, so the bundler writes import.meta.url as an empty object's url
+ * (`` + {}.url = "undefined") and every new URL('…picture…', import.meta.url) throws "Invalid base URL"
+ * (2026-11-29: the Madness pictures broke the game once it loaded on the first tap). The file's own address
+ * is the right base (the pictures are data: URLs there anyway).
+ */
+const fixMetaUrl: Plugin = {
+	name: 'offline-file:import-meta-url',
+	enforce: 'post',
+	generateBundle(_options, bundle) {
+		for (const c of Object.values(bundle)) if (c.type === 'chunk') c.code = c.code.replace(/([`'"])\1\+\{\}\.url/g, 'location.href');
+	}
+};
+
 export default defineConfig(({ mode }) => {
 	// `vite build --mode file` makes the single, self-contained offline copy
 	// (everything inlined, hash routing so it works when opened via file://).
@@ -26,7 +40,7 @@ export default defineConfig(({ mode }) => {
 		// (That makes the inlined bundle bigger than Vite's default 500 kB warning, on purpose.)
 		...(offlineFile ? { build: { assetsInlineLimit: 50 * 1024 * 1024, chunkSizeWarningLimit: 2048 } } : {}),
 		plugins: [
-			...(offlineFile ? [dropPageOptions] : []),
+			...(offlineFile ? [dropPageOptions, fixMetaUrl] : []),
 			tailwindcss(),
 			sveltekit({
 				compilerOptions: {

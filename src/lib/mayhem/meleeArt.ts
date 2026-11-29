@@ -21,6 +21,8 @@ interface Art {
 	gy: number;
 	/** the drawing; `u` makes its gradient ids unique */
 	svg: (u: string) => string;
+	/** a finished picture (PICS below) that the canvas loads instead of the SVG */
+	pic?: string;
 }
 
 const lin = (id: string, stops: [number, string][], x2 = 0, y2 = 1) =>
@@ -179,6 +181,30 @@ const ART: Record<MeleeKey, Art> = {
 	}
 };
 
+/**
+ * The designer's pictures (2026-11-29, the user: "de alla är betydligt bättre och du kan byta ut allihopa", and the
+ * katana becomes a laser sword): transparent webps in src/lib/assets/mayhem/sprites/, sized so each lies where the old
+ * drawing did (same width, the grip at the same spot). They replace the SVG drawings above everywhere (MeleeIcon shows
+ * them through an <image>, the canvas loads them straight). The Big Holk Club keeps its drawing. The SVGs stay as the
+ * record of the old look; `new URL` (not an import) so the Node tests can still load this module.
+ */
+const PICS: Partial<Record<MeleeKey, { url: string; w: number; h: number; gx: number; gy: number }>> = {
+	katana: { url: new URL('../assets/mayhem/sprites/melee-katana.webp', import.meta.url).href, w: 85, h: 19, gx: 13.3, gy: 9.5 },
+	banhammer: { url: new URL('../assets/mayhem/sprites/melee-banhammer.webp', import.meta.url).href, w: 64.8, h: 32.2, gx: 8.4, gy: 16.1 },
+	chainsaw: { url: new URL('../assets/mayhem/sprites/melee-chainsaw.webp', import.meta.url).href, w: 69.7, h: 28.3, gx: 5.4, gy: 21.2 },
+	bat: { url: new URL('../assets/mayhem/sprites/melee-bat.webp', import.meta.url).href, w: 74.4, h: 15.4, gx: 8, gy: 7.7 },
+	pan: { url: new URL('../assets/mayhem/sprites/melee-pan.webp', import.meta.url).href, w: 59.4, h: 29.4, gx: 7.4, gy: 14.7 },
+	whip: { url: new URL('../assets/mayhem/sprites/melee-whip.webp', import.meta.url).href, w: 50.3, h: 24.4, gx: 6.8, gy: 11.5 },
+	pitchfork: { url: new URL('../assets/mayhem/sprites/melee-pitchfork.webp', import.meta.url).href, w: 104.4, h: 24.4, gx: 12.4, gy: 12.3 },
+	scythe: { url: new URL('../assets/mayhem/sprites/melee-scythe.webp', import.meta.url).href, w: 86.2, h: 39.6, gx: 12, gy: 34.9 },
+	gloves: { url: new URL('../assets/mayhem/sprites/melee-gloves.webp', import.meta.url).href, w: 28.8, h: 21.6, gx: 4.4, gy: 10.8 },
+	plunger: { url: new URL('../assets/mayhem/sprites/melee-plunger.webp', import.meta.url).href, w: 63.3, h: 25.3, gx: 7.4, gy: 12.6 }
+};
+for (const [key, p] of Object.entries(PICS) as [MeleeKey, NonNullable<(typeof PICS)[MeleeKey]>][]) {
+	ART[key] = { w: p.w, h: p.h, gx: p.gx, gy: p.gy, pic: p.url, // (href written without quotes round a ${…}: the offline-file check reads `href="…"` in the code as a link)
+		svg: () => `<image width="${p.w}" height="${p.h}" preserveAspectRatio="none" href=${JSON.stringify(p.url)}/>` };
+}
+
 /** the drawing's size and grip in its own units (MeleeIcon sizes itself by it) */
 export function meleeBox(id: string) {
 	const info = MELEE_BY_ID.get(id);
@@ -214,7 +240,7 @@ export function meleePic(id: string | null | undefined, onReady?: () => void): G
 			onReady?.();
 		};
 		img.onerror = () => pics.delete(id);
-		img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(fullSvg(id));
+		img.src = a.pic ?? 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(fullSvg(id));
 	}
 	return null;
 }
