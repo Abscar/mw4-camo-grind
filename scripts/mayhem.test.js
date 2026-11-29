@@ -475,8 +475,9 @@ test('the skill tree: chains, costs, cleaning', () => {
 		const c = SKILLS.filter((s) => s.branch === b).map((s) => s.cost);
 		assert.deepEqual(c, [...c].sort((a, b) => a - b), b);
 	}
-	// not too fast: the whole tree needs nearly every medal in the game, and more than chapter 1 can give
-	const all = ALL_LEVELS.length * 4;
+	// not too fast: the whole tree needs nearly every medal of chapters 1–2 + the bonus levels, and more than chapter 1
+	// can give (chapter 3, 2026-11-29, comes on top: its points are spare, the tree was balanced before it)
+	const all = ALL_LEVELS.filter((l) => (l.chapter ?? 1) < 3).length * 4;
 	assert.equal(TREE_COST, skillCost(SKILLS.map((s) => s.id)));
 	assert.ok(TREE_COST <= all && TREE_COST >= all * 0.85, `the whole tree (${TREE_COST}) vs ${all} points`);
 	const ch1 = ALL_LEVELS.filter((l) => (l.chapter ?? 1) === 1).length * 4;

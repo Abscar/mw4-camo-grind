@@ -13,12 +13,15 @@
  * - chapter 2 (2026-11-23): two more arenas, a skyscraper going up at night (tower) and the depths under the
  *   city (sewer bricks, pipes, glowing slime), each with a tile that repeats upwards for the tall levels; moving
  *   platforms, jump pads, spikes and the rising sludge.
+ * - chapter 3 (2026-11-29): Burgi Industries' burger factory (steel panels, vats, a lit BURGI sign, hazard floor)
+ *   and the docks at night (moon, stacked containers, cranes, water under the pier); conveyor belts, rotten
+ *   planks that crumble, hydraulic presses and blinking lasers. The factory's rising "sludge" is fryer oil.
  * The arena picture is one W-wide tile, repeated along the level (its patterns repeat every W).
  * The camera (engine `cam`, VW × VH) is zoomed in and follows the player. The player's head + gun and the guns
  * on the floor are SVG on top (MayhemPage); every character is painted by painter.ts.
  */
 import { drawArrivingCar, drawCarRun } from './carRunArt.ts';
-import { bodyOf, CAR_ARRIVE, CEIL, FLOOR, H, PAD_W, SPIKE_H, VH, VW, W, type Arena, type Corpse, type Fighter, type Mayhem, type Platform } from './engine.ts';
+import { bodyOf, CAR_ARRIVE, CEIL, CRUMBLE_T, CRUSHER_HEAD, FLOOR, H, PAD_W, SPIKE_H, VH, VW, W, type Arena, type Corpse, type Fighter, type Mayhem, type Crumble, type Crusher, type Platform } from './engine.ts';
 import { gunOf, type GunKind } from './guns.ts';
 import { perkOf } from './perks.ts';
 import { BARRICADE_HP } from './levels.ts';
@@ -336,7 +339,131 @@ function depthsTile(c: Ctx) {
 	}
 }
 
-const TILES: Partial<Record<Arena['id'], (c: Ctx) => void>> = { tower: towerTile, depths: depthsTile };
+// ---------- chapter 3 arenas ----------
+function factoryTile(c: Ctx) {
+	c.fillStyle = '#1a1d22';
+	c.fillRect(0, 0, W, UH);
+	// riveted steel wall panels (96 × 120, so the tile repeats cleanly)
+	for (let y = 0; y < UH; y += 120)
+		for (let x = 0; x < W; x += 96) {
+			c.fillStyle = ((x + y) / 24) % 2 ? '#22262c' : '#1e2227';
+			c.fillRect(x + 2, y + 2, 92, 116);
+			c.fillStyle = 'rgba(255,255,255,0.05)';
+			c.fillRect(x + 2, y + 2, 92, 3);
+			c.fillStyle = 'rgba(0,0,0,0.45)';
+			for (const [rx, ry] of [[8, 8], [86, 8], [8, 110], [86, 110]]) c.fillRect(x + rx, y + ry, 3, 3);
+		}
+	// big fryer vats in the back, glowing oil at their rims
+	for (const x of [120, 600]) {
+		const g = c.createLinearGradient(x, 0, x + 220, 0);
+		g.addColorStop(0, '#2c3036');
+		g.addColorStop(0.5, '#5a626c');
+		g.addColorStop(1, '#2c3036');
+		c.fillStyle = g;
+		c.fillRect(x, 150, 220, 260);
+		c.fillStyle = '#3a4048';
+		c.fillRect(x - 8, 140, 236, 16);
+		const og = c.createLinearGradient(0, 110, 0, 142);
+		og.addColorStop(0, 'rgba(255,170,40,0)');
+		og.addColorStop(1, 'rgba(255,170,40,0.35)');
+		c.fillStyle = og;
+		c.fillRect(x, 110, 220, 32);
+		c.fillStyle = 'rgba(0,0,0,0.35)';
+		for (let y = 180; y < 400; y += 40) c.fillRect(x + 10, y, 200, 3);
+		c.fillStyle = '#ffcc22';
+		c.fillRect(x + 80, 260, 60, 22);
+		c.fillStyle = '#1a1a1a';
+		c.font = '900 13px Arial Black, sans-serif';
+		c.textAlign = 'center';
+		c.fillText('HOT', x + 110, 276);
+	}
+	// pipes across and down
+	c.fillStyle = '#4a3a2a';
+	c.fillRect(0, 60, W, 18);
+	c.fillStyle = 'rgba(255,255,255,0.08)';
+	c.fillRect(0, 63, W, 4);
+	for (const x of [430, 900]) {
+		c.fillStyle = '#3a4a52';
+		c.fillRect(x, 0, 22, UH);
+		c.fillStyle = 'rgba(255,255,255,0.07)';
+		c.fillRect(x + 4, 0, 4, UH);
+	}
+	// a lit BURGI sign
+	c.save();
+	c.font = '900 34px Arial Black, sans-serif';
+	c.textAlign = 'center';
+	c.shadowColor = '#ff6a1a';
+	c.shadowBlur = 16;
+	c.fillStyle = '#ffb23a';
+	c.fillText('BURGI', 480, 120);
+	c.font = '800 11px Arial, sans-serif';
+	c.shadowBlur = 6;
+	c.fillText('INDUSTRIES', 480, 136);
+	c.restore();
+}
+
+function docksTile(c: Ctx) {
+	const g = c.createLinearGradient(0, 0, 0, UH);
+	g.addColorStop(0, '#060a1c');
+	g.addColorStop(1, '#152040');
+	c.fillStyle = g;
+	c.fillRect(0, 0, W, UH);
+	const r = seeded(91);
+	for (let i = 0; i < 60; i++) {
+		c.fillStyle = 'rgba(255,255,255,' + (0.2 + r() * 0.5) + ')';
+		c.fillRect(r() * W, r() * UH * 0.6, 1.2, 1.2);
+	}
+	// the moon
+	const mg = c.createRadialGradient(760, 90, 0, 760, 90, 70);
+	mg.addColorStop(0, 'rgba(255,250,220,0.95)');
+	mg.addColorStop(0.35, 'rgba(255,250,220,0.85)');
+	mg.addColorStop(0.4, 'rgba(255,250,220,0.15)');
+	mg.addColorStop(1, 'rgba(255,250,220,0)');
+	c.fillStyle = mg;
+	c.fillRect(690, 20, 140, 140);
+	// a gantry crane
+	c.strokeStyle = '#3a2a24';
+	c.lineWidth = 6;
+	c.beginPath();
+	c.moveTo(150, UH);
+	c.lineTo(150, 90);
+	c.moveTo(250, UH);
+	c.lineTo(250, 90);
+	c.moveTo(80, 90);
+	c.lineTo(520, 90);
+	c.stroke();
+	c.lineWidth = 2;
+	c.beginPath();
+	for (let y = 110; y < UH; y += 50) {
+		c.moveTo(150, y);
+		c.lineTo(250, y + 50);
+		c.moveTo(250, y);
+		c.lineTo(150, y + 50);
+	}
+	c.moveTo(420, 92);
+	c.lineTo(420, 210);
+	c.stroke();
+	c.fillStyle = '#ff3b3b';
+	c.beginPath();
+	c.arc(520, 88, 3, 0, Math.PI * 2);
+	c.fill();
+	// stacked containers in the back
+	const cols = ['#5a2620', '#1e3a5a', '#2a4a2a', '#6a5020', '#4a2a4a'];
+	for (let x = 300, i = 0; x < W; x += 132, i++)
+		for (let lv = 0; lv < 2 + (i % 3); lv++) {
+			const y = UH - 62 * (lv + 1);
+			c.fillStyle = cols[(i + lv * 2) % cols.length];
+			c.fillRect(x, y, 128, 60);
+			c.fillStyle = 'rgba(0,0,0,0.3)';
+			for (let rx = x + 6; rx < x + 124; rx += 8) c.fillRect(rx, y + 4, 2, 52);
+			c.fillStyle = 'rgba(0,0,0,0.45)';
+			c.fillRect(x, y + 58, 128, 2);
+		}
+	c.fillStyle = 'rgba(10,16,36,0.35)';
+	c.fillRect(0, 0, W, UH);
+}
+
+const TILES: Partial<Record<Arena['id'], (c: Ctx) => void>> = { tower: towerTile, depths: depthsTile, factory: factoryTile, docks: docksTile };
 
 function drawTall(c: Ctx, id: Arena['id']) {
 	const tile = TILES[id]!;
@@ -353,6 +480,32 @@ function drawTall(c: Ctx, id: Arena['id']) {
 			c.fillStyle = (x / 40) % 2 ? '#ffcc22' : '#1a1a1a';
 			c.fillRect(x, FLOOR, 40, 5);
 		}
+	} else if (id === 'factory') {
+		c.fillStyle = '#34383d';
+		c.fillRect(0, FLOOR, W, H - FLOOR);
+		for (let x = 0; x < W; x += 24) {
+			c.fillStyle = 'rgba(0,0,0,0.25)';
+			c.fillRect(x, FLOOR + 10, 12, 3);
+		}
+		for (let x = -20; x < W; x += 40) {
+			c.fillStyle = '#d8b21c';
+			c.beginPath();
+			c.moveTo(x, FLOOR);
+			c.lineTo(x + 20, FLOOR);
+			c.lineTo(x + 30, FLOOR + 6);
+			c.lineTo(x + 10, FLOOR + 6);
+			c.fill();
+		}
+	} else if (id === 'docks') {
+		// wooden pier planks
+		c.fillStyle = '#4a3424';
+		c.fillRect(0, FLOOR, W, H - FLOOR);
+		for (let y = FLOOR; y < H; y += 10) {
+			c.fillStyle = (y / 10) % 2 ? '#523a28' : '#45301f';
+			c.fillRect(0, y, W, 9);
+		}
+		c.fillStyle = 'rgba(0,0,0,0.35)';
+		for (let x = 30; x < W; x += 90) c.fillRect(x, FLOOR, 3, H - FLOOR);
 	} else {
 		c.fillStyle = '#1c241c';
 		c.fillRect(0, FLOOR, W, H - FLOOR);
@@ -473,6 +626,33 @@ function platform(c: Ctx, theme: Arena['id'], p: Platform) {
 		c.fillRect(p.x, p.y, p.w, 2);
 		c.fillStyle = 'rgba(158,240,255,0.5)';
 		for (let x = p.x + 10; x < p.x + p.w - 6; x += 20) c.fillRect(x, p.y + 4, 8, 1.5);
+	} else if (theme === 'factory') {
+		// a steel catwalk with a yellow kick plate
+		c.fillStyle = '#ffcc22';
+		c.fillRect(p.x, p.y, p.w, 4);
+		c.fillStyle = '#4a5058';
+		c.fillRect(p.x, p.y + 4, p.w, 8);
+		c.fillStyle = 'rgba(0,0,0,0.5)';
+		for (let x = p.x + 4; x < p.x + p.w - 4; x += 8) c.fillRect(x, p.y + 6, 4, 4);
+		c.strokeStyle = 'rgba(160,170,180,0.6)';
+		c.lineWidth = 2;
+		c.beginPath();
+		c.moveTo(p.x + 6, p.y + 12);
+		c.lineTo(p.x + 6, p.y + 30);
+		c.moveTo(p.x + p.w - 6, p.y + 12);
+		c.lineTo(p.x + p.w - 6, p.y + 30);
+		c.stroke();
+	} else if (theme === 'docks') {
+		// a wooden walkway with rope posts
+		c.fillStyle = '#7a5838';
+		c.fillRect(p.x, p.y, p.w, 9);
+		c.fillStyle = '#4a3220';
+		c.fillRect(p.x, p.y + 9, p.w, 6);
+		c.fillStyle = 'rgba(0,0,0,0.3)';
+		for (let x = p.x + 18; x < p.x + p.w; x += 20) c.fillRect(x, p.y, 2, 9);
+		c.fillStyle = '#3a2618';
+		c.fillRect(p.x + 4, p.y + 15, 6, 18);
+		c.fillRect(p.x + p.w - 10, p.y + 15, 6, 18);
 	} else if (theme === 'depths') {
 		// a rusty grate with a green glow under it
 		const g = c.createLinearGradient(0, p.y, 0, p.y + 40);
@@ -673,7 +853,19 @@ function burger(c: Ctx, x: number, y: number, t: number) {
 
 const KEY_COL = { red: '#ff3b3b', blue: '#3b8bff', yellow: '#ffd23b' } as const;
 
-function pit(c: Ctx, x0: number, x1: number) {
+function pit(c: Ctx, x0: number, x1: number, theme?: Arena['id'], t = 0) {
+	if (theme === 'docks') {
+		const w = c.createLinearGradient(0, FLOOR, 0, H);
+		w.addColorStop(0, '#0a1a30');
+		w.addColorStop(1, '#02060e');
+		c.fillStyle = w;
+		c.fillRect(x0, FLOOR - 1, x1 - x0, H - FLOOR + 2);
+		c.fillStyle = 'rgba(160,200,255,0.35)';
+		for (let x = x0 + 4; x < x1 - 8; x += 26) c.fillRect(x + Math.sin(t * 2 + x) * 6, FLOOR + 30 + ((x * 7) % 18), 12, 1.5);
+		c.fillStyle = '#3a2618';
+		for (const x of [x0 - 2, x1 - 8]) c.fillRect(x, FLOOR - 4, 10, H - FLOOR + 4);
+		return;
+	}
 	const g = c.createLinearGradient(0, FLOOR, 0, H);
 	g.addColorStop(0, '#07080a');
 	g.addColorStop(1, '#000');
@@ -691,7 +883,21 @@ function pit(c: Ctx, x0: number, x1: number) {
 }
 
 function wallBlock(c: Ctx, theme: Arena['id'], b: { x: number; y: number; w: number; h: number; kind: string }) {
-	const base = theme === 'office' ? '#4a5358' : theme === 'diner' ? '#5a2a26' : theme === 'tower' ? '#3a4048' : theme === 'depths' ? '#24302a' : '#5a4a34';
+	if (theme === 'docks' && b.kind === 'wall' && b.w >= 60) {
+		// a shipping container: its colour from where it stands
+		const cols = ['#8a2a22', '#22508a', '#2e6a2e', '#a07a1e', '#6a2e6a'];
+		c.fillStyle = cols[Math.abs(Math.round(b.x / 37 + b.y / 53)) % cols.length];
+		c.fillRect(b.x, b.y, b.w, b.h);
+		c.fillStyle = 'rgba(0,0,0,0.28)';
+		for (let x = b.x + 6; x < b.x + b.w - 4; x += 9) c.fillRect(x, b.y + 5, 3, b.h - 10);
+		c.fillStyle = 'rgba(255,255,255,0.14)';
+		c.fillRect(b.x, b.y, b.w, 3);
+		c.strokeStyle = 'rgba(0,0,0,0.6)';
+		c.lineWidth = 2;
+		c.strokeRect(b.x + 1, b.y + 1, b.w - 2, b.h - 2);
+		return;
+	}
+	const base = theme === 'office' ? '#4a5358' : theme === 'diner' ? '#5a2a26' : theme === 'tower' ? '#3a4048' : theme === 'depths' ? '#24302a' : theme === 'factory' ? '#3e444c' : theme === 'docks' ? '#3a3026' : '#5a4a34';
 	const g = c.createLinearGradient(b.x, 0, b.x + b.w, 0);
 	g.addColorStop(0, base);
 	g.addColorStop(0.5, '#6d777c');
@@ -930,14 +1136,21 @@ function barrel(c: Ctx, x: number, y: number, t: number, fuse: number) {
 	}
 }
 
-function laser(c: Ctx, l: { x: number; top: number; bottom: number; on: boolean }, t: number) {
+function laser(c: Ctx, l: { x: number; top: number; bottom: number; on: boolean; warn?: number; cycle?: unknown; cut?: boolean }, t: number) {
 	// emitters top and bottom
 	c.fillStyle = '#2a2f35';
 	c.fillRect(l.x - 7, l.top, 14, 10);
 	c.fillRect(l.x - 7, l.bottom - 8, 14, 8);
 	if (!l.on) {
-		c.fillStyle = '#444';
+		// a blinking one: a dim dotted line, flickering just before it comes back
+		const warn = l.warn ?? 0;
+		const blinking = !!l.cycle && !l.cut;
+		c.fillStyle = blinking ? (warn > 0 && Math.sin(t * 50) > 0 ? '#ff4040' : '#7a2a2a') : '#444';
 		c.fillRect(l.x - 2, l.top + 10, 4, 3);
+		if (blinking) {
+			c.fillStyle = 'rgba(255,60,60,' + (0.12 + warn * 0.4) + ')';
+			for (let y = l.top + 16; y < l.bottom - 10; y += 14) c.fillRect(l.x - 1, y, 2, 6);
+		}
 		return;
 	}
 	c.save();
@@ -1150,12 +1363,12 @@ function spikes(c: Ctx, x: number, w: number, y: number) {
 	c.fillRect(x, y - 2, w, 2);
 }
 
-function sludge(c: Ctx, y: number, x0: number, x1: number, t: number) {
+function sludge(c: Ctx, y: number, x0: number, x1: number, t: number, oil = false) {
 	const g = c.createLinearGradient(0, y - 30, 0, y + 260);
-	g.addColorStop(0, 'rgba(120,255,80,0)');
-	g.addColorStop(0.12, 'rgba(120,255,80,0.35)');
-	g.addColorStop(0.2, '#4ad62a');
-	g.addColorStop(1, '#0c3a08');
+	g.addColorStop(0, oil ? 'rgba(255,170,40,0)' : 'rgba(120,255,80,0)');
+	g.addColorStop(0.12, oil ? 'rgba(255,170,40,0.4)' : 'rgba(120,255,80,0.35)');
+	g.addColorStop(0.2, oil ? '#e8901a' : '#4ad62a');
+	g.addColorStop(1, oil ? '#3a1a04' : '#0c3a08');
 	c.fillStyle = g;
 	c.beginPath();
 	c.moveTo(x0, y + 400);
@@ -1163,13 +1376,125 @@ function sludge(c: Ctx, y: number, x0: number, x1: number, t: number) {
 	c.lineTo(x1 + 20, y + 400);
 	c.closePath();
 	c.fill();
-	c.fillStyle = 'rgba(200,255,160,0.7)';
+	c.fillStyle = oil ? 'rgba(255,240,180,0.75)' : 'rgba(200,255,160,0.7)';
 	for (let i = 0; i < 14; i++) {
 		const bx = x0 + ((i * 97.3 + t * 20 * (1 + (i % 3))) % (x1 - x0 + 40));
 		const by = y + 14 + ((i * 37 + t * 30) % 60);
 		c.beginPath();
 		c.arc(bx, by, 1.5 + (i % 3), 0, Math.PI * 2);
 		c.fill();
+	}
+}
+
+// ---------- chapter 3 pieces ----------
+/** a conveyor belt: rubber with chevrons that run the way it carries you, rollers at the ends */
+function belt(c: Ctx, x: number, y: number, w: number, speed: number, t: number) {
+	const raised = y < FLOOR - 1;
+	c.fillStyle = '#3a3f46';
+	c.fillRect(x, y, w, raised ? 16 : 10);
+	c.fillStyle = '#16181b';
+	c.fillRect(x + 2, y, w - 4, 6);
+	c.save();
+	c.beginPath();
+	c.rect(x + 2, y, w - 4, 6);
+	c.clip();
+	const dir = Math.sign(speed) || 1;
+	const off = (((t * speed) % 24) + 24) % 24;
+	c.fillStyle = 'rgba(255,204,34,0.75)';
+	for (let cx = x - 24 + off; cx < x + w + 24; cx += 24) {
+		c.beginPath();
+		c.moveTo(cx, y + 1);
+		c.lineTo(cx + 6 * dir, y + 3);
+		c.lineTo(cx, y + 5);
+		c.lineTo(cx + 3 * dir, y + 3);
+		c.fill();
+	}
+	c.restore();
+	c.fillStyle = '#6a737c';
+	for (const rx of [x + 6, x + w - 6]) {
+		c.beginPath();
+		c.arc(rx, y + 6, 6, 0, Math.PI * 2);
+		c.fill();
+	}
+	if (raised) {
+		c.fillStyle = '#2a2e33';
+		c.fillRect(x + 14, y + 16, 8, 16);
+		c.fillRect(x + w - 22, y + 16, 8, 16);
+	}
+}
+
+/** a rotten plank: shakes once you stand on it, gone (a dotted outline) while it's down */
+function plank(c: Ctx, k: Crumble, t: number) {
+	if (k.down > 0) {
+		c.strokeStyle = k.down < 0.6 && Math.sin(t * 30) > 0 ? 'rgba(255,220,160,0.5)' : 'rgba(255,220,160,0.12)';
+		c.setLineDash([4, 5]);
+		c.lineWidth = 1;
+		c.strokeRect(k.x, k.y, k.w, 9);
+		c.setLineDash([]);
+		return;
+	}
+	const sh = k.t > 0 ? Math.sin(t * 70) * 1.6 * (k.t / CRUMBLE_T + 0.3) : 0;
+	c.save();
+	c.translate(sh, k.t > 0 ? k.t * 3 : 0);
+	c.fillStyle = '#6a4a2a';
+	c.fillRect(k.x, k.y, k.w, 9);
+	c.fillStyle = '#4a3018';
+	c.fillRect(k.x, k.y + 9, k.w, 4);
+	c.strokeStyle = 'rgba(20,10,4,0.75)';
+	c.lineWidth = 1.2;
+	c.beginPath();
+	for (let x = k.x + 14; x < k.x + k.w - 6; x += 28) {
+		c.moveTo(x, k.y);
+		c.lineTo(x + 5, k.y + 5);
+		c.lineTo(x + 1, k.y + 9);
+	}
+	c.stroke();
+	c.fillStyle = 'rgba(255,255,255,0.12)';
+	c.fillRect(k.x, k.y, k.w, 2);
+	c.restore();
+}
+
+/** a hydraulic press: a piston down from above to a heavy striped head; a red light blinks before it drops */
+function press(c: Ctx, k: Crusher, t: number) {
+	const mid = k.x + k.w / 2;
+	const headTop = k.y - CRUSHER_HEAD;
+	const from = k.top - CRUSHER_HEAD - 600;
+	c.fillStyle = '#7a838c';
+	c.fillRect(mid - 9, from, 18, headTop - from);
+	c.fillStyle = 'rgba(255,255,255,0.18)';
+	c.fillRect(mid - 6, from, 4, headTop - from);
+	c.fillStyle = '#2a2e33';
+	c.fillRect(mid - 16, headTop - 10, 32, 10);
+	const g = c.createLinearGradient(0, headTop, 0, k.y);
+	g.addColorStop(0, '#5a626c');
+	g.addColorStop(1, '#30353b');
+	c.fillStyle = g;
+	c.fillRect(k.x, headTop, k.w, CRUSHER_HEAD);
+	c.save();
+	c.beginPath();
+	c.rect(k.x, k.y - 14, k.w, 10);
+	c.clip();
+	for (let x = k.x - 20; x < k.x + k.w + 20; x += 16) {
+		c.fillStyle = '#ffcc22';
+		c.beginPath();
+		c.moveTo(x, k.y - 4);
+		c.lineTo(x + 8, k.y - 4);
+		c.lineTo(x + 18, k.y - 14);
+		c.lineTo(x + 10, k.y - 14);
+		c.fill();
+	}
+	c.restore();
+	c.fillStyle = '#1a1c1f';
+	c.fillRect(k.x, k.y - 4, k.w, 4);
+	const lit = k.phase === 'warn' ? Math.sin(t * 40) > 0 : k.phase === 'slam' || k.phase === 'down';
+	c.fillStyle = lit ? '#ff3030' : '#5a1a1a';
+	c.beginPath();
+	c.arc(mid, headTop + 12, 4, 0, Math.PI * 2);
+	c.fill();
+	if (k.phase === 'warn') {
+		// a red strip on the floor where it lands
+		c.fillStyle = 'rgba(255,40,40,' + (0.15 + 0.15 * Math.sin(t * 40)) + ')';
+		c.fillRect(k.x, k.bottom - 3, k.w, 3);
 	}
 }
 
@@ -1238,16 +1563,18 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	// pits: the gaps between ground segments (and before / after them)
 	let gx = 0;
 	for (const [a, b] of [...L.ground].sort((p, q) => p[0] - q[0])) {
-		if (a > gx && inView(gx, a)) pit(c, gx, a);
+		if (a > gx && inView(gx, a)) pit(c, gx, a, g.arena.id, g.t);
 		gx = Math.max(gx, b);
 	}
-	if (gx < g.w && inView(gx, g.w)) pit(c, gx, g.w + 60);
+	if (gx < g.w && inView(gx, g.w)) pit(c, gx, g.w + 60, g.arena.id, g.t);
 	for (const p of L.platforms) if (inView(p.x, p.x + p.w)) platform(c, g.arena.id, p);
 	for (const m of g.movers)
 		if (inView(m.x, m.x + m.w)) {
 			platform(c, g.arena.id, m);
 			moverDeco(c, m, g.t);
 		}
+	for (const b of L.belts ?? []) if (inView(b.x, b.x + b.w)) belt(c, b.x, b.y ?? FLOOR, b.w, b.speed, g.t);
+	for (const k of g.crumbles) if (inView(k.x, k.x + k.w)) plank(c, k, g.t);
 	for (const pd of L.pads ?? []) if (inView(pd.x, pd.x + PAD_W)) pad(c, pd.x, pd.y ?? FLOOR, g.t);
 	for (const sp of L.spikes ?? []) if (inView(sp.x, sp.x + sp.w)) spikes(c, sp.x, sp.w, sp.y ?? FLOOR);
 	for (let i = 0; i < g.cps.length; i++) if (inView(g.cps[i].x - 10, g.cps[i].x + 40)) flag(c, g.cps[i].x, g.checkpoint > i, g.t, g.cps[i].y);
@@ -1261,6 +1588,7 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 		else if (b.kind === 'barricade') barricade(c, b, L.blocks.find((x) => x.id === b.id)?.hp ?? BARRICADE_HP, g.t);
 		else wallBlock(c, g.arena.id, b);
 	}
+	for (const k of g.crushers) if (inView(k.x - 10, k.x + k.w + 10)) press(c, k, g.t);
 	for (const sw of g.switches) if (inView(sw.x - 12, sw.x + 12)) switchBox(c, sw, g.t);
 	for (const k of g.crates) if (!k.gone && inView(k.x, k.x + k.w)) crate(c, k);
 	for (const b of g.barrels) if (b.alive && inView(b.x - 12, b.x + 12)) barrel(c, b.x, b.y, g.t, b.fuse);
@@ -1341,7 +1669,7 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	}
 	drawClouds(c, g.kit, g.t);
 
-	if (g.flood < Infinity && g.flood < cy + VH + 40) sludge(c, g.flood, cx - 20, cx + VW + 20, g.t);
+	if (g.flood < Infinity && g.flood < cy + VH + 40) sludge(c, g.flood, cx - 20, cx + VW + 20, g.t, g.arena.id === 'factory');
 
 	// who hasn't seen you yet: a "?" that fills up while they're seeing you; who you can take down
 	const td = g.canTakedown();

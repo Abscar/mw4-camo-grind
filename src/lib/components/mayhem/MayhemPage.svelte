@@ -870,7 +870,7 @@
 	const short = (n: number) => (n >= 1000 ? `${+(n / 1000).toFixed(1)}k` : String(n));
 	const hpTone = $derived(hud.hp > hud.maxHp * 0.6 ? 'ok' : hud.hp > hud.maxHp * 0.3 ? 'mid' : 'low');
 	const KEY_COL: Record<string, string> = { red: '#ff3b3b', blue: '#3b8bff', yellow: '#ffd23b' };
-	const THEME_NAME = { office: 'Office', diner: 'Diner', warehouse: 'Warehouse', tower: 'Skyscraper', depths: 'The Depths', sim: 'Holo-deck' } as const;
+	const THEME_NAME = { office: 'Office', diner: 'Diner', warehouse: 'Warehouse', tower: 'Skyscraper', depths: 'The Depths', sim: 'Holo-deck', factory: 'Burger Factory', docks: 'The Docks' } as const;
 	const chapterName = (n: number) => CHAPTERS.find((c) => c.n === n)?.name ?? '';
 </script>
 
@@ -2663,6 +2663,12 @@
 	.mh-level[data-theme-l='depths'] {
 		border-left: 4px solid #4ad62a;
 	}
+	.mh-level[data-theme-l='factory'] {
+		border-left: 4px solid #ff9a2a;
+	}
+	.mh-level[data-theme-l='docks'] {
+		border-left: 4px solid #2ac4d6;
+	}
 	.mh-chapter {
 		grid-column: 1 / -1;
 		margin-top: 8px;
@@ -2682,6 +2688,12 @@
 	}
 	.mh-chapter[data-ch='2'] h3 {
 		background: linear-gradient(90deg, #6ab8ff, #8aff6a);
+		-webkit-background-clip: text;
+		background-clip: text;
+		color: transparent;
+	}
+	.mh-chapter[data-ch='3'] h3 {
+		background: linear-gradient(90deg, #ffb23a, #ff5a2a 50%, #2ac4d6);
 		-webkit-background-clip: text;
 		background-clip: text;
 		color: transparent;

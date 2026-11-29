@@ -34,6 +34,18 @@ export const DIFFICULTY: Record<string, Difficulty> = {
 	v6: 5,
 	v7: 5,
 	v8: 5,
+	f1: 2,
+	f2: 3,
+	f3: 3,
+	f4: 3,
+	f5: 4,
+	f6: 5,
+	p1: 3,
+	p2: 4,
+	p3: 4,
+	p4: 5,
+	p5: 4,
+	p6: 5,
 	b1: 2,
 	b2: 3
 };

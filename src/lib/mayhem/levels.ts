@@ -11,7 +11,7 @@ import type { EnemyKind } from './engine.ts';
 import type { GunKind } from './guns.ts';
 
 export const FLOOR = 500;
-export type Theme = 'office' | 'diner' | 'warehouse' | 'tower' | 'depths' | 'sim';
+export type Theme = 'office' | 'diner' | 'warehouse' | 'tower' | 'depths' | 'sim' | 'factory' | 'docks';
 export type KeyColour = 'red' | 'blue' | 'yellow';
 
 export interface Block {
@@ -45,7 +45,8 @@ export interface Level {
 	blocks: Block[];
 	crates: { x: number; y?: number }[];
 	barrels: { x: number; y?: number }[];
-	lasers: { id: string; x: number; top: number; bottom?: number }[];
+	/** laser gates; `cycle` = it blinks on for `on` s, off for `off` s by itself (chapter 3; a switch still cuts it for good) */
+	lasers: { id: string; x: number; top: number; bottom?: number; cycle?: { on: number; off: number; phase?: number } }[];
 	switches: { id: string; x: number; y: number; opens: string[] }[];
 	keys: { colour: KeyColour; x: number; y: number }[];
 	guns: { kind: GunKind; x: number; y?: number }[];
@@ -56,7 +57,7 @@ export interface Level {
 	start: number;
 	exit: number;
 	/** chapter (default 1); each chapter's first level is open from the start */
-	chapter?: 1 | 2;
+	chapter?: 1 | 2 | 3;
 	/** tall levels: the world's top edge (negative = above the usual screen) */
 	top?: number;
 	/** where you start / where the EXIT stands, when not on the ground */
@@ -70,6 +71,14 @@ export interface Level {
 	spikes?: { x: number; w: number; y?: number }[];
 	/** rising sludge: climbs `speed` px/s after `delay` s; touching it kills */
 	flood?: { speed: number; delay?: number };
+	/** chapter 3: conveyor belts that carry whoever stands on them (speed px/s, + = right); on the ground (y = FLOOR,
+	 * the default) or raised, where they are one-way platforms like the others */
+	belts?: { x: number; y?: number; w: number; speed: number }[];
+	/** chapter 3: rotten planks that give way half a second after you step on them, and come back a few seconds later */
+	crumbles?: { x: number; y: number; w: number }[];
+	/** chapter 3: hydraulic presses that slam down from `top` to `bottom` (default: the ceiling to the floor) every
+	 * `period` s; under one when it comes down = squashed (enemies too: lure them in) */
+	crushers?: { x: number; w: number; top?: number; bottom?: number; period: number; phase?: number }[];
 	/** a line under the name on the level card */
 	hint: string;
 	/** a hidden entrance to a bonus level (2026-11-28, the user: easter eggs, "on level 3 you'd need a double jump to
@@ -609,6 +618,344 @@ export const LEVELS: Level[] = [
 			e('camper', 1700, 'boss', -1330)
 		],
 		checkpoints: [[300, 0], [250, -820], [1150, -1200]]
+	}),
+	// ===================== CHAPTER 3: HOSTILE TAKEOVER (2026-11-29, the user: "Big chapter 3 med ännu mer banor") =====================
+	// Burgi Industries' burger factory, then the docks it ships from. New machinery: conveyor belts, rotten planks,
+	// hydraulic presses and blinking lasers, on top of everything chapter 2 taught.
+	lvl({
+		id: 'f1',
+		chapter: 3,
+		name: 'Night Shift',
+		theme: 'factory',
+		w: 3000,
+		hint: 'Conveyor belts carry you. Fight against them, or ride them.',
+		ground: [[0, 1250], [1500, 3000]],
+		belts: [{ x: 600, w: 500, speed: -90 }, { x: 1600, y: 380, w: 300, speed: 120 }, { x: 2650, w: 280, speed: 140 }],
+		platforms: [{ x: 2100, y: 300, w: 200 }],
+		blocks: [door('d1', 2600, { kill: 'a' })],
+		guns: [{ kind: 'smg', x: 300 }],
+		burgers: [{ x: 1100 }, { x: 2200, y: 300 }],
+		enemies: [e('random', 500, undefined, undefined, 'none'), e('random', 850), e('sweat', 1800, 'a'), e('shotty', 2200, 'a', 300), e('random', 2400, 'a'), e('random', 2800)],
+		checkpoints: [1550]
+	}),
+	lvl({
+		id: 'f2',
+		chapter: 3,
+		name: 'Meat Grinder',
+		theme: 'factory',
+		w: 3200,
+		hint: 'Hydraulic presses. Wait for the red light, then run. Enemies squash too.',
+		crushers: [
+			{ x: 700, w: 90, period: 3 },
+			{ x: 1000, w: 90, period: 3, phase: 0.33 },
+			{ x: 1300, w: 90, period: 3, phase: 0.66 },
+			{ x: 2300, w: 110, period: 2.6 }
+		],
+		platforms: [{ x: 1500, y: 380, w: 200 }, { x: 2600, y: 360, w: 200 }],
+		barrels: [{ x: 1820 }],
+		blocks: [cracked('c1', 1900), door('d1', 3000, { kill: 'z' })],
+		guns: [{ kind: 'shotgun', x: 300 }],
+		burgers: [{ x: 1550, y: 380 }, { x: 2050 }],
+		enemies: [e('random', 500), e('sweat', 1150), e('random', 1600, undefined, 380), e('shotty', 2100), e('sweat', 2480), e('camper', 2700, 'z', 360), e('random', 2900, 'z')],
+		checkpoints: [1460, 2000]
+	}),
+	lvl({
+		id: 'f3',
+		chapter: 3,
+		name: 'Assembly Line',
+		theme: 'factory',
+		w: 3400,
+		hint: 'Rotten planks give way. Don’t stand still on them. The red key is up top.',
+		ground: [[0, 900], [1700, 3400]],
+		belts: [{ x: 950, y: 400, w: 260, speed: -100 }, { x: 2900, w: 300, speed: 140 }],
+		crumbles: [{ x: 1290, y: 380, w: 120 }, { x: 1480, y: 400, w: 140 }],
+		platforms: [{ x: 2000, y: 380, w: 180 }, { x: 2250, y: 270, w: 160 }, { x: 2480, y: 160, w: 150 }],
+		keys: [{ colour: 'red', x: 2560, y: 120 }],
+		blocks: [door('dr', 2800, { key: 'red' })],
+		guns: [{ kind: 'ar', x: 300 }],
+		burgers: [{ x: 2520, y: 160 }, { x: 1900 }],
+		enemies: [e('random', 500), e('sweat', 750), e('random', 2100, undefined, 380), e('sweat', 2320, undefined, 270), e('shotty', 2600), e('random', 3000), e('sweat', 3200)],
+		checkpoints: [1750]
+	}),
+	lvl({
+		id: 'f4',
+		chapter: 3,
+		name: 'Quality Control',
+		theme: 'factory',
+		w: 3200,
+		hint: 'Some lasers blink on and off. Watch the rhythm. A switch up high opens the last door.',
+		lasers: [
+			{ id: 'l1', x: 700, top: 40, cycle: { on: 1.4, off: 1.6 } },
+			{ id: 'l2', x: 900, top: 40, cycle: { on: 1.4, off: 1.6, phase: 1.5 } },
+			{ id: 'l3', x: 1100, top: 40, cycle: { on: 1.4, off: 1.6, phase: 0.75 } },
+			{ id: 'l4', x: 1600, top: 40 }
+		],
+		switches: [
+			{ id: 's0', x: 1500, y: 400, opens: ['l4'] },
+			{ id: 's1', x: 2000, y: 250, opens: ['ds'] }
+		],
+		crates: [{ x: 1750 }],
+		platforms: [{ x: 1900, y: 290, w: 200 }],
+		blocks: [door('ds', 2400, { sw: 's1' })],
+		guns: [{ kind: 'lmg', x: 300 }],
+		burgers: [{ x: 1950, y: 290 }, { x: 2600 }],
+		enemies: [e('random', 500), e('sweat', 1300), e('shotty', 1850), e('camper', 2050, undefined, 290), e('random', 2250), e('sweat', 2700), e('shotty', 2900)],
+		checkpoints: [1250, 1700]
+	}),
+	lvl({
+		id: 'f5',
+		chapter: 3,
+		name: 'Fryer Vats',
+		theme: 'factory',
+		w: 1400,
+		top: -1700,
+		hint: 'The fryer is filling up with hot oil. Climb: belts, rotten planks and a spring.',
+		exit: 1250,
+		exitY: -1450,
+		flood: { speed: 36, delay: 5 },
+		belts: [{ x: 500, y: 30, w: 260, speed: -110 }, { x: 100, y: -1070, w: 260, speed: 90 }],
+		crumbles: [
+			{ x: 550, y: 270, w: 160 },
+			{ x: 480, y: -210, w: 140 },
+			{ x: 720, y: -330, w: 140 },
+			{ x: 750, y: -1310, w: 150 }
+		],
+		pads: [{ x: 1100, y: -450, power: 1400 }],
+		platforms: [
+			{ x: 250, y: 380, w: 200 },
+			{ x: 850, y: 160, w: 220 },
+			{ x: 180, y: -90, w: 220 },
+			{ x: 960, y: -450, w: 240 },
+			{ x: 800, y: -830, w: 200 },
+			{ x: 450, y: -950, w: 220 },
+			{ x: 450, y: -1190, w: 200 },
+			{ x: 980, y: -1450, w: 420 }
+		],
+		guns: [{ kind: 'smg', x: 150 }],
+		burgers: [{ x: 1040, y: 160 }, { x: 950, y: -830 }],
+		enemies: [
+			e('random', 350, undefined, 380),
+			e('sweat', 960, undefined, 160),
+			e('camper', 300, undefined, -90),
+			e('sweat', 1000, undefined, -450),
+			e('random', 900, undefined, -830),
+			e('sweat', 560, undefined, -950),
+			e('shotty', 1300, undefined, -1450)
+		],
+		checkpoints: [[1050, 160], [280, -90], [1050, -450], [540, -950], [540, -1190]]
+	}),
+	lvl({
+		id: 'f6',
+		chapter: 3,
+		name: 'The Boardroom',
+		theme: 'factory',
+		w: 2800,
+		hint: 'BOSS: Burgi’s board. Two Juggernauts. The presses don’t care who’s under them.',
+		crushers: [
+			{ x: 1000, w: 120, period: 3.2 },
+			{ x: 1600, w: 120, period: 3.2, phase: 0.5 }
+		],
+		belts: [{ x: 1150, w: 400, speed: -80 }],
+		platforms: [{ x: 700, y: 360, w: 200 }, { x: 1250, y: 300, w: 220 }, { x: 1850, y: 360, w: 200 }],
+		barrels: [{ x: 1400 }, { x: 2000 }],
+		guns: [{ kind: 'lmg', x: 400 }, { kind: 'launcher', x: 1350, y: 300 }],
+		burgers: [{ x: 800, y: 360 }, { x: 1900, y: 360 }],
+		enemies: [
+			e('sweat', 600),
+			e('jugg', 1300, 'boss'),
+			e('shotty', 1360, 'boss', 300),
+			e('jugg', 1900, 'boss'),
+			e('camper', 1990, 'boss', 360),
+			e('random', 2150, 'boss')
+		],
+		blocks: [door('d1', 2400, { kill: 'boss' })],
+		checkpoints: [550]
+	}),
+	// ----- the docks -----
+	lvl({
+		id: 'p1',
+		chapter: 3,
+		name: 'Shipping Lane',
+		theme: 'docks',
+		w: 3200,
+		hint: 'The docks at night. Mind the water. Containers make good cover.',
+		ground: [[0, 800], [1100, 1900], [2200, 3200]],
+		blocks: [
+			{ id: 'k1', x: 1300, y: 380, w: 120, h: 120, kind: 'wall' },
+			{ id: 'k2', x: 1420, y: 260, w: 120, h: 240, kind: 'wall' },
+			{ id: 'k3', x: 2600, y: 400, w: 140, h: 100, kind: 'wall' }
+		],
+		platforms: [{ x: 1600, y: 300, w: 180 }],
+		movers: [{ x: 1920, y: 380, w: 120, dx: 150, dy: 0, period: 4 }],
+		guns: [{ kind: 'ar', x: 300 }],
+		burgers: [{ x: 1700, y: 300 }, { x: 2400 }],
+		enemies: [e('random', 500), e('sweat', 700), e('random', 1200), e('sweat', 1680, undefined, 300), e('camper', 2500), e('random', 2850), e('shotty', 3000)],
+		checkpoints: [1150, 2250]
+	}),
+	lvl({
+		id: 'p2',
+		chapter: 3,
+		name: 'Crane Game',
+		theme: 'docks',
+		w: 3000,
+		hint: 'Ride the crane loads across the harbour. Grab the yellow key on the way.',
+		ground: [[0, 700], [2400, 3000]],
+		movers: [
+			{ x: 760, y: 420, w: 140, dx: 300, dy: 0, period: 5 },
+			{ x: 1680, y: 300, w: 130, dx: 0, dy: -180, period: 4 }
+		],
+		crumbles: [{ x: 1480, y: 330, w: 120 }],
+		platforms: [{ x: 1280, y: 360, w: 120 }, { x: 1900, y: 160, w: 160 }, { x: 2150, y: 300, w: 180 }],
+		keys: [{ colour: 'yellow', x: 1980, y: 120 }],
+		blocks: [door('dy', 2700, { key: 'yellow' })],
+		guns: [{ kind: 'smg', x: 300 }],
+		burgers: [{ x: 1300, y: 360 }, { x: 2250, y: 300 }],
+		enemies: [e('random', 500), e('camper', 1360, undefined, 360), e('sweat', 1980, undefined, 160), e('random', 2500), e('shotty', 2650), e('sweat', 2850)],
+		checkpoints: [2450]
+	}),
+	lvl({
+		id: 'p3',
+		chapter: 3,
+		name: 'Container Maze',
+		theme: 'docks',
+		w: 3400,
+		top: -500,
+		hint: 'Stacked containers. Walk in under the left one, then jump wall to wall. The blue key is on top.',
+		blocks: [
+			{ id: 'k1', x: 600, y: 420, w: 120, h: 80, kind: 'wall' },
+			// the shaft: walk in under the left container, then wall-jump up between the two
+			{ id: 'sl', x: 1100, y: -100, w: 80, h: 500, kind: 'wall' },
+			{ id: 'sr', x: 1300, y: -140, w: 80, h: 640, kind: 'wall' },
+			{ id: 'k2', x: 2000, y: 400, w: 140, h: 100, kind: 'wall' },
+			door('db', 2600, { key: 'blue' })
+		],
+		platforms: [{ x: 1450, y: -60, w: 200 }],
+		keys: [{ colour: 'blue', x: 1140, y: -140 }],
+		guns: [{ kind: 'shotgun', x: 300 }, { kind: 'sniper', x: 1600, y: -60 }],
+		burgers: [{ x: 1500, y: -60 }, { x: 2300 }],
+		enemies: [e('random', 500), e('sweat', 850), e('camper', 1560, undefined, -60), e('shotty', 1900), e('random', 2200), e('sweat', 2450), e('random', 2900), e('shotty', 3100)],
+		checkpoints: [[1340, -140], 2050]
+	}),
+	lvl({
+		id: 'p4',
+		chapter: 3,
+		name: 'Lighthouse',
+		theme: 'docks',
+		w: 1300,
+		top: -1900,
+		hint: 'Climb the lighthouse. Its lasers blink; its planks are rotten.',
+		exit: 1150,
+		exitY: -1470,
+		lasers: [
+			{ id: 'l1', x: 760, top: 100, bottom: 260, cycle: { on: 1.2, off: 1.8 } },
+			{ id: 'l2', x: 560, top: -260, bottom: -90, cycle: { on: 1.2, off: 1.8, phase: 0.9 } },
+			{ id: 'l3', x: 700, top: -1160, bottom: -990, cycle: { on: 1.2, off: 1.6, phase: 0.4 } }
+		],
+		crumbles: [
+			{ x: 800, y: 150, w: 140 },
+			{ x: 560, y: -330, w: 130 },
+			{ x: 780, y: -450, w: 130 },
+			{ x: 380, y: -1350, w: 140 }
+		],
+		pads: [{ x: 1150, y: -570, power: 1450 }],
+		platforms: [
+			{ x: 200, y: 380, w: 220 },
+			{ x: 500, y: 260, w: 200 },
+			{ x: 1000, y: 30, w: 260 },
+			{ x: 620, y: -90, w: 220 },
+			{ x: 250, y: -210, w: 240 },
+			{ x: 1000, y: -570, w: 220 },
+			{ x: 780, y: -990, w: 200 },
+			{ x: 400, y: -1110, w: 220 },
+			{ x: 100, y: -1230, w: 200 },
+			{ x: 620, y: -1470, w: 680 }
+		],
+		guns: [{ kind: 'ar', x: 150 }],
+		burgers: [{ x: 1230, y: 30 }, { x: 950, y: -990 }],
+		enemies: [
+			e('random', 300, undefined, 380),
+			e('sweat', 600, undefined, 260),
+			e('sweat', 1100, undefined, 30),
+			e('camper', 330, undefined, -210),
+			e('random', 1050, undefined, -570),
+			e('sweat', 880, undefined, -990),
+			e('random', 500, undefined, -1110),
+			e('shotty', 900, undefined, -1470),
+			e('sweat', 1150, undefined, -1470)
+		],
+		checkpoints: [[1100, 30], [350, -210], [1050, -570], [500, -1110]]
+	}),
+	lvl({
+		id: 'p5',
+		chapter: 3,
+		name: 'Cargo Hold',
+		theme: 'docks',
+		w: 1600,
+		top: -1600,
+		startY: -1300,
+		hint: 'Down into the cargo hold. Clear the deck to open the hatch, then blow the floor below.',
+		ground: [[0, 700], [900, 1600]],
+		platforms: [
+			{ x: 0, y: -1300, w: 500 },
+			{ x: 600, y: -1180, w: 220 },
+			{ x: 950, y: -1060, w: 240 },
+			{ x: 400, y: -480, w: 300 }
+		],
+		belts: [{ x: 900, y: -600, w: 500, speed: -120 }],
+		crushers: [{ x: 430, w: 80, top: -640, bottom: -480, period: 3 }],
+		blocks: [
+			// the deck: a hatch that opens when everyone above it is down
+			{ id: 'f1a', x: 0, y: -900, w: 1100, h: 30, kind: 'wall' },
+			{ id: 'h1', x: 1100, y: -900, w: 160, h: 26, kind: 'door', lock: { kill: 'a' } },
+			{ id: 'f1b', x: 1260, y: -900, w: 340, h: 30, kind: 'wall' },
+			// the hold's floor: a cracked patch next to a barrel
+			{ id: 'f2a', x: 0, y: -200, w: 900, h: 26, kind: 'wall' },
+			{ id: 'c1', x: 900, y: -200, w: 160, h: 26, kind: 'cracked' },
+			{ id: 'f2b', x: 1060, y: -200, w: 540, h: 26, kind: 'wall' }
+		],
+		barrels: [{ x: 860, y: -200 }],
+		spikes: [{ x: 1200, w: 100 }],
+		guns: [{ kind: 'shotgun', x: 300, y: -1300 }],
+		burgers: [{ x: 640, y: -1180 }, { x: 600, y: -480 }],
+		enemies: [
+			e('random', 700, 'a', -1180),
+			e('sweat', 1050, 'a', -1060),
+			e('camper', 650, undefined, -480),
+			e('sweat', 300),
+			e('shotty', 1100),
+			e('random', 1450)
+		],
+		checkpoints: [[1000, -1060], [630, -480], [300, 500]]
+	}),
+	lvl({
+		id: 'p6',
+		chapter: 3,
+		name: 'Final Shipment',
+		theme: 'docks',
+		w: 3600,
+		hint: 'BOSS: the last shipment. Three Juggernauts guard the cargo.',
+		ground: [[0, 1000], [1250, 3600]],
+		movers: [{ x: 1030, y: 420, w: 120, dx: 0, dy: -120, period: 3 }],
+		belts: [{ x: 1300, w: 400, speed: 110 }],
+		lasers: [{ id: 'l1', x: 1900, top: 40, cycle: { on: 1.5, off: 1.5 } }],
+		crushers: [{ x: 2150, w: 120, period: 3 }],
+		platforms: [{ x: 1450, y: 360, w: 200 }, { x: 2500, y: 340, w: 220 }, { x: 2900, y: 360, w: 200 }],
+		barrels: [{ x: 2450 }, { x: 2850 }],
+		guns: [{ kind: 'lmg', x: 400 }, { kind: 'launcher', x: 2600, y: 340 }],
+		burgers: [{ x: 1500, y: 360 }, { x: 3050, y: 360 }],
+		enemies: [
+			e('random', 500),
+			e('sweat', 800),
+			e('sweat', 1560, undefined, 360),
+			e('shotty', 1750),
+			e('jugg', 2400, 'boss'),
+			e('camper', 2620, 'boss', 340),
+			e('jugg', 2700, 'boss'),
+			e('sweat', 2950, 'boss', 360),
+			e('jugg', 3050, 'boss')
+		],
+		blocks: [door('d1', 3300, { kill: 'boss' })],
+		checkpoints: [1300, 2000]
 	})
 ];
 
@@ -683,5 +1030,6 @@ export const levelOpen = (i: number, rec: Record<string, LevelRecord>) =>
 export const chapterOf = (l: Level) => l.chapter ?? 1;
 export const CHAPTERS = [
 	{ n: 1, name: 'Clocking In' },
-	{ n: 2, name: 'Going Vertical' }
+	{ n: 2, name: 'Going Vertical' },
+	{ n: 3, name: 'Hostile Takeover' }
 ] as const;

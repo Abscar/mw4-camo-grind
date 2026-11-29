@@ -3,6 +3,8 @@
 // ≈ 100 px above their feet; a pistol carries 900 px.
 // Chapter 2 (2026-11-23) also counts on the double jump, the dash, moving platforms, jump pads and wall-jump
 // shafts. Their reach is measured on the real engine below, so the rules can't drift away from the game.
+// Chapter 3 (2026-11-29) adds raised conveyor belts and rotten planks (both count as surfaces), presses that must
+// never sit over a spot you have to stand on, and blinking lasers (no switch needed).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { FLOOR, LEVELS, levelOpen, pointsOf } from '../src/lib/mayhem/levels.ts';
@@ -23,8 +25,10 @@ const GRAV = 2000;
 
 /** the surfaces the player can stand on and reach from the start (doors treated as open) */
 function reachable(l) {
-	const tech = (l.chapter ?? 1) === 2;
+	const tech = (l.chapter ?? 1) >= 2;
 	const surf = [
+		...(l.belts ?? []).filter((b) => (b.y ?? FLOOR) < FLOOR).map((b) => ({ x0: b.x, x1: b.x + b.w, y: b.y })),
+		...(l.crumbles ?? []).map((c) => ({ x0: c.x, x1: c.x + c.w, y: c.y })),
 		...l.ground.map(([a, b]) => ({ x0: a, x1: b, y: FLOOR })),
 		...l.platforms.map((p) => ({ x0: p.x, x1: p.x + p.w, y: p.y })),
 		...l.blocks.filter((b) => b.kind === 'wall' || b.kind === 'shelf').map((b) => ({ x0: b.x, x1: b.x + b.w, y: b.y })),
@@ -104,7 +108,7 @@ function reachable(l) {
 
 for (const l of LEVELS) {
 	test(`${l.id} ${l.name} can be finished`, () => {
-		const tech = (l.chapter ?? 1) === 2;
+		const tech = (l.chapter ?? 1) >= 2;
 		const segs = [...l.ground].sort((a, b) => a[0] - b[0]);
 		const onGround = (x) => segs.some(([a, b]) => x >= a && x <= b);
 		const sy = l.startY ?? FLOOR, ey = l.exitY ?? FLOOR;
@@ -114,7 +118,8 @@ for (const l of LEVELS) {
 		for (let i = 1; i < segs.length; i++) {
 			const gap = segs[i][0] - segs[i - 1][1];
 			const bridged = [...l.platforms, ...(l.movers ?? []).map((m) => ({ x: Math.min(m.x, m.x + m.dx), w: m.w + Math.abs(m.dx) }))].some((p) => p.x < segs[i][0] && p.x + p.w > segs[i - 1][1]);
-			assert.ok(gap <= (tech ? DASH_ACROSS : 200) || bridged || l.top !== undefined, `pit ${segs[i - 1][1]}–${segs[i][0]} is jumpable`);
+			// chapter 3 crosses wide pits on chains of belts, planks and crane loads: the reach check below proves those
+			assert.ok(gap <= (tech ? DASH_ACROSS : 200) || bridged || l.top !== undefined || l.chapter === 3, `pit ${segs[i - 1][1]}–${segs[i][0]} is jumpable`);
 		}
 		const surf = reachable(l);
 		const standsOn = (x, y) => surf.some((s) => s.y === y && x >= s.x0 && x <= s.x1);
@@ -154,6 +159,10 @@ for (const l of LEVELS) {
 			}
 		}
 		for (const z of l.lasers) {
+			if (z.cycle) {
+				assert.ok(z.cycle.on > 0 && z.cycle.off >= 1, `laser ${z.id} stays off long enough to slip past`);
+				continue;
+			}
 			const sw = l.switches.find((s) => s.opens.includes(z.id));
 			assert.ok(sw, `laser ${z.id} has a switch`);
 			// stand next to it, or shoot it from this side of the laser
@@ -166,6 +175,13 @@ for (const l of LEVELS) {
 		// nothing sits above the world's top
 		const top = l.top ?? 0;
 		for (const p of [...l.platforms, ...(l.movers ?? [])]) assert.ok(p.y - 100 > top && (p.y + (p.dy ?? 0)) - 100 > top, `platform at ${p.x},${p.y} has head room`);
+		// presses never come down on the start, the exit or a checkpoint
+		for (const cr of l.crushers ?? []) {
+			const bottom = cr.bottom ?? FLOOR;
+			const spots = [[l.start, sy], [l.exit, ey], ...l.checkpoints.map((c) => (typeof c === 'number' ? [c, FLOOR] : c))];
+			for (const [x, yy] of spots) assert.ok(!(yy === bottom && x >= cr.x - 40 && x <= cr.x + cr.w + 40), `press at ${cr.x} clear of ${x},${yy}`);
+			assert.ok(cr.period >= 2.4, `press at ${cr.x} gives time to run under`);
+		}
 		// spikes never sit where you must stand: not on the start, exit or a checkpoint
 		for (const sp of l.spikes ?? []) {
 			const y = sp.y ?? FLOOR;
@@ -187,6 +203,12 @@ test('level ids are unique, chapters open one level after another, points add up
 	assert.equal(levelOpen(c2, {}), true);
 	assert.equal(levelOpen(c2 + 1, {}), false);
 	assert.equal(levelOpen(c2 + 1, { [LEVELS[c2].id]: { clear: 1 } }), true);
+	// chapter 3 too, and it is the biggest so far
+	const c3 = LEVELS.findIndex((l) => l.chapter === 3);
+	assert.ok(c3 > c2);
+	assert.equal(levelOpen(c3, {}), true);
+	assert.equal(levelOpen(c3 + 1, {}), false);
+	assert.ok(LEVELS.filter((l) => l.chapter === 3).length > LEVELS.filter((l) => l.chapter === 2).length);
 	assert.equal(pointsOf({ clear: 1, all: 1, clean: 1 }), 4);
 	assert.equal(pointsOf(undefined), 0);
 });
@@ -234,7 +256,7 @@ test('a jump pad throws you as high as the rule says', () => {
 });
 
 test('the wall-jump shafts can be climbed', () => {
-	for (const [id, x, y] of [['v4', 960, -90], ['v8', 540, 0]]) {
+	for (const [id, x, y] of [['v4', 960, -90], ['v8', 540, 0], ['p3', 1240, 500]]) {
 		const g = new Mayhem(id, undefined, TECH, 1);
 		g.enemies = [];
 		const wl = g.level.blocks.find((b) => b.id === 'sl');
@@ -282,4 +304,59 @@ test('moving platforms carry you; the rising sludge rises and kills', () => {
 	assert.ok(s.deaths > 0, 'standing still in it is deadly');
 	// after a death it sinks back below where you come back
 	assert.ok(s.flood >= s.respawnY + 200 || s.player.hp <= 0);
+});
+
+test('chapter 3: belts carry you, planks give way and come back, presses squash, lasers blink', () => {
+	const idle = (g, n) => {
+		for (let i = 0; i < n; i++) g.step(1 / 60, { ...NO_INPUT, aimX: g.player.x + 100, aimY: g.player.y - 50 });
+	};
+	// a belt pushing left carries you left while you stand still
+	const b = new Mayhem('f1', undefined, [], 1);
+	b.enemies = [];
+	b.player.x = 900;
+	idle(b, 60);
+	assert.ok(b.player.x < 900 - 60, `the belt carried you to ${Math.round(b.player.x)}`);
+
+	// a rotten plank gives way under you, then comes back
+	const c = new Mayhem('f3', undefined, [], 1);
+	c.enemies = [];
+	const k = c.crumbles[0];
+	c.player.x = k.x + k.w / 2;
+	c.player.y = k.y - 1;
+	idle(c, 20);
+	assert.ok(c.player.onGround, 'you land on it');
+	idle(c, 40);
+	assert.ok(k.down > 0, 'it gave way');
+	assert.ok(c.player.y > k.y + 20, 'you fall through');
+	idle(c, 60 * 4);
+	assert.equal(k.down <= 0, true, 'it came back');
+
+	// a press squashes an enemy under it (and counts as your kill)
+	const p = new Mayhem('f2', undefined, [], 1);
+	const cr = p.crushers[0];
+	p.enemies = p.enemies.slice(0, 1);
+	const e = p.enemies[0];
+	e.x = cr.x + cr.w / 2;
+	e.asleep = true;
+	p.player.x = 80;
+	let squashed = false;
+	for (let i = 0; i < 60 * 4 && !squashed; i++) {
+		e.x = cr.x + cr.w / 2;
+		e.vx = 0;
+		p.step(1 / 60, { ...NO_INPUT, aimX: 200, aimY: 400 });
+		squashed = e.hp <= 0;
+	}
+	assert.ok(squashed, 'the press came down on them');
+	assert.equal(p.stats.kills, 1);
+
+	// a blinking laser is on, then off, then on again
+	const l = new Mayhem('f4', undefined, [], 1);
+	l.enemies = [];
+	const seen = new Set();
+	for (let i = 0; i < 60 * 4; i++) {
+		idle(l, 1);
+		seen.add(l.lasers[0].on);
+	}
+	assert.deepEqual([...seen].sort(), [false, true]);
+	assert.equal(l.lasers[3].on, true, 'a plain laser stays on until its switch');
 });

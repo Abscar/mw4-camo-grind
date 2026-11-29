@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-chapter-3',
+		date: '2026-11-29',
+		kind: 'new',
+		title: 'Abscars Madness: Chapter 3',
+		text: '12 new levels in a burger factory and at the docks: conveyor belts, rotten planks, hydraulic presses and blinking lasers. Two new bosses.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-strut-swing',
 		date: '2026-11-29',
 		kind: 'update',

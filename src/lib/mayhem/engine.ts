@@ -426,7 +426,33 @@ export interface Laser {
 	top: number;
 	bottom: number;
 	on: boolean;
+	/** a switch cut it for good */
+	cut?: boolean;
+	/** blinking lasers: 0 → 1 in the last moment before they come on (render flickers a warning) */
+	warn?: number;
+	cycle?: { on: number; off: number; phase?: number };
 }
+/** a rotten plank (chapter 3): `t` = how long you've stood on it, `down` = seconds until it comes back */
+export interface Crumble {
+	x: number;
+	y: number;
+	w: number;
+	t: number;
+	down: number;
+}
+/** a hydraulic press (chapter 3): its head's bottom edge `y`, and what it's doing */
+export interface Crusher {
+	x: number;
+	w: number;
+	top: number;
+	bottom: number;
+	y: number;
+	phase: 'up' | 'warn' | 'slam' | 'down' | 'rise';
+}
+/** a crusher's head is this tall; a crumbling plank gives way after CRUMBLE_T on it and is gone CRUMBLE_BACK s */
+export const CRUSHER_HEAD = 46;
+export const CRUMBLE_T = 0.5;
+export const CRUMBLE_BACK = 3.2;
 export interface Switch {
 	id: string;
 	x: number;
@@ -657,8 +683,11 @@ export class Mayhem {
 	/** the world's top edge (0 for chapter 1; tall levels go up into negative y) */
 	top = 0;
 	movers: MoverState[] = [];
-	/** static platforms + the moving ones where they are now */
+	/** static platforms + raised belts + standing planks + the moving ones where they are now */
 	plats: Platform[] = [];
+	crumbles: Crumble[] = [];
+	crushers: Crusher[] = [];
+	#fixedPlats: Platform[] = [];
 	cps: CheckpointSpot[] = [];
 	/** rising sludge: its surface y (Infinity = none) and a pause after a respawn */
 	flood = Infinity;
@@ -702,11 +731,18 @@ export class Mayhem {
 		this.blocks = L.blocks.map((b) => ({ ...b, open: false, openT: 0, gone: false, hp: b.kind === 'barricade' ? (b.hp ?? BARRICADE_HP) : undefined, hitT: 0 }));
 		this.crates = L.crates.map((c) => ({ x: c.x, y: (c.y ?? FLOOR) - CRATE, w: CRATE, h: CRATE, vx: 0, vy: 0, onGround: true, gone: false }));
 		this.barrels = L.barrels.map((b) => ({ x: b.x, y: b.y ?? FLOOR, alive: true, fuse: 0 }));
-		this.lasers = L.lasers.map((l) => ({ id: l.id, x: l.x, top: l.top, bottom: l.bottom ?? FLOOR, on: true }));
+		this.lasers = L.lasers.map((l) => ({ id: l.id, x: l.x, top: l.top, bottom: l.bottom ?? FLOOR, on: true, cycle: l.cycle }));
 		this.switches = L.switches.map((s) => ({ ...s, on: false }));
 		this.keys = L.keys.map((k) => ({ ...k, taken: false }));
 		this.top = L.top ?? 0;
 		this.movers = (L.movers ?? []).map((m) => ({ x: m.x, y: m.y, w: m.w, dx: 0, dy: 0 }));
+		this.#fixedPlats = [...L.platforms, ...(L.belts ?? []).filter((b) => (b.y ?? FLOOR) < FLOOR - 1).map((b) => ({ x: b.x, y: b.y!, w: b.w }))];
+		this.crumbles = (L.crumbles ?? []).map((c) => ({ ...c, t: 0, down: 0 }));
+		this.crushers = (L.crushers ?? []).map((c) => {
+			const top = c.top ?? (c.bottom ?? FLOOR) - 160; // low enough to stay in view, high enough to run under
+			return { x: c.x, w: c.w, top, bottom: c.bottom ?? FLOOR, y: top, phase: 'up' as const };
+		});
+		this.#mechanics(0);
 		this.#placeMovers();
 		this.cps = L.checkpoints.map((c) => (typeof c === 'number' ? { x: c, y: FLOOR, line: true } : { x: c[0], y: c[1], line: false }));
 		if (L.flood) {
@@ -895,7 +931,81 @@ export class Mayhem {
 			st.x = nx;
 			st.y = ny;
 		}
-		this.plats = this.movers.length ? [...this.level.platforms, ...this.movers] : this.level.platforms;
+		this.#rebuildPlats();
+	}
+
+	#rebuildPlats() {
+		const extra = this.crumbles.length || this.movers.length;
+		this.plats = extra ? [...this.#fixedPlats, ...this.crumbles.filter((c) => c.down <= 0), ...this.movers] : this.#fixedPlats;
+	}
+
+	/** belt speed under a fighter's feet (0 = none) */
+	#beltAt(f: Fighter) {
+		if (!f.onGround) return 0;
+		for (const b of this.level.belts ?? []) if (Math.abs(f.y - (b.y ?? FLOOR)) < 2 && f.x > b.x - 2 && f.x < b.x + b.w + 2) return b.speed;
+		return 0;
+	}
+
+	/** chapter 3's machinery: blinking lasers, crumbling planks, presses (t = world time) */
+	#mechanics(dt: number) {
+		for (const l of this.lasers) {
+			if (l.cut) l.on = false;
+			else if (l.cycle) {
+				const len = l.cycle.on + l.cycle.off;
+				const u = (((this.t + (l.cycle.phase ?? 0)) % len) + len) % len;
+				l.on = u < l.cycle.on;
+				l.warn = !l.on && len - u < 0.45 ? 1 - (len - u) / 0.45 : 0;
+			}
+		}
+		if (!this.player) return; // the constructor places the lasers before anyone exists
+		if (this.crumbles.length) {
+			const p = this.player;
+			for (const c of this.crumbles) {
+				if (c.down > 0) {
+					c.down -= dt;
+					continue;
+				}
+				const on = p.hp > 0 && p.onGround && Math.abs(p.y - c.y) < 2 && p.x > c.x - 4 && p.x < c.x + c.w + 4;
+				if (on || c.t > 0) c.t += dt;
+				if (c.t >= CRUMBLE_T) {
+					c.t = 0;
+					c.down = CRUMBLE_BACK;
+					this.events.push({ t: 'land', hard: false });
+					for (let i = 0; i < 10; i++) this.parts.push({ x: c.x + this.r() * c.w, y: c.y + 4, vx: (this.r() - 0.5) * 80, vy: this.r() * 120, life: 0.9, max: 0.9, kind: 'debris', r: 2 + this.r() * 2 });
+				}
+			}
+			this.#rebuildPlats();
+		}
+		const list = this.level.crushers ?? [];
+		for (let i = 0; i < this.crushers.length; i++) {
+			const c = this.crushers[i], spec = list[i];
+			const u = (((this.t / spec.period + (spec.phase ?? 0)) % 1) + 1) % 1;
+			const span = c.bottom - c.top;
+			const was = c.phase;
+			if (u < 0.34) (c.phase = 'up'), (c.y = c.top);
+			else if (u < 0.46) (c.phase = 'warn'), (c.y = c.top + Math.sin(this.t * 60) * 1.5);
+			else if (u < 0.52) (c.phase = 'slam'), (c.y = c.top + span * ((u - 0.46) / 0.06) ** 2);
+			else if (u < 0.72) (c.phase = 'down'), (c.y = c.bottom);
+			else (c.phase = 'rise'), (c.y = c.bottom - span * ((u - 0.72) / 0.28));
+			if (was === 'slam' && c.phase === 'down') {
+				const near = Math.abs(this.player.x - (c.x + c.w / 2)) < 420 && Math.abs(this.player.y - c.bottom) < 300;
+				if (near) {
+					this.shake = Math.max(this.shake, 5);
+					this.events.push({ t: 'land', hard: true });
+				}
+				for (let k = 0; k < 8; k++) this.parts.push({ x: c.x + this.r() * c.w, y: c.bottom - 2, vx: (this.r() - 0.5) * 260, vy: -this.r() * 120, life: 0.6, max: 0.6, kind: 'debris', r: 2 + this.r() * 2 });
+			}
+			if (c.phase !== 'slam' && !(c.phase === 'down' && was === 'slam')) continue;
+			for (const f of [this.player, ...this.enemies]) {
+				if (f.hp <= 0) continue;
+				const b = this.#box(f);
+				if (b.x < c.x + c.w - 4 && b.x + b.w > c.x + 4 && b.y < c.y && b.y + b.h > c.y - CRUSHER_HEAD) {
+					if (!f.player) this.#label = 'CRUSHED!';
+					this.#damage(f, 9999, false, null, 0, 400);
+					this.shake = Math.max(this.shake, 9);
+				}
+			}
+		}
 	}
 
 	/** move the platforms and carry whoever stands on them */
@@ -928,6 +1038,7 @@ export class Mayhem {
 			} else out.push(b);
 		}
 		for (const c of this.crates) if (!c.gone && c !== except) out.push(c);
+		for (const c of this.crushers) if (c.phase === 'down') out.push({ x: c.x, y: c.y - CRUSHER_HEAD, w: c.w, h: CRUSHER_HEAD });
 		return out;
 	}
 
@@ -1010,6 +1121,7 @@ export class Mayhem {
 		const pdt = (this.holkOn ? dt * 0.75 : dt) * (slow < 1 ? 0.5 : 1) * (dodge < 1 ? 0.7 : 1);
 		this.t += wdt;
 
+		this.#mechanics(wdt);
 		this.#moveMovers();
 		this.#playerStep(pdt, inp, press);
 		for (const e of this.enemies) this.#ai(e, wdt);
@@ -1789,7 +1901,7 @@ export class Mayhem {
 		s.on = true;
 		for (const id of s.opens) {
 			const l = this.lasers.find((x) => x.id === id);
-			if (l) l.on = false;
+			if (l) (l.on = false), (l.cut = true);
 			const d = this.blocks.find((b) => b.id === id);
 			if (d) d.open = true;
 		}
@@ -2375,7 +2487,7 @@ export class Mayhem {
 			}
 		}
 		// --- across: walls, doors, crates (the player pushes crates) ---
-		const dxMove = f.vx * dt;
+		const dxMove = (f.vx + this.#beltAt(f)) * dt;
 		f.x += dxMove;
 		f.wall = 0;
 		if (f.player && f.onGround && dxMove)

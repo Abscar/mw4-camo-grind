@@ -8,7 +8,8 @@ export const mayhemText = {
 	chapter: (n: number, name: string) => `Chapter ${n} · ${name}`,
 	chapterNote: {
 		1: 'Fight your way through the office, the diner and the warehouse.',
-		2: 'Up a skyscraper, down into the depths: double jumps, dashes, wall jumps, lifts, springs and rising sludge. Opens when you have Double Jump, Dash and Wall Jump from the skill tree.'
+		2: 'Up a skyscraper, down into the depths: double jumps, dashes, wall jumps, lifts, springs and rising sludge. Opens when you have Double Jump, Dash and Wall Jump from the skill tree.',
+		3: 'Storm Burgi Industries: the burger factory, then the docks it ships from. Conveyor belts, rotten planks, hydraulic presses and blinking lasers. Opens with the same moves as chapter 2: Double Jump, Dash and Wall Jump.'
 	} as Record<number, string>,
 	menuLabel: 'Game menu',
 	tabs: { levels: 'Levels', skills: 'Skill tree', armory: 'Armory', loadout: 'Operator & gun', settings: 'Settings' },

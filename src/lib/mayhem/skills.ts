@@ -79,7 +79,7 @@ export const BRANCHES = [
 ] as const;
 
 /** the movement a chapter's levels are built around: its first level stays shut until you have them */
-export const CHAPTER_NEEDS: Record<number, SkillId[]> = { 2: ['double', 'dash', 'wall'] };
+export const CHAPTER_NEEDS: Record<number, SkillId[]> = { 2: ['double', 'dash', 'wall'], 3: ['double', 'dash', 'wall'] };
 /** every skill that unlocks a movement move (handy for tests and the HQ, where you always have them) */
 export const MOVE_TECH: SkillId[] = ['double', 'dash', 'wall', 'dashjump'];
 
