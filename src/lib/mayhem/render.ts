@@ -43,6 +43,7 @@ import { contactShadow, gunPaint, LOOKS, paintFigure, paintRagdoll, RIG, type Gu
 import { myLook } from './myLook.ts';
 import { meleePose, type MeleeKit } from './melee.ts';
 import { drawMeleeFx, meleePic } from './meleeArt.ts';
+import { smokeBall, WF } from './warfilm.ts';
 import { barricade, belt, burger, cashBundle, crate, cracked, door, exitDoor, flag, glow, keyCard, laser, moverDeco, onFire, pad, pit, plank, platform, portalDoor, press, roomBack, roomExit, secretVent, sludge, spikes, switchBox, twinkle, wallBlock, wallDoor, barrel, drawAirDust, drawEnemyArrow, drawPart, drawRocket, drawSplat, drawTracer, popupFont } from './levelPropsArt.ts';
 
 /** this frame's melee kit (the player's swing / guard pose) */
@@ -413,6 +414,16 @@ export function filmGrain(c: Ctx, pw: number, ph: number, moving: boolean) {
 	c.fillStyle = grainPat;
 	c.fillRect(-ox, -oy, pw, ph);
 	c.restore();
+}
+
+/** the Madness call-outs ("BREACH!", "SHOWDOWN", "GET IN!"): the score's fire gradient from the top (STILGUIDE §3) */
+function fireText(c: Ctx, y: number, size: number, a: number) {
+	c.globalAlpha = a;
+	const g = c.createLinearGradient(0, y - size * 0.8, 0, y + size * 0.1);
+	g.addColorStop(0, WF.scoreTop);
+	g.addColorStop(0.5, WF.scoreMid);
+	g.addColorStop(1, WF.scoreBot);
+	return g;
 }
 
 export function render(c: Ctx, g: Mayhem, v: View) {
@@ -891,12 +902,13 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 		c.font = popupFont(big ? 44 : u.tone === 'madness' ? 30 : u.screen ? 18 : u.tone === 'alert' ? 20 : u.tone === 'head' || u.tone === 'stealth' ? 13 : 11);
 		c.lineJoin = 'round';
 		c.fillStyle =
-			u.tone === 'head' || u.tone === 'alert' ? `rgba(255,70,50,${a})` : u.tone === 'stealth' ? `rgba(190,140,255,${a})` : u.tone === 'madness' ? `rgba(255,60,200,${a})` : u.tone === 'combo' ? `rgba(255,214,60,${a})` : u.tone === 'heal' ? `rgba(110,255,120,${a})` : u.tone === 'cash' ? `rgba(255,214,80,${a})` : u.tone === 'gun' ? `rgba(160,220,255,${a})` : `rgba(255,255,255,${a})`;
+			u.tone === 'head' || u.tone === 'alert' ? `rgba(255,70,50,${a})` : u.tone === 'stealth' ? `rgba(196,160,236,${a})` : u.tone === 'madness' ? fireText(c, y - u.t * 24, 30, a) : u.tone === 'combo' ? `rgba(255,214,60,${a})` : u.tone === 'heal' ? `rgba(110,255,120,${a})` : u.tone === 'cash' ? `rgba(255,214,80,${a})` : u.tone === 'gun' ? `rgba(196,218,226,${a})` : `rgba(255,255,255,${a})`;
 		c.strokeStyle = `rgba(8,10,10,${a * 0.72})`;
 		c.lineWidth = big ? 6 : 3;
 		const yy = y - u.t * (big ? 8 : 24);
 		c.strokeText(u.text, x, yy);
 		c.fillText(u.text, x, yy);
+		c.globalAlpha = 1;
 	};
 	c.textAlign = 'center';
 	for (const u of g.popups) if (!u.screen) text(u, u.x, u.y);
@@ -959,12 +971,10 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	// the smoke-off rolling in: the screen fills with smoke
 	if (g.special?.kind === 'smoke' && g.special.phase === 'arrive') {
 		const k = Math.min(1, g.special.t / SMOKE_ARRIVE);
+		// soft warm-grey smoke balls (never sharp edges)
 		for (let i = 0; i < 14; i++) {
 			const a = i * 2.4;
-			c.fillStyle = `rgba(220,222,228,${0.25 + k * 0.6})`;
-			c.beginPath();
-			c.arc(VW / 2 + Math.cos(a) * (60 + i * 14) * (1.2 - k * 0.4), VH / 2 + Math.sin(a) * (30 + i * 7), 30 + k * 90, 0, Math.PI * 2);
-			c.fill();
+			smokeBall(c, VW / 2 + Math.cos(a) * (60 + i * 14) * (1.2 - k * 0.4), VH / 2 + Math.sin(a) * (30 + i * 7), (30 + k * 90) * 1.25, 0.35 + k * 0.6, i % 3 ? [150, 146, 136] : [176, 166, 148]);
 		}
 	}
 	// through a portal door: a quick white-purple flash
