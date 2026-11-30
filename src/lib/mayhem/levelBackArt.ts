@@ -11,7 +11,7 @@
  * helicopter), and it is cheap and still under battery saver / reduced motion.
  */
 import { FLOOR, H, W, type Arena } from './engine.ts';
-import { WF, WF_FONT, alpha, baked, chromeGrad, dust, duskSky, fireGlow, flame, hotEdge, litCol, makeRuins, memoGrad, mix, ruinPath, shadeCol, sideGrad, smokeBall, sparks, topGrad, type Ruin } from './warfilm.ts';
+import { WF, WF_FONT, alpha, baked, chromeGrad, duskSky, fireGlow, flame, hotEdge, litCol, makeRuins, memoGrad, mix, ruinPath, shadeCol, sideGrad, smokeBall, sparks, topGrad, type Ruin } from './warfilm.ts';
 
 type Ctx = CanvasRenderingContext2D;
 type Id = Arena['id'];
@@ -1198,7 +1198,7 @@ function depthsTile(c: Ctx, base = false) {
 	];
 	if (base) lamps.push([290, 306], [830, 306]);
 	for (const [lx, ly] of lamps) {
-		pool(c, lx + 30, ly + 10, 170, '#ffbe6e', 0.2);
+		pool(c, lx + 30, ly + 10, 170, '#ffbe6e', 0.3);
 		c.strokeStyle = alpha(WF.dark, 0.8);
 		c.lineWidth = 0.8;
 		c.beginPath();
@@ -1344,7 +1344,7 @@ function docksTile(c: Ctx, base = false) {
 	}
 	// banks of smoke lit from below by the burning city (warm brown, soft), darker smoke rolling over them
 	// (fix-lvl: the upper part of the docks was a near-empty dark teal)
-	glowBanks(c, 92, UH, 6, [168, 108, 64], 0.34);
+	glowBanks(c, 92, UH, 6, [168, 108, 64], 0.46);
 	smudges(c, 94, UH, 5, 0.3, [150, 98, 60]);
 	smudges(c, 93, UH, 6, 0.24);
 	// a far gantry crane across the water, a silhouette in the haze with its red tip light
@@ -1715,7 +1715,7 @@ export function fireSpots(id: Id, worldW: number, onGround: (x: number) => boole
 // ---------- what render.ts calls ----------
 
 /** how much low warm light each arena gets at play height (lowWarmth) */
-const LOW_WARM: Partial<Record<Id, number>> = { office: 0.08, diner: 0.07, warehouse: 0.11, tower: 0.07, depths: 0.08, factory: 0.08, docks: 0.06, sim: 0.03 };
+const LOW_WARM: Partial<Record<Id, number>> = { office: 0.08, diner: 0.07, warehouse: 0.11, tower: 0.07, depths: 0.12, factory: 0.08, docks: 0.06, sim: 0.03 };
 
 /** the arena's base picture (W × H), still: render.ts bakes it once per scale */
 export function paintArena(c: Ctx, id: Id) {
@@ -1814,8 +1814,8 @@ function heli(c: Ctx, x: number, y: number, t: number, beamLen: number, scale: n
 	c.beginPath();
 	c.moveTo(-1.2, 0);
 	c.lineTo(1.2, 0);
-	c.lineTo(beamLen * 0.2, beamLen);
-	c.lineTo(-beamLen * 0.2, beamLen);
+	c.lineTo(beamLen * 0.17, beamLen);
+	c.lineTo(-beamLen * 0.17, beamLen);
 	c.closePath();
 	c.fill();
 	c.restore();
@@ -1864,9 +1864,10 @@ const SMOKE_STOPS: [number, string][] = [
 /**
  * The moving bits of an arena's background, per frame, in world space (call it right after the background and the
  * upper tiles are drawn, before the level pieces): the burning drums at `spots` (fireSpots) with their light pool,
- * live flame, a thin smoke column and a few sparks; dust in the air; a helicopter crossing the sky over the tower and
- * the docks. `moving` false (battery saver / reduced motion) = the flames hold still, no sparks, the smoke and dust
- * freeze. `scale` = device px per unit (for the baked drum / helicopter sprites). Cached sprites and gradients only.
+ * live flame, a thin smoke column and a few sparks (the floating dust is render.ts drawAirDust); a helicopter
+ * crossing the sky over the tower and the docks. `moving` false (battery saver / reduced motion) = the flames hold
+ * still, no sparks, the smoke freezes. `scale` = device px per unit (for the baked drum / helicopter sprites).
+ * Cached sprites and gradients only.
  */
 export function drawArenaFx(c: Ctx, id: Id, cx: number, cy: number, vw: number, vh: number, t: number, moving: boolean, spots: number[] = [], scale = 2) {
 	const tt = moving ? t : 0.3;
@@ -1884,20 +1885,19 @@ export function drawArenaFx(c: Ctx, id: Id, cx: number, cy: number, vw: number, 
 		for (const x of spots) {
 			if (x < cx - 90 || x > cx + vw + 90) continue;
 			smokeCol(c, x + 2, f.y - f.h * 0.8, 110, tt, x * 0.01, moving);
-			unitBall(c, 'fire', FIRE_STOPS, x, f.y - f.h * 0.3, f.h * 2.2, f.h * 1.9, 0.4 + (moving ? 0.07 * Math.sin(t * 11 + x) : 0));
+			unitBall(c, 'fire', FIRE_STOPS, x, f.y - f.h * 0.3, f.h * 1.9, f.h * 1.7, 0.42 + (moving ? 0.07 * Math.sin(t * 11 + x) : 0));
 			if (drumSpr) c.drawImage(drumSpr, x - dw / 2, FLOOR - f.dh - 1.5, dw, dh);
 			else drum(c, x, FLOOR, f.dw, f.dh, f.col, true);
 			flame(c, x, f.y, f.w, f.h, tt, x * 0.13);
 			sparks(c, x - 14, f.y - 70, 34, 66, t, 7, x, moving);
 		}
 	}
-	if (id !== 'sim') dust(c, cx, cy + vh * 0.15, vw, vh * 0.7, tt, 16, 3, moving);
 	if (id === 'tower' || id === 'docks') {
 		// it flies across the upper part of the view, a little slower than the camera (far away)
 		const span = vw + 220;
 		const hx = cx + ((((tt * 16 - cx * 0.08) % span) + span) % span) - 90;
 		const hy = cy + 34 + Math.sin(tt * 0.7) * 3;
-		heli(c, hx, hy, tt, Math.min(170, vh - 60), scale);
+		heli(c, hx, hy, tt, Math.min(130, vh - 60), scale);
 	}
 }
 
@@ -1906,7 +1906,7 @@ function smokeCol(c: Ctx, x: number, y: number, height: number, t: number, seed:
 	const tt = moving ? t : 0;
 	for (let i = 0; i < puffs; i++) {
 		const k = (tt * 0.035 + i / puffs + seed * 0.37) % 1;
-		const r = 7 + k * height * 0.2;
+		const r = 7 + k * height * 0.17;
 		unitBall(c, 'smoke', SMOKE_STOPS, x + k * height * 0.33 + Math.sin(k * 6 + seed) * 6, y - k * height, r, r, 0.6 * (1 - k));
 	}
 }

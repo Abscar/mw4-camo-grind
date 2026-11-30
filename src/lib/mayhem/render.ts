@@ -122,6 +122,8 @@ function firesOf(g: Mayhem): number[] {
 	for (const sp of L.spikes ?? []) if ((sp.y ?? FLOOR) >= FLOOR - 1) span(sp.x - 12, sp.x + sp.w + 12);
 	for (const k of L.crates) if ((k.y ?? FLOOR) >= FLOOR - 1) near(k.x + 12, 34);
 	for (const b of L.barrels) if ((b.y ?? FLOOR) >= FLOOR - 1) near(b.x, 28);
+	// where the enemies on the floor stand at the start (they're often still there when you arrive)
+	for (const e of L.enemies) if ((e.y ?? FLOOR) >= FLOOR - 1) near(e.x, 34);
 	const onGround = (x: number) => L.ground.some(([a, b]) => x >= a && x <= b);
 	const blocked = (x: number) => {
 		for (let i = 0; i < avoid.length; i += 2) if (x > avoid[i] && x < avoid[i + 1]) return true;
