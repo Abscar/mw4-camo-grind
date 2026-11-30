@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-quick-restart',
+		date: '2026-11-30',
+		kind: 'update',
+		title: 'Madness: quick restart for speedruns',
+		text: 'Press Backspace (or the ↻ button up in the corner) to start the level over at once. Works on the result screen too.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-abscar-only',
 		date: '2026-11-30',
 		kind: 'update',

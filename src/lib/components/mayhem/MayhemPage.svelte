@@ -1224,6 +1224,11 @@
 	/** the last letters typed in a level, for the secret pee */
 	const SECRET = 'cousinsfavoritecolor';
 	let secret = '';
+	/** speedruns: start the level over at once, no pause menu (HUD ↻ button, Backspace). Not in the cave (it keeps its run). */
+	function quickRestart() {
+		if (!game || screen !== 'play' || playing.cave || brawl) return;
+		begin(playing.id, lab);
+	}
 	function keydown(e: KeyboardEvent) {
 		// the brawl settings are waiting for a new attack key: that key (Esc too) is theirs
 		if (!listening && document.querySelector('[data-bind-wait]')) return;
@@ -1239,6 +1244,12 @@
 		if (typing(e)) return;
 		if (screen !== 'play') {
 			sfx.unlock();
+			// the result screen: Backspace = play it again (speedruns)
+			if (e.code === 'Backspace' && screen === 'done' && result && !gambling) {
+				e.preventDefault();
+				begin(levelId);
+				return;
+			}
 			if (e.code === 'Escape') {
 				if (station) {
 					e.preventDefault();
@@ -1270,6 +1281,11 @@
 			e.preventDefault();
 			if (e.code === 'KeyH') caveEat();
 			else openCave('map');
+			return;
+		}
+		if (e.code === 'Backspace' && !act && !playing.cave) {
+			e.preventDefault();
+			quickRestart();
 			return;
 		}
 		if (e.code === 'Escape' || act === 'pause') {
@@ -1666,6 +1682,11 @@
 				{#if hud.dead && !playing.sim}<p class="mh-respawn font-head" aria-live="polite">{M.respawn}</p>{/if}
 
 				<div class="mh-tools">
+					{#if !playing.cave}
+						<button type="button" class="mh-tool" onclick={quickRestart} aria-label="{M.quickRestart} (Backspace)" title="{M.quickRestart} (Backspace)">
+							<svg class="mh-tool-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" /><path d="M20.4 3.6v5.6h-5.6z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" /></svg>
+						</button>
+					{/if}
 						<button type="button" class="mh-tool" onclick={() => pause(true)} aria-label={M.pause} title={M.pause}>❚❚</button>
 					<button type="button" class="mh-tool" onclick={toggleMute} aria-pressed={!muted} aria-label={M.sound} title={M.sound}>{muted ? '🔇' : '🔊'}</button>
 					<button type="button" class="mh-tool" onclick={toggleFull} aria-label={full ? M.exitFull : M.fullscreen} title={full ? M.exitFull : M.fullscreen}>⛶</button>
@@ -2611,7 +2632,7 @@
 	.mh-top-r {
 		position: absolute;
 		top: 0;
-		right: 146px;
+		right: 190px; /* four page buttons now (quick restart, 2026-11-30) */
 		height: var(--bar);
 		display: flex;
 		align-items: center;
@@ -2980,7 +3001,7 @@
 	.mh-hud.compact .mh-tr {
 		position: absolute;
 		top: 0;
-		right: 140px;
+		right: 184px;
 		height: var(--bar);
 		display: flex;
 		align-items: center;
@@ -5406,5 +5427,12 @@
 			padding: 0 7px;
 			font-size: 12.5px;
 		}
+	}
+	/* the quick restart button's arrow (same size as the other tool glyphs) */
+	.mh-tool-svg {
+		width: 1.05em;
+		height: 1.05em;
+		display: block;
+		margin: auto;
 	}
 </style>

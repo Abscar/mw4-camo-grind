@@ -120,6 +120,8 @@ export const mayhemText = {
 	playAgain: 'Play again',
 	menu: 'Back to HQ',
 	restart: 'Restart level',
+	/** the speedrun quick restart (HUD button + Backspace, 2026-11-30) */
+	quickRestart: 'Quick restart',
 	resume: 'Resume',
 	paused: 'Paused',
 	pausedHint: 'Press Esc or tap Resume',
@@ -182,7 +184,7 @@ export const mayhemText = {
 		records: (n: number) => `${n} record${n === 1 ? '' : 's'}`,
 		holder: 'Record',
 		yours: 'You',
-		note: 'The clock runs while you play. It stops while you are down and during the madness specials, so only your own run counts. Times sync to everyone in your squad.'
+		note: 'The clock runs while you play. It stops while you are down and during the madness specials, so only your own run counts. Backspace (or ↻ up in the corner) restarts the level at once. Times sync to everyone in your squad.'
 	},
 	done: {
 		kicker: (n: string) => `Level ${n}`,
