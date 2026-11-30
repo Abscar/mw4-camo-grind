@@ -5,40 +5,29 @@
  *   an LED display, a paytable, a lever that swings toward you and a coin shower on a jackpot.
  * - Who Mekkar Fastest?: a table seen from above with the grinder, the paper and its thin spots, the arrows to press,
  *   the lick meter; the buddy's face and progress bar racing yours.
+ * War-film look since 2026-11-30 (ritningar/art-style/STILGUIDE.md): muted base, warm light from the left, teal
+ * shadows, the film grade + grain over the picture, HUD plates in Bahnschrift with the fire-gradient score.
  */
 import { BH, BW } from './breach.ts';
 import { LEAF_PATHS } from '../leaf.ts';
 import { BUDDY_LOOK, buddyHead, type BuddyId } from './buddyArt.ts';
 import { ROLL_KEYS, SEAL_HALF, SEAL_MID, SPOTS, SYMBOLS, type AnyMini, type Arrow, type RollRace, type SlotSpin, type Sym } from './madMinis.ts';
+import { CHROME_EDGE, WF, WF_FONT, chromeGrad, lightGrad, memoGrad } from './warfilm.ts';
+import { fireText, hintPlate, hudPlate, hudText, motionOK, roomGrade, roomGrain, wfBanner } from './roomFx.ts';
 
 type Ctx = CanvasRenderingContext2D;
-const FONT = 'Bahnschrift, Arial Black, sans-serif';
+const FONT = WF_FONT;
 
 export function drawMini(c: Ctx, m: AnyMini, pw: number, ph: number) {
 	c.setTransform(pw / BW, 0, 0, ph / BH, 0, 0);
 	if (m.kind === 'slot') slot(c, m);
 	else roll(c, m);
 }
-
-function title(c: Ctx, text: string, col: string, sub?: string) {
-	c.textAlign = 'left';
-	c.font = `800 11px ${FONT}`;
-	c.fillStyle = col;
-	c.fillText(text, 12, 20);
-	if (sub) {
-		c.font = `700 8px ${FONT}`;
-		c.fillStyle = '#fff';
-		c.fillText(sub, 12, 32);
-	}
-}
-function big(c: Ctx, text: string, col: string, y = 110, size = 30) {
-	c.textAlign = 'center';
-	c.font = `800 ${size}px ${FONT}`;
-	c.shadowColor = '#000';
-	c.shadowBlur = 8;
-	c.fillStyle = col;
-	c.fillText(text, BW / 2, y);
-	c.shadowBlur = 0;
+/** the film grade + grain go over the picture, the HUD on top (STILGUIDE §8) */
+function grade(c: Ctx) {
+	roomGrade(c, BW, BH);
+	const tr = c.getTransform();
+	roomGrain(c, Math.round(tr.a * BW), Math.round(tr.d * BH), motionOK());
 }
 
 // ---------- the Madness Slot (redrawn 2026-11-29: the old one was flat; the user: "gör det") ----------
@@ -335,19 +324,19 @@ function neighbour(c: Ctx, x: number, t: number, seed: number) {
 	c.beginPath();
 	c.ellipse(x, 238, 50, 6, 0, 0, Math.PI * 2);
 	c.fill();
-	c.fillStyle = lg(c, x - 40, 0, x + 40, 0, [[0, '#12060e'], [0.5, '#2a0c1e'], [1, '#12060e']]);
+	c.fillStyle = lg(c, x - 40, 0, x + 40, 0, [[0, '#2a2218'], [0.5, '#1c1812'], [1, '#101214']]);
 	c.beginPath();
 	c.roundRect(x - 40, 70, 80, 166, 10);
 	c.fill();
 	c.strokeStyle = 'rgba(255,200,120,0.12)';
 	c.lineWidth = 1.5;
 	c.stroke();
-	c.fillStyle = lg(c, 0, 50, 0, 72, [[0, '#3a0a2a'], [1, '#1a0614']]);
+	c.fillStyle = lg(c, 0, 50, 0, 72, [[0, '#3a2a1a'], [1, '#1a120c']]);
 	c.beginPath();
 	c.moveTo(x - 36, 72);
 	c.quadraticCurveTo(x, 40, x + 36, 72);
 	c.fill();
-	const hue = seed ? '60,180,255' : '255,60,170';
+	const hue = seed ? '120,170,170' : '255,170,80';
 	c.fillStyle = `rgba(${hue},${0.18 + 0.06 * Math.sin(t * 2 + seed)})`;
 	c.beginPath();
 	c.roundRect(x - 28, 96, 56, 44, 4);
@@ -368,16 +357,16 @@ function neighbour(c: Ctx, x: number, t: number, seed: number) {
 function slot(c: Ctx, g: SlotSpin) {
 	const t = g.t;
 	// the casino floor at night: bokeh lights, a carpet, two machines further down the row
-	c.fillStyle = lg(c, 0, 0, 0, BH, [[0, '#14061e'], [0.7, '#240a2a'], [1, '#0a0308']]);
+	c.fillStyle = memoGrad(c, 'sl-bg', () => lg(c, 0, 0, BW, BH, [[0, '#2e261c'], [0.5, '#1c1914'], [1, '#0e1012']]));
 	c.fillRect(0, 0, BW, BH);
-	const BOKEH = ['255,60,170', '255,200,60', '80,160,255', '140,255,120'];
+	const BOKEH = ['255,190,90', '255,150,60', '255,214,150', '200,170,120'];
 	for (let i = 0; i < 14; i++) {
 		const x = hash(i) * BW, y = hash(i + 20) * 150, r = 8 + hash(i + 40) * 22;
-		const a = 0.1 + 0.06 * Math.sin(t * 1.5 + i);
+		const a = 0.07 + 0.04 * Math.sin(t * 1.5 + i);
 		c.fillStyle = rg(c, x, y, r, [[0, `rgba(${BOKEH[i % 4]},${a})`], [1, `rgba(${BOKEH[i % 4]},0)`]]);
 		c.fillRect(x - r, y - r, r * 2, r * 2);
 	}
-	c.fillStyle = lg(c, 0, 206, 0, BH, [[0, '#2a0614'], [1, '#100208']]);
+	c.fillStyle = lg(c, 0, 206, BW, BH, [[0, '#3a2a1c'], [0.6, '#22180f'], [1, '#100c0a']]);
 	c.fillRect(0, 206, BW, BH - 206);
 	c.strokeStyle = 'rgba(255,190,60,0.07)';
 	c.lineWidth = 1;
@@ -397,7 +386,7 @@ function slot(c: Ctx, g: SlotSpin) {
 	c.fill();
 
 	// the body: red lacquer, chrome trim, bulbs down both sides
-	c.fillStyle = lg(c, 140, 0, 340, 0, [[0, '#3a0610'], [0.12, '#9a1430'], [0.5, '#c81e40'], [0.88, '#9a1430'], [1, '#3a0610']]);
+	c.fillStyle = memoGrad(c, 'sl-body', () => lg(c, 140, 0, 340, 0, [[0, '#4a1a14'], [0.12, '#8e3324'], [0.45, '#6e2419'], [0.85, '#3e1a18'], [1, '#1e1616']]));
 	c.beginPath();
 	c.roundRect(140, 58, 200, 186, 14);
 	c.fill();
@@ -407,7 +396,7 @@ function slot(c: Ctx, g: SlotSpin) {
 	for (let j = 0; j < 14; j++) for (const x of [148, 332]) bulb(c, x, 72 + j * 12, 2.4, (Math.floor(t * 8) + j) % 2 === (x < 240 ? 0 : 1));
 
 	// the marquee: an arch with chasing bulbs, MADNESS in gold
-	c.fillStyle = lg(c, 0, 0, 0, 62, [[0, '#2a0410'], [1, '#62102a']]);
+	c.fillStyle = lg(c, 148, 0, 332, 62, [[0, '#4a2a1a'], [0.5, '#2c1810'], [1, '#18100c']]);
 	c.beginPath();
 	c.moveTo(148, 64);
 	c.lineTo(148, 34);
@@ -425,15 +414,18 @@ function slot(c: Ctx, g: SlotSpin) {
 		bulb(c, bx, by, 2.2, (Math.floor(t * 10) + i) % 3 === 0);
 	}
 	outlined(c, 'MADNESS', 240, 42, 21, lg(c, 0, 24, 0, 42, [[0, '#fff6c0'], [0.5, '#ffc928'], [1, '#e0700a']]), '#3a0808', 4);
-	outlined(c, 'S  L  O  T', 240, 56, 8, '#ff8ad8', '#3a0818', 2.5);
+	outlined(c, 'S  L  O  T', 240, 56, 8, WF.hudText, '#1a0e08', 2.5);
 	symbol(c, 'skull', 174, 46, 0.5, t);
 	symbol(c, 'skull', 306, 46, 0.5, t);
 
 	// the reel window: a chrome bezel, three drums
-	c.fillStyle = lg(c, 0, 72, 0, 178, CHROME);
+	c.fillStyle = chromeGrad(c, 72, 178);
 	c.beginPath();
 	c.roundRect(154, 72, 172, 106, 8);
 	c.fill();
+	c.strokeStyle = CHROME_EDGE;
+	c.lineWidth = 0.7;
+	c.stroke();
 	c.fillStyle = '#060406';
 	c.beginPath();
 	c.roundRect(158, 76, 164, 98, 5);
@@ -447,7 +439,7 @@ function slot(c: Ctx, g: SlotSpin) {
 		c.beginPath();
 		c.roundRect(rx, RY, rw, RH, 3);
 		c.clip();
-		c.fillStyle = lg(c, 0, RY, 0, RY + RH, [[0, '#bdb6a6'], [0.5, '#fffdf4'], [1, '#bdb6a6']]);
+		c.fillStyle = lg(c, rx, RY, rx + rw, RY + RH, [[0, '#b0a48c'], [0.4, '#ece2cc'], [1, '#8e9690']]);
 		c.fillRect(rx, RY, rw, RH);
 		const strip = g.strips[k];
 		const base = Math.floor(g.pos[k]);
@@ -493,13 +485,13 @@ function slot(c: Ctx, g: SlotSpin) {
 		}
 	}
 	// the payline with arrows, then the glass
-	c.strokeStyle = 'rgba(255,40,80,0.8)';
+	c.strokeStyle = 'rgba(255,58,32,0.8)';
 	c.lineWidth = 1.2;
 	c.beginPath();
 	c.moveTo(158, CY);
 	c.lineTo(322, CY);
 	c.stroke();
-	c.fillStyle = '#ff2a50';
+	c.fillStyle = WF.red;
 	for (const [x, dir] of [[151, 1], [329, -1]]) {
 		c.beginPath();
 		c.moveTo(x, CY - 5);
@@ -561,7 +553,7 @@ function slot(c: Ctx, g: SlotSpin) {
 	});
 
 	// the coin tray
-	c.fillStyle = lg(c, 0, 237, 0, 248, CHROME);
+	c.fillStyle = chromeGrad(c, 237, 248);
 	c.beginPath();
 	c.roundRect(186, 237, 108, 11, 3);
 	c.fill();
@@ -602,7 +594,7 @@ function slot(c: Ctx, g: SlotSpin) {
 	c.lineWidth = 3.6;
 	c.stroke();
 	c.lineCap = 'butt';
-	c.fillStyle = rg(c, ex - br * 0.3, ey - br * 0.35, br * 1.3, [[0, '#ffb0b0'], [0.3, '#e81a2a'], [1, '#4a0006']]);
+	c.fillStyle = rg(c, ex - br * 0.3, ey - br * 0.35, br * 1.3, [[0, '#ffd0c0'], [0.3, '#d8281a'], [1, '#3a0604']]);
 	c.strokeStyle = '#2a0004';
 	c.beginPath();
 	c.arc(ex, ey, br, 0, Math.PI * 2);
@@ -624,6 +616,13 @@ function slot(c: Ctx, g: SlotSpin) {
 		c.fill();
 	}
 
+	// the room's light: warm from a lamp off to the left, teal to the right
+	c.save();
+	c.globalCompositeOperation = 'screen';
+	c.fillStyle = memoGrad(c, 'sl-lamp', () => rg(c, 30, 40, 260, [[0, 'rgba(255,190,110,0.22)'], [1, 'rgba(255,170,90,0)']]));
+	c.fillRect(0, 0, BW, BH);
+	c.restore();
+	grade(c);
 	// a jackpot: rays, the prize in big gold letters, coins raining down
 	if (g.phase === 'show' && g.prize?.sym && g.prize.big) {
 		const k = Math.min(1, g.hold * 4);
@@ -675,9 +674,9 @@ const rollMem = new WeakMap<RollRace, { spots: number[]; t: number; flecks: { x:
 
 function keycap(c: Ctx, x: number, y: number, s: number, glyph: string, state: 'idle' | 'next' | 'done' | 'wrong', t: number) {
 	const FACE: Record<typeof state, [string, string, string]> = {
-		idle: ['#5a5662', '#34303c', '#1c1a22'],
+		idle: ['#5a584e', '#36352e', '#1c1c18'],
 		next: ['#fff0a0', '#f0b020', '#8a5a08'],
-		done: ['#9dffa8', '#2fae4a', '#14561e'],
+		done: ['#a8e0a0', '#4e9a4a', '#1e4a1e'],
 		wrong: ['#ff9a9a', '#d42020', '#6a0808']
 	};
 	const [a, b, side] = FACE[state];
@@ -702,7 +701,7 @@ function keycap(c: Ctx, x: number, y: number, s: number, glyph: string, state: '
 	c.beginPath();
 	c.roundRect(x - s / 2 + 2.5, y - s / 2 + press + 2, s - 5, (s - 3) * 0.35, 3);
 	c.fill();
-	c.fillStyle = state === 'idle' ? '#e2deea' : '#1a0e04';
+	c.fillStyle = state === 'idle' ? WF.hudText : '#1a0e04';
 	c.font = `900 ${Math.round(s * 0.5)}px ${FONT}`;
 	c.textAlign = 'center';
 	c.fillText(state === 'done' ? '✓' : glyph, x, y + s * 0.16 + press);
@@ -767,7 +766,7 @@ function rollTable(c: Ctx, t: number) {
 	c.rotate(-0.5);
 	c.fillStyle = 'rgba(0,0,0,0.35)';
 	c.fillRect(-12, -3, 28, 12);
-	c.fillStyle = lg(c, 0, -6, 0, 6, [[0, '#ff5a6a'], [1, '#a8101e']]);
+	c.fillStyle = lightGrad(c, -14, -5, 24, 10, '#8a2e24');
 	c.beginPath();
 	c.roundRect(-14, -5, 24, 10, 3);
 	c.fill();
@@ -784,7 +783,7 @@ function rollTable(c: Ctx, t: number) {
 	c.rotate(0.22);
 	c.fillStyle = 'rgba(0,0,0,0.35)';
 	c.fillRect(-15, -8, 34, 21);
-	c.fillStyle = lg(c, 0, -10, 0, 10, [[0, '#ff8a3a'], [1, '#c4501a']]);
+	c.fillStyle = lightGrad(c, -17, -10, 34, 20, '#a85a2a');
 	c.beginPath();
 	c.roundRect(-17, -10, 34, 20, 2);
 	c.fill();
@@ -826,11 +825,14 @@ function rollTray(c: Ctx) {
 	c.beginPath();
 	c.roundRect(96, 66, 300, 164, 16);
 	c.fill();
-	c.fillStyle = lg(c, 0, 58, 0, 222, CHROME);
+	c.fillStyle = chromeGrad(c, 58, 222);
 	c.beginPath();
 	c.roundRect(90, 58, 300, 164, 16);
 	c.fill();
-	c.fillStyle = lg(c, 0, 64, 0, 216, [[0, '#2a1a3e'], [1, '#170e24']]);
+	c.strokeStyle = CHROME_EDGE;
+	c.lineWidth = 0.8;
+	c.stroke();
+	c.fillStyle = memoGrad(c, 'rt-in', () => lg(c, 96, 64, 384, 216, [[0, '#3a3a2e'], [0.5, '#262620'], [1, '#161a1a']]));
 	c.beginPath();
 	c.roundRect(96, 64, 288, 152, 12);
 	c.fill();
@@ -838,7 +840,7 @@ function rollTray(c: Ctx) {
 	leafPaths ??= LEAF_PATHS.map((d) => new Path2D(d));
 	c.save();
 	c.globalAlpha = 0.07;
-	c.fillStyle = '#9dff8a';
+	c.fillStyle = '#9ab86a';
 	for (let i = 0; i < 6; i++)
 		for (let j = 0; j < 3; j++) {
 			c.save();
@@ -913,62 +915,26 @@ function grinder(c: Ctx, x: number, y: number, R: number, turn: number) {
 	c.stroke();
 }
 
-function banner(c: Ctx, text: string, y: number, col: [string, string], k: number) {
-	c.save();
-	c.translate(240, y);
-	c.scale(k, k);
-	c.rotate(-0.04);
-	c.fillStyle = 'rgba(0,0,0,0.45)';
-	c.beginPath();
-	c.moveTo(-160, -12);
-	c.lineTo(164, -14);
-	c.lineTo(160, 18);
-	c.lineTo(-164, 16);
-	c.closePath();
-	c.fill();
-	c.fillStyle = lg(c, 0, -16, 0, 16, [[0, col[0]], [1, col[1]]]);
-	c.beginPath();
-	c.moveTo(-164, -16);
-	c.lineTo(160, -18);
-	c.lineTo(164, 14);
-	c.lineTo(-160, 12);
-	c.closePath();
-	c.fill();
-	c.strokeStyle = '#1a0508';
-	c.lineWidth = 2;
-	c.stroke();
-	outlined(c, text, 0, 6, 18, '#fff', '#1a0508', 4);
-	c.restore();
-}
-
 function roll(c: Ctx, g: RollRace) {
 	const t = g.t;
 	const who = BUDDY_OF[g.buddy];
 	const B = BUDDY_LOOK[who];
 	rollTable(c, t);
 	rollTray(c);
+	grade(c);
 	const st = g.stageName;
 
 	// --- the race panel: faces, bars with a tick per step
-	c.fillStyle = 'rgba(10,6,14,0.8)';
-	c.strokeStyle = 'rgba(255,255,255,0.14)';
-	c.lineWidth = 1;
-	c.beginPath();
-	c.roundRect(106, 4, 244, 38, 10);
-	c.fill();
-	c.stroke();
+	hudPlate(c, 104, 4, 246, 38, 8, 0.55);
 	const lane = (y: number, name: string, col: string, p: number, face: () => void) => {
 		face();
-		c.fillStyle = col;
-		c.font = `900 6.5px ${FONT}`;
-		c.textAlign = 'left';
-		c.fillText(name, 132, y + 2.5);
-		c.fillStyle = 'rgba(255,255,255,0.08)';
+		hudText(c, name, 132, y + 2.5, 6.5, col, 'left', 800);
+		c.fillStyle = 'rgba(0,0,0,0.45)';
 		c.beginPath();
 		c.roundRect(180, y - 3.5, 160, 7, 3.5);
 		c.fill();
 		if (p > 0) {
-			c.fillStyle = lg(c, 180, 0, 340, 0, [[0, col], [1, '#ffffff']]);
+			c.fillStyle = lg(c, 180, 0, 340, 0, [[0, col], [1, '#fff0c8']]);
 			c.beginPath();
 			c.roundRect(180, y - 3.5, Math.max(7, 160 * p), 7, 3.5);
 			c.fill();
@@ -976,25 +942,25 @@ function roll(c: Ctx, g: RollRace) {
 		c.fillStyle = 'rgba(0,0,0,0.5)';
 		for (let k = 1; k < 4; k++) c.fillRect(180 + 40 * k - 0.5, y - 3.5, 1, 7);
 	};
-	lane(15, 'YOU', '#ff4ab8', g.myProgress, () => symbol(c, 'skull', 120, 15, 0.42, t));
+	lane(15, 'YOU', '#ff6a3a', g.myProgress, () => symbol(c, 'skull', 120, 15, 0.42, t));
 	lane(31, B.name, B.tag, g.buddyProgress, () => buddyHead(c, who, 120, 32, 6.4, g.buddyDone ? 'smug' : 'ok', t));
 	// step chips
 	STAGE_LABEL.forEach((label, i) => {
 		const x = 240 + (i - 1.5) * 56, y = 48;
 		const done = i < g.stage || g.finished, now = i === g.stage && !g.finished;
-		c.fillStyle = done ? '#2fae4a' : now ? '#f0b020' : 'rgba(10,6,14,0.7)';
-		c.strokeStyle = now ? '#fff0a0' : 'rgba(255,255,255,0.15)';
+		c.fillStyle = done ? '#4e8a44' : now ? '#e0a034' : 'rgba(20,20,16,0.82)';
+		c.strokeStyle = now ? WF.hotEdge : 'rgba(216,210,196,0.16)';
 		c.beginPath();
 		c.roundRect(x - 24, y - 6, 48, 12, 6);
 		c.fill();
 		c.stroke();
-		c.fillStyle = done || now ? '#1a0e04' : '#bdb6c8';
+		c.fillStyle = done || now ? '#1a0e04' : WF.hudText;
 		c.font = `900 6px ${FONT}`;
 		c.textAlign = 'center';
 		c.fillText(`${done ? '✓' : i + 1} ${label}`, x, y + 2.2);
 	});
-	outlined(c, 'WHO MEKKAR', 54, 18, 10, '#7dff8a', '#0a1a0a', 3);
-	outlined(c, 'FASTEST?', 54, 31, 10, '#7dff8a', '#0a1a0a', 3);
+	fireText(c, 'WHO MEKKAR', 54, 18, 10, 'center');
+	fireText(c, 'FASTEST?', 54, 31, 10, 'center');
 
 	// --- the stage
 	let hint = '';
@@ -1200,10 +1166,13 @@ function roll(c: Ctx, g: RollRace) {
 		c.restore();
 		// the lick meter: a capsule with the green band and a marker
 		const x = 418, y0 = 64, hh = 128;
-		c.fillStyle = 'rgba(0,0,0,0.6)';
+		c.fillStyle = memoGrad(c, 'lick-case', () => lg(c, x - 13, 0, x + 13, 0, [[0, '#3e3a2e'], [0.5, '#24231c'], [1, '#141614']]));
 		c.beginPath();
 		c.roundRect(x - 13, y0 - 6, 26, hh + 12, 13);
 		c.fill();
+		c.strokeStyle = 'rgba(255,196,60,0.7)';
+		c.lineWidth = 0.7;
+		c.stroke();
 		c.fillStyle = 'rgba(255,255,255,0.07)';
 		c.beginPath();
 		c.roundRect(x - 8, y0, 16, hh, 8);
@@ -1211,34 +1180,26 @@ function roll(c: Ctx, g: RollRace) {
 		c.fillStyle = 'rgba(47,174,74,0.85)';
 		c.fillRect(x - 8, y0 + hh * (1 - SEAL_MID - SEAL_HALF), 16, hh * SEAL_HALF * 2);
 		const l = Math.min(1, g.seal);
-		c.fillStyle = lg(c, 0, y0 + hh, 0, y0, [[0, '#ff4ab8'], [1, '#ffb0e0']]);
+		c.fillStyle = lg(c, 0, y0 + hh, 0, y0, [[0, '#ff8a1a'], [1, '#fff0a0']]);
 		c.beginPath();
 		c.roundRect(x - 5, y0 + hh * (1 - l), 10, hh * l, 5);
 		c.fill();
 		c.fillStyle = '#fff';
 		c.fillRect(x - 12, y0 + hh * (1 - l) - 1, 24, 2);
-		outlined(c, "LICK", x, y0 + hh + 16, 8, '#ffb0e0', '#2a0418', 2.5);
+		hudText(c, 'LICK', x, y0 + hh + 16, 8, WF.hudText, 'center', 800);
 		hint = 'SEAL IT · HOLD, LET GO IN THE GREEN';
 	}
 	// the hint pill
 	if (!g.finished && !g.buddyDone) {
-		c.font = `900 8px ${FONT}`;
+		c.font = `800 8px ${FONT}`;
 		const tw = c.measureText(hint).width + 20;
-		c.fillStyle = 'rgba(10,6,14,0.82)';
-		c.strokeStyle = 'rgba(255,214,58,0.45)';
-		c.lineWidth = 1;
-		c.beginPath();
-		c.roundRect(240 - tw / 2, 236, tw, 18, 9);
-		c.fill();
-		c.stroke();
-		c.fillStyle = '#fff4d0';
-		c.textAlign = 'center';
-		c.fillText(hint, 240, 248);
+		hintPlate(c, 240 - tw / 2, 236, tw, 18);
+		hudText(c, hint, 240, 248, 8, '#f2e6c8', 'center', 800);
 	}
 	const k = Math.min(1, g.hold * 5);
-	if (g.finished) banner(c, g.won ? 'FASTEST HANDS IN TOWN!' : 'TOO SLOW!', 140, g.won ? ['#7dff8a', '#1f8a3a'] : ['#ff7a7a', '#a81a1a'], k);
+	if (g.finished) wfBanner(c, 240, 140, g.won ? 'FASTEST HANDS IN TOWN!' : 'TOO SLOW!', '', g.won ? 'gold' : 'fail', k, 18, 164);
 	else if (g.buddyDone) {
-		banner(c, `${B.name} WINS!`, 140, ['#ff7a7a', '#a81a1a'], k);
+		wfBanner(c, 240, 140, `${B.name} WINS!`, '', 'fail', k, 18, 164);
 		buddyHead(c, who, 240, 92, 22 * k, 'smug', t);
 	}
 }

@@ -4,6 +4,9 @@
 	 * painted by painter.ts in fighting poses, health bars, the clock, combo / counter callouts, ROUND 1 · FIGHT! · K.O.
 	 * Keys: the game's own move keys (left / right / jump / down) + J punch · K kick · L heavy (also U I O, or the mouse:
 	 * left = punch, right = kick). Esc pauses. Touch: a stick on the left, P K H + THROW (+ RAGE) on the right.
+	 * War-film look since 2026-11-30 (ritningar/art-style/STILGUIDE.md): a fight pit in a brick warehouse at dusk (high
+	 * windows + a burning barrel on the left, two caged work lamps), the film grade, grain and letterbox over the arena,
+	 * slanted health bars with the yellow hot edge, fire-gradient words; the covers and buttons in the war-film skin.
 	 */
 	import { onDestroy, onMount, untrack, type Snippet } from 'svelte';
 	import { FIGHT_TEXT as T } from '#lib/i18n/mayhem.ts';
@@ -14,6 +17,8 @@
 	import { LOOKS, contactShadow, paintFigure, type Pose } from '#lib/mayhem/painter.ts';
 	import { myLook as ownLook } from '#lib/mayhem/myLook.ts';
 	import type { MayhemSound } from '#lib/mayhem/sound.ts';
+	import { WF, WF_FONT, baked, dust, fireGlow, flame, hotEdge, memoGrad, sideGrad, sparks } from '#lib/mayhem/warfilm.ts';
+	import { fireText, letterbox, roomGrade, roomGrain, sparkBurst } from '#lib/mayhem/roomFx.ts';
 
 	interface Props {
 		op: string;
@@ -470,14 +475,14 @@
 			if (f.k === 'ring') {
 				const rad = (f.big ? 10 : 6) + k * (f.big ? 40 : 24);
 				c.globalAlpha = (1 - k) * 0.85;
-				c.strokeStyle = f.counter ? '#ffb24a' : '#fff4d6';
+				c.strokeStyle = f.counter ? '#ff9a3a' : '#ffe6c0';
 				c.lineWidth = (f.big ? 4 : 2.5) * (1 - k) + 0.5;
 				c.beginPath();
 				c.ellipse(f.x, f.y, rad, rad * 0.62, 0, 0, Math.PI * 2);
 				c.stroke();
 			} else if (f.k === 'drop') {
 				c.globalAlpha = (1 - k) * 0.9;
-				c.strokeStyle = 'rgb(200,230,255)';
+				c.strokeStyle = 'rgb(236,228,210)';
 				c.lineWidth = f.big ? 2.2 : 1.4;
 				c.lineCap = 'round';
 				c.beginPath();
@@ -490,7 +495,7 @@
 				const len = 46 * (1 - k * 0.5);
 				const g = c.createLinearGradient(f.x - d * len, f.y, f.x, f.y);
 				g.addColorStop(0, 'rgba(255,255,255,0)');
-				g.addColorStop(1, `rgba(255,250,230,${0.75 * (1 - k)})`);
+				g.addColorStop(1, `rgba(255,236,200,${0.75 * (1 - k)})`);
 				c.globalAlpha = 1;
 				c.fillStyle = g;
 				c.beginPath();
@@ -504,20 +509,20 @@
 		}
 		c.restore();
 	}
-	/** camera flashes go off among the crowd (drawn behind the fighters) */
+	/** camera flashes go off among the crowd (drawn behind the fighters): a warm white pop and a short star */
 	function drawCams(c: CanvasRenderingContext2D) {
 		c.save();
-		c.globalCompositeOperation = 'lighter';
+		c.globalCompositeOperation = 'screen';
 		for (const f of fx) {
 			if (f.k !== 'cam' || f.t < 0) continue;
 			const a = 1 - f.t / f.life;
 			const g = c.createRadialGradient(f.x, f.y, 0, f.x, f.y, 16);
-			g.addColorStop(0, `rgba(255,255,255,${a})`);
-			g.addColorStop(0.3, `rgba(220,235,255,${a * 0.5})`);
-			g.addColorStop(1, 'rgba(220,235,255,0)');
+			g.addColorStop(0, `rgba(255,248,232,${a})`);
+			g.addColorStop(0.3, `rgba(255,226,190,${a * 0.45})`);
+			g.addColorStop(1, 'rgba(255,220,180,0)');
 			c.fillStyle = g;
 			c.fillRect(f.x - 16, f.y - 16, 32, 32);
-			c.strokeStyle = `rgba(255,255,255,${a * 0.8})`;
+			c.strokeStyle = `rgba(255,246,230,${a * 0.8})`;
 			c.lineWidth = 1;
 			c.beginPath();
 			c.moveTo(f.x - 9 * a, f.y);
@@ -532,21 +537,26 @@
 	// the crowd: seeded once
 	const r0 = rng(77);
 	const crowd = Array.from({ length: 34 }, (_, i) => ({ x: (i / 34) * STAGE_W + r0() * 14, h: 34 + r0() * 22, ph: r0() * 6, fist: r0() < 0.3, row: i % 2 }));
+	/** the burning barrel at the far left behind the ropes (low, so it never sits behind a fighter's head) */
+	const CROWD = ['#262420', '#1e2220', '#2a241e', '#202224', '#141614', '#121412', '#16140f', '#121416'];
+	const BARREL = { x: 22, foot: FLOOR_Y - 34, w: 22, h: 26 };
+	/** the letterbox bars, in stage units */
+	const BAR = 14;
 
 	function draw() {
 		const c = ctx;
 		if (!c || !canvas) return;
 		const t = st.frame / FPS;
+		const moving = !reduce && shake;
 		c.setTransform(1, 0, 0, 1, 0, 0);
-		c.clearRect(0, 0, canvas.width, canvas.height);
 		const sc = Math.min(canvas.width / STAGE_W, canvas.height / STAGE_H);
 		const ox = (canvas.width - STAGE_W * sc) / 2;
 		const oy = (canvas.height - STAGE_H * sc) / 2;
-		c.fillStyle = '#07050a';
+		c.fillStyle = WF.bar;
 		c.fillRect(0, 0, canvas.width, canvas.height);
 		const sh = shake && !reduce ? st.shake : 0;
 		c.setTransform(sc, 0, 0, sc, ox + (Math.random() - 0.5) * sh * sc, oy + (Math.random() - 0.5) * sh * sc);
-		backdrop(c, t);
+		backdrop(c, t, sc, moving);
 		// fighters (the one attacking drawn on top)
 		const order = st.f[1].state === 'attack' ? [0, 1] : [1, 0];
 		for (const i of order) {
@@ -564,135 +574,305 @@
 		for (const s of st.sparks) spark(c, s);
 		drawFx(c);
 		c.setTransform(sc, 0, 0, sc, ox, oy);
+		// the war-film finish over the arena (STILGUIDE §8), then the bars, then the HUD on top
+		c.save();
+		c.beginPath();
+		c.rect(0, 0, STAGE_W, STAGE_H);
+		c.clip();
+		roomGrade(c, STAGE_W, STAGE_H);
+		c.restore();
+		roomGrain(c, canvas.width, canvas.height, moving);
+		letterbox(c, STAGE_W, STAGE_H, BAR);
 		hud(c, t);
 		if (whiteT > 0 && !reduce) {
 			c.setTransform(1, 0, 0, 1, 0, 0);
-			c.fillStyle = `rgba(255,250,240,${whiteT * 0.55})`;
+			c.fillStyle = `rgba(255,244,226,${whiteT * 0.55})`;
 			c.fillRect(0, 0, canvas.width, canvas.height);
 		}
 	}
 
-	function backdrop(c: CanvasRenderingContext2D, t: number) {
-		// back wall
-		const g = c.createLinearGradient(0, 0, 0, FLOOR_Y);
-		g.addColorStop(0, '#120a16');
-		g.addColorStop(1, '#2a1620');
-		c.fillStyle = g;
+	/** the still part of the pit behind the crowd, baked once per canvas size: a brick warehouse at dusk, the sign, the barrel */
+	function arenaBack(c: CanvasRenderingContext2D) {
+		// back wall: old brick in the dark, warm from the left, teal on the right
+		c.fillStyle = lg2(c, 0, 0, STAGE_W, 0, [[0, '#4a3a2c'], [0.45, '#2e2822'], [1, '#1a2224']]);
 		c.fillRect(0, 0, STAGE_W, FLOOR_Y);
-		c.strokeStyle = 'rgba(255,255,255,0.04)';
+		c.fillStyle = lg2(c, 0, 0, 0, FLOOR_Y, [[0, 'rgba(8,8,6,0.55)'], [0.4, 'rgba(8,8,6,0.1)'], [1, 'rgba(8,8,6,0.35)']]);
+		c.fillRect(0, 0, STAGE_W, FLOOR_Y);
+		c.strokeStyle = 'rgba(8,6,4,0.35)';
 		c.lineWidth = 1;
-		for (let y = 20; y < FLOOR_Y - 60; y += 18) {
+		for (let y = 24; y < FLOOR_Y - 50; y += 14) {
 			c.beginPath();
 			c.moveTo(0, y);
 			c.lineTo(STAGE_W, y);
 			c.stroke();
-			for (let x = (y / 18) % 2 ? 0 : 20; x < STAGE_W; x += 40) {
+			for (let x = (y / 14) % 2 ? 0 : 18; x < STAGE_W; x += 36) {
 				c.beginPath();
 				c.moveTo(x, y);
-				c.lineTo(x, y + 18);
+				c.lineTo(x, y + 14);
 				c.stroke();
 			}
 		}
-		// neon sign
-		c.save();
-		c.font = '900 30px Bahnschrift, Impact, sans-serif';
-		c.textAlign = 'center';
-		const flick = Math.sin(t * 23) > 0.96 ? 0.4 : 1;
-		c.shadowColor = '#ff2a6a';
-		c.shadowBlur = 16;
-		c.fillStyle = `rgba(255,90,140,${flick})`;
-		c.fillText('MADNESS BRAWL', STAGE_W / 2, 66);
-		c.font = '700 11px Bahnschrift, sans-serif';
-		c.shadowColor = '#7dff3a';
-		c.fillStyle = '#b6ff8a';
-		c.fillText('NO GUNS · NO RULES · BEST OF ONE', STAGE_W / 2, 84);
-		c.restore();
-		// spotlights
-		for (const [x, a] of [
-			[150, 0.18],
-			[490, -0.18]
-		] as const) {
-			const sway = Math.sin(t * 0.7 + x) * 0.05;
-			c.save();
-			c.translate(x, -10);
-			c.rotate(a + sway);
-			const lg = c.createLinearGradient(0, 0, 0, FLOOR_Y + 30);
-			lg.addColorStop(0, 'rgba(255,240,200,0.22)');
-			lg.addColorStop(1, 'rgba(255,240,200,0)');
-			c.fillStyle = lg;
+		c.fillStyle = 'rgba(255,205,150,0.035)';
+		for (let y = 25; y < FLOOR_Y - 50; y += 14) c.fillRect(0, y, STAGE_W * 0.5, 0.8);
+		// high factory windows on the left: the dusk outside, a soft beam slanting down to the right
+		for (const wx of [34, 104]) {
+			c.fillStyle = '#16120e';
+			c.fillRect(wx - 3, 22, 58, 52);
+			const sky = lg2(c, 0, 25, 0, 71, [[0, WF.skyMid], [0.6, WF.skyLow], [1, WF.skyHorizon]]);
+			c.fillStyle = sky;
+			c.fillRect(wx, 25, 52, 46);
+			c.fillStyle = WF.ruinNear;
 			c.beginPath();
-			c.moveTo(-10, 0);
-			c.lineTo(10, 0);
-			c.lineTo(90, FLOOR_Y + 30);
-			c.lineTo(-90, FLOOR_Y + 30);
+			c.moveTo(wx, 71);
+			for (let i = 0; i <= 8; i++) c.lineTo(wx + i * 6.5, 60 + ((i * 37 + wx) % 9));
+			c.lineTo(wx + 52, 71);
 			c.closePath();
+			c.fill();
+			c.strokeStyle = '#16120e';
+			c.lineWidth = 2;
+			c.beginPath();
+			for (const k of [1, 2, 3]) (c.moveTo(wx + k * 13, 25), c.lineTo(wx + k * 13, 71));
+			c.moveTo(wx, 48);
+			c.lineTo(wx + 52, 48);
+			c.stroke();
+			c.fillStyle = 'rgba(16,18,16,0.85)';
+			c.fillRect(wx + 26, 25, 13, 23);
+		}
+		c.save();
+		c.globalCompositeOperation = 'screen';
+		c.filter = `blur(${Math.max(1, Math.round(8 * c.getTransform().a))}px)`;
+		const beam = lg2(c, 40, 0, 420, 0, [[0, 'rgba(255,196,120,0.3)'], [1, 'rgba(255,180,110,0)']]);
+		c.fillStyle = beam;
+		c.beginPath();
+		c.moveTo(30, 30);
+		c.lineTo(160, 30);
+		c.lineTo(470, FLOOR_Y);
+		c.lineTo(170, FLOOR_Y);
+		c.closePath();
+		c.fill();
+		c.filter = 'none';
+		c.restore();
+		// the sign: a steel plate on two chains, the words painted in the fire's colours, lit by a bulb above
+		const sx = STAGE_W / 2, sy = 62;
+		c.strokeStyle = '#1a1814';
+		c.lineWidth = 1.4;
+		c.beginPath();
+		c.moveTo(sx - 120, 0);
+		c.lineTo(sx - 110, sy - 34);
+		c.moveTo(sx + 120, 0);
+		c.lineTo(sx + 110, sy - 34);
+		c.stroke();
+		c.fillStyle = 'rgba(0,0,0,0.4)';
+		c.beginPath();
+		c.roundRect(sx - 132, sy - 32, 268, 62, 4);
+		c.fill();
+		c.fillStyle = lg2(c, sx - 134, 0, sx + 134, 0, [[0, '#5a5446'], [0.5, '#3a3830'], [1, '#262c2c']]);
+		c.beginPath();
+		c.roundRect(sx - 134, sy - 34, 268, 62, 4);
+		c.fill();
+		c.strokeStyle = 'rgba(10,14,14,0.5)';
+		c.lineWidth = 0.6;
+		c.stroke();
+		c.fillStyle = 'rgba(255,215,160,0.18)';
+		c.fillRect(sx - 130, sy - 33.4, 260, 1);
+		c.fillStyle = 'rgba(255,215,160,0.3)';
+		for (const [bx, by] of [[sx - 128, sy - 28], [sx + 126, sy - 28], [sx - 128, sy + 22], [sx + 126, sy + 22]]) c.fillRect(bx, by, 2, 2);
+		c.font = `800 30px ${WF_FONT}`;
+		c.textAlign = 'center';
+		c.textBaseline = 'alphabetic';
+		c.fillStyle = 'rgba(10,6,4,0.55)';
+		c.fillText('MADNESS BRAWL', sx + 1.5, sy + 6);
+		const tg = lg2(c, 0, sy - 20, 0, sy + 4, [[0, WF.scoreTop], [0.5, WF.scoreMid], [1, WF.scoreBot]]);
+		c.fillStyle = tg;
+		c.shadowColor = 'rgba(255,90,26,0.6)';
+		c.shadowBlur = 10 * c.getTransform().a;
+		c.fillText('MADNESS BRAWL', sx, sy + 4);
+		c.shadowBlur = 0;
+		c.font = `700 11px ${WF_FONT}`;
+		c.fillStyle = WF.hudText;
+		c.fillText('NO GUNS · NO RULES · BEST OF ONE', sx, sy + 21);
+		// the barrel (its fire burns every frame)
+		const { x, foot, w, h } = BARREL;
+		c.fillStyle = sideGrad(c, x - w / 2, x + w / 2, '#5a4430');
+		c.beginPath();
+		c.roundRect(x - w / 2, foot - h, w, h, 2);
+		c.fill();
+		c.fillStyle = 'rgba(16,10,6,0.6)';
+		c.fillRect(x - w / 2, foot - h + 6, w, 1.6);
+		c.fillRect(x - w / 2, foot - 7, w, 1.6);
+		c.fillStyle = 'rgba(255,190,90,0.5)';
+		c.fillRect(x - w / 2 + 1, foot - h, w - 2, 0.8);
+	}
+	/** the still part in front of the crowd: the lamps' light, the mat, the ropes */
+	function arenaFront(c: CanvasRenderingContext2D) {
+		// two caged work lamps over the ring, their warm cones
+		for (const [x, a] of [
+			[170, 0.16],
+			[470, -0.16]
+		] as const) {
+			c.save();
+			c.translate(x, 0);
+			c.rotate(a);
+			c.globalCompositeOperation = 'screen';
+			const cg = lg2(c, 0, 14, 0, FLOOR_Y + 30, [[0, 'rgba(255,214,150,0.26)'], [1, 'rgba(255,200,130,0)']]);
+			c.fillStyle = cg;
+			c.beginPath();
+			c.moveTo(-9, 14);
+			c.lineTo(9, 14);
+			c.lineTo(86, FLOOR_Y + 30);
+			c.lineTo(-86, FLOOR_Y + 30);
+			c.closePath();
+			c.fill();
+			c.globalCompositeOperation = 'source-over';
+			c.strokeStyle = '#141412';
+			c.lineWidth = 1;
+			c.beginPath();
+			c.moveTo(0, -10);
+			c.lineTo(0, 6);
+			c.stroke();
+			c.fillStyle = sideGrad(c, -10, 10, WF.steelDark);
+			c.beginPath();
+			c.moveTo(-10, 14);
+			c.lineTo(10, 14);
+			c.lineTo(5, 6);
+			c.lineTo(-5, 6);
+			c.closePath();
+			c.fill();
+			c.fillStyle = '#fff0c8';
+			c.beginPath();
+			c.ellipse(0, 14, 6, 1.6, 0, 0, Math.PI * 2);
 			c.fill();
 			c.restore();
 		}
-		// crowd
-		const cheer = st.stop > 0 || st.phase === 'ko' ? 1 : Math.max(0.35, hype);
-		for (const p of crowd) {
-			const by = FLOOR_Y - 44 - p.row * 12 + Math.sin(t * (4 + cheer * 6) + p.ph) * 3 * cheer;
-			c.fillStyle = p.row ? '#0b0710' : '#140c18';
-			c.beginPath();
-			c.arc(p.x, by - p.h * 0.6, 7, 0, Math.PI * 2);
-			c.fill();
-			c.beginPath();
-			c.roundRect(p.x - 10, by - p.h * 0.6 + 6, 20, p.h, 6);
-			c.fill();
-			if (p.fist) {
-				c.lineWidth = 4;
-				c.strokeStyle = c.fillStyle;
-				c.beginPath();
-				c.moveTo(p.x + 7, by - p.h * 0.4);
-				c.lineTo(p.x + 12, by - p.h * 0.9 - Math.sin(t * 8 + p.ph) * 4 * cheer);
-				c.stroke();
-			}
-		}
-		drawCams(c);
-		// ring floor
-		const fg = c.createLinearGradient(0, FLOOR_Y, 0, STAGE_H);
-		fg.addColorStop(0, '#3a2a30');
-		fg.addColorStop(1, '#140c10');
-		c.fillStyle = fg;
+		// ring floor: a worn canvas mat, warm left → teal right, stains, the apron's hot edge
+		c.fillStyle = lg2(c, 0, FLOOR_Y - 4, STAGE_W, STAGE_H, [[0, '#5a4c3a'], [0.5, '#3a3228'], [1, '#1e2222']]);
 		c.fillRect(0, FLOOR_Y - 4, STAGE_W, STAGE_H - FLOOR_Y + 4);
-		c.strokeStyle = 'rgba(255,255,255,0.07)';
+		c.strokeStyle = 'rgba(10,8,6,0.25)';
+		c.lineWidth = 1;
 		for (let i = -8; i <= 8; i++) {
 			c.beginPath();
 			c.moveTo(STAGE_W / 2 + i * 40, FLOOR_Y - 4);
 			c.lineTo(STAGE_W / 2 + i * 90, STAGE_H);
 			c.stroke();
 		}
-		c.fillStyle = 'rgba(255,60,110,0.55)';
-		c.fillRect(0, FLOOR_Y - 5, STAGE_W, 2);
-		// ropes
-		c.strokeStyle = 'rgba(220,40,60,0.55)';
-		c.lineWidth = 2;
+		for (const [px, py, pr] of [[180, 334, 18], [420, 346, 24], [300, 326, 12]] as const) {
+			const sg = c.createRadialGradient(px, py, 0, px, py, pr);
+			sg.addColorStop(0, 'rgba(60,16,10,0.25)');
+			sg.addColorStop(1, 'rgba(60,16,10,0)');
+			c.fillStyle = sg;
+			c.fillRect(px - pr, py - pr, pr * 2, pr * 2);
+		}
+		hotEdge(c, 0, STAGE_W, FLOOR_Y - 4.5, 0.8);
+		// ropes: dark red, a warm highlight on top, steel posts at the ends
 		for (const y of [FLOOR_Y - 70, FLOOR_Y - 40]) {
+			c.strokeStyle = '#4a1a16';
+			c.lineWidth = 2.6;
 			c.beginPath();
 			c.moveTo(0, y);
 			c.lineTo(STAGE_W, y + 4);
 			c.stroke();
+			c.strokeStyle = 'rgba(255,170,110,0.35)';
+			c.lineWidth = 0.8;
+			c.beginPath();
+			c.moveTo(0, y - 0.8);
+			c.lineTo(STAGE_W * 0.6, y + 1.6);
+			c.stroke();
 		}
+		for (const px of [6, STAGE_W - 6]) {
+			c.fillStyle = sideGrad(c, px - 4, px + 4, WF.steel);
+			c.fillRect(px - 4, FLOOR_Y - 80, 8, 76);
+			c.fillStyle = 'rgba(255,196,60,0.5)';
+			c.fillRect(px - 4, FLOOR_Y - 80, 8, 0.8);
+		}
+	}
+	/** a gradient from stops (the arena's own little helper) */
+	function lg2(c: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, stops: [number, string][]) {
+		const g = c.createLinearGradient(x0, y0, x1, y1);
+		for (const [o, col] of stops) g.addColorStop(o, col);
+		return g;
+	}
+
+	function backdrop(c: CanvasRenderingContext2D, t: number, sc: number, moving: boolean) {
+		const key = Math.round(sc * 100);
+		const back = baked(`brawl-back-${key}`, STAGE_W, STAGE_H, sc, arenaBack);
+		if (back) c.drawImage(back, 0, 0, STAGE_W, STAGE_H);
+		else arenaBack(c);
+		const tt = moving ? t : 0;
+		// the barrel's fire + its light, a few sparks
+		const { x, foot, h } = BARREL;
+		fireGlow(c, x, foot - h - 6, 80, 0.32 + 0.05 * Math.sin(tt * 11));
+		flame(c, x, foot - h + 1, 19, 16, tt, 5);
+		sparks(c, x - 14, foot - h - 70, 40, 66, t, 7, 4, moving);
+		// crowd: dark figures behind the ropes, a warm rim on the side facing the windows (one path per colour, one
+		// stroke per row for the rims with a gradient that fades from the warm left to the cool right)
+		const cheer = st.stop > 0 || st.phase === 'ko' ? 1 : Math.max(0.35, hype);
+		const bodies = CROWD.map(() => new Path2D());
+		const fists = new Path2D();
+		const rims = [new Path2D(), new Path2D()];
+		for (const p of crowd) {
+			const by = FLOOR_Y - 44 - p.row * 12 + (moving ? Math.sin(t * (4 + cheer * 6) + p.ph) * 3 * cheer : 0);
+			const hy = by - p.h * 0.6;
+			const path = bodies[(p.row ? 4 : 0) + (Math.floor(p.ph * 0.66) % 4)];
+			path.moveTo(p.x + 7, hy);
+			path.arc(p.x, hy, 7, 0, Math.PI * 2);
+			path.roundRect(p.x - 10, hy + 6, 20, p.h, 6);
+			if (p.fist) {
+				fists.moveTo(p.x + 7, by - p.h * 0.4);
+				fists.lineTo(p.x + 12, by - p.h * 0.9 - (moving ? Math.sin(t * 8 + p.ph) * 4 * cheer : 0));
+			}
+			const rim = rims[p.row];
+			rim.moveTo(p.x + Math.cos(Math.PI * 0.75) * 6.3, hy + Math.sin(Math.PI * 0.75) * 6.3);
+			rim.arc(p.x, hy, 6.3, Math.PI * 0.75, Math.PI * 1.45);
+			rim.moveTo(p.x - 9.4, hy + 11);
+			rim.lineTo(p.x - 9.4, hy + 6 + p.h * 0.5);
+		}
+		// the back row first, then the front row over it
+		for (const row of [1, 0]) {
+			for (let k = 0; k < 4; k++) {
+				c.fillStyle = CROWD[row * 4 + k];
+				c.fill(bodies[row * 4 + k]);
+			}
+		}
+		c.lineCap = 'round';
+		c.lineWidth = 4;
+		c.strokeStyle = CROWD[0];
+		c.stroke(fists);
+		c.lineWidth = 1.4;
+		for (const row of [1, 0]) {
+			c.strokeStyle = memoGrad(c, `brawl-rim-${row}`, () => {
+				const g = c.createLinearGradient(0, 0, STAGE_W, 0);
+				g.addColorStop(0, `rgba(255,170,90,${row ? 0.45 : 0.75})`);
+				g.addColorStop(1, `rgba(255,170,90,${row ? 0.1 : 0.16})`);
+				return g;
+			});
+			c.stroke(rims[row]);
+		}
+		drawCams(c);
+		const front = baked(`brawl-front-${key}`, STAGE_W, STAGE_H, sc, arenaFront);
+		if (front) c.drawImage(front, 0, 0, STAGE_W, STAGE_H);
+		else arenaFront(c);
+		// dust in the beam
+		dust(c, 120, 60, 320, 220, t, 14, 7, moving);
 	}
 
 	function spark(c: CanvasRenderingContext2D, s: Spark) {
 		const k = s.t / 18;
 		const big = s.kind === 'heavy' || s.kind === 'counter';
-		const col = s.kind === 'block' ? '120,200,255' : s.kind === 'counter' ? '255,140,40' : '255,240,160';
 		c.save();
-		c.globalCompositeOperation = 'lighter';
+		c.globalCompositeOperation = 'screen';
 		c.globalAlpha = 1 - k;
 		if (s.kind === 'block') {
-			c.strokeStyle = `rgb(${col})`;
+			// a blocked hit: a cool steel ring (the guard took it)
+			c.strokeStyle = '#a8d8dc';
 			c.lineWidth = 3;
 			c.beginPath();
 			c.arc(s.x, s.y, 6 + k * 22, 0, Math.PI * 2);
 			c.stroke();
 		} else {
 			const n = big ? 10 : 7;
-			c.strokeStyle = `rgb(${col})`;
-			c.lineWidth = big ? 3 : 2;
+			c.strokeStyle = s.kind === 'counter' ? WF.fire2 : WF.fire3;
+			c.lineWidth = big ? 2.6 : 1.8;
+			c.lineCap = 'round';
 			for (let i = 0; i < n; i++) {
 				const a = (i / n) * Math.PI * 2 + s.x;
 				const r1 = 4 + k * 10;
@@ -702,10 +882,14 @@
 				c.lineTo(s.x + Math.cos(a) * r2, s.y + Math.sin(a) * r2);
 				c.stroke();
 			}
-			c.fillStyle = `rgba(${col},0.9)`;
-			c.beginPath();
-			c.arc(s.x, s.y, (big ? 9 : 6) * (1 - k), 0, Math.PI * 2);
-			c.fill();
+			const g = c.createRadialGradient(s.x, s.y, 0, s.x, s.y, (big ? 12 : 8) * (1 - k * 0.5));
+			g.addColorStop(0, 'rgba(255,246,208,0.95)');
+			g.addColorStop(0.45, s.kind === 'counter' ? 'rgba(255,120,30,0.7)' : 'rgba(255,200,80,0.6)');
+			g.addColorStop(1, 'rgba(255,90,20,0)');
+			c.fillStyle = g;
+			c.fillRect(s.x - 14, s.y - 14, 28, 28);
+			c.globalAlpha = 1;
+			sparkBurst(c, s.x, s.y, k, big ? 9 : 5, big ? 34 : 22, s.x, 2);
 		}
 		c.restore();
 	}
@@ -714,99 +898,148 @@
 		const w = 240;
 		const x = left ? 18 : STAGE_W - 18 - w;
 		const y = 16;
-		c.fillStyle = 'rgba(0,0,0,0.65)';
-		c.beginPath();
-		c.roundRect(x - 3, y - 3, w + 6, 20, 4);
-		c.fill();
 		const hp = f.hp / f.maxHp;
 		const tr = f.trail / f.maxHp;
+		// a slanted plate, the red trail, then the health in red → orange (amber → hot when low), the thin yellow edge
+		const sl = 8;
+		const path = (xx: number, ww: number) => {
+			c.beginPath();
+			if (left) {
+				c.moveTo(xx + sl, y);
+				c.lineTo(xx + ww, y);
+				c.lineTo(xx + ww - sl, y + 14);
+				c.lineTo(xx, y + 14);
+			} else {
+				c.moveTo(xx, y);
+				c.lineTo(xx + ww - sl, y);
+				c.lineTo(xx + ww, y + 14);
+				c.lineTo(xx + sl, y + 14);
+			}
+			c.closePath();
+		};
+		c.fillStyle = 'rgba(0,0,0,0.55)';
+		path(x - 3, w + 6);
+		c.fill();
+		c.save();
+		path(x, w);
+		c.clip();
+		c.fillStyle = 'rgba(255,255,255,0.06)';
+		c.fillRect(x, y, w, 14);
 		const fill = (k: number, col: string | CanvasGradient) => {
 			c.fillStyle = col;
 			const ww = w * k;
 			// like the genre: each bar stays anchored at the screen edge and drains towards the middle
 			c.fillRect(left ? x : x + w - ww, y, ww, 14);
 		};
-		fill(tr, '#d8261c');
+		fill(tr, '#8a1a10');
 		const low = hp <= 0.3;
-		const hg = c.createLinearGradient(0, y, 0, y + 14);
-		hg.addColorStop(0, low ? '#ff9a3a' : '#fff27a');
-		hg.addColorStop(1, low ? '#d84a14' : '#e8b416');
+		const hg = c.createLinearGradient(left ? x : x + w, 0, left ? x + w : x, 0);
+		hg.addColorStop(0, low ? WF.red : '#e8401a');
+		hg.addColorStop(1, low ? WF.redHot : WF.fire3);
 		fill(hp, hg);
-		c.strokeStyle = 'rgba(255,255,255,0.7)';
+		c.fillStyle = 'rgba(255,240,200,0.3)';
+		c.fillRect(left ? x : x + w - w * hp, y + 1.5, w * hp, 2.5);
+		c.restore();
+		path(x, w);
+		c.strokeStyle = 'rgba(255,196,60,0.85)';
 		c.lineWidth = 1;
-		c.strokeRect(x, y, w, 14);
-		c.font = '800 13px Bahnschrift, sans-serif';
+		c.stroke();
+		c.font = `800 13px ${WF_FONT}`;
 		c.textAlign = left ? 'left' : 'right';
-		c.fillStyle = '#fff';
-		c.shadowColor = '#000';
-		c.shadowBlur = 4;
+		c.fillStyle = 'rgba(0,0,0,0.6)';
+		c.fillText(label.toUpperCase(), (left ? x : x + w) + 1, y + 33);
+		c.fillStyle = WF.hudText;
 		c.fillText(label.toUpperCase(), left ? x : x + w, y + 32);
 		if (f.rage && !f.rageUsed) {
-			c.fillStyle = `rgba(125,255,58,${0.6 + Math.sin(t * 10) * 0.4})`;
-			c.font = '900 11px Bahnschrift, sans-serif';
-			c.fillText(T.rage, left ? x + 4 : x + w - 4, y + 11.5);
+			// Holk Rage keeps its own green
+			c.fillStyle = `rgba(141,255,74,${0.6 + Math.sin(t * 10) * 0.4})`;
+			c.font = `800 11px ${WF_FONT}`;
+			c.fillText(T.rage, left ? x + 10 : x + w - 10, y + 11.5);
 		}
-		c.shadowBlur = 0;
 		// best-of-one: one round light, lit for the winner
 		c.beginPath();
 		c.arc(left ? x + w - 6 : x + 6, y + 27, 5, 0, Math.PI * 2);
 		const won = st.winner !== null && (st.winner === 0) === left && st.phase !== 'fight';
-		c.fillStyle = won ? '#ffd23a' : 'rgba(255,255,255,0.15)';
+		c.fillStyle = won ? WF.gold : 'rgba(216,210,196,0.16)';
 		c.fill();
+		if (won) {
+			c.strokeStyle = 'rgba(255,196,60,0.9)';
+			c.lineWidth = 0.8;
+			c.stroke();
+		}
+	}
+
+	/** big outlined words: a soft dark edge, then the fill (a gradient or a colour) */
+	function inked(c: CanvasRenderingContext2D, s: string, x: number, y: number, fill: string | CanvasGradient, lw: number) {
+		c.lineJoin = 'round';
+		c.strokeStyle = 'rgba(12,8,6,0.85)';
+		c.lineWidth = lw;
+		c.strokeText(s, x, y);
+		c.fillStyle = fill;
+		c.fillText(s, x, y);
 	}
 
 	function hud(c: CanvasRenderingContext2D, t: number) {
 		bar(c, st.f[0], true, name, t);
 		bar(c, st.f[1], false, tag, t);
-		// clock
+		// clock: a gunmetal plate, the seconds in the fire gradient (red-hot when it's running out)
 		const secs = Math.ceil(st.timer / FPS);
-		c.fillStyle = 'rgba(0,0,0,0.7)';
+		const endless = !Number.isFinite(st.timer);
+		const hurry = !endless && secs <= 10;
+		c.fillStyle = 'rgba(0,0,0,0.4)';
+		c.beginPath();
+		c.roundRect(STAGE_W / 2 - 24, 9.5, 48, 34, 6);
+		c.fill();
+		c.fillStyle = lg2(c, 0, 8, 0, 42, [[0, '#3e392c'], [0.5, '#1f1e19'], [1, '#121310']]);
 		c.beginPath();
 		c.roundRect(STAGE_W / 2 - 24, 8, 48, 34, 6);
 		c.fill();
-		const endless = !Number.isFinite(st.timer);
-		const hurry = !endless && secs <= 10;
-		c.strokeStyle = hurry ? '#ff4a3a' : 'rgba(255,255,255,0.5)';
+		c.strokeStyle = hurry ? 'rgba(255,74,40,0.95)' : 'rgba(255,196,60,0.75)';
+		c.lineWidth = 1;
 		c.stroke();
-		c.font = '900 24px Bahnschrift, sans-serif';
+		c.fillStyle = 'rgba(255,220,170,0.12)';
+		c.fillRect(STAGE_W / 2 - 19, 9.2, 38, 1);
 		c.textAlign = 'center';
-		c.fillStyle = hurry ? '#ff6a4a' : '#fff';
-		c.fillText(endless ? '∞' : String(Math.max(0, secs)), STAGE_W / 2, 34);
+		c.textBaseline = 'alphabetic';
+		if (hurry) {
+			c.font = `800 24px ${WF_FONT}`;
+			c.fillStyle = '#ff6a3a';
+			c.fillText(String(Math.max(0, secs)), STAGE_W / 2, 34);
+		} else fireText(c, endless ? '∞' : String(Math.max(0, secs)), STAGE_W / 2, 34, 24, 'center');
 		const pr = st.practice;
 		if (pr) {
-			c.font = '900 10px Bahnschrift, sans-serif';
-			c.fillStyle = '#9ef0ff';
+			c.font = `800 10px ${WF_FONT}`;
+			c.fillStyle = '#9fd4d8';
 			c.fillText(T.practice.title, STAGE_W / 2, 118);
-			c.font = '800 11px Bahnschrift, sans-serif';
-			c.lineWidth = 3;
-			c.strokeStyle = '#000';
+			c.font = `800 11px ${WF_FONT}`;
 			const l1 = T.practice.last(pr.lastHits, pr.lastDmg);
 			const l2 = T.practice.best(pr.bestHits, pr.bestDmg);
-			c.strokeText(l1, STAGE_W / 2, 133);
-			c.fillStyle = '#fff';
-			c.fillText(l1, STAGE_W / 2, 133);
-			c.strokeText(l2, STAGE_W / 2, 147);
-			c.fillStyle = '#ffe14a';
-			c.fillText(l2, STAGE_W / 2, 147);
+			inked(c, l1, STAGE_W / 2, 133, WF.hudText, 3);
+			inked(c, l2, STAGE_W / 2, 147, WF.scoreMid, 3);
 		}
 		// callouts by the attacker's side
 		for (const co of st.callouts) {
 			const a = co.t < 50 ? 1 : 1 - (co.t - 50) / 20;
 			const x = co.side === 0 ? 30 : co.side === 1 ? STAGE_W - 30 : STAGE_W / 2;
 			const y = 92 + (co.tone === 'combo' ? 0 : co.tone === 'counter' ? 24 : 48);
+			const size = co.tone === 'combo' ? 22 : 16;
 			c.save();
 			c.globalAlpha = Math.max(0, a);
 			c.textAlign = co.side === 0 ? 'left' : co.side === 1 ? 'right' : 'center';
-			c.font = `900 ${co.tone === 'combo' ? 22 : 16}px Bahnschrift, Impact, sans-serif`;
-			c.fillStyle = co.tone === 'combo' ? '#ffe14a' : co.tone === 'counter' ? '#ff8a2a' : co.tone === 'rage' ? '#8dff4a' : '#fff';
-			c.strokeStyle = '#000';
-			c.lineWidth = 4;
-			c.strokeText(co.text, x, y);
-			c.fillText(co.text, x, y);
+			c.font = `800 ${size}px ${WF_FONT}`;
+			let fillC: string | CanvasGradient = WF.hudText;
+			if (co.tone === 'combo') {
+				const g = c.createLinearGradient(0, y - size * 0.8, 0, y + size * 0.1);
+				g.addColorStop(0, WF.scoreTop);
+				g.addColorStop(0.5, WF.scoreMid);
+				g.addColorStop(1, WF.scoreBot);
+				fillC = g;
+			} else if (co.tone === 'counter') fillC = WF.fire2;
+			else if (co.tone === 'rage') fillC = '#8dff4a';
+			inked(c, co.text, x, y, fillC, 4);
 			if (co.sub) {
-				c.font = '700 11px Bahnschrift, sans-serif';
-				c.strokeText(co.sub, x, y + 14);
-				c.fillText(co.sub, x, y + 14);
+				c.font = `700 11px ${WF_FONT}`;
+				inked(c, co.sub, x, y + 14, WF.hudText, 3);
 			}
 			c.restore();
 		}
@@ -830,22 +1063,19 @@
 			c.textAlign = 'center';
 			c.translate(STAGE_W / 2, 172);
 			c.scale(2 - pop, 2 - pop);
-			c.font = '900 54px Bahnschrift, Impact, sans-serif';
-			c.lineWidth = 8;
-			c.strokeStyle = '#1a0408';
-			c.strokeText(big, 0, 0);
+			c.font = `800 54px ${WF_FONT}`;
+			const lose = big === T.youLose;
 			const g = c.createLinearGradient(0, -40, 0, 6);
-			g.addColorStop(0, '#fff6c8');
-			g.addColorStop(0.5, big === T.youLose ? '#ff5a4a' : '#ffcf3a');
-			g.addColorStop(1, big === T.youLose ? '#8a1010' : '#e85a14');
-			c.fillStyle = g;
-			c.fillText(big, 0, 0);
+			g.addColorStop(0, lose ? '#ffe0c8' : WF.scoreTop);
+			g.addColorStop(0.5, lose ? '#ff6a3a' : WF.scoreMid);
+			g.addColorStop(1, lose ? '#9a140c' : WF.scoreBot);
+			c.shadowColor = lose ? 'rgba(255,40,20,0.55)' : 'rgba(255,90,26,0.6)';
+			c.shadowBlur = 18;
+			inked(c, big, 0, 0, g, 7);
+			c.shadowBlur = 0;
 			if (small) {
-				c.font = '800 16px Bahnschrift, sans-serif';
-				c.lineWidth = 4;
-				c.strokeText(small, 0, 30);
-				c.fillStyle = '#fff';
-				c.fillText(small, 0, 30);
+				c.font = `700 16px ${WF_FONT}`;
+				inked(c, small, 0, 30, WF.hudText, 4);
 			}
 			c.restore();
 		}
@@ -1050,11 +1280,18 @@
 </div>
 
 <style>
+	/* the war-film skin (ritningar/art-style/STILGUIDE.md §7): war-green buttons with a thin yellow glow edge, amber for
+	   the main one, dark warm panels with a lit top edge, Bahnschrift */
 	.mf {
+		--mf-font: Bahnschrift, 'DIN Alternate', 'Roboto Condensed', 'Arial Narrow', sans-serif;
+		--mf-edge: rgb(255 196 60 / 0.75);
+		--mf-glow: rgb(255 120 24 / 0.35);
+		--mf-text: #f0e4c6;
 		position: absolute;
 		inset: 0;
 		z-index: 30;
-		background: #07050a;
+		background: #050606;
+		font-family: var(--mf-font);
 		outline: none;
 		touch-action: none;
 		user-select: none;
@@ -1093,14 +1330,15 @@
 		max-width: 96%;
 		margin: 0;
 		padding: 4px 10px;
-		border-radius: 8px;
-		background: rgba(0, 0, 0, 0.55);
-		color: #ddd;
-		font-size: 11px;
+		border-radius: 6px;
+		background: linear-gradient(180deg, rgb(42 40 32 / 0.8), rgb(14 15 12 / 0.8));
+		box-shadow: inset 0 1px 0 rgb(255 220 170 / 0.1);
+		color: #d8d2c4;
+		font: 600 11px var(--mf-font);
 		pointer-events: none;
 	}
 	.mf-keys b {
-		color: #ffd23a;
+		color: #ffc43c;
 		font-weight: 800;
 	}
 	.mf-touch {
@@ -1128,13 +1366,19 @@
 	.mf-b {
 		min-width: 44px;
 		height: 44px;
-		border-radius: 10px;
-		background: rgba(0, 0, 0, 0.5);
-		border: 1px solid rgba(255, 255, 255, 0.35);
-		color: #fff;
-		font-size: 15px;
-		font-weight: 800;
+		border-radius: 8px;
+		background: linear-gradient(180deg, rgb(83 86 63 / 0.8), rgb(42 44 34 / 0.85));
+		border: 1px solid rgb(255 196 60 / 0.5);
+		box-shadow:
+			inset 0 1px 0 rgb(255 230 180 / 0.18),
+			0 2px 6px rgb(0 0 0 / 0.5);
+		color: var(--mf-text);
+		font: 800 15px var(--mf-font);
 		touch-action: none;
+	}
+	.mf-b:active {
+		transform: translateY(2px);
+		box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.45);
 	}
 	.mf-b.atk {
 		border-radius: 50%;
@@ -1143,8 +1387,8 @@
 		font-size: 17px;
 	}
 	.mf-b.p {
-		border-color: #ffd23a;
-		color: #ffd23a;
+		border-color: #ffc43c;
+		color: #ffd27a;
 	}
 	.mf-b.k {
 		border-color: #4ac8ff;
@@ -1188,11 +1432,20 @@
 		right: 8px;
 		width: 44px;
 		height: 44px;
-		border-radius: 10px;
-		background: rgba(0, 0, 0, 0.45);
-		border: 1px solid rgba(255, 255, 255, 0.3);
-		color: #fff;
+		border-radius: 8px;
+		background: linear-gradient(180deg, rgb(83 86 63 / 0.75), rgb(42 44 34 / 0.8));
+		border: 1px solid rgb(255 196 60 / 0.45);
+		box-shadow: inset 0 1px 0 rgb(255 230 180 / 0.16);
+		color: var(--mf-text);
 		font-size: 13px;
+		cursor: pointer;
+	}
+	.mf-pause:hover,
+	.mf-pause:focus-visible {
+		border-color: var(--mf-edge);
+		box-shadow:
+			inset 0 1px 0 rgb(255 230 180 / 0.2),
+			0 0 12px var(--mf-glow);
 	}
 	.mf-pause.touchy {
 		bottom: 6px;
@@ -1209,14 +1462,26 @@
 		gap: 6px;
 		min-height: 44px;
 		padding: 0 14px;
-		border-radius: 999px;
-		background: rgba(10, 4, 14, 0.78);
-		border: 1.5px solid #ffd23a;
-		color: #ffd23a;
-		font: 900 13px Bahnschrift, Impact, sans-serif;
-		letter-spacing: 0.08em;
-		box-shadow: 0 0 14px rgba(255, 210, 58, 0.35);
+		border-radius: 4px;
+		background: linear-gradient(180deg, #5a5d44, #2a2c22);
+		border: 1px solid var(--mf-edge);
+		color: var(--mf-text);
+		font: 800 13px var(--mf-font);
+		letter-spacing: 0.1em;
+		box-shadow:
+			inset 0 1px 0 rgb(255 230 180 / 0.2),
+			0 2px 8px rgb(0 0 0 / 0.55),
+			0 0 12px var(--mf-glow);
 		cursor: pointer;
+		transition:
+			background 0.15s,
+			box-shadow 0.15s,
+			transform 0.1s;
+	}
+	.mf-moves:active,
+	.mf-gear:active,
+	.mf-pb:active {
+		transform: translateY(2px);
 	}
 	/* practice: dummy mode, reset, leave (top left, under your bar's name) */
 	.mf-prac {
@@ -1236,19 +1501,28 @@
 		min-height: 44px;
 		min-width: 44px;
 		padding: 0 10px;
-		border-radius: 10px;
-		border: 1px solid rgba(60, 220, 255, 0.6);
-		background: rgba(4, 16, 26, 0.85);
-		color: #e8fbff;
-		font-weight: 800;
-		font-size: 13px;
+		border-radius: 4px;
+		border: 1px solid rgb(255 196 60 / 0.55);
+		background: linear-gradient(180deg, #4e5140, #24261e);
+		box-shadow:
+			inset 0 1px 0 rgb(255 230 180 / 0.18),
+			0 2px 6px rgb(0 0 0 / 0.5);
+		color: var(--mf-text);
+		font: 800 13px var(--mf-font);
+		cursor: pointer;
+	}
+	.mf-pb:hover {
+		background: linear-gradient(180deg, #5e624c, #2e3026);
+		box-shadow:
+			inset 0 1px 0 rgb(255 230 180 / 0.22),
+			0 0 12px var(--mf-glow);
 	}
 	.mf-pb.leave {
-		border-color: rgba(255, 140, 120, 0.6);
-		color: #ffd0c8;
+		border-color: rgb(255 130 80 / 0.65);
+		color: #ffd8c4;
 	}
 	.mf-pb:focus-visible {
-		outline: 2px solid #9ef0ff;
+		outline: 2px solid #ffc43c;
 		outline-offset: 2px;
 	}
 	.mf-gear {
@@ -1260,9 +1534,12 @@
 		display: grid;
 		place-items: center;
 		border-radius: 50%;
-		background: rgba(10, 4, 14, 0.78);
-		border: 1.5px solid rgba(255, 255, 255, 0.55);
-		color: #fff;
+		background: linear-gradient(180deg, #5a5d44, #2a2c22);
+		border: 1px solid var(--mf-edge);
+		box-shadow:
+			inset 0 1px 0 rgb(255 230 180 / 0.2),
+			0 2px 8px rgb(0 0 0 / 0.55);
+		color: var(--mf-text);
 		cursor: pointer;
 	}
 	.mf-gear svg {
@@ -1272,11 +1549,13 @@
 	}
 	.mf-gear:hover,
 	.mf-gear:focus-visible {
-		background: #fff;
-		color: #1a0e04;
+		background: linear-gradient(180deg, #6a6e52, #34372a);
+		box-shadow:
+			inset 0 1px 0 rgb(255 230 180 / 0.25),
+			0 0 14px rgb(255 120 24 / 0.5);
 	}
 	.mf-set {
-		color: #fff;
+		color: var(--mf-text);
 		padding-top: 6px;
 	}
 	.mf-set[hidden] {
@@ -1292,14 +1571,17 @@
 	}
 	.mf-legend {
 		margin: 0;
-		color: #c9bccf;
+		color: #c8bfae;
 		font-size: 11.5px;
 		text-align: center;
 	}
 	.mf-moves:hover,
 	.mf-moves:focus-visible {
-		background: #ffd23a;
-		color: #1a0e04;
+		background: linear-gradient(180deg, #6a6e52, #34372a);
+		box-shadow:
+			inset 0 1px 0 rgb(255 230 180 / 0.25),
+			0 2px 8px rgb(0 0 0 / 0.55),
+			0 0 18px rgb(255 120 24 / 0.55);
 	}
 	.mf-moves svg {
 		width: 18px;
@@ -1314,11 +1596,11 @@
 		justify-content: center;
 		padding: 10px;
 		background:
-			radial-gradient(60% 60% at 50% 45%, rgb(0 0 0 / 0.3), rgb(0 0 0 / 0.8)),
-			rgb(8 3 12 / 0.5);
-		backdrop-filter: blur(5px) saturate(0.75);
-		-webkit-backdrop-filter: blur(5px) saturate(0.75);
-		color: #fff;
+			radial-gradient(60% 60% at 50% 45%, rgb(10 8 6 / 0.3), rgb(5 6 6 / 0.85)),
+			rgb(14 22 24 / 0.45);
+		backdrop-filter: blur(5px) saturate(0.7);
+		-webkit-backdrop-filter: blur(5px) saturate(0.7);
+		color: var(--mf-text);
 		z-index: 2;
 	}
 	.mf-guide {
@@ -1329,16 +1611,17 @@
 		width: min(640px, 100%);
 		max-height: 100%;
 		padding: 18px 20px;
-		border-radius: 18px;
+		border-radius: 6px;
 		background:
-			radial-gradient(90% 140px at 50% 0%, rgb(255 58 122 / 0.16), transparent),
-			linear-gradient(180deg, #1e1024, #0e0712);
-		border: 1px solid rgb(255 90 140 / 0.3);
+			radial-gradient(90% 140px at 20% 0%, rgb(255 150 60 / 0.12), transparent),
+			linear-gradient(90deg, rgb(255 190 120 / 0.04), transparent 50%, rgb(29 58 66 / 0.18)),
+			linear-gradient(180deg, #2c2a22, #16170f 60%, #101210);
+		border: 1px solid rgb(255 196 60 / 0.5);
 		box-shadow:
-			inset 0 1px 0 rgb(255 180 210 / 0.12),
+			inset 0 1px 0 rgb(255 220 170 / 0.14),
 			0 0 0 1px rgb(0 0 0 / 0.6),
 			0 30px 60px -20px rgb(0 0 0 / 0.9),
-			0 0 40px -10px rgb(255 42 106 / 0.3);
+			0 0 34px -10px rgb(255 120 24 / 0.4);
 		animation: mf-pop 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
 	}
 	@keyframes mf-pop {
@@ -1354,26 +1637,28 @@
 	}
 	.mf-kick {
 		margin: 0;
-		color: #ff7aa4;
-		font: 800 12px Bahnschrift, sans-serif;
+		color: #ffb46a;
+		font: 700 12px var(--mf-font);
 		letter-spacing: 0.12em;
 		text-transform: uppercase;
 	}
 	.mf-cover-t {
 		margin: 0;
-		font: 900 26px Bahnschrift, Impact, sans-serif;
-		color: #ffd23a;
+		font: 800 26px var(--mf-font);
 		letter-spacing: 0.06em;
 		text-align: center;
-		text-shadow:
-			0 3px 0 rgb(0 0 0 / 0.55),
-			0 0 20px rgb(255 210 58 / 0.4);
+		/* the score's fire gradient, top to bottom, with a soft orange glow */
+		background: linear-gradient(180deg, #fff0a0, #ffb43a 55%, #ff4418);
+		-webkit-background-clip: text;
+		background-clip: text;
+		color: transparent;
+		filter: drop-shadow(0 2px 0 rgb(0 0 0 / 0.5)) drop-shadow(0 0 10px rgb(255 90 26 / 0.45));
 	}
 	.mf-sub {
 		margin: 0;
 		max-width: 52ch;
 		text-align: center;
-		color: #e6dce8;
+		color: #ddd4c2;
 		font-size: 13px;
 	}
 	/* the tabs: a sunken rail, the open one a raised pink pill */
@@ -1383,18 +1668,19 @@
 		justify-content: center;
 		gap: 3px;
 		padding: 3px;
-		border-radius: 13px;
+		border-radius: 6px;
 		background: linear-gradient(180deg, rgb(0 0 0 / 0.45), rgb(0 0 0 / 0.28));
 		box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.5);
 	}
 	.mf-tab {
-		min-height: 42px;
+		min-height: 44px;
 		padding: 0 15px;
-		border-radius: 10px;
+		border-radius: 4px;
 		background: transparent;
 		border: 1px solid transparent;
-		color: rgb(230 220 232 / 0.7);
-		font: 800 13px Bahnschrift, sans-serif;
+		color: rgb(216 210 196 / 0.72);
+		font: 700 13px var(--mf-font);
+		letter-spacing: 0.04em;
 		cursor: pointer;
 		transition:
 			background 0.15s,
@@ -1405,14 +1691,14 @@
 		background: rgb(255 255 255 / 0.05);
 	}
 	.mf-tab[aria-selected='true'] {
-		border-color: #ff9ac0;
-		background: linear-gradient(180deg, #ff86b0, #ff3a7a 60%, #d01e5c);
+		border-color: #ffc46a;
+		background: linear-gradient(180deg, #f0b860, #e2a24c 45%, #a85f1e);
 		box-shadow:
-			inset 0 1px 0 rgb(255 255 255 / 0.45),
+			inset 0 1px 0 rgb(255 240 200 / 0.5),
 			0 2px 6px rgb(0 0 0 / 0.5),
-			0 0 14px -2px rgb(255 58 122 / 0.6);
-		color: #fff;
-		text-shadow: 0 1px 0 rgb(0 0 0 / 0.35);
+			0 0 12px -2px rgb(255 120 24 / 0.6);
+		color: #1e1206;
+		text-shadow: 0 1px 0 rgb(255 230 180 / 0.35);
 	}
 	.mf-panel {
 		width: 100%;
@@ -1435,9 +1721,9 @@
 		align-items: center;
 		gap: 4px 12px;
 		padding: 7px 10px;
-		border-radius: 10px;
-		background: linear-gradient(180deg, rgb(255 255 255 / 0.055), rgb(255 255 255 / 0.02));
-		box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05);
+		border-radius: 4px;
+		background: linear-gradient(180deg, rgb(255 230 180 / 0.055), rgb(255 230 180 / 0.018));
+		box-shadow: inset 0 1px 0 rgb(255 230 180 / 0.06);
 	}
 	.mf-combo {
 		display: flex;
@@ -1452,20 +1738,20 @@
 		min-width: 26px;
 		height: 26px;
 		padding: 0 6px;
-		border-radius: 7px;
-		background: linear-gradient(180deg, #3a2e42, #241b2a);
-		border: 1px solid rgb(255 255 255 / 0.3);
+		border-radius: 4px;
+		background: linear-gradient(180deg, #403e33, #24231d);
+		border: 1px solid rgb(216 210 196 / 0.32);
 		border-bottom-width: 3px;
 		box-shadow:
 			inset 0 1px 0 rgb(255 255 255 / 0.12),
 			0 2px 3px rgb(0 0 0 / 0.5);
-		color: #fff;
-		font: 800 12px Bahnschrift, sans-serif;
+		color: var(--mf-text);
+		font: 800 12px var(--mf-font);
 		white-space: nowrap;
 	}
 	kbd[data-k='p'] {
-		color: #ffd23a;
-		border-color: #ffd23a;
+		color: #ffd27a;
+		border-color: #ffc43c;
 	}
 	kbd[data-k='k'] {
 		color: #4ac8ff;
@@ -1487,7 +1773,7 @@
 		font-size: 12px;
 	}
 	.mf-then {
-		color: #ff7aa4;
+		color: #ffb43a;
 		font-size: 16px;
 		padding: 0 1px;
 	}
@@ -1498,18 +1784,18 @@
 		line-height: 1.3;
 	}
 	.mf-what b {
-		color: #fff;
+		color: var(--mf-text);
 	}
 	.mf-what small {
-		color: #b9aec0;
+		color: #b8ae9c;
 		font-size: 12px;
 	}
 	.mf-tips li {
 		padding: 7px 10px 7px 26px;
 		position: relative;
-		border-radius: 10px;
-		background: linear-gradient(180deg, rgb(255 255 255 / 0.055), rgb(255 255 255 / 0.02));
-		box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05);
+		border-radius: 4px;
+		background: linear-gradient(180deg, rgb(255 230 180 / 0.055), rgb(255 230 180 / 0.018));
+		box-shadow: inset 0 1px 0 rgb(255 230 180 / 0.06);
 		font-size: 13px;
 		line-height: 1.35;
 	}
@@ -1517,13 +1803,13 @@
 		content: '◆';
 		position: absolute;
 		left: 9px;
-		color: #ff5a8a;
+		color: #ff8a1a;
 		font-size: 10px;
 		top: 9px;
 	}
 	.mf-later {
 		margin: 0;
-		color: #a99fb0;
+		color: #a89e8c;
 		font-size: 11px;
 		text-align: center;
 	}
@@ -1553,15 +1839,17 @@
 	.mf-btn {
 		min-height: 46px;
 		padding: 0 24px;
-		border-radius: 13px;
-		border: 1px solid #ffe58a;
-		background: linear-gradient(180deg, #ffe58a, #ffd23a 55%, #e0a812);
+		border-radius: 4px;
+		border: 1px solid #ffc46a;
+		background: linear-gradient(180deg, #f0b860, #e2a24c 45%, #a85f1e);
 		box-shadow:
-			inset 0 1px 0 rgb(255 255 255 / 0.55),
-			0 3px 0 #7a5600,
-			0 8px 20px -6px rgb(255 210 58 / 0.55);
-		color: #1a0e04;
-		font-weight: 900;
+			inset 0 1px 0 rgb(255 240 200 / 0.5),
+			0 3px 0 #5a3410,
+			0 8px 20px -6px rgb(255 140 40 / 0.5);
+		color: #1e1206;
+		font: 800 14px var(--mf-font);
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
 		cursor: pointer;
 		transition:
 			transform 0.12s,
@@ -1569,6 +1857,10 @@
 	}
 	.mf-btn:hover {
 		transform: translateY(-1px);
+	}
+	.mf-btn:focus-visible {
+		outline: 2px solid #ffc43c;
+		outline-offset: 2px;
 	}
 	.mf-btn:active {
 		transform: translateY(2px);
@@ -1591,17 +1883,21 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 7px;
-		border-color: rgb(255 255 255 / 0.28);
-		background: linear-gradient(180deg, rgb(255 255 255 / 0.14), rgb(255 255 255 / 0.04));
+		border-color: var(--mf-edge);
+		background: linear-gradient(180deg, #53563f, #2a2c22);
 		box-shadow:
-			inset 0 1px 0 rgb(255 255 255 / 0.18),
+			inset 0 1px 0 rgb(255 230 180 / 0.2),
 			0 3px 0 rgb(0 0 0 / 0.55),
-			0 8px 18px -8px rgb(0 0 0 / 0.8);
-		color: #fff;
+			0 0 12px var(--mf-glow);
+		color: var(--mf-text);
 	}
 	.mf-btn.ghost:hover {
-		border-color: #ff9ac0;
-		background: linear-gradient(180deg, rgb(255 134 176 / 0.3), rgb(255 58 122 / 0.12));
+		border-color: #ffc43c;
+		background: linear-gradient(180deg, #64684c, #34372a);
+		box-shadow:
+			inset 0 1px 0 rgb(255 230 180 / 0.25),
+			0 3px 0 rgb(0 0 0 / 0.55),
+			0 0 18px rgb(255 120 24 / 0.55);
 	}
 	.mf-btn.ghost svg {
 		width: 17px;
@@ -1620,15 +1916,15 @@
 		width: min(330px, 46%);
 		max-height: 48%;
 		padding: 6px;
-		border-radius: 14px;
-		background: linear-gradient(180deg, rgb(30 16 36 / 0.5), rgb(14 7 18 / 0.36));
-		border: 1px solid rgb(255 90 140 / 0.22);
+		border-radius: 6px;
+		background: linear-gradient(180deg, rgb(42 40 32 / 0.55), rgb(16 17 14 / 0.38));
+		border: 1px solid rgb(255 196 60 / 0.25);
 		box-shadow:
-			inset 0 1px 0 rgb(255 180 210 / 0.1),
+			inset 0 1px 0 rgb(255 220 170 / 0.1),
 			0 10px 24px -12px rgb(0 0 0 / 0.8);
 		backdrop-filter: blur(2px);
 		-webkit-backdrop-filter: blur(2px);
-		color: #fff;
+		color: var(--mf-text);
 		opacity: 0.72;
 		pointer-events: none;
 		transition: opacity 0.2s;
@@ -1651,7 +1947,7 @@
 		display: flex;
 		gap: 2px;
 		padding: 2px;
-		border-radius: 10px;
+		border-radius: 5px;
 		background: linear-gradient(180deg, rgb(0 0 0 / 0.42), rgb(0 0 0 / 0.24));
 		box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.45);
 		overflow-x: auto;
@@ -1660,11 +1956,11 @@
 	.mf-pin-tabs button,
 	.mf-pin-x {
 		min-height: 44px;
-		border-radius: 8px;
+		border-radius: 4px;
 		border: 1px solid transparent;
 		background: transparent;
-		color: rgb(230 220 232 / 0.75);
-		font: 800 11.5px Bahnschrift, sans-serif;
+		color: rgb(216 210 196 / 0.75);
+		font: 700 11.5px var(--mf-font);
 		cursor: pointer;
 	}
 	.mf-pin-tabs button {
@@ -1677,28 +1973,28 @@
 		background: rgb(255 255 255 / 0.06);
 	}
 	.mf-pin-tabs button[aria-selected='true'] {
-		border-color: #ff9ac0;
-		background: linear-gradient(180deg, #ff86b0, #ff3a7a 60%, #d01e5c);
-		box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.4);
-		color: #fff;
-		text-shadow: 0 1px 0 rgb(0 0 0 / 0.35);
+		border-color: #ffc46a;
+		background: linear-gradient(180deg, #f0b860, #e2a24c 45%, #a85f1e);
+		box-shadow: inset 0 1px 0 rgb(255 240 200 / 0.45);
+		color: #1e1206;
+		text-shadow: 0 1px 0 rgb(255 230 180 / 0.3);
 	}
 	.mf-pin-x {
 		flex: none;
 		width: 44px;
-		background: linear-gradient(180deg, rgb(255 255 255 / 0.12), rgb(255 255 255 / 0.03));
-		border-color: rgb(255 255 255 / 0.2);
-		box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.15);
-		color: #fff;
+		background: linear-gradient(180deg, #4e5140, #24261e);
+		border-color: rgb(255 196 60 / 0.45);
+		box-shadow: inset 0 1px 0 rgb(255 230 180 / 0.15);
+		color: var(--mf-text);
 		font-size: 14px;
 	}
 	.mf-pin-x:hover {
-		border-color: #ff9ac0;
-		color: #ffd0de;
+		border-color: #ffc43c;
+		color: #ffe0b0;
 	}
 	.mf-pin-tabs button:focus-visible,
 	.mf-pin-x:focus-visible {
-		outline: 2px solid #ffd23a;
+		outline: 2px solid #ffc43c;
 		outline-offset: 1px;
 	}
 	/* the list itself scrolls with the wheel when you point at it, otherwise clicks fall through to the fight */
