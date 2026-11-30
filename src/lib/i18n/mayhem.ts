@@ -77,7 +77,7 @@ export const mayhemText = {
 	refund: 'Refund all',
 	/** the build tree (skills.ts, 2026-11-30) */
 	tree: {
-		intro: 'Pick a path. Each tier gives you ONE of two skills, the top one needs the whole path. You can hold 6 path skills + 1 Speedrunner skill, so you can never have it all: build the operator that fits how you play. Changing your mind is free.',
+		intro: 'Pick a path. Each tier gives you ONE of two skills, the top one needs the whole path. You can hold 6 path skills + 1 Speedrunner skill, so you can never have it all: build the operator that fits how you play.',
 		reset: 'The skill tree is new! Your old skills were refunded: every point is back. Pick your path.',
 		basics: 'Basic moves (Clocking In teaches them)',
 		basicFrom: (no: string) => `Clear ${no}`,
@@ -88,8 +88,11 @@ export const mayhemText = {
 		or: 'or',
 		trait: 'Path trait',
 		pick: (n: number) => `Pick · ${n} pt`,
-		swap: (n: number) => `Swap · ${n} pt`,
-		owned: '✔ Picked (tap to take back)',
+		swap: (n: number, fee: number) => `Swap · ${n} pt · $${fee.toLocaleString('en-US')}`,
+		owned: (fee: number) => `✔ Picked (take back: $${fee.toLocaleString('en-US')})`,
+		broke: (fee: number) => `Needs $${fee.toLocaleString('en-US')} cash to change`,
+		refundAll: (fee: number) => `Refund all · $${fee.toLocaleString('en-US')}`,
+		feeNote: (each: number, max: number) => `Picking is free. Changing your mind costs cash: $${each} for each skill you take back or swap out, never more than $${max} at once.`,
 		locked: 'Pick a skill in the tier above first',
 		full: 'Path skills full: take one back first',
 		poor: (n: number) => `Needs ${n} pts`,

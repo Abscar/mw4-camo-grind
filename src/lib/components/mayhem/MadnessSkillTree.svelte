@@ -5,7 +5,7 @@
 	teaches on top, the Speedrunner picks below. Rules live in skills.ts (canPick / pick / unpick); this only draws.
 -->
 <script lang="ts">
-	import { BASIC_FROM, canPick, KILLS_PER_POINT, killsToNext, mainPath, MAX_PICKS, MAX_SPEED, MOVE_TECH, NODE_BY_ID, NODES, PATHS, pick, SKILL_BY_ID, SPEEDRUNNER, unpick, type PickState, type SkillId, type SkillNode } from '#lib/mayhem/skills.ts';
+	import { BASIC_FROM, canPick, KILLS_PER_POINT, killsToNext, mainPath, MAX_PICKS, MAX_SPEED, MOVE_TECH, NODE_BY_ID, NODES, PATHS, pick, respecFee, RESPEC_EACH, RESPEC_MAX, SKILL_BY_ID, SPEEDRUNNER, unpick, type PickState, type SkillId, type SkillNode } from '#lib/mayhem/skills.ts';
 	import { LEVELS } from '#lib/mayhem/levels.ts';
 	import { mayhemText as M } from '#lib/i18n/mayhem.ts';
 
@@ -16,6 +16,7 @@
 		kills,
 		done,
 		reset = false,
+		wallet,
 		onchange
 	}: {
 		picks: SkillId[];
@@ -24,7 +25,9 @@
 		kills: number;
 		done: Record<string, { clear?: unknown } | undefined>;
 		reset?: boolean;
-		onchange: (next: SkillId[]) => void;
+		/** looted cash left to spend: taking skills back costs a little (respecFee) */
+		wallet: number;
+		onchange: (next: SkillId[], fee: number) => void;
 	} = $props();
 
 	const T = M.tree;
@@ -43,14 +46,31 @@
 	const capOf = (branch: string) => NODES.find((n) => n.branch === branch && n.tier === 4)!;
 	const inPath = (branch: string) => picks.filter((id) => NODE_BY_ID.get(id)?.branch === branch).length;
 
+	/** where a tap on this card would leave you, and what that costs in cash */
+	function nextOf(n: SkillNode, st: PickState): SkillId[] | null {
+		if (st === 'owned') return unpick(n.id, picks);
+		if (st === 'ok' || st === 'swap') return pick(n.id, picks, free);
+		return null;
+	}
+	const feeOf = (n: SkillNode, st: PickState) => {
+		const next = nextOf(n, st);
+		return next ? respecFee(picks, next) : 0;
+	};
+	const allFee = $derived(respecFee(picks, []));
+	function change(next: SkillId[]) {
+		const fee = respecFee(picks, next);
+		if (fee > wallet) return;
+		onchange(next, fee);
+	}
 	function tap(n: SkillNode) {
-		const st = canPick(n.id, picks, free);
-		if (st === 'owned') onchange(unpick(n.id, picks));
-		else if (st === 'ok' || st === 'swap') onchange(pick(n.id, picks, free));
+		const next = nextOf(n, canPick(n.id, picks, free));
+		if (next) change(next);
 	}
 	function label(st: PickState, n: SkillNode) {
-		if (st === 'owned') return T.owned;
-		if (st === 'swap') return T.swap(n.cost);
+		const fee = feeOf(n, st);
+		if (fee > wallet) return T.broke(fee);
+		if (st === 'owned') return T.owned(fee);
+		if (st === 'swap') return T.swap(n.cost, fee);
 		if (st === 'locked') return T.locked;
 		if (st === 'full') return T.full;
 		if (st === 'poor') return T.poor(n.cost);
@@ -62,13 +82,14 @@
 
 {#snippet card(n: SkillNode, cap = false)}
 	{@const st = canPick(n.id, picks, free)}
+	{@const broke = feeOf(n, st) > wallet}
 	<button
 		type="button"
 		class="tr-card"
 		class:cap
 		class:passed={passed(n)}
-		data-state={st}
-		disabled={st === 'locked' || st === 'full' || st === 'poor'}
+		data-state={broke && st !== 'owned' ? 'poor' : st}
+		disabled={broke || st === 'locked' || st === 'full' || st === 'poor'}
 		aria-pressed={st === 'owned'}
 		onclick={() => tap(n)}
 	>
@@ -112,11 +133,11 @@
 				<small>{T.picks(pathCount, MAX_PICKS)} · {SPEEDRUNNER.name} {speedCount}/{MAX_SPEED}</small>
 			</span>
 		</div>
-		{#if picks.length}<button type="button" class="mh-btn sm" onclick={() => onchange([])}>{M.refund}</button>{/if}
+		{#if picks.length}<button type="button" class="mh-btn sm" disabled={allFee > wallet} title={allFee > wallet ? T.broke(allFee) : undefined} onclick={() => change([])}>{T.refundAll(allFee)}</button>{/if}
 	</div>
 
 	{#if reset}<p class="tr-reset font-head">{T.reset}</p>{/if}
-	<p class="tr-intro">{T.intro}</p>
+	<p class="tr-intro">{T.intro} {T.feeNote(RESPEC_EACH, RESPEC_MAX)}</p>
 
 	<div class="tr-basics" aria-label={T.basics}>
 		<span class="tr-basics-t font-head">{T.basics}</span>

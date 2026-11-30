@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { FLOOR, Mayhem, NO_INPUT, SPIN_T } from '../src/lib/mayhem/engine.ts';
-import { MOVE_TECH } from '../src/lib/mayhem/skills.ts';
+import { MOVE_TECH, pick, respecFee, RESPEC_EACH, RESPEC_MAX, unpick } from '../src/lib/mayhem/skills.ts';
 import { STARTER } from '../src/lib/mayhem/guns.ts';
 
 const idle = { ...NO_INPUT };
@@ -102,4 +102,14 @@ test('Sweat Focus: a dive slows the world down further', () => {
 		return g.t - t0;
 	};
 	assert.ok(worldDuringDive(['focus']) < worldDuringDive([]) * 0.8);
+});
+
+test('Changing your mind costs cash: one fee per skill dropped, capped; picking is free', () => {
+	const a = ['triple', 'flow', 'stomp'];
+	assert.equal(respecFee([], ['triple']), 0);
+	assert.equal(respecFee(a, [...a, 'marathon']), 0);
+	assert.equal(respecFee(a, pick('airdash', a, 5)), RESPEC_EACH); // swap tier 1: triple out
+	assert.equal(respecFee(a, unpick('stomp', a)), RESPEC_EACH);
+	assert.equal(respecFee(a, unpick('triple', a)), RESPEC_EACH * 3); // the whole chain falls
+	assert.equal(respecFee([...a, 'rebirth', 'marathon'], []), RESPEC_MAX);
 });

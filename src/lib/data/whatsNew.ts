@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-respec-fee',
+		date: '2026-11-30',
+		kind: 'update',
+		title: 'Madness: respec costs cash',
+		text: 'Picking skills is still free, but taking one back or swapping it costs $100 of looted cash (Refund all: $300 max).',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-car-run-v70',
 		date: '2026-11-30',
 		kind: 'update',

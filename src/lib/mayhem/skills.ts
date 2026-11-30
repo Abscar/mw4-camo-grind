@@ -220,6 +220,16 @@ export function unpick(id: SkillId, picks: SkillId[]): SkillId[] {
 	});
 }
 
+/** Taking skills back costs a little looted cash (user, 2026-11-30): $100 a skill taken back or swapped out,
+    never more than $300 at once (so "Refund all" tops out there). Picking new skills stays free. */
+export const RESPEC_EACH = 100;
+export const RESPEC_MAX = 300;
+/** what going from `prev` to `next` costs: one fee per skill that drops out, capped */
+export function respecFee(prev: SkillId[], next: SkillId[]): number {
+	const gone = prev.filter((id) => !next.includes(id)).length;
+	return Math.min(gone * RESPEC_EACH, RESPEC_MAX);
+}
+
 /** Keep only known picks that obey the rules, in order (one per tier, whole chains, the caps). */
 export function cleanPicks(list: unknown): SkillId[] {
 	if (!Array.isArray(list)) return [];

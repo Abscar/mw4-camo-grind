@@ -73,7 +73,7 @@
 
 	const KEY = 'mw4-camo-grind:mayhem';
 	/** `cash` = every dollar ever looted on this device, `spent` = dollars spent on Armory attachments (wallet = cash − spent); `parts` = the old Gun Parts (no longer used) */
-	type Camp = { done?: Record<string, LevelRecord>; skills?: SkillId[]; tree?: number; armory?: unknown; parts?: number; cash?: number; spent?: number; found?: string[]; simBest?: number; kills?: number; ws?: unknown; cave?: CaveSave; homeBest?: number; gym?: unknown; barber?: unknown; garage?: unknown };
+	type Camp = { done?: Record<string, LevelRecord>; skills?: SkillId[]; tree?: number; armory?: unknown; parts?: number; cash?: number; spent?: number; found?: string[]; simBest?: number; kills?: number; ws?: unknown; cave?: CaveSave; homeBest?: number; gym?: unknown; barber?: unknown; garage?: unknown; respec?: number };
 	type Saved = { op?: SquadOp; gun?: string; mute?: boolean; level?: string; camp?: Camp; settings?: unknown; hq?: { seen?: string[]; secret?: boolean }; reset?: number; czIntro?: number };
 	function readSaved(): Saved {
 		try {
@@ -238,7 +238,9 @@
 	// the car hall (garage.ts): cars and parts come off the wallet too
 	const garage = $derived(cleanGarage(camp.garage));
 	const ride = $derived(rideOf(garage));
-	const wallet = $derived(Math.max(0, looted - spent - ws.spent - barber.spent - garage.spent));
+	// cash paid for taking skills back in the skill tree (skills.ts respecFee)
+	const respecPaid = $derived(cleanCash(camp.respec));
+	const wallet = $derived(Math.max(0, looted - spent - ws.spent - barber.spent - garage.spent - respecPaid));
 	function carBuy(id: string): boolean {
 		const r = buyCar(garage, id, wallet);
 		if (r.result !== 'ok') return false;
@@ -361,8 +363,9 @@
 	const isOpen = (i: number, rec: Record<string, LevelRecord> = done, have: Set<SkillId> = skillSet) =>
 		levelOpen(i, rec) && chapterMissing(chapterOf(LEVELS[i]), have).length === 0;
 	const missingNames = (l: Level) => chapterMissing(chapterOf(l), skillSet).map((id) => SKILL_BY_ID.get(id)?.name ?? id);
-	function setPicks(next: SkillId[]) {
-		setCamp({ skills: next, tree: TREE_VERSION });
+	function setPicks(next: SkillId[], fee = 0) {
+		if (fee > wallet) return;
+		setCamp({ skills: next, tree: TREE_VERSION, ...(fee > 0 ? { respec: respecPaid + fee } : {}) });
 	}
 	function pickLevel(id: string) {
 		const i = LEVELS.findIndex((l) => l.id === id);
@@ -2102,7 +2105,7 @@
 				</div>
 				<p class="mh-note">{M.hq.deployNote}</p>
 			{:else if station === 'skills'}
-				<MadnessSkillTree picks={skills} {free} {earned} {kills} {done} reset={treeReset} onchange={setPicks} />
+				<MadnessSkillTree picks={skills} {free} {earned} {kills} {done} reset={treeReset} {wallet} onchange={setPicks} />
 			{:else if station === 'settings'}
 				<div class="mh-setwrap">{@render settingsUi()}</div>
 				<div class="mh-box">
