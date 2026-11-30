@@ -1,11 +1,14 @@
 /**
- * Run Home's look (2026-11-29; homeRun.ts). All our own: a suburb at night (moon, rooftops with lit windows,
- * streetlights), lawns, wooden fences, hedges, garden sheds, garden tables; Becknish's door with its neon sign at the
- * start, your house at the end (mum's window lights up when time is short); rakes, Lego, skateboards, sprinklers,
- * gnomes; the dogs and their kennels; the bag in your hand; the clock on the screen.
+ * Run Home's look (2026-11-29; homeRun.ts; war-film look 2026-11-30, STILGUIDE.md). All our own: a suburb at dusk
+ * turning to night (a low warm glow where the far side of town burns, a muted moon, rooftops with lit windows,
+ * sodium streetlights), lawns, wooden fences, hedges, garden sheds, garden tables; Becknish's door with its neon sign
+ * at the start, your house at the end (mum's window lights up when time is short); rakes, Lego, skateboards,
+ * sprinklers, gnomes; the dogs and their kennels; the bag in your hand; the clock on the screen.
+ * Light from the LEFT on everything (warm left side, teal right side), no black outlines.
  */
 import { FLOOR, type Mayhem, type Platform } from './engine.ts';
 import { HOME_LEVEL, type HomeRun } from './homeRun.ts';
+import { WF, WF_FONT, baked, fireGlow, hotEdge, litCol, mix, shadeCol, sideGrad, smokeBall, topGrad } from './warfilm.ts';
 
 type Ctx = CanvasRenderingContext2D;
 const hash = (a: number, b: number) => {
@@ -13,72 +16,136 @@ const hash = (a: number, b: number) => {
 	h = (h ^ (h >>> 13)) * 1274126177;
 	return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 };
+const EDGE = 'rgba(10,14,14,0.5)';
+
+/** the sky in screen space (it doesn't move), drawn once per view height into a small canvas */
+let skyCv: HTMLCanvasElement | null = null;
+let skyKey = '';
+function sky(vw: number, vh: number, k: number): HTMLCanvasElement | null {
+	const key = `${vw}x${vh}@${k}`;
+	if (skyCv && skyKey === key) return skyCv;
+	if (typeof document === 'undefined') return null;
+	const cv = skyCv ?? document.createElement('canvas');
+	cv.width = Math.ceil(vw * k);
+	cv.height = Math.ceil(vh * k);
+	const c = cv.getContext('2d')!;
+	c.setTransform(k, 0, 0, k, 0, 0);
+	const g = c.createLinearGradient(0, 0, 0, vh);
+	g.addColorStop(0, '#121a1e');
+	g.addColorStop(0.5, '#263034');
+	g.addColorStop(0.82, '#4a4238');
+	g.addColorStop(1, '#7a5638');
+	c.fillStyle = g;
+	c.fillRect(0, 0, vw, vh);
+	// the last of the dusk low on the left
+	const sun = c.createRadialGradient(vw * 0.08, vh * 0.92, 2, vw * 0.08, vh * 0.92, vw * 0.55);
+	sun.addColorStop(0, 'rgba(255,200,140,0.35)');
+	sun.addColorStop(0.3, 'rgba(255,170,100,0.12)');
+	sun.addColorStop(1, 'rgba(255,170,100,0)');
+	c.fillStyle = sun;
+	c.fillRect(0, 0, vw, vh);
+	// a few faint stars up high
+	for (let i = 0; i < 26; i++) {
+		c.fillStyle = `rgba(230,225,205,${0.15 + hash(i, 7) * 0.35})`;
+		c.fillRect(hash(i, 1) * vw, hash(i, 2) * vh * 0.4 + 4, 1, 1);
+	}
+	// the moon, muted, with a haze around it
+	const mx = vw * 0.82, my = 40;
+	const mg = c.createRadialGradient(mx, my, 0, mx, my, 46);
+	mg.addColorStop(0, 'rgba(235,222,190,0.25)');
+	mg.addColorStop(1, 'rgba(235,222,190,0)');
+	c.fillStyle = mg;
+	c.fillRect(mx - 46, my - 46, 92, 92);
+	const md = c.createLinearGradient(mx - 15, 0, mx + 15, 0);
+	md.addColorStop(0, '#efe4c8');
+	md.addColorStop(1, '#b8b09a');
+	c.fillStyle = md;
+	c.beginPath();
+	c.arc(mx, my, 15, 0, Math.PI * 2);
+	c.fill();
+	c.fillStyle = 'rgba(120,116,100,0.25)';
+	c.beginPath();
+	c.arc(mx + 4, my - 3, 3.4, 0, Math.PI * 2);
+	c.arc(mx - 5, my + 5, 2.2, 0, Math.PI * 2);
+	c.fill();
+	skyCv = cv;
+	skyKey = key;
+	return cv;
+}
 
 export function drawHomeBack(c: Ctx, g: Mayhem, cx: number, cy: number, vw: number, vh: number) {
-	const sky = c.createLinearGradient(0, cy, 0, cy + vh);
-	sky.addColorStop(0, '#0a0e24');
-	sky.addColorStop(0.7, '#1c1f40');
-	sky.addColorStop(1, '#2a2440');
-	c.fillStyle = sky;
-	c.fillRect(cx - 2, cy - 2, vw + 4, vh + 4);
-	// stars and the moon (they barely move)
-	c.fillStyle = 'rgba(255,255,240,0.7)';
-	for (let i = 0; i < 40; i++) c.fillRect(cx + ((i * 97.3 + cx * 0.95) % vw), cy + ((i * 53.1) % 120) + 6, 1.2, 1.2);
-	c.fillStyle = '#fff6d8';
-	c.beginPath();
-	c.arc(cx + vw * 0.82, cy + 40, 16, 0, Math.PI * 2);
-	c.fill();
-	// far houses (parallax): rooftops and lit windows
+	const k = Math.max(1, Math.round(Math.abs(c.getTransform().a)));
+	const sk = sky(vw, vh, Math.min(k, 3));
+	if (sk) c.drawImage(sk, cx, cy, vw, vh);
+	// far houses (parallax): dark rooftops with lit windows; every fifth one burns far off
 	const far = cx * 0.5;
 	for (let i = Math.floor(far / 110) - 1; i < (far + vw) / 110 + 1; i++) {
 		const x = cx + i * 110 - far;
 		const h = 90 + hash(i, 3) * 50;
-		c.fillStyle = '#0b0c1e';
+		if (((i % 5) + 5) % 5 === 2) {
+			fireGlow(c, x + 48, FLOOR - 76 - h, 80, 0.28);
+			for (let q = 0; q < 4; q++) smokeBall(c, x + 50 + q * 10, FLOOR - 96 - h - q * 22, 14 + q * 7, 0.34 - q * 0.06);
+		}
+		c.fillStyle = '#161c1d';
 		c.fillRect(x, FLOOR - 40 - h, 96, h + 40);
 		c.beginPath();
 		c.moveTo(x - 6, FLOOR - 40 - h);
 		c.lineTo(x + 48, FLOOR - 76 - h);
 		c.lineTo(x + 102, FLOOR - 40 - h);
 		c.fill();
+		// the low sun catching the roof's left slope
+		c.strokeStyle = 'rgba(255,190,130,0.16)';
+		c.lineWidth = 1;
+		c.beginPath();
+		c.moveTo(x - 6, FLOOR - 40.5 - h);
+		c.lineTo(x + 48, FLOOR - 76.5 - h);
+		c.stroke();
 		for (let w = 0; w < 4; w++) {
 			if (hash(i, w) < 0.45) continue;
-			c.fillStyle = hash(w, i) < 0.5 ? 'rgba(255,210,120,0.75)' : 'rgba(150,190,255,0.6)';
+			const fire = ((i % 5) + 5) % 5 === 2 && w === 0;
+			c.fillStyle = fire ? 'rgba(255,130,50,0.75)' : hash(w, i) < 0.6 ? 'rgba(240,190,120,0.55)' : 'rgba(150,175,180,0.35)';
 			c.fillRect(x + 16 + (w % 2) * 46, FLOOR - 20 - h + Math.floor(w / 2) * 40, 16, 12);
-			c.fillStyle = 'rgba(0,0,0,0.5)';
+			c.fillStyle = 'rgba(10,14,14,0.5)';
 			c.fillRect(x + 23 + (w % 2) * 46, FLOOR - 20 - h + Math.floor(w / 2) * 40, 2, 12);
 		}
 	}
 	// the ground: pavement, lawns
-	c.fillStyle = '#3a3a44';
+	c.fillStyle = topGrad(c, FLOOR, FLOOR + 60, '#46463e');
 	c.fillRect(cx - 2, FLOOR, vw + 4, 60);
+	c.fillStyle = 'rgba(14,16,14,0.35)';
+	for (let x = Math.floor(cx / 60) * 60; x < cx + vw + 60; x += 60) c.fillRect(x, FLOOR + 1, 0.8, 60);
 	const d = g.home!.def;
 	for (const [a, b] of d.lawns) {
 		if (b < cx - 10 || a > cx + vw + 10) continue;
-		c.fillStyle = '#24502a';
+		c.fillStyle = topGrad(c, FLOOR, FLOOR + 60, '#36452c');
 		c.fillRect(a, FLOOR, b - a, 60);
-		c.fillStyle = '#3a7a3a';
-		c.fillRect(a, FLOOR, b - a, 4);
-		c.strokeStyle = '#4a9a44';
+		c.fillStyle = '#4c5a34';
+		c.fillRect(a, FLOOR, b - a, 3);
+		c.strokeStyle = '#5c6a3c';
 		c.lineWidth = 1;
-		for (let x = a + 3; x < b; x += 7) {
-			c.beginPath();
+		c.beginPath();
+		for (let x = Math.max(a + 3, Math.floor((cx - 10 - a) / 7) * 7 + a + 3); x < Math.min(b, cx + vw + 10); x += 7) {
 			c.moveTo(x, FLOOR);
 			c.lineTo(x + 1.5, FLOOR - 4 - hash(x, 1) * 4);
-			c.stroke();
 		}
+		c.stroke();
 	}
-	// streetlights on the pavement bits
+	hotEdge(c, cx - 2, cx + vw + 2, FLOOR + 0.3, 0.45);
+	// sodium streetlights on the pavement bits
 	for (let x = Math.floor(cx / 520) * 520 + 260; x < cx + vw + 60; x += 520) {
-		c.fillStyle = '#2a2a30';
+		c.fillStyle = sideGrad(c, x, x + 4, '#3a3e3e');
 		c.fillRect(x, FLOOR - 150, 4, 150);
-		c.fillRect(x - 16, FLOOR - 150, 20, 4);
+		c.fillStyle = '#2e3232';
+		c.fillRect(x - 16, FLOOR - 151, 20, 4);
+		c.fillStyle = '#ffd890';
+		c.fillRect(x - 15, FLOOR - 147, 10, 1.6);
 		c.save();
 		c.globalCompositeOperation = 'lighter';
-		const gl = c.createRadialGradient(x - 14, FLOOR - 144, 0, x - 14, FLOOR - 144, 120);
-		gl.addColorStop(0, 'rgba(255,200,120,0.3)');
-		gl.addColorStop(1, 'rgba(255,200,120,0)');
+		const gl = c.createRadialGradient(x - 10, FLOOR - 144, 0, x - 10, FLOOR - 144, 120);
+		gl.addColorStop(0, 'rgba(255,180,100,0.26)');
+		gl.addColorStop(1, 'rgba(255,180,100,0)');
 		c.fillStyle = gl;
-		c.fillRect(x - 134, FLOOR - 264, 240, 264);
+		c.fillRect(x - 130, FLOOR - 264, 240, 264);
 		c.restore();
 	}
 }
@@ -86,60 +153,87 @@ export function drawHomeBack(c: Ctx, g: Mayhem, cx: number, cy: number, vw: numb
 /** fences (f…), hedges (h…) and sheds (s…) */
 export function homeBlock(c: Ctx, b: { id: string; x: number; y: number; w: number; h: number }) {
 	if (b.id.startsWith('h')) {
-		c.fillStyle = '#1f4a24';
+		c.fillStyle = sideGrad(c, b.x, b.x + b.w, '#2e3c26');
 		c.beginPath();
 		c.moveTo(b.x, FLOOR);
 		c.lineTo(b.x, b.y + 10);
 		for (let x = b.x; x <= b.x + b.w; x += 11) c.quadraticCurveTo(x + 5, b.y - 6, x + 11, b.y + 6);
 		c.lineTo(b.x + b.w, FLOOR);
 		c.fill();
-		c.fillStyle = 'rgba(120,200,110,0.25)';
-		for (let i = 0; i < b.h / 8; i++) c.fillRect(b.x + hash(i, b.x) * b.w, b.y + hash(b.x, i) * b.h, 3, 3);
+		for (let i = 0; i < b.h / 8; i++) {
+			const lx = b.x + hash(i, b.x) * b.w;
+			c.fillStyle = lx < b.x + b.w * 0.5 ? 'rgba(170,180,110,0.25)' : 'rgba(40,70,60,0.35)';
+			c.fillRect(lx, b.y + hash(b.x, i) * b.h, 3, 3);
+		}
 		return;
 	}
 	if (b.id.startsWith('s')) {
 		// a shed: planks, a door, a sloped roof you can stand on
-		c.fillStyle = '#6a4a2c';
+		c.fillStyle = sideGrad(c, b.x, b.x + b.w, '#6a4e32');
 		c.fillRect(b.x, b.y, b.w, b.h);
-		c.strokeStyle = 'rgba(0,0,0,0.3)';
+		c.strokeStyle = 'rgba(20,14,8,0.3)';
 		c.lineWidth = 1;
-		for (let x = b.x + 10; x < b.x + b.w; x += 10) (c.beginPath(), c.moveTo(x, b.y), c.lineTo(x, b.y + b.h), c.stroke());
-		c.fillStyle = '#4a321c';
+		c.beginPath();
+		for (let x = b.x + 10; x < b.x + b.w; x += 10) (c.moveTo(x, b.y), c.lineTo(x, b.y + b.h));
+		c.stroke();
+		c.fillStyle = sideGrad(c, b.x + b.w / 2 - 12, b.x + b.w / 2 + 12, '#4a3420');
 		c.fillRect(b.x + b.w / 2 - 12, b.y + b.h - 50, 24, 50);
-		c.fillStyle = '#8a2a22';
+		c.fillStyle = WF.gold;
+		c.fillRect(b.x + b.w / 2 + 6, b.y + b.h - 26, 2, 2);
+		c.fillStyle = topGrad(c, b.y - 6, b.y + 2, '#7a3428');
 		c.fillRect(b.x - 6, b.y - 6, b.w + 12, 8);
+		hotEdge(c, b.x - 6, b.x + b.w + 6, b.y - 5.6, 0.4);
 		return;
 	}
 	// a wooden fence
-	c.fillStyle = '#8a6a42';
+	c.fillStyle = sideGrad(c, b.x, b.x + b.w, WF.wood);
 	c.fillRect(b.x, b.y, b.w, b.h);
-	c.fillStyle = '#6a4e2e';
-	c.fillRect(b.x, b.y, 3, b.h);
-	c.fillStyle = '#a07e52';
+	c.fillStyle = 'rgba(255,215,160,0.22)';
+	c.fillRect(b.x, b.y, 1.2, b.h);
+	c.fillStyle = litCol(WF.wood);
 	c.beginPath();
 	c.moveTo(b.x, b.y);
 	c.lineTo(b.x + b.w / 2, b.y - 8);
 	c.lineTo(b.x + b.w, b.y);
 	c.fill();
+	c.fillStyle = shadeCol(WF.wood);
+	c.beginPath();
+	c.moveTo(b.x + b.w / 2, b.y - 8);
+	c.lineTo(b.x + b.w, b.y);
+	c.lineTo(b.x + b.w / 2, b.y);
+	c.fill();
 	// the rails sticking out each side
-	c.fillStyle = '#7a5a36';
-	c.fillRect(b.x - 18, b.y + 12, b.w + 36, 5);
-	c.fillRect(b.x - 18, b.y + b.h - 22, b.w + 36, 5);
+	for (const ry of [b.y + 12, b.y + b.h - 22]) {
+		c.fillStyle = topGrad(c, ry, ry + 5, mix(WF.wood, WF.woodDark, 0.4));
+		c.fillRect(b.x - 18, ry, b.w + 36, 5);
+		c.fillStyle = 'rgba(10,14,14,0.3)';
+		c.fillRect(b.x - 18, ry + 5, b.w + 36, 1);
+	}
 }
 
 export function homeTable(c: Ctx, p: Platform) {
-	c.fillStyle = '#e8e8e8';
+	c.fillStyle = topGrad(c, p.y, p.y + 5, '#c4c0b2');
 	c.fillRect(p.x, p.y, p.w, 5);
-	c.fillStyle = '#c8c8c8';
-	c.fillRect(p.x + 6, p.y + 5, 4, FLOOR - p.y - 5);
-	c.fillRect(p.x + p.w - 10, p.y + 5, 4, FLOOR - p.y - 5);
-	// a sunshade
-	c.fillStyle = '#d83a3a';
+	c.fillStyle = 'rgba(255,215,160,0.35)';
+	c.fillRect(p.x, p.y, p.w, 0.7);
+	for (const lx of [p.x + 6, p.x + p.w - 10]) {
+		c.fillStyle = sideGrad(c, lx, lx + 4, '#9a9a90');
+		c.fillRect(lx, p.y + 5, 4, FLOOR - p.y - 5);
+	}
+	// a sunshade, lit on its left half
+	const sg = c.createLinearGradient(p.x - 20, 0, p.x + p.w + 20, 0);
+	sg.addColorStop(0, litCol('#9a3a2e'));
+	sg.addColorStop(0.5, '#9a3a2e');
+	sg.addColorStop(1, shadeCol('#9a3a2e'));
+	c.fillStyle = sg;
 	c.beginPath();
 	c.moveTo(p.x - 20, p.y - 60);
 	c.quadraticCurveTo(p.x + p.w / 2, p.y - 92, p.x + p.w + 20, p.y - 60);
 	c.fill();
-	c.fillStyle = '#ddd';
+	c.strokeStyle = EDGE;
+	c.lineWidth = 0.5;
+	c.stroke();
+	c.fillStyle = sideGrad(c, p.x + p.w / 2 - 1, p.x + p.w / 2 + 1, '#b8b4a8');
 	c.fillRect(p.x + p.w / 2 - 1, p.y - 80, 2, 80);
 }
 
@@ -359,22 +453,99 @@ function dog(c: Ctx, d: HomeRun['dogs'][number], t: number) {
 }
 
 export function drawBag(c: Ctx, x: number, y: number) {
-	c.fillStyle = '#f0f0f0';
-	c.strokeStyle = '#999';
-	c.lineWidth = 1;
 	c.beginPath();
 	c.moveTo(x - 7, y - 12);
 	c.lineTo(x + 7, y - 12);
 	c.lineTo(x + 9, y);
 	c.lineTo(x - 9, y);
 	c.closePath();
+	c.fillStyle = sideGrad(c, x - 9, x + 9, '#d4d0c4');
 	c.fill();
+	c.strokeStyle = EDGE;
+	c.lineWidth = 0.5;
 	c.stroke();
+	c.strokeStyle = '#8a8a80';
+	c.lineWidth = 1;
 	c.beginPath();
 	c.arc(x, y - 13, 4, Math.PI, 0);
 	c.stroke();
-	c.fillStyle = '#2a8a3a';
+	c.fillStyle = '#4a7a44';
 	c.fillRect(x - 5, y - 8, 10, 3);
+	c.fillStyle = 'rgba(255,230,190,0.35)';
+	c.fillRect(x - 6, y - 11.5, 1, 10);
+}
+
+/** a small shaded house front (walls lit left), roof with a lit left slope */
+function houseFront(c: Ctx, x: number, y: number, w: number, h: number, wall: string, roof: string, peak: number) {
+	c.fillStyle = sideGrad(c, x, x + w, wall);
+	c.fillRect(x, y, w, h);
+	c.fillStyle = 'rgba(10,14,14,0.18)';
+	for (let yy = y + 8; yy < y + h; yy += 8) c.fillRect(x, yy, w, 0.6);
+	c.beginPath();
+	c.moveTo(x - 16, y);
+	c.lineTo(x + w / 2, y - peak);
+	c.lineTo(x + w + 16, y);
+	c.closePath();
+	c.fillStyle = sideGrad(c, x - 16, x + w + 16, roof);
+	c.fill();
+	c.strokeStyle = 'rgba(255,190,130,0.28)';
+	c.lineWidth = 1;
+	c.beginPath();
+	c.moveTo(x - 16, y - 0.5);
+	c.lineTo(x + w / 2, y - peak - 0.5);
+	c.stroke();
+}
+
+/** Becknish's shop front (baked by drawHomeProps): brick, an awning, the door, warm windows, the neon sign */
+function shopFront(c: Ctx, x: number, on: boolean) {
+	c.fillStyle = sideGrad(c, x - 80, x + 80, '#34302c');
+	c.fillRect(x - 80, FLOOR - 170, 160, 170);
+	// brick courses, darker low down
+	c.fillStyle = 'rgba(10,14,14,0.22)';
+	for (let yy = FLOOR - 164; yy < FLOOR; yy += 7) c.fillRect(x - 80, yy, 160, 0.7);
+	const low = c.createLinearGradient(0, FLOOR - 60, 0, FLOOR);
+	low.addColorStop(0, 'rgba(10,14,14,0)');
+	low.addColorStop(1, 'rgba(10,14,14,0.3)');
+	c.fillStyle = low;
+	c.fillRect(x - 80, FLOOR - 60, 160, 60);
+	c.fillStyle = topGrad(c, FLOOR - 176, FLOOR - 168, '#4a4640');
+	c.fillRect(x - 84, FLOOR - 176, 168, 8);
+	c.fillStyle = sideGrad(c, x - 18, x + 18, '#221e1c');
+	c.fillRect(x - 18, FLOOR - 76, 36, 76);
+	c.fillStyle = WF.gold;
+	c.fillRect(x + 10, FLOOR - 40, 3, 3);
+	// a striped awning over the door
+	for (let q = 0; q < 6; q++) {
+		c.fillStyle = q % 2 ? '#6a2e26' : '#a8a090';
+		c.beginPath();
+		c.moveTo(x - 30 + q * 10, FLOOR - 92);
+		c.lineTo(x - 20 + q * 10, FLOOR - 92);
+		c.lineTo(x - 22 + q * 11, FLOOR - 80);
+		c.lineTo(x - 33 + q * 11, FLOOR - 80);
+		c.fill();
+	}
+	const aw = c.createLinearGradient(x - 33, 0, x + 33, 0);
+	aw.addColorStop(0, 'rgba(255,200,140,0.12)');
+	aw.addColorStop(1, 'rgba(14,32,38,0.4)');
+	c.fillStyle = aw;
+	c.fillRect(x - 33, FLOOR - 92, 66, 12);
+	for (const wx of [x - 64, x + 30]) {
+		const wg = c.createLinearGradient(0, FLOOR - 120, 0, FLOOR - 94);
+		wg.addColorStop(0, 'rgba(255,200,130,0.6)');
+		wg.addColorStop(1, 'rgba(255,160,90,0.45)');
+		c.fillStyle = wg;
+		c.fillRect(wx, FLOOR - 120, 34, 26);
+		c.fillStyle = 'rgba(10,14,14,0.45)';
+		c.fillRect(wx + 16, FLOOR - 120, 2, 26);
+	}
+	c.font = `700 15px ${WF_FONT}`;
+	c.textAlign = 'center';
+	c.save();
+	c.shadowColor = '#3fd88a';
+	c.shadowBlur = on ? 12 : 0;
+	c.fillStyle = on ? '#9ae8b8' : '#2e4a3a';
+	c.fillText('BECKNISH', x, FLOOR - 140);
+	c.restore();
 }
 
 /** Becknish's door, your house, the traps, the dogs (world, after the blocks) */
@@ -382,55 +553,45 @@ export function drawHomeProps(c: Ctx, g: Mayhem, inView: (a: number, b: number) 
 	const h = g.home!;
 	const d = h.def;
 	const t = g.t;
+	// the shop and the house don't move: baked once per scale (the neon's on / off states too)
+	const k = Math.min(2.5, Math.max(1, Math.round(Math.abs(c.getTransform().a) * 2) / 2));
 	// Becknish's door: a little shop with a flickering neon sign
 	if (inView(d.shop - 90, d.shop + 90)) {
 		const x = d.shop;
-		c.fillStyle = '#2a2430';
-		c.fillRect(x - 80, FLOOR - 170, 160, 170);
-		c.fillStyle = '#1a1420';
-		c.fillRect(x - 18, FLOOR - 76, 36, 76);
-		c.fillStyle = '#ffd23a';
-		c.fillRect(x + 10, FLOOR - 40, 3, 3);
 		const on = Math.sin(t * 17) > -0.85;
-		c.font = '900 15px Bahnschrift, Arial Black, sans-serif';
-		c.textAlign = 'center';
-		c.save();
-		c.shadowColor = '#3fff9a';
-		c.shadowBlur = on ? 12 : 0;
-		c.fillStyle = on ? '#7dffb8' : '#2a5a40';
-		c.fillText('BECKNISH', x, FLOOR - 140);
-		c.restore();
-		c.fillStyle = 'rgba(255,200,120,0.5)';
-		c.fillRect(x - 64, FLOOR - 120, 34, 26);
-		c.fillRect(x + 30, FLOOR - 120, 34, 26);
+		const pic = baked(`home-shop:${on ? 1 : 0}:${k}`, 184, 196, k, (b) => {
+			b.translate(-(x - 92), -(FLOOR - 196));
+			shopFront(b, x, on);
+		});
+		if (pic) c.drawImage(pic, x - 92, FLOOR - 196, 184, 196);
 	}
 	// your house: the door is the way in; mum's window lights up when time's short
 	if (inView(d.house - 120, d.house + 200)) {
 		const x = d.house;
-		c.fillStyle = '#5a3a3a';
-		c.fillRect(x - 40, FLOOR - 190, 220, 190);
-		c.fillStyle = '#3a2224';
-		c.beginPath();
-		c.moveTo(x - 56, FLOOR - 190);
-		c.lineTo(x + 70, FLOOR - 260);
-		c.lineTo(x + 196, FLOOR - 190);
-		c.fill();
-		c.fillStyle = '#2a1a14';
-		c.fillRect(x, FLOOR - 80, 44, 80);
-		c.fillStyle = '#ffd23a';
-		c.fillRect(x + 34, FLOOR - 42, 4, 4);
-		const mum = h.timeLeft < 15 ? 0.5 + Math.sin(t * 6) * 0.3 : 0.08;
-		c.fillStyle = `rgba(255,220,140,${mum})`;
-		c.fillRect(x + 100, FLOOR - 170, 46, 36);
-		c.strokeStyle = '#2a1a14';
-		c.lineWidth = 3;
-		c.strokeRect(x + 100, FLOOR - 170, 46, 36);
-		c.font = '900 11px Bahnschrift, Arial Black, sans-serif';
-		c.textAlign = 'center';
-		c.fillStyle = '#fff3d8';
-		c.fillText('HOME', x + 22, FLOOR - 92);
+		const pic = baked(`home-house:${k}`, 260, 270, k, (b) => {
+			b.translate(-(x - 60), -(FLOOR - 270));
+			houseFront(b, x - 40, FLOOR - 190, 220, 190, '#5a4238', '#3e2c28', 70);
+			b.fillStyle = sideGrad(b, x, x + 44, '#2e2018');
+			b.fillRect(x, FLOOR - 80, 44, 80);
+			b.fillStyle = WF.gold;
+			b.fillRect(x + 34, FLOOR - 42, 4, 4);
+			b.fillStyle = 'rgba(255,210,140,0.08)';
+			b.fillRect(x + 100, FLOOR - 170, 46, 36);
+			b.strokeStyle = '#2a1e18';
+			b.lineWidth = 3;
+			b.strokeRect(x + 100, FLOOR - 170, 46, 36);
+			b.font = `700 11px ${WF_FONT}`;
+			b.textAlign = 'center';
+			b.fillStyle = WF.hudText;
+			b.fillText('HOME', x + 22, FLOOR - 92);
+		});
+		if (pic) c.drawImage(pic, x - 60, FLOOR - 270, 260, 270);
 		if (h.timeLeft < 15) {
-			c.fillStyle = `rgba(255,90,60,${0.6 + Math.sin(t * 8) * 0.4})`;
+			c.fillStyle = `rgba(255,210,140,${0.42 + Math.sin(t * 6) * 0.3})`;
+			c.fillRect(x + 101.5, FLOOR - 168.5, 43, 33);
+			c.font = `700 11px ${WF_FONT}`;
+			c.textAlign = 'center';
+			c.fillStyle = `rgba(255,90,40,${0.6 + Math.sin(t * 8) * 0.4})`;
 			c.fillText('MUM IS WAKING UP…', x + 123, FLOOR - 180);
 		}
 	}
@@ -442,33 +603,35 @@ export function drawHomeProps(c: Ctx, g: Mayhem, inView: (a: number, b: number) 
 			c.save();
 			c.translate(x, FLOOR - 2);
 			c.rotate(sp > 0 ? -1.1 : 0);
-			c.fillStyle = '#7a5a36';
+			c.fillStyle = topGrad(c, -2, 1, WF.wood);
 			c.fillRect(-22, -2, 30, 3);
-			c.fillStyle = '#9aa2a8';
+			c.fillStyle = '#8a9094';
 			c.fillRect(8, -5, 3, 9);
 			for (let k = 0; k < 4; k++) c.fillRect(10, -5 + k * 3, 6, 1.5);
 			c.restore();
 		} else if (tr.kind === 'lego') {
 			for (let k = 0; k < 3; k++) {
-				c.fillStyle = ['#e02a2a', '#2a6ae0', '#ffd23a'][k];
+				const col = ['#b8382e', '#34589a', '#c8a03a'][k];
+				c.fillStyle = sideGrad(c, x - 10 + k * 7, x - 4 + k * 7, col);
 				c.fillRect(x - 10 + k * 7, FLOOR - 4, 6, 4);
+				c.fillStyle = litCol(col);
 				c.fillRect(x - 9 + k * 7, FLOOR - 6, 2, 2);
 				c.fillRect(x - 6 + k * 7, FLOOR - 6, 2, 2);
 			}
 		} else if (tr.kind === 'skate') {
 			if (sp > 0) return;
-			c.fillStyle = '#e04a9a';
+			c.fillStyle = sideGrad(c, x - 14, x + 14, '#9a4a74');
 			c.fillRect(x - 14, FLOOR - 7, 28, 4);
-			c.fillStyle = '#222';
+			c.fillStyle = '#1e2222';
 			c.beginPath();
 			c.arc(x - 9, FLOOR - 2, 2.2, 0, Math.PI * 2);
 			c.arc(x + 9, FLOOR - 2, 2.2, 0, Math.PI * 2);
 			c.fill();
 		} else if (tr.kind === 'sprinkler') {
-			c.fillStyle = '#2a8a3a';
+			c.fillStyle = sideGrad(c, x - 3, x + 3, '#3e6a3a');
 			c.fillRect(x - 3, FLOOR - 8, 6, 8);
 			if (Math.sin(t * 2.2 + x) > 0) {
-				c.strokeStyle = 'rgba(140,200,255,0.55)';
+				c.strokeStyle = 'rgba(170,200,210,0.45)';
 				c.lineWidth = 1.5;
 				for (let k = -3; k <= 3; k++) {
 					c.beginPath();
@@ -481,13 +644,13 @@ export function drawHomeProps(c: Ctx, g: Mayhem, inView: (a: number, b: number) 
 			c.save();
 			c.translate(x, FLOOR);
 			if (sp > 0) c.rotate(1.4);
-			c.fillStyle = '#3a6ad8';
+			c.fillStyle = sideGrad(c, -5, 5, '#3a5a9a');
 			c.fillRect(-5, -14, 10, 14);
-			c.fillStyle = '#f0d0b0';
+			c.fillStyle = sideGrad(c, -4, 4, WF.skin);
 			c.fillRect(-4, -19, 8, 5);
-			c.fillStyle = '#fff';
+			c.fillStyle = '#d8d2c4';
 			c.fillRect(-4, -15, 8, 4);
-			c.fillStyle = '#d82a2a';
+			c.fillStyle = sideGrad(c, -6, 6, '#a8382c');
 			c.beginPath();
 			c.moveTo(-6, -19);
 			c.lineTo(0, -32);
@@ -499,15 +662,21 @@ export function drawHomeProps(c: Ctx, g: Mayhem, inView: (a: number, b: number) 
 	for (const dg of h.dogs) {
 		if (inView(dg.home - 30, dg.home + 30)) {
 			// the kennel
-			c.fillStyle = '#7a3a2a';
+			c.fillStyle = sideGrad(c, dg.home - 22, dg.home + 22, '#6a3e2c');
 			c.fillRect(dg.home - 22, FLOOR - 30, 44, 30);
-			c.fillStyle = '#5a2a1a';
+			c.fillStyle = sideGrad(c, dg.home - 28, dg.home + 28, '#4e2e20');
 			c.beginPath();
 			c.moveTo(dg.home - 28, FLOOR - 30);
 			c.lineTo(dg.home, FLOOR - 48);
 			c.lineTo(dg.home + 28, FLOOR - 30);
 			c.fill();
-			c.fillStyle = '#1a0e08';
+			c.strokeStyle = 'rgba(255,190,130,0.25)';
+			c.lineWidth = 0.8;
+			c.beginPath();
+			c.moveTo(dg.home - 28, FLOOR - 30.4);
+			c.lineTo(dg.home, FLOOR - 48.4);
+			c.stroke();
+			c.fillStyle = '#140c08';
 			c.beginPath();
 			c.arc(dg.home, FLOOR - 10, 9, Math.PI, 0);
 			c.fillRect(dg.home - 9, FLOOR - 10, 18, 10);
@@ -517,24 +686,49 @@ export function drawHomeProps(c: Ctx, g: Mayhem, inView: (a: number, b: number) 
 	}
 }
 
-/** the clock and the bag on the screen (screen units) */
+/** the clock and the bag on the screen (screen units): a dark plate with the hot edge, Bahnschrift (STILGUIDE §7) */
 export function drawHomeHud(c: Ctx, g: Mayhem, vw: number) {
 	const h = g.home!;
 	const left = h.timeLeft;
 	const m = Math.floor(left / 60), s = Math.floor(left % 60);
-	c.font = '900 13px Bahnschrift, Arial Black, sans-serif';
-	c.textAlign = 'center';
-	c.lineWidth = 4;
-	c.strokeStyle = 'rgba(0,0,0,0.8)';
 	// the Simulation room's lab can switch the clock off (simLab.ts NO_CLOCK = an hour): show the time run instead
 	const txt = h.def.limit >= 3600 ? `NO CLOCK · ${Math.floor(g.time)} S` : `MUM WAKES UP IN ${m}:${String(s).padStart(2, '0')}`;
-	c.strokeText(txt, vw / 2, 48);
-	c.fillStyle = left < 15 ? (Math.sin(g.t * 8) > 0 ? '#ff4a30' : '#ffd23a') : '#fff3d8';
-	c.fillText(txt, vw / 2, 48);
-	c.font = '800 9px Bahnschrift, Arial Black, sans-serif';
 	const line = `BAG ✓ · HITS ${h.drops} · FLIPS ${h.flips}`;
-	c.strokeText(line, vw / 2, 61);
-	c.fillStyle = '#9dff7a';
-	c.fillText(line, vw / 2, 61);
+	c.save();
+	c.font = `700 13px ${WF_FONT}`;
+	const tw = Math.max(c.measureText(txt).width, 120) + 28;
+	const px = vw / 2 - tw / 2, py = 33;
+	c.beginPath();
+	c.roundRect(px, py, tw, 33, 4);
+	const pg = c.createLinearGradient(0, py, 0, py + 33);
+	pg.addColorStop(0, 'rgba(44,42,34,0.82)');
+	pg.addColorStop(1, 'rgba(16,16,13,0.82)');
+	c.save();
+	c.translate(0, 1.6);
+	c.fillStyle = 'rgba(0,0,0,0.28)';
+	c.fill();
+	c.restore();
+	c.fillStyle = pg;
+	c.fill();
+	c.strokeStyle = 'rgba(255,196,60,0.6)';
+	c.lineWidth = 0.7;
+	c.stroke();
+	c.fillStyle = 'rgba(255,230,190,0.12)';
+	c.fillRect(px + 4, py + 1, tw - 8, 0.8);
+	c.textAlign = 'center';
+	c.textBaseline = 'alphabetic';
+	const urgent = left < 15;
+	if (urgent) {
+		const fg = c.createLinearGradient(0, py + 4, 0, py + 18);
+		fg.addColorStop(0, WF.scoreTop);
+		fg.addColorStop(0.5, WF.scoreMid);
+		fg.addColorStop(1, WF.scoreBot);
+		c.fillStyle = Math.sin(g.t * 8) > 0 ? fg : WF.red;
+	} else c.fillStyle = WF.hudText;
+	c.fillText(txt, vw / 2, py + 16);
+	c.font = `600 9px ${WF_FONT}`;
+	c.fillStyle = mix(WF.hudText, '#9a9484', 0.35);
+	c.fillText(line, vw / 2, py + 28);
+	c.restore();
 	void HOME_LEVEL;
 }

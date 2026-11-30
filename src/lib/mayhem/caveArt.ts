@@ -9,6 +9,7 @@
  */
 import type { Mayhem, Platform } from './engine.ts';
 import { CAVE_Y0, COLS, ROWS, T, isRock } from './caveMap.ts';
+import { WF, WF_FONT, fireGlow, flame, litCol, mix, shadeCol, sideGrad } from './warfilm.ts';
 
 type Ctx = CanvasRenderingContext2D;
 const CH = 320;
@@ -44,13 +45,13 @@ function chunk(g: Mayhem, i: number, j: number, k: number): HTMLCanvasElement {
 			if (rk(cc, r)) continue;
 			const X = cc * T, Y = CAVE_Y0 + r * T;
 			const v = hash(cc, r);
-			c.fillStyle = v < 0.33 ? '#1a221e' : v < 0.66 ? '#1d2621' : '#18201c';
+			c.fillStyle = v < 0.33 ? '#1c2322' : v < 0.66 ? '#1f2625' : '#1a201f';
 			c.fillRect(X, Y, T, T);
 			// faint layers in the stone
 			c.fillStyle = 'rgba(255,255,255,0.025)';
 			c.fillRect(X, Y + 10 + v * 20, T, 2);
 			if (v > 0.8) {
-				c.fillStyle = 'rgba(120,200,120,0.06)';
+				c.fillStyle = 'rgba(120,170,160,0.05)';
 				c.beginPath();
 				c.arc(X + v * 40, Y + hash(r, cc) * 40, 6 + v * 6, 0, Math.PI * 2);
 				c.fill();
@@ -62,7 +63,7 @@ function chunk(g: Mayhem, i: number, j: number, k: number): HTMLCanvasElement {
 			if (!rk(cc, r)) continue;
 			const X = cc * T, Y = CAVE_Y0 + r * T;
 			const v = hash(cc * 3 + 1, r * 7 + 2);
-			c.fillStyle = v < 0.5 ? '#2c2823' : '#302b25';
+			c.fillStyle = v < 0.5 ? '#322e28' : '#36312a';
 			c.fillRect(X - 0.5, Y - 0.5, T + 1, T + 1);
 			// pebbles and cracks
 			for (let q = 0; q < 3; q++) {
@@ -81,11 +82,14 @@ function chunk(g: Mayhem, i: number, j: number, k: number): HTMLCanvasElement {
 			const v = hash(cc, r * 5);
 			if (!rk(cc, r - 1)) {
 				// a floor: a lit rim and moss
-				c.fillStyle = '#4b4438';
-				c.fillRect(X, Y, T, 4);
-				c.fillStyle = '#3d6b2a';
-				c.fillRect(X, Y - 1, T, 5);
-				c.fillStyle = '#5f9a37';
+				const rg = c.createLinearGradient(0, Y, 0, Y + 9);
+				rg.addColorStop(0, '#6a5e48');
+				rg.addColorStop(1, 'rgba(106,94,72,0)');
+				c.fillStyle = rg;
+				c.fillRect(X, Y, T, 9);
+				c.fillStyle = '#46512e';
+				c.fillRect(X, Y - 1, T, 4);
+				c.fillStyle = '#5e6a38';
 				for (let q = 0; q < 5; q++) {
 					const a = hash(cc * 11 + q, r);
 					c.beginPath();
@@ -93,7 +97,7 @@ function chunk(g: Mayhem, i: number, j: number, k: number): HTMLCanvasElement {
 					c.fill();
 				}
 				// grass blades
-				c.strokeStyle = '#78b845';
+				c.strokeStyle = '#76804a';
 				c.lineWidth = 1;
 				for (let q = 0; q < 4; q++) {
 					const a = hash(r * 13 + q, cc);
@@ -104,11 +108,11 @@ function chunk(g: Mayhem, i: number, j: number, k: number): HTMLCanvasElement {
 				}
 				// a moss tuft hanging over an edge
 				if (!rk(cc - 1, r)) {
-					c.fillStyle = '#3d6b2a';
+					c.fillStyle = '#46512e';
 					c.fillRect(X - 2, Y, 3, 10 + v * 10);
 				}
 				if (!rk(cc + 1, r)) {
-					c.fillStyle = '#3d6b2a';
+					c.fillStyle = '#3a4428';
 					c.fillRect(X + T - 1, Y, 3, 8 + v * 12);
 				}
 			}
@@ -118,14 +122,14 @@ function chunk(g: Mayhem, i: number, j: number, k: number): HTMLCanvasElement {
 				c.fillStyle = '#1e1b17';
 				c.fillRect(X, yb - 4, T, 4);
 				if (v > 0.55) {
-					c.fillStyle = '#3a342c';
+					c.fillStyle = sideGrad(c, X + 8 + v * 10, X + 20 + v * 10, '#3e382f');
 					c.beginPath();
 					c.moveTo(X + 8 + v * 10, yb);
 					c.lineTo(X + 14 + v * 10, yb + 10 + v * 14);
 					c.lineTo(X + 20 + v * 10, yb);
 					c.fill();
 				}
-				c.strokeStyle = 'rgba(80,120,60,0.6)';
+				c.strokeStyle = 'rgba(96,110,66,0.55)';
 				c.lineWidth = 1;
 				for (let q = 0; q < 2; q++) {
 					const a = hash(cc + q * 7, r * 3);
@@ -137,12 +141,12 @@ function chunk(g: Mayhem, i: number, j: number, k: number): HTMLCanvasElement {
 				}
 			}
 			if (!rk(cc - 1, r)) {
-				c.fillStyle = 'rgba(255,230,190,0.06)';
+				c.fillStyle = 'rgba(255,215,160,0.09)';
 				c.fillRect(X, Y, 3, T);
 			}
 			if (!rk(cc + 1, r)) {
-				c.fillStyle = 'rgba(0,0,0,0.25)';
-				c.fillRect(X + T - 3, Y, 3, T);
+				c.fillStyle = 'rgba(14,32,38,0.4)';
+				c.fillRect(X + T - 4, Y, 4, T);
 			}
 		}
 	chunks.set(key, cv);
@@ -153,13 +157,13 @@ function chunk(g: Mayhem, i: number, j: number, k: number): HTMLCanvasElement {
 /** the cave behind everything: a far, dark wall that moves slower than you */
 export function drawCaveBack(c: Ctx, g: Mayhem, cx: number, cy: number, vw: number, vh: number) {
 	const gr = c.createLinearGradient(0, cy, 0, cy + vh);
-	gr.addColorStop(0, '#0b100e');
-	gr.addColorStop(1, '#060807');
+	gr.addColorStop(0, '#0f1616');
+	gr.addColorStop(1, '#070a0a');
 	c.fillStyle = gr;
 	c.fillRect(cx - 2, cy - 2, vw + 4, vh + 4);
 	// far rock pillars (parallax)
 	const px = cx * 0.55;
-	c.fillStyle = '#111814';
+	c.fillStyle = '#141c1b';
 	for (let i = Math.floor(px / 120) - 1; i < (px + vw) / 120 + 1; i++) {
 		const v = hash(i, 9);
 		const x = cx + i * 120 - px + v * 40;
@@ -188,15 +192,26 @@ export function drawCaveRock(c: Ctx, g: Mayhem, cx: number, cy: number, vw: numb
 		}
 }
 
-/** cracked rock (the pickaxe's job) and hard rock (the Hardened Pickaxe's) */
+/** cracked rock (the pickaxe's job) and hard rock (the Hardened Pickaxe's), lit from the left like the rest */
 export function caveCracked(c: Ctx, b: { id: string; x: number; y: number; w: number; h: number }, hard: boolean, t: number) {
-	c.fillStyle = hard ? '#3a4048' : '#3a3329';
+	const base = hard ? '#3e444a' : '#3e372c';
+	c.fillStyle = sideGrad(c, b.x, b.x + b.w, base);
 	c.fillRect(b.x, b.y, b.w, b.h);
-	c.fillStyle = hard ? 'rgba(160,190,220,0.12)' : 'rgba(255,220,160,0.08)';
-	for (let y = b.y; y < b.y + b.h; y += 20) for (let x = b.x + ((y / 20) % 2) * 10; x < b.x + b.w; x += 20) c.fillRect(x + 1, y + 1, 17, 17);
+	// stone blocks, each with a lit top-left lip and a teal-shadowed bottom
+	for (let y = b.y; y < b.y + b.h; y += 20)
+		for (let x = b.x + ((y / 20) % 2) * 10; x < b.x + b.w; x += 20) {
+			const w = Math.min(17, b.x + b.w - x - 1), h = Math.min(17, b.y + b.h - y - 1);
+			if (w <= 2 || h <= 2) continue;
+			c.fillStyle = hard ? 'rgba(170,200,220,0.08)' : 'rgba(255,215,160,0.07)';
+			c.fillRect(x + 1, y + 1, w, h);
+			c.fillStyle = 'rgba(255,215,160,0.12)';
+			c.fillRect(x + 1, y + 1, w, 0.8);
+			c.fillStyle = 'rgba(14,32,38,0.3)';
+			c.fillRect(x + 1, y + h, w, 1);
+		}
 	// the cracks, glowing a little so you notice them
 	const glow = 0.35 + Math.sin(t * 2.4 + b.x) * 0.15;
-	c.strokeStyle = hard ? `rgba(140,200,255,${glow})` : `rgba(255,190,90,${glow})`;
+	c.strokeStyle = hard ? `rgba(140,190,230,${glow})` : `rgba(255,170,70,${glow})`;
 	c.lineWidth = 1.6;
 	c.beginPath();
 	const n = Math.max(2, Math.round((b.w + b.h) / 50));
@@ -210,26 +225,37 @@ export function caveCracked(c: Ctx, b: { id: string; x: number; y: number; w: nu
 		}
 	}
 	c.stroke();
-	c.strokeStyle = 'rgba(0,0,0,0.5)';
-	c.lineWidth = 2;
-	c.strokeRect(b.x + 1, b.y + 1, b.w - 2, b.h - 2);
+	c.strokeStyle = 'rgba(10,14,14,0.5)';
+	c.lineWidth = 0.8;
+	c.strokeRect(b.x + 0.5, b.y + 0.5, b.w - 1, b.h - 1);
 	if (hard) {
 		// metal-hard: bolts of blue ore in it
-		c.fillStyle = '#7fa8d0';
-		for (let q = 0; q < 4; q++) c.fillRect(b.x + hash(q, 5) * (b.w - 6), b.y + hash(5, q) * (b.h - 6), 5, 4);
+		for (let q = 0; q < 4; q++) {
+			const ox = b.x + hash(q, 5) * (b.w - 6), oy = b.y + hash(5, q) * (b.h - 6);
+			c.fillStyle = sideGrad(c, ox, ox + 5, '#7896b4');
+			c.fillRect(ox, oy, 5, 4);
+		}
 	}
 }
 
 /** a mine plank: boards on two beams, ropes up to the ceiling */
 export function cavePlank(c: Ctx, p: Platform) {
-	c.fillStyle = '#5a3d22';
+	c.fillStyle = sideGrad(c, p.x, p.x + p.w, WF.woodDark);
 	c.fillRect(p.x, p.y, p.w, 8);
-	c.fillStyle = '#74512e';
-	for (let x = p.x; x < p.x + p.w - 1; x += 20) c.fillRect(x + 1, p.y, 18, 3);
-	c.fillStyle = '#3a2614';
-	c.fillRect(p.x + 4, p.y + 8, 5, 6);
-	c.fillRect(p.x + p.w - 9, p.y + 8, 5, 6);
-	c.strokeStyle = 'rgba(160,130,90,0.55)';
+	for (let x = p.x; x < p.x + p.w - 1; x += 20) {
+		const w = Math.min(18, p.x + p.w - x - 1);
+		c.fillStyle = mix(WF.wood, WF.warm, 0.12);
+		c.fillRect(x + 1, p.y, w, 2.6);
+		c.fillStyle = 'rgba(30,20,12,0.45)';
+		c.fillRect(x + w + 1, p.y, 1, 8);
+	}
+	c.fillStyle = 'rgba(255,200,130,0.35)';
+	c.fillRect(p.x, p.y, p.w, 0.7);
+	for (const bx of [p.x + 4, p.x + p.w - 9]) {
+		c.fillStyle = sideGrad(c, bx, bx + 5, '#3e2c1a');
+		c.fillRect(bx, p.y + 8, 5, 6);
+	}
+	c.strokeStyle = 'rgba(150,126,92,0.5)';
 	c.lineWidth = 1;
 	c.beginPath();
 	c.moveTo(p.x + 6, p.y);
@@ -240,18 +266,25 @@ export function cavePlank(c: Ctx, p: Platform) {
 }
 
 function oreBoulder(c: Ctx, x: number, y: number, kind: 'iron' | 'gold', t: number, seed: number) {
-	c.fillStyle = '#4a4540';
+	const g = c.createLinearGradient(x - 18, y - 24, x + 18, y);
+	g.addColorStop(0, litCol('#4e4840'));
+	g.addColorStop(0.5, '#4a4540');
+	g.addColorStop(1, shadeCol('#3e3a36'));
+	c.fillStyle = g;
 	c.beginPath();
 	c.moveTo(x - 17, y);
 	c.quadraticCurveTo(x - 19, y - 16, x - 6, y - 22);
 	c.quadraticCurveTo(x + 8, y - 27, x + 16, y - 14);
 	c.quadraticCurveTo(x + 20, y - 4, x + 17, y);
 	c.fill();
-	c.fillStyle = 'rgba(255,255,255,0.08)';
+	c.strokeStyle = 'rgba(10,14,14,0.5)';
+	c.lineWidth = 0.5;
+	c.stroke();
+	c.fillStyle = 'rgba(255,215,160,0.12)';
 	c.beginPath();
-	c.ellipse(x - 4, y - 18, 8, 3, -0.3, 0, Math.PI * 2);
+	c.ellipse(x - 6, y - 18, 7, 2.6, -0.3, 0, Math.PI * 2);
 	c.fill();
-	const col = kind === 'gold' ? '#ffd23a' : '#c46a35';
+	const col = kind === 'gold' ? WF.gold : '#a8623a';
 	for (let q = 0; q < 6; q++) {
 		const a = hash(seed, q), b = hash(q, seed);
 		c.fillStyle = col;
@@ -263,7 +296,7 @@ function oreBoulder(c: Ctx, x: number, y: number, kind: 'iron' | 'gold', t: numb
 	}
 	if (kind === 'gold') {
 		const tw = Math.max(0, Math.sin(t * 3 + seed));
-		c.fillStyle = `rgba(255,250,200,${tw})`;
+		c.fillStyle = `rgba(255,240,190,${tw})`;
 		c.fillRect(x + 4, y - 19, 2, 6);
 		c.fillRect(x + 2, y - 17, 6, 2);
 	}
@@ -274,8 +307,8 @@ function shroom(c: Ctx, x: number, y: number, t: number, seed: number) {
 	c.save();
 	c.globalCompositeOperation = 'lighter';
 	const gl = c.createRadialGradient(x, y - 8, 0, x, y - 8, 22);
-	gl.addColorStop(0, 'rgba(80,255,210,0.35)');
-	gl.addColorStop(1, 'rgba(80,255,210,0)');
+	gl.addColorStop(0, 'rgba(100,210,180,0.3)');
+	gl.addColorStop(1, 'rgba(100,210,180,0)');
 	c.fillStyle = gl;
 	c.fillRect(x - 22, y - 30, 44, 44);
 	c.restore();
@@ -284,53 +317,80 @@ function shroom(c: Ctx, x: number, y: number, t: number, seed: number) {
 		[3, 13, 6.5],
 		[9, 7, 4]
 	] as const) {
-		c.fillStyle = '#d8f0e0';
+		c.fillStyle = sideGrad(c, x + dx - 1, x + dx + 1.4, '#c4d0c4');
 		c.fillRect(x + dx - 1, y - h, 2.4, h);
-		c.fillStyle = '#3ff0c0';
+		const cg = c.createLinearGradient(x + dx - r, 0, x + dx + r, 0);
+		cg.addColorStop(0, '#9ae8d0');
+		cg.addColorStop(0.5, '#5cc8a8');
+		cg.addColorStop(1, '#2e8a7a');
+		c.fillStyle = cg;
 		c.beginPath();
 		c.ellipse(x + dx + 0.2, y - h + bob, r, r * 0.6, 0, Math.PI, 0);
 		c.fill();
-		c.fillStyle = 'rgba(255,255,255,0.7)';
-		c.fillRect(x + dx - r * 0.4, y - h - r * 0.35 + bob, 1.6, 1.6);
+		c.fillStyle = 'rgba(240,255,250,0.6)';
+		c.fillRect(x + dx - r * 0.4, y - h - r * 0.35 + bob, 1.4, 1.4);
 	}
 }
 
 function campfire(c: Ctx, x: number, y: number, t: number, lit: boolean) {
 	// the furnace (left): a stone oven with a glowing mouth
 	const fx = x - 46;
-	c.fillStyle = '#4c463e';
+	c.fillStyle = sideGrad(c, fx - 14, fx + 14, '#4c463e');
 	c.fillRect(fx - 14, y - 34, 28, 34);
-	c.fillStyle = '#5a534a';
-	for (let r = 0; r < 4; r++) for (let q = 0; q < 3; q++) c.fillRect(fx - 13 + q * 9 + (r % 2) * 4, y - 33 + r * 8, 8, 7);
-	c.fillStyle = '#3a342c';
+	for (let r = 0; r < 4; r++)
+		for (let q = 0; q < 3; q++) {
+			const bx = fx - 13 + q * 9 + (r % 2) * 4, by = y - 33 + r * 8;
+			c.fillStyle = q === 0 ? '#625a4e' : q === 1 ? '#585046' : '#4a4640';
+			c.fillRect(bx, by, 8, 7);
+			c.fillStyle = 'rgba(255,215,160,0.12)';
+			c.fillRect(bx, by, 8, 0.8);
+		}
+	c.fillStyle = sideGrad(c, fx - 4, fx + 4, '#3a342c');
 	c.fillRect(fx - 4, y - 46, 8, 12);
-	c.fillStyle = lit ? `rgba(255,${140 + Math.sin(t * 9) * 30},40,1)` : '#1a1410';
-	c.fillRect(fx - 7, y - 14, 14, 10);
+	if (lit) {
+		const m = c.createLinearGradient(0, y - 14, 0, y - 4);
+		m.addColorStop(0, WF.fire3);
+		m.addColorStop(1, WF.fire1);
+		c.fillStyle = m;
+		c.fillRect(fx - 7, y - 14, 14, 10);
+		c.globalAlpha = 0.5 + Math.sin(t * 9) * 0.2;
+		c.fillStyle = WF.fire3;
+		c.fillRect(fx - 5, y - 8, 10, 3);
+		c.globalAlpha = 1;
+	} else {
+		c.fillStyle = '#1a1410';
+		c.fillRect(fx - 7, y - 14, 14, 10);
+	}
 	// the workbench (right): a table with a hammer and a saw
 	const bx = x + 44;
-	c.fillStyle = '#6b4a2a';
+	c.fillStyle = sideGrad(c, bx - 16, bx + 16, WF.wood);
 	c.fillRect(bx - 16, y - 20, 32, 5);
-	c.fillStyle = '#4a321c';
+	c.fillStyle = 'rgba(255,215,160,0.25)';
+	c.fillRect(bx - 16, y - 20, 32, 0.7);
+	c.fillStyle = WF.woodDark;
 	c.fillRect(bx - 14, y - 15, 4, 15);
 	c.fillRect(bx + 10, y - 15, 4, 15);
-	c.fillStyle = '#9aa2a8';
+	c.fillStyle = sideGrad(c, bx - 10, bx, '#8a9296');
 	c.fillRect(bx - 10, y - 24, 10, 3);
-	c.fillStyle = '#5a3d22';
+	c.fillStyle = WF.woodDark;
 	c.fillRect(bx - 1, y - 24, 3, 4);
-	c.fillStyle = '#c8ccd0';
+	c.fillStyle = '#a8aeb2';
 	c.beginPath();
 	c.moveTo(bx + 4, y - 21);
 	c.lineTo(bx + 14, y - 21);
 	c.lineTo(bx + 14, y - 26);
 	c.fill();
-	// the fire: a ring of stones, logs, flames
-	c.fillStyle = '#5a534a';
+	// the fire: a ring of stones, logs, the war film's three-layer flame
 	for (let q = -2; q <= 2; q++) {
+		const sg = c.createLinearGradient(x + q * 7 - 4, 0, x + q * 7 + 4, 0);
+		sg.addColorStop(0, '#6a6256');
+		sg.addColorStop(1, '#3e3a34');
+		c.fillStyle = sg;
 		c.beginPath();
 		c.ellipse(x + q * 7, y - 2, 4.5, 3.2, 0, 0, Math.PI * 2);
 		c.fill();
 	}
-	c.fillStyle = '#5a3a1e';
+	c.fillStyle = WF.woodDark;
 	c.save();
 	c.translate(x, y - 5);
 	c.rotate(0.35);
@@ -343,42 +403,37 @@ function campfire(c: Ctx, x: number, y: number, t: number, lit: boolean) {
 		c.fillRect(x - 3, y - 7, 6, 2);
 		return;
 	}
-	c.save();
-	c.globalCompositeOperation = 'lighter';
-	for (let q = 0; q < 5; q++) {
-		const ph = t * 7 + q * 1.7;
-		const h = 14 + Math.sin(ph) * 5 + q * 2;
-		const w = 5 - q * 0.6;
-		const ox = Math.sin(ph * 0.7 + q) * 3 + (q - 2) * 2;
-		c.fillStyle = q < 2 ? 'rgba(255,90,20,0.75)' : q < 4 ? 'rgba(255,170,40,0.7)' : 'rgba(255,240,160,0.8)';
-		c.beginPath();
-		c.moveTo(x + ox - w, y - 6);
-		c.quadraticCurveTo(x + ox, y - 6 - h * 1.2, x + ox + w, y - 6);
-		c.fill();
-	}
-	c.restore();
+	fireGlow(c, x, y - 12, 46, 0.32 + 0.06 * Math.sin(t * 11));
+	flame(c, x, y - 4, 16, 22, t, 3);
 }
 
 function pickaxe(c: Ctx) {
-	c.fillStyle = '#7a5530';
+	c.fillStyle = sideGrad(c, -1.6, 1.6, WF.wood);
 	c.fillRect(-1.6, -12, 3.2, 24);
-	c.fillStyle = '#b8c0c8';
+	const g = c.createLinearGradient(0, -17, 0, -7);
+	g.addColorStop(0, '#e8ecf0');
+	g.addColorStop(0.5, '#8a929a');
+	g.addColorStop(1, '#ff9a4a');
+	c.fillStyle = g;
 	c.beginPath();
 	c.moveTo(-13, -9);
 	c.quadraticCurveTo(0, -17, 13, -9);
 	c.lineTo(11, -7);
 	c.quadraticCurveTo(0, -12, -11, -7);
 	c.fill();
+	c.strokeStyle = '#0e0805';
+	c.lineWidth = 0.5;
+	c.stroke();
 }
 function headlamp(c: Ctx, t: number) {
-	c.strokeStyle = '#3a3f46';
+	c.strokeStyle = '#3a3f40';
 	c.lineWidth = 3;
 	c.beginPath();
 	c.ellipse(0, 0, 10, 7, 0, 0, Math.PI * 2);
 	c.stroke();
-	c.fillStyle = '#d8d0b0';
+	c.fillStyle = sideGrad(c, 6, 13, '#a8a08a');
 	c.fillRect(6, -5, 7, 9);
-	c.fillStyle = `rgba(255,250,200,${0.7 + Math.sin(t * 5) * 0.3})`;
+	c.fillStyle = `rgba(255,236,190,${0.7 + Math.sin(t * 5) * 0.3})`;
 	c.fillRect(12, -3, 3, 5);
 }
 
@@ -390,7 +445,7 @@ export function drawCaveProps(c: Ctx, g: Mayhem, inView: (x0: number, x1: number
 	// the lift you came down in
 	if (inView(d.lift.x - 50, d.lift.x + 50)) {
 		const lx = d.lift.x, ly = d.lift.y;
-		c.strokeStyle = '#6a6460';
+		c.strokeStyle = '#5e5a54';
 		c.lineWidth = 1.5;
 		c.beginPath();
 		c.moveTo(lx - 14, ly - 80);
@@ -398,7 +453,7 @@ export function drawCaveProps(c: Ctx, g: Mayhem, inView: (x0: number, x1: number
 		c.moveTo(lx + 14, ly - 80);
 		c.lineTo(lx + 14, ly - 400);
 		c.stroke();
-		c.strokeStyle = '#8a7a5a';
+		c.strokeStyle = '#7a6a4e';
 		c.lineWidth = 3;
 		c.strokeRect(lx - 30, ly - 84, 60, 84);
 		c.lineWidth = 1.2;
@@ -408,8 +463,10 @@ export function drawCaveProps(c: Ctx, g: Mayhem, inView: (x0: number, x1: number
 			c.lineTo(lx - 30 + q * 10, ly);
 			c.stroke();
 		}
-		c.fillStyle = '#4a3a22';
+		c.fillStyle = sideGrad(c, lx - 32, lx + 32, '#4a3a22');
 		c.fillRect(lx - 32, ly - 4, 64, 4);
+		c.fillStyle = 'rgba(255,215,160,0.3)';
+		c.fillRect(lx - 32, ly - 4, 64, 0.7);
 	}
 	for (const cp of d.camps) if (inView(cp.x - 70, cp.x + 70)) campfire(c, cp.x, cp.y, t + cp.x, cv.camps.has(cp.id));
 	for (let i = 0; i < d.ores.length; i++) {
@@ -423,13 +480,13 @@ export function drawCaveProps(c: Ctx, g: Mayhem, inView: (x0: number, x1: number
 	for (const it of d.items) {
 		if (cv.has(it.id) || !inView(it.x - 30, it.x + 30)) continue;
 		// a stone to lie on, a glow, a slow bob
-		c.fillStyle = '#4c463e';
+		c.fillStyle = sideGrad(c, it.x - 14, it.x + 14, '#4c463e');
 		c.fillRect(it.x - 14, it.y - 10, 28, 10);
 		c.save();
 		c.globalCompositeOperation = 'lighter';
 		const gl = c.createRadialGradient(it.x, it.y - 26, 0, it.x, it.y - 26, 34);
-		gl.addColorStop(0, 'rgba(255,230,140,0.5)');
-		gl.addColorStop(1, 'rgba(255,230,140,0)');
+		gl.addColorStop(0, 'rgba(255,200,120,0.45)');
+		gl.addColorStop(1, 'rgba(255,200,120,0)');
 		c.fillStyle = gl;
 		c.fillRect(it.x - 34, it.y - 60, 68, 68);
 		c.restore();
@@ -441,14 +498,14 @@ export function drawCaveProps(c: Ctx, g: Mayhem, inView: (x0: number, x1: number
 	}
 	if (cv.sack && inView(cv.sack.x - 20, cv.sack.x + 20)) {
 		const s = cv.sack;
-		c.fillStyle = '#7a5a34';
+		c.fillStyle = sideGrad(c, s.x - 11, s.x + 11, '#7a6040');
 		c.beginPath();
 		c.ellipse(s.x, s.y - 9, 11, 9, 0, 0, Math.PI * 2);
 		c.fill();
 		c.fillStyle = '#5a3f22';
 		c.fillRect(s.x - 4, s.y - 20, 8, 4);
-		c.fillStyle = `rgba(255,214,80,${0.6 + Math.sin(t * 6) * 0.4})`;
-		c.font = '800 12px Bahnschrift, Arial Black, sans-serif';
+		c.fillStyle = `rgba(232,184,74,${0.6 + Math.sin(t * 6) * 0.4})`;
+		c.font = `700 12px ${WF_FONT}`;
 		c.textAlign = 'center';
 		c.fillText('YOUR LOOT', s.x, s.y - 30);
 	}
@@ -491,11 +548,11 @@ export function drawCaveProps(c: Ctx, g: Mayhem, inView: (x0: number, x1: number
 	const p = g.player;
 	const label = cv.near === 'camp' ? 'E: CAMP' : cv.near === 'mine' ? 'E: MINE' : cv.near === 'rock' ? 'E: BREAK' : cv.near === 'shroom' ? 'E: PICK' : '';
 	if (label && p.hp > 0) {
-		c.font = '800 9px Bahnschrift, Arial Black, sans-serif';
+		c.font = `700 9px ${WF_FONT}`;
 		c.textAlign = 'center';
 		c.lineWidth = 3;
-		c.strokeStyle = 'rgba(0,0,0,0.8)';
-		c.fillStyle = `rgba(160,255,200,${0.75 + Math.sin(t * 7) * 0.25})`;
+		c.strokeStyle = 'rgba(8,10,10,0.7)';
+		c.fillStyle = `rgba(255,214,140,${0.75 + Math.sin(t * 7) * 0.25})`;
 		c.strokeText(label, p.x, p.y - 104);
 		c.fillText(label, p.x, p.y - 104);
 	}
@@ -515,7 +572,7 @@ export function drawCaveDark(c: Ctx, g: Mayhem, cx: number, cy: number, vw: numb
 	k.globalCompositeOperation = 'source-over';
 	k.clearRect(0, 0, pw, ph);
 	k.setTransform(scale, 0, 0, scale, -cx * scale, -cy * scale);
-	k.fillStyle = 'rgba(3,5,6,0.72)';
+	k.fillStyle = 'rgba(4,8,9,0.72)';
 	k.fillRect(cx - 2, cy - 2, vw + 4, vh + 4);
 	for (const d of cv.def.dark) {
 		k.fillStyle = 'rgba(0,0,0,0.9)';
