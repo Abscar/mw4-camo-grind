@@ -1944,6 +1944,67 @@ export interface View {
 	shake?: boolean;
 }
 
+/**
+ * The war-film look over the whole picture (ritningar/art-style/STILGUIDE.md §8, 2026-11-30): a teal tone in the
+ * shadows, warm light from the left, a dark vignette (green in Holk Time). Screen space, VW × VH.
+ */
+export function filmGrade(c: Ctx, VW: number, VH: number, holk = false) {
+	c.save();
+	c.globalCompositeOperation = 'soft-light';
+	c.fillStyle = 'rgba(30,90,105,0.38)';
+	c.fillRect(0, 0, VW, VH);
+	c.globalCompositeOperation = 'screen';
+	const wg = c.createLinearGradient(0, 0, VW, 0);
+	wg.addColorStop(0, 'rgba(255,170,90,0.14)');
+	wg.addColorStop(0.6, 'rgba(255,170,90,0)');
+	c.fillStyle = wg;
+	c.fillRect(0, 0, VW, VH);
+	c.restore();
+	const vg = c.createRadialGradient(VW / 2, VH / 2, VH * 0.35, VW / 2, VH / 2, VH * 0.95);
+	vg.addColorStop(0, holk ? 'rgba(60,255,90,0)' : 'rgba(10,4,2,0)');
+	vg.addColorStop(1, holk ? 'rgba(60,255,90,0.34)' : 'rgba(10,4,2,0.48)');
+	c.fillStyle = vg;
+	c.fillRect(0, 0, VW, VH);
+}
+
+/** a ready-made noise tile, made once; null where there's no DOM (the Node tests) */
+let grainTile: HTMLCanvasElement | null | undefined;
+let grainPat: CanvasPattern | null = null;
+/** film grain at 7 %, in device pixels (pw × ph); it jumps every frame unless motion is off (then it stands still) */
+export function filmGrain(c: Ctx, pw: number, ph: number, moving: boolean) {
+	if (grainTile === undefined) {
+		grainTile = null;
+		if (typeof document !== 'undefined') {
+			const cv = document.createElement('canvas');
+			cv.width = cv.height = 256;
+			const d = cv.getContext('2d');
+			if (d) {
+				const im = d.createImageData(256, 256);
+				let seed = 9;
+				for (let i = 0; i < im.data.length; i += 4) {
+					seed = (seed * 16807) % 2147483647;
+					const v = seed & 255;
+					im.data[i] = im.data[i + 1] = im.data[i + 2] = v;
+					im.data[i + 3] = (seed >> 8) & 255;
+				}
+				d.putImageData(im, 0, 0);
+				grainTile = cv;
+			}
+		}
+	}
+	if (!grainTile) return;
+	if (!grainPat) grainPat = c.createPattern(grainTile, 'repeat');
+	if (!grainPat) return;
+	c.save();
+	c.setTransform(1, 0, 0, 1, 0, 0);
+	c.globalAlpha = 0.07;
+	const ox = moving ? Math.floor(Math.random() * 256) : 0, oy = moving ? Math.floor(Math.random() * 256) : 0;
+	c.translate(ox, oy);
+	c.fillStyle = grainPat;
+	c.fillRect(-ox, -oy, pw, ph);
+	c.restore();
+}
+
 export function render(c: Ctx, g: Mayhem, v: View) {
 	meleeKit = g.melee;
 	// a Madness special: the car run fills the screen
@@ -2583,19 +2644,9 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 		c.fillStyle = '#9dff7a';
 		c.fillText(ht, VW / 2, 50);
 	}
-	const grade = c.createLinearGradient(0, 0, 0, VH);
-	grade.addColorStop(0, 'rgba(255,170,90,0.07)');
-	grade.addColorStop(1, 'rgba(40,90,120,0.10)');
-	c.save();
-	c.globalCompositeOperation = 'soft-light';
-	c.fillStyle = grade;
-	c.fillRect(0, 0, VW, VH);
-	c.restore();
-	const vg = c.createRadialGradient(VW / 2, VH / 2, VH * 0.35, VW / 2, VH / 2, VH * 0.95);
-	vg.addColorStop(0, g.holkOn ? 'rgba(60,255,90,0)' : 'rgba(0,0,0,0)');
-	vg.addColorStop(1, g.holkOn ? 'rgba(60,255,90,0.34)' : 'rgba(0,0,0,0.45)');
-	c.fillStyle = vg;
-	c.fillRect(0, 0, VW, VH);
+	filmGrade(c, VW, VH, g.holkOn);
+	filmGrain(c, v.pw, v.ph, v.shake !== false);
+	c.setTransform(s, 0, 0, s, 0, 0);
 	for (const e of g.enemies) {
 		const ex = e.x - g.cam.x;
 		const ey = e.y - 46 - g.cam.y;

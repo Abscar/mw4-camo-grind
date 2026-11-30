@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-war-film-look',
+		date: '2026-11-30',
+		kind: 'update',
+		title: 'Madness: new war-film look',
+		text: 'Everyone is lit by a low sun from the left with cool shadows, Abscar shines in chrome that catches the fire, and film colours and grain.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-car-dealer',
 		date: '2026-11-30',
 		kind: 'new',

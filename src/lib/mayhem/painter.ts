@@ -94,9 +94,93 @@ export function tone(h: string, k: number): string {
 	const f = (v: number) => Math.round(k >= 0 ? v + (255 - v) * k : v * (1 + k));
 	return `rgb(${f(r)},${f(g)},${f(b)})`;
 }
-const EDGE = 'rgba(8,6,4,0.7)';
+// ---------- the war-film light (ritningar/art-style/STILGUIDE.md, 2026-11-30) ----------
+// One low, warm light from the upper LEFT of the world; the far side falls into a cool teal shadow. Chrome (Abscar's
+// endoskeleton) gets bright highlights, a dark middle band and the fire reflected at the bottom. No hard black
+// outlines: a soft dark edge, only chrome keeps a thin dark contour so it pops.
+type RGB = [number, number, number];
+const WARM: RGB = [255, 207, 150];
+const COOL: RGB = [29, 58, 66];
+const FIRE: RGB = [255, 154, 74];
+function rgbOf(col: string): RGB {
+	if (col[0] === '#') return hex(col);
+	const m = col.match(/[\d.]+/g);
+	return m ? [+m[0], +m[1], +m[2]] : [128, 128, 128];
+}
+function mixTo(col: string, to: RGB, k: number): string {
+	const a = rgbOf(col);
+	return `rgb(${a.map((v, i) => Math.round(v + (to[i] - v) * k)).join(',')})`;
+}
+/** colour mixes are asked for again every frame with the same few colours: remember them */
+const MIXES = new Map<string, string>();
+function memo(key: string, f: () => string) {
+	let v = MIXES.get(key);
+	if (v === undefined) {
+		if (MIXES.size > 4000) MIXES.clear();
+		MIXES.set(key, (v = f()));
+	}
+	return v;
+}
+const litCol = (col: string) => memo('L' + col, () => mixTo(tone(col, 0.1), WARM, 0.3));
+const shadeCol = (col: string) => memo('S' + col, () => mixTo(tone(col, -0.14), COOL, 0.42));
+const toneM = (col: string, k: number) => memo('T' + k + col, () => tone(col, k));
+const fireOf = (col: string, k: number, f: number) => memo('F' + k + ',' + f + col, () => mixTo(tone(col, k), FIRE, f));
+/** > 0 while painting chrome (the endoskeleton) */
+let CHROME = 0;
+/** run a paint step as chrome */
+function chromed<T>(f: () => T): T {
+	CHROME++;
+	try {
+		return f();
+	} finally {
+		CHROME--;
+	}
+}
+/** unit vector towards the light (upper left of the WORLD) in the canvas's current local space: stays right when a
+ *  figure is mirrored, tipped or lying as a ragdoll */
+function lightDir(c: Ctx): [number, number] {
+	return LIGHT ?? lightFrom(c);
+}
+/** set once per figure (paintFigure / paintRagdoll) so every part doesn't ask the canvas again; null = ask */
+let LIGHT: [number, number] | null = null;
+function lightFrom(c: Ctx): [number, number] {
+	const m = c.getTransform();
+	const det = m.a * m.d - m.b * m.c || 1;
+	const wx = -1, wy = -0.5;
+	const lx = (m.d * wx - m.c * wy) / det, ly = (-m.b * wx + m.a * wy) / det;
+	const l = Math.hypot(lx, ly) || 1;
+	return [lx / l, ly / l];
+}
+function lightStops(g: CanvasGradient, col: string) {
+	if (CHROME) {
+		g.addColorStop(0, toneM(col, 0.72));
+		g.addColorStop(0.3, toneM(col, 0.22));
+		g.addColorStop(0.58, toneM(col, -0.42));
+		g.addColorStop(0.86, toneM(col, -0.5));
+		g.addColorStop(1, fireOf(col, -0.25, 0.38));
+	} else {
+		g.addColorStop(0, litCol(col));
+		g.addColorStop(0.45, col);
+		g.addColorStop(1, shadeCol(col));
+	}
+}
+/** a gradient across a shape centred on (cx, cy) with radius r, lit side towards the light */
+function lightGrad(c: Ctx, cx: number, cy: number, r: number, col: string) {
+	const [lx, ly] = lightDir(c);
+	const g = c.createLinearGradient(cx + lx * r, cy + ly * r, cx - lx * r, cy - ly * r);
+	lightStops(g, col);
+	return g;
+}
+const EDGE_SOFT = 'rgba(10,14,14,0.45)';
+const EDGE_CHROME = 'rgba(14,8,5,0.85)';
+/** the edge for the part being painted now (kept as EDGE so the many small strokes below follow the style) */
+let EDGE = EDGE_SOFT;
+function edgeNow() {
+	EDGE = CHROME ? EDGE_CHROME : EDGE_SOFT;
+	return EDGE;
+}
 
-/** A tapered limb segment from a to b, shaded across its width (light on the upper side). */
+/** A tapered limb segment from a to b, shaded across its width (lit on the side facing the light). */
 function limb(c: Ctx, ax: number, ay: number, bx: number, by: number, ra: number, rb: number, col: string) {
 	const dx = bx - ax, dy = by - ay;
 	const L = Math.hypot(dx, dy) || 1;
@@ -109,17 +193,17 @@ function limb(c: Ctx, ax: number, ay: number, bx: number, by: number, ra: number
 	c.lineTo(ax - nx * ra, ay - ny * ra);
 	c.arc(ax, ay, ra, a - Math.PI / 2, a + Math.PI / 2, true);
 	c.closePath();
-	// light comes from above: the side whose normal points up is lit
-	const up = ny < 0 ? 1 : -1;
+	// across the width, the side facing the light is lit
+	const [lx, ly] = lightDir(c);
+	const up = nx * lx + ny * ly >= 0 ? 1 : -1;
 	const r = Math.max(ra, rb);
-	const g = c.createLinearGradient(ax + nx * r * up, ay + ny * r * up, ax - nx * r * up, ay - ny * r * up);
-	g.addColorStop(0, tone(col, 0.22));
-	g.addColorStop(0.45, col);
-	g.addColorStop(1, tone(col, -0.45));
+	const mx = (ax + bx) / 2, my = (ay + by) / 2;
+	const g = c.createLinearGradient(mx + nx * r * up, my + ny * r * up, mx - nx * r * up, my - ny * r * up);
+	lightStops(g, col);
 	c.fillStyle = g;
 	c.fill();
-	c.strokeStyle = EDGE;
-	c.lineWidth = 0.55;
+	c.strokeStyle = edgeNow();
+	c.lineWidth = CHROME ? 0.6 : 0.5;
 	c.stroke();
 }
 
@@ -127,26 +211,20 @@ function limb(c: Ctx, ax: number, ay: number, bx: number, by: number, ra: number
 function box(c: Ctx, x: number, y: number, w: number, h: number, r: number, col: string, edge = true) {
 	c.beginPath();
 	c.roundRect(x, y, w, h, r);
-	const g = c.createLinearGradient(0, y, 0, y + h);
-	g.addColorStop(0, tone(col, 0.18));
-	g.addColorStop(1, tone(col, -0.35));
-	c.fillStyle = g;
+	c.fillStyle = lightGrad(c, x + w / 2, y + h / 2, Math.max(w, h) / 2, col);
 	c.fill();
 	if (edge) {
-		c.strokeStyle = EDGE;
+		c.strokeStyle = edgeNow();
 		c.lineWidth = 0.5;
 		c.stroke();
 	}
 }
 
-/** Fill the current path with a vertical shade + a soft side shadow. */
+/** Fill the current path lit from the side facing the light (the box x0..x1 × y0..y1 is the shape's extent). */
 function shadeFill(c: Ctx, col: string, x0: number, x1: number, y0: number, y1: number) {
-	const g = c.createLinearGradient(x0, y0, x1, y1);
-	g.addColorStop(0, tone(col, 0.2));
-	g.addColorStop(0.5, col);
-	g.addColorStop(1, tone(col, -0.5));
-	c.fillStyle = g;
+	c.fillStyle = lightGrad(c, (x0 + x1) / 2, (y0 + y1) / 2, Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1) / 2, col);
 	c.fill();
+	edgeNow();
 }
 
 function blotches(c: Ctx, cols: string[], seed: number, x: number, y: number, w: number, h: number, n = 8) {
@@ -364,13 +442,15 @@ function endoTint(L: Look) {
 function joint(c: Ctx, at: P, r: number, dim: number) {
 	c.beginPath();
 	c.arc(at[0], at[1], r, 0, Math.PI * 2);
-	const g = c.createRadialGradient(at[0] - r * 0.4, at[1] - r * 0.4, 0.2, at[0], at[1], r);
-	g.addColorStop(0, tone(STEEL, 0.6 + dim));
-	g.addColorStop(0.5, tone(STEEL, dim));
-	g.addColorStop(1, tone(STEEL_D, dim));
+	const [lx, ly] = lightDir(c);
+	const g = c.createRadialGradient(at[0] + lx * r * 0.45, at[1] + ly * r * 0.45, 0.2, at[0], at[1], r);
+	g.addColorStop(0, tone(STEEL, 0.65 + dim));
+	g.addColorStop(0.45, tone(STEEL, dim));
+	g.addColorStop(0.82, tone(STEEL_D, dim));
+	g.addColorStop(1, mixTo(tone(STEEL_D, dim), FIRE, 0.5));
 	c.fillStyle = g;
 	c.fill();
-	c.strokeStyle = EDGE;
+	c.strokeStyle = EDGE_CHROME;
 	c.lineWidth = 0.45;
 	c.stroke();
 	c.fillStyle = tone(STEEL_D, dim - 0.2);
@@ -391,12 +471,20 @@ function piston(c: Ctx, a: P, b: P, off: number, dim: number) {
 
 function bone(c: Ctx, a: P, b: P, ra: number, rb: number, dim: number) {
 	limb(c, a[0], a[1], b[0], b[1], ra, rb, tone(STEEL, dim));
-	// a bright specular line along the bone
-	c.strokeStyle = `rgba(255,255,255,${0.35 + dim * 0.4})`;
-	c.lineWidth = 0.45;
+	// a bright specular line along the bone, on the side facing the light, and the fire caught on the far side
+	const [lx, ly] = lightDir(c);
+	const o = Math.min(ra, rb) * 0.45;
+	c.strokeStyle = `rgba(255,255,255,${0.55 + dim * 0.5})`;
+	c.lineWidth = 0.5;
 	c.beginPath();
-	c.moveTo(a[0] - 0.6, a[1] + 0.4);
-	c.lineTo(b[0] - 0.6, b[1] + 0.4);
+	c.moveTo(a[0] + lx * o, a[1] + ly * o);
+	c.lineTo(b[0] + lx * o, b[1] + ly * o);
+	c.stroke();
+	c.strokeStyle = `rgba(255,140,60,${0.32 + dim * 0.4})`;
+	c.lineWidth = 0.3;
+	c.beginPath();
+	c.moveTo(a[0] - lx * o * 1.3, a[1] - ly * o * 1.3);
+	c.lineTo(b[0] - lx * o * 1.3, b[1] - ly * o * 1.3);
 	c.stroke();
 }
 
@@ -545,7 +633,7 @@ function leg(c: Ctx, p: Pose, L: Look, s: 1 | -1, dim: number, seed: number, rag
 		({ mid: knee, tip: foot } = ik(hip, [target[0], target[1] - 6], 19.4, 17.4, p.limp ? 1 : -1));
 	}
 	const turn = rag ? shinTurn(knee, foot) : 0;
-	if (L.endo) return endoLeg(c, hip, knee, [foot[0], foot[1] + 3], dim, turn);
+	if (L.endo) return chromed(() => endoLeg(c, hip, knee, [foot[0], foot[1] + 3], dim, turn));
 	const pants = tone(L.pants, dim);
 	limb(c, hip[0], hip[1], knee[0], knee[1], 5.6 * bulk, 4.2 * bulk, pants);
 	if (L.camo) {
@@ -577,12 +665,14 @@ function leg(c: Ctx, p: Pose, L: Look, s: 1 | -1, dim: number, seed: number, rag
 function hand(c: Ctx, at: P, col: string, r = 3.1) {
 	c.beginPath();
 	c.arc(at[0], at[1], r, 0, Math.PI * 2);
-	const g = c.createRadialGradient(at[0] - 0.8, at[1] - 1, 0.3, at[0], at[1], r);
-	g.addColorStop(0, tone(col, 0.35));
-	g.addColorStop(1, tone(col, -0.4));
+	const [lx, ly] = lightDir(c);
+	const g = c.createRadialGradient(at[0] + lx * r * 0.35, at[1] + ly * r * 0.35, 0.3, at[0], at[1], r);
+	g.addColorStop(0, litCol(tone(col, 0.15)));
+	g.addColorStop(0.55, col);
+	g.addColorStop(1, shadeCol(col));
 	c.fillStyle = g;
 	c.fill();
-	c.strokeStyle = EDGE;
+	c.strokeStyle = edgeNow();
 	c.lineWidth = 0.5;
 	c.stroke();
 }
@@ -590,7 +680,7 @@ function hand(c: Ctx, at: P, col: string, r = 3.1) {
 function arm(c: Ctx, L: Look, sh: P, target: P, dim: number, glow?: string, elbow?: P) {
 	const bulk = L.bulk ?? 1;
 	const { mid: el, tip: h } = elbow ? { mid: elbow, tip: target } : ik(sh, target, 14, 13.5, 1);
-	if (L.endo) return endoArm(c, sh, el, h, dim);
+	if (L.endo) return chromed(() => endoArm(c, sh, el, h, dim));
 	c.save();
 	if (glow) {
 		c.shadowColor = glow;
@@ -620,7 +710,7 @@ function torso(c: Ctx, L: Look, p: Pose, seed: number) {
 	c.save();
 	c.translate(lean, 0);
 	if (L.endo) {
-		endoTorso(c, 0);
+		chromed(() => endoTorso(c, 0));
 		c.restore();
 		return;
 	}
@@ -804,13 +894,21 @@ function ghillie(c: Ctx, L: Look, p: Pose, seed: number) {
 function headShape(c: Ctx, cx: number, cy: number, col: string, rx = 6.4, ry = 7.6) {
 	c.beginPath();
 	c.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
-	const g = c.createRadialGradient(cx - 2, cy - 3, 1, cx, cy, ry + 1);
-	g.addColorStop(0, tone(col, 0.3));
-	g.addColorStop(0.6, col);
-	g.addColorStop(1, tone(col, -0.5));
+	const [lx, ly] = lightDir(c);
+	const g = c.createRadialGradient(cx + lx * 2.6, cy + ly * 3.2, 1, cx, cy, ry + 1);
+	if (CHROME) {
+		g.addColorStop(0, tone(col, 0.7));
+		g.addColorStop(0.45, col);
+		g.addColorStop(0.8, tone(col, -0.5));
+		g.addColorStop(1, mixTo(tone(col, -0.3), FIRE, 0.55));
+	} else {
+		g.addColorStop(0, litCol(tone(col, 0.15)));
+		g.addColorStop(0.6, col);
+		g.addColorStop(1, shadeCol(tone(col, -0.15)));
+	}
 	c.fillStyle = g;
 	c.fill();
-	c.strokeStyle = EDGE;
+	c.strokeStyle = edgeNow();
 	c.lineWidth = 0.55;
 	c.stroke();
 }
@@ -842,9 +940,10 @@ function helmet(c: Ctx, cx: number, cy: number, col: string, rail = true) {
 		c.fillRect(cx - 7, cy - 2.4, 3, 1.4);
 		c.fillRect(cx + 2.5, cy - 9.8, 4, 2);
 	}
-	c.fillStyle = 'rgba(255,255,255,0.15)';
+	const [hlx] = lightDir(c);
+	c.fillStyle = 'rgba(255,230,190,0.16)';
 	c.beginPath();
-	c.ellipse(cx - 2, cy - 7, 3, 1.2, -0.3, 0, Math.PI * 2);
+	c.ellipse(cx + hlx * 2.4, cy - 7, 3, 1.2, -0.3 * Math.sign(-hlx || 1), 0, Math.PI * 2);
 	c.fill();
 }
 
@@ -853,6 +952,10 @@ function headset(c: Ctx, cx: number, cy: number) {
 }
 
 function head(c: Ctx, L: Look, p: Pose) {
+	if (L.endo) chromed(() => headInner(c, L, p));
+	else headInner(c, L, p);
+}
+function headInner(c: Ctx, L: Look, p: Pose) {
 	const cx = 1.2, cy = -RIG.head;
 	// neck (an endoskeleton gets steel vertebrae and cables)
 	if (L.endo) {
@@ -881,6 +984,22 @@ function head(c: Ctx, L: Look, p: Pose) {
 			c.fill();
 			glowDot(c, cx + 3.8, cy - 0.8, 1, L.accent);
 			glowDot(c, cx - 0.6, cy - 0.8, 0.9, L.accent);
+			// the front eye burns: a soft glow about 4× the eye and a short, thin flare sideways (STILGUIDE §4) —
+			// kept small so it never turns the whole skull red
+			{
+				const ex = cx + 3.8, ey = cy - 0.8;
+				const eg = c.createRadialGradient(ex, ey, 0, ex, ey, 4.2);
+				eg.addColorStop(0, mixTo(L.accent, [255, 120, 90], 0.3).replace('rgb', 'rgba').replace(')', ',0.75)'));
+				eg.addColorStop(1, 'rgba(255,40,20,0)');
+				c.fillStyle = eg;
+				c.fillRect(ex - 4.2, ey - 4.2, 8.4, 8.4);
+				c.fillStyle = 'rgba(255,110,80,0.55)';
+				c.fillRect(ex - 5, ey - 0.16, 10, 0.32);
+				c.fillStyle = '#ffe2d6';
+				c.beginPath();
+				c.arc(ex, ey, 0.42, 0, Math.PI * 2);
+				c.fill();
+			}
 			c.fillStyle = '#16181c';
 			c.beginPath();
 			c.moveTo(cx + 1.6, cy + 1.2);
@@ -1306,6 +1425,7 @@ export function paintFigure(c: Ctx, L: Look, x: number, y: number, s: number, p0
 		c.rotate(lean);
 		c.translate(0, RIG.hip);
 	}
+	LIGHT = lightFrom(c);
 	const bulk = L.bulk ?? 1;
 	// local aim (+x forward)
 	// the body is tipped by `lean`: turn the aim back so the gun still points where it should
@@ -1369,7 +1489,7 @@ export function paintFigure(c: Ctx, L: Look, x: number, y: number, s: number, p0
 	leg(c, p, L, -1, -0.3, seed);
 	{
 		const bulk2 = L.bulk ?? 1;
-		if (L.endo) endoPelvis(c, 0);
+		if (L.endo) chromed(() => endoPelvis(c, 0));
 		else {
 			c.beginPath();
 			c.roundRect(-8.6 * bulk2, -RIG.hip - 3, 17.2 * bulk2, 10, 4);
@@ -1397,6 +1517,7 @@ export function paintFigure(c: Ctx, L: Look, x: number, y: number, s: number, p0
 		c.restore();
 	}
 	arm(c, L, shF, handF, 0);
+	LIGHT = null;
 	c.restore();
 }
 
@@ -1426,6 +1547,7 @@ export function paintRagdoll(c: Ctx, L: Look, pts: { x: number; y: number }[], s
 	endoTint(L);
 	c.save();
 	c.transform(Xx * s, Xy * s, Yx * s, Yy * s, Ox, Oy);
+	LIGHT = lightFrom(c);
 	const bulk = L.bulk ?? 1;
 	const shF: P = [6 * bulk, -RIG.shoulder + 1];
 	const shB: P = [-6.5 * bulk, -RIG.shoulder + 1.6];
@@ -1434,7 +1556,7 @@ export function paintRagdoll(c: Ctx, L: Look, pts: { x: number; y: number }[], s
 	coatBack(c, L, p);
 	arm(c, L, shB, loc(8), -0.28, L.glowArm, loc(7));
 	leg(c, p, L, -1, -0.3, seed, { knee: loc(11), foot: loc(12) });
-	if (L.endo) endoPelvis(c, 0);
+	if (L.endo) chromed(() => endoPelvis(c, 0));
 	else {
 		c.beginPath();
 		c.roundRect(-8.6 * bulk, -RIG.hip - 3, 17.2 * bulk, 10, 4);
@@ -1460,6 +1582,7 @@ export function paintRagdoll(c: Ctx, L: Look, pts: { x: number; y: number }[], s
 	}
 	capeFront(c, L);
 	arm(c, L, shF, loc(6), 0, undefined, loc(5));
+	LIGHT = null;
 	c.restore();
 }
 
@@ -1467,6 +1590,8 @@ export function paintRagdoll(c: Ctx, L: Look, pts: { x: number; y: number }[], s
 export function contactShadow(c: Ctx, x: number, floorY: number, s: number, lift: number) {
 	const k = Math.max(0, 1 - lift / 120);
 	if (k <= 0) return;
+	// cast a little to the right, away from the low sun on the left (STILGUIDE §4)
+	x += 3 * s;
 	const g = c.createRadialGradient(x, floorY, 0, x, floorY, 16 * s);
 	g.addColorStop(0, `rgba(0,0,0,${0.5 * k})`);
 	g.addColorStop(1, 'rgba(0,0,0,0)');
