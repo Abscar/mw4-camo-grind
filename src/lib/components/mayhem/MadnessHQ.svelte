@@ -136,6 +136,8 @@
 	let banner = $state<{ n: number; id: RoomId } | null>({ n: 0, id: hq.room });
 	let found = $state(false);
 	let touchy = $state(false);
+	/** smaller screens: the map folds into one button (CSS decides when); this is whether it is unfolded */
+	let mapOpen = $state(false);
 	let box: HTMLDivElement | undefined = $state();
 	let canvas: HTMLCanvasElement | undefined = $state();
 	let w = $state(960);
@@ -327,6 +329,8 @@
 
 	/** tap / click: walk there (a station: walk to it and open it) */
 	function tap(e: PointerEvent) {
+		// a tap anywhere else folds the phone map away again (and still walks there)
+		if (mapOpen && !(e.target as HTMLElement).closest('.hq-map')) mapOpen = false;
 		if (!active || !box || (e.target as HTMLElement).closest('button')) return;
 		const r = box.getBoundingClientRect();
 		const wx = cam.x + ((e.clientX - r.left) / r.width) * viewW;
@@ -388,7 +392,7 @@
 	{#if banner}
 		{#key banner.n}
 			<p class="hq-banner font-head" aria-live="polite">
-				<small>{M.hq.floorName[ROOM_BY_ID.get(banner.id)!.floor]}</small>{M.hq.rooms[banner.id]}
+				<small>{M.hq.floorName[ROOM_BY_ID.get(banner.id)!.floor]}</small><span>{M.hq.rooms[banner.id]}</span>
 			</p>
 		{/key}
 	{/if}
@@ -419,9 +423,13 @@
 		</button>
 	{/if}
 
-	<nav class="hq-map" aria-label={M.hq.mapLabel}>
+	<nav class="hq-map" class:open={mapOpen} aria-label={M.hq.mapLabel}>
+		<!-- smaller screens only (CSS): the folded map, the room you are in + MAP -->
+		<button type="button" class="hq-map-tog font-head" aria-expanded={mapOpen} aria-controls="hq-map-g" onclick={() => (mapOpen = !mapOpen)}>
+			<span aria-hidden="true">{M.hq.icon[room]}</span>{M.hq.map}<i aria-hidden="true"></i>
+		</button>
 		<span class="hq-map-t font-head">{M.hq.map}</span>
-		<div class="hq-map-g">
+		<div class="hq-map-g" id="hq-map-g">
 			{#each ROOMS as r (r.id)}
 				{@const known = seenList.includes(r.id)}
 				<button
@@ -435,7 +443,7 @@
 					disabled={!known}
 					aria-label={known ? M.hq.travel(M.hq.rooms[r.id], r.station ? M.hq.stations[r.station] : '') : M.hq.unknown}
 					title={known ? M.hq.rooms[r.id] : M.hq.unknown}
-					onclick={() => hq.teleport(r.id)}
+					onclick={() => (hq.teleport(r.id), (mapOpen = false))}
 				>
 					{known ? M.hq.icon[r.id] : '?'}
 					{#if r.station === 'skills' && stats.free > 0 && known}<i class="num">{stats.free}</i>{/if}
@@ -484,57 +492,83 @@
 		height: 100%;
 		display: block;
 	}
+	/* the room's name as a film caption in a dark strip along the top (like the levels' top bar), left-aligned so it never
+	   runs under the map on the right, above the in-world signs (fix round, QA #6). Shows for 2.2 s when you enter a room. */
 	.hq-banner {
 		position: absolute;
-		left: 50%;
-		top: 9%;
-		transform: translateX(-50%);
+		left: 0;
+		right: 0;
+		top: 0;
+		height: clamp(30px, 4cqw, 46px);
 		margin: 0;
-		display: grid;
-		justify-items: center;
+		padding: 0 clamp(10px, 1.6cqw, 18px);
+		display: flex;
+		align-items: center;
+		gap: 0.9em;
 		pointer-events: none;
-		font-size: clamp(18px, 4.2vw, 40px);
-		letter-spacing: 0.08em;
-		color: #ece4d0;
+		background: linear-gradient(90deg, rgb(5 6 6 / 0.86) 0, rgb(5 6 6 / 0.72) 38%, rgb(5 6 6 / 0.3) 58%, transparent 70%);
 		font-family: var(--mx-font);
+		font-size: clamp(14px, 1.9cqw, 22px);
 		font-weight: 700;
+		letter-spacing: 0.14em;
+		color: #ece4d0;
 		text-transform: uppercase;
-		text-shadow:
-			0 2px 0 #000,
-			0 0 18px rgba(255, 120, 24, 0.4);
+		text-shadow: 0 1px 2px rgb(0 0 0 / 0.85);
 		white-space: nowrap;
 		animation: hq-banner 2.2s ease-out both;
 	}
+	/* the film's thin warm line under the strip, fading out with it */
+	.hq-banner::after {
+		content: '';
+		position: absolute;
+		left: 0;
+		right: 30%;
+		bottom: 0;
+		height: 1px;
+		background: linear-gradient(90deg, rgb(255 170 60 / 0.45), rgb(255 170 60 / 0.3) 55%, transparent);
+	}
+	.hq-banner span {
+		min-width: 0;
+		max-width: calc(100cqw - 380px);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		animation: hq-banner-in 2.2s ease-out both;
+	}
 	.hq-banner small {
+		flex: none;
 		display: flex;
 		align-items: center;
-		gap: 10px;
-		font-size: 0.32em;
+		gap: 0.9em;
+		font-size: 0.5em;
 		letter-spacing: 0.3em;
 		color: #e2a24c;
 	}
-	.hq-banner small::before,
+	/* a short amber dash between the floor and the room, like "TAKET · 18:42" */
 	.hq-banner small::after {
 		content: '';
-		width: 28px;
+		width: 1.6em;
 		height: 1px;
-		background: linear-gradient(90deg, transparent, #e2a24c);
-	}
-	.hq-banner small::after {
-		background: linear-gradient(90deg, #e2a24c, transparent);
+		background: linear-gradient(90deg, #e2a24c, rgb(226 162 76 / 0.2));
 	}
 	@keyframes hq-banner {
 		0% {
 			opacity: 0;
-			transform: translate(-50%, 8px);
 		}
-		15%,
-		75% {
+		12%,
+		78% {
 			opacity: 1;
-			transform: translate(-50%, 0);
 		}
 		100% {
 			opacity: 0;
+		}
+	}
+	@keyframes hq-banner-in {
+		0% {
+			transform: translateX(-6px);
+		}
+		15%,
+		100% {
+			transform: none;
 		}
 	}
 	.hq-found {
@@ -780,6 +814,9 @@
 			0 4px 14px rgba(0, 0, 0, 0.5);
 		backdrop-filter: blur(3px);
 	}
+	.hq-map-tog {
+		display: none;
+	}
 	.hq-map-t {
 		display: block;
 		font-size: 10px;
@@ -944,11 +981,11 @@
 	.hq-pose:disabled {
 		opacity: 0.4;
 	}
-	/* narrow: the room name goes top left, clear of the map */
+	/* the HQ box is the container: narrow OR short (a phone held sideways) folds the map */
 	.hq {
-		container-type: inline-size;
+		container: hq / size;
 	}
-	@container (max-width: 560px) {
+	@container hq (max-width: 560px) {
 		/* the training box: a small column on the left under the map, clear of the operator in the middle */
 		.hq-gym {
 			top: 132px;
@@ -972,38 +1009,121 @@
 		.hq-pops {
 			top: 62%;
 		}
-		.hq-banner small::before {
-			display: none;
-		}
+		/* the strip leaves room for the folded map button on the right */
 		.hq-banner {
-			left: 10px;
-			top: 8px;
-			transform: none;
-			justify-items: start;
-			font-size: 18px;
-			max-width: calc(100% - 175px);
-			white-space: normal;
-			animation-name: hq-banner-l;
+			font-size: 14px;
+			gap: 0.7em;
+			background: linear-gradient(90deg, rgb(5 6 6 / 0.88) 0, rgb(5 6 6 / 0.75) 55%, transparent 80%);
 		}
 		.hq-found {
 			top: auto;
 			bottom: 68px;
 		}
 	}
-	@keyframes hq-banner-l {
-		0% {
-			opacity: 0;
+	/* smaller screens (phones, a phone held sideways, a small window): the map folds into one button top right; tap it to
+	   unfold the board under it, pick a room or tap anywhere else to fold it again (QA #6: it covered half the HQ view and
+	   the use bubble). Big screens keep the open board. */
+	@container hq (max-width: 1000px) or (max-height: 460px) {
+		.hq-map {
+			top: 6px;
+			right: 6px;
+			padding: 0;
+			background: none;
+			box-shadow: none;
+			backdrop-filter: none;
 		}
-		15%,
-		75% {
-			opacity: 1;
+		.hq-map.open {
+			padding: 0 0 7px;
+			background: linear-gradient(180deg, rgba(36, 35, 28, 0.94), rgba(12, 12, 10, 0.94));
+			box-shadow:
+				0 0 0 1px rgba(255, 196, 60, 0.55),
+				inset 0 1px 0 rgba(255, 236, 204, 0.1),
+				0 10px 24px rgba(0, 0, 0, 0.6);
+			backdrop-filter: blur(3px);
 		}
-		100% {
-			opacity: 0;
+		.hq-map-t {
+			display: none;
+		}
+		.hq-map-tog {
+			margin-left: auto;
+			display: flex;
+			align-items: center;
+			gap: 7px;
+			min-width: 44px;
+			height: 44px;
+			padding: 0 10px 0 8px;
+			border-radius: 4px;
+			border: 0;
+			background: linear-gradient(180deg, rgba(64, 66, 50, 0.92), rgba(30, 31, 24, 0.92));
+			box-shadow:
+				0 0 0 1px rgba(255, 196, 60, 0.5),
+				inset 0 1px 0 rgba(255, 255, 255, 0.12),
+				inset 0 -2px 0 rgba(0, 0, 0, 0.3),
+				0 4px 10px -4px rgba(0, 0, 0, 0.8);
+			color: #e2a24c;
+			font-family: var(--mx-font);
+			font-size: 11px;
+			font-weight: 700;
+			letter-spacing: 0.22em;
+			cursor: pointer;
+		}
+		.hq-map-tog span {
+			font-size: 18px;
+			letter-spacing: 0;
+		}
+		/* a small chevron: down when folded, up when open */
+		.hq-map-tog i {
+			width: 6px;
+			height: 6px;
+			margin: -3px 0 0 -2px;
+			border-right: 1.5px solid currentColor;
+			border-bottom: 1.5px solid currentColor;
+			transform: rotate(45deg);
+			transition: transform 0.15s;
+		}
+		.hq-map.open .hq-map-tog i {
+			margin-top: 3px;
+			transform: rotate(-135deg);
+		}
+		.hq-map.open .hq-map-tog {
+			box-shadow:
+				0 0 0 1.5px rgba(255, 196, 60, 0.85),
+				0 0 12px rgba(255, 120, 24, 0.4),
+				inset 0 1px 0 rgba(255, 255, 255, 0.14);
+		}
+		.hq-map-tog:hover,
+		.hq-map-tog:focus-visible {
+			filter: brightness(1.15);
+		}
+		.hq-map-tog:active {
+			transform: translateY(2px);
+		}
+		.hq-map:not(.open) .hq-map-g {
+			display: none;
+		}
+		.hq-map.open .hq-map-g {
+			margin: 7px 7px 0;
+		}
+		/* the folded board reflows into 4 columns (top floor on the first row, the basement's 8 rooms on the next two) so
+		   it fits a 360 px phone with 44 px keys; the wide map's door lines at a row's end are dropped */
+		.hq-map-g {
+			grid-template-columns: repeat(4, 44px);
+			gap: 7px 6px;
+		}
+		.hq-cell {
+			grid-column: auto !important;
+			grid-row: auto !important;
+		}
+		.hq-cell:nth-child(4n)::before {
+			display: none;
+		}
+		.hq-banner span {
+			max-width: calc(100cqw - 150px);
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.hq-banner,
+		.hq-banner span,
 		.hq-cell.here {
 			animation: none;
 		}

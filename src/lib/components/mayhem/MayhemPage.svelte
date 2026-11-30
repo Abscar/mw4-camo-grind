@@ -328,6 +328,8 @@
 		const i = LEVELS.findIndex((x) => x.id === l.id);
 		return i < 0 ? '?' : shortNo(i);
 	};
+	/** the HUD / cover title: "3. CUBICLE HELL", but no dot after an icon ("⛏ THE CAVE", 2026-11-30) */
+	const titleOf = (l: Level) => (l.home || l.cave ? `${noOf(l)} ${l.name}` : `${noOf(l)}. ${l.name}`);
 	/** the Simulation room's best wave on this device */
 	const simBest = $derived(typeof camp.simBest === 'number' && camp.simBest > 0 ? Math.floor(camp.simBest) : 0);
 	/** a level's medals that have been paid in burgers: this device's record OR the burger bank's (so a level
@@ -619,7 +621,10 @@
 		hint: '',
 		// for the letterbox HUD: the level clock (seconds) and whether the canvas gadget readout is showing
 		time: 0,
-		gadget: false
+		gadget: false,
+		/** the Showdown or the MADNESS BAR FULL title card is on: they keep the film bars but draw their own picture
+		    (title, fuse), so the meters, rounds, pockets, hint and radar step aside (display only) */
+		cine: false
 	});
 	let drops = $state<{ uid: number; id: string; empty: boolean }[]>([]);
 	let dropKey = '';
@@ -1073,6 +1078,7 @@
 			dead: p.hp <= 0,
 			time: Math.floor(g.time),
 			gadget: !!g.kit.slot || g.kit.fuel > 0,
+			cine: g.special?.kind === 'showdown' || g.madnessCard >= 0,
 			hint: g.takeover ? '' : settings.hints && g.time < (g.level.id === LEVELS[0].id ? 12 : 8) ? (g.level.id === LEVELS[0].id ? `${g.level.hint} ${M.hud.stealthTip}` : g.level.hint) : !p.held && p.hp > 0 && !g.carry && !g.home ? FIGHT_TEXT.hint : ''
 		};
 		for (const k of Object.keys(next) as (keyof typeof next)[]) if (h[k] !== next[k]) (h as Record<string, unknown>)[k] = next[k];
@@ -1561,16 +1567,16 @@
 			{/if}
 			{#if screen === 'play' && !playing.home}
 				<!-- the radar (radar.ts): its own element, top left, just under the HUD's top bar -->
-				<canvas bind:this={radarEl} class="mh-radar" class:driving={hud.driving} class:compact={hudCompact} aria-hidden="true"></canvas>
+				<canvas bind:this={radarEl} class="mh-radar" class:driving={hud.driving || hud.cine} class:compact={hudCompact} aria-hidden="true"></canvas>
 			{/if}
 			{#if screen === 'play'}
 				<!-- HUD: the war film's letterbox (STILGUIDE §7). Two thin film bars, the meters live in them; on touch / narrow
 				     screens the meters drop under the top bar (the touch pads cover the bottom one) -->
-				<div class="mh-hud" class:driving={hud.driving} class:compact={hudCompact} class:tiny={cssW < 520} class:notch={hud.gadget} aria-hidden="true">
+				<div class="mh-hud" class:driving={hud.driving} class:cine={hud.cine} class:compact={hudCompact} class:tiny={cssW < 520} aria-hidden="true">
 					<div class="mh-film top"></div>
 					<div class="mh-film bot"></div>
 					<div class="mh-place">
-						<span class="mh-wave font-head">{noOf(playing)}. {playing.name}</span>
+						<span class="mh-wave font-head">{titleOf(playing)}</span>
 						<span class="mh-clock num">{fmtTime(hud.time)}</span>
 						{#if playing.home}
 							<span class="mh-left num">{M.home.hud}</span>
@@ -1621,7 +1627,7 @@
 						</div>
 					{/if}
 				</div>
-				{#if hud.hint}<p class="mh-hint" aria-live="polite">{hud.hint}</p>{/if}
+				{#if hud.hint && !hud.cine}<p class="mh-hint" class:lift={hud.gadget} aria-live="polite">{hud.hint}</p>{/if}
 				{#if hud.dead && !playing.sim}<p class="mh-respawn font-head" aria-live="polite">{M.respawn}</p>{/if}
 
 				<div class="mh-tools">
@@ -1643,7 +1649,7 @@
 				{/if}
 
 				{#if touchy && !brawl}
-					<div class="mh-touch">
+					<div class="mh-touch" class:cine={hud.cine}>
 						<div class="mh-pad">
 							<button type="button" class="mh-tb" aria-label={M.touch.left} {...hold('left')}>◀</button>
 							<button type="button" class="mh-tb" aria-label={M.touch.right} {...hold('right')}>▶</button>
@@ -1678,7 +1684,7 @@
 							</div>
 						{:else}
 						<div class="mh-pop pause">
-							<p class="mh-cover-k font-head">{noOf(playing)}. {playing.name}</p>
+							<p class="mh-cover-k font-head">{titleOf(playing)}</p>
 							<p class="mh-cover-t font-head">{M.paused}</p>
 							<p class="mh-cover-s">{M.pausedHint}</p>
 							<div class="mh-col">
@@ -1868,7 +1874,7 @@
 					gunKind={gunOf(start).kind}
 					keys={keymap}
 					pickLabel={keyLabel(settings.keys.pick[0] || settings.keys.pick[1])}
-					stats={{ cleared, total: LEVELS.length, free, levelName: `${noOf(level)}. ${level.name}` }}
+					stats={{ cleared, total: LEVELS.length, free, levelName: titleOf(level) }}
 					startAt={hqAt}
 					go={goHq}
 					deco={hqDeco}
@@ -2198,7 +2204,8 @@
 	}
 	.mh {
 		--mh-ink: #ece4d0;
-		--mh-lime: #b9cf62;
+		/* "good / up / new" ink: a muted field sage (war film), was a bright lime */
+		--mh-lime: #b3bd7e;
 		--mh-red: #ff3b2f;
 		color: var(--mh-ink);
 		background:
@@ -2375,20 +2382,23 @@
 		width: 42px;
 		height: 16px;
 		transform-origin: 21px 8px;
-		filter: drop-shadow(0 0 4px rgba(185, 207, 98, 0.85));
+		filter: drop-shadow(0 0 4px rgba(255, 186, 80, 0.75));
 	}
 	.mh-drop.empty {
 		filter: grayscale(1) brightness(0.6);
 	}
 
-	/* HUD: the war film's letterbox (2026-11-30, STILGUIDE §7). Two film bars, ~6.6 % of the height each, slightly see-through
-	   (rgba .8) so an enemy near the ceiling or a ledge at the bottom still shows through them: gameplay first.
-	   --bar follows the stage width (16:9, so 3.7cqw ≈ 6.6 % of the height). */
+	/* HUD: the war film's letterbox (2026-11-30, STILGUIDE §7). Two thin film bars (~5.7 % of the height each, a bit under
+	   the guide's 7 %: gameplay first). They are only really dark at the ends where the words and meters sit; over the
+	   middle of the picture they are see-through, so a head on a high ledge or a pit at the bottom still shows (fix round,
+	   QA #3). --bar follows the stage width (16:9, so 3.2cqw ≈ 5.7 % of the height); the radar and the page buttons use it too. */
 	.mh-stage {
 		container-type: inline-size;
+		--bar: clamp(18px, 3.2cqw, 44px);
+		/* the radar sits just under the top film bar */
+		--mh-radar-top: calc(var(--bar) + 6px);
 	}
 	.mh-hud {
-		--bar: clamp(20px, 3.7cqw, 50px);
 		--hud-font: Bahnschrift, 'DIN Alternate', 'Roboto Condensed', 'Segoe UI', sans-serif;
 		position: absolute;
 		inset: 0;
@@ -2398,7 +2408,36 @@
 		color: #d8d2c4;
 		text-shadow: 0 1px 2px rgb(0 0 0 / 0.8);
 	}
+	/* the radar (radar.ts, its own canvas): top left, just under the letterbox HUD's top film bar (--mh-radar-top) */
+	.mh-radar {
+		position: absolute;
+		z-index: 2;
+		top: var(--mh-radar-top, 8px);
+		left: 10px;
+		width: 96px;
+		height: 96px;
+		border-radius: 50%;
+		pointer-events: none;
+		box-shadow:
+			0 4px 12px rgba(0, 0, 0, 0.65),
+			0 0 10px rgba(255, 150, 40, 0.22);
+	}
+	.mh-radar.driving {
+		visibility: hidden;
+	}
+	/* touch / narrow: the meters drop under the top bar on the left, so the radar moves to the right side */
+	.mh-radar.compact {
+		left: auto;
+		right: 10px;
+		/* under the page's pause / sound / full-screen buttons (they sit in the top bar now) */
+		top: var(--mh-radar-top, 8px);
+	}
+	/* two layers: a see-through film over the whole width (darker at the screen edge, lighter toward the picture) and a
+	   dark pad at each end under the words / meters (--pl / --pr: where the left pad fades out, where the right one starts) */
 	.mh-film {
+		--pl: 31%;
+		--pr: 72%;
+		--pad: rgb(5 6 6 / 0.58);
 		position: absolute;
 		left: 0;
 		right: 0;
@@ -2406,11 +2445,29 @@
 	}
 	.mh-film.top {
 		top: 0;
-		background: linear-gradient(180deg, rgb(5 6 6 / 0.9), rgb(5 6 6 / 0.8));
+		background:
+			linear-gradient(90deg, var(--pad) 0 var(--pl), transparent calc(var(--pl) + 9%) calc(var(--pr) - 9%), var(--pad) var(--pr)),
+			linear-gradient(180deg, rgb(5 6 6 / 0.66), rgb(5 6 6 / 0.4));
 	}
 	.mh-film.bot {
 		bottom: 0;
-		background: linear-gradient(0deg, rgb(5 6 6 / 0.9), rgb(5 6 6 / 0.8));
+		background:
+			linear-gradient(90deg, var(--pad) 0 var(--pl), transparent calc(var(--pl) + 9%) calc(var(--pr) - 9%), var(--pad) var(--pr)),
+			linear-gradient(0deg, rgb(5 6 6 / 0.66), rgb(5 6 6 / 0.4));
+	}
+	/* the bottom right only holds the gun + rounds: its pad starts later */
+	.mh-film.bot {
+		--pl: 30%;
+		--pr: 82%;
+	}
+	/* touch / narrow: the top bar holds the place on the left and rounds + score on the right (they meet near the middle);
+	   the bottom bar has no words (the touch pads sit on it), so it is only the light film */
+	.mh-hud.compact .mh-film.top {
+		--pl: 36%;
+		--pr: 58%;
+	}
+	.mh-hud.compact .mh-film.bot {
+		--pad: transparent;
 	}
 	/* the thin warm line where the film bar meets the picture */
 	.mh-film::after {
@@ -2426,11 +2483,6 @@
 	}
 	.mh-film.bot::after {
 		top: 0;
-	}
-	/* the gadget readout (drawn on the canvas, bottom middle) shows through: the bar thins out under it */
-	.mh-hud.notch .mh-film.bot {
-		-webkit-mask-image: linear-gradient(90deg, #000 0 28%, rgb(0 0 0 / 0.18) 34% 66%, #000 72%);
-		mask-image: linear-gradient(90deg, #000 0 28%, rgb(0 0 0 / 0.18) 34% 66%, #000 72%);
 	}
 
 	/* top left: the place and the clock, like the film's caption ("TAKET · 18:42") */
@@ -2485,7 +2537,7 @@
 	.mh-top-r {
 		position: absolute;
 		top: 0;
-		right: 158px;
+		right: 146px;
 		height: var(--bar);
 		display: flex;
 		align-items: center;
@@ -2567,29 +2619,6 @@
 	.mh-minis > * {
 		flex: 1 1 0;
 		min-width: 0;
-	}
-	/* the radar (radar.ts): top left, just under the film's top bar (same height formula as .mh-hud --bar).
-	   On a compact HUD the meters take that corner, so the radar moves to the right, under the pause / sound buttons (44 px). */
-	.mh-radar {
-		position: absolute;
-		z-index: 2;
-		top: calc(clamp(20px, 3.7cqw, 50px) + 8px);
-		left: 2.2cqw;
-		width: clamp(56px, 8cqw, 96px);
-		height: clamp(56px, 8cqw, 96px);
-		border-radius: 50%;
-		pointer-events: none;
-		box-shadow:
-			0 4px 12px rgba(0, 0, 0, 0.65),
-			0 0 10px rgba(255, 150, 40, 0.22);
-	}
-	.mh-radar.compact {
-		top: 52px;
-		left: auto;
-		right: 8px;
-	}
-	.mh-radar.driving {
-		visibility: hidden;
 	}
 	.mh-hp,
 	.mh-holk,
@@ -2786,11 +2815,11 @@
 	}
 	.mh-boost[data-buff='hack'] {
 		box-shadow:
-			0 0 0 1px #7ad08a,
-			0 0 8px rgb(90 200 120 / 0.5);
+			0 0 0 1px #8fb08a,
+			0 0 8px rgb(120 170 110 / 0.45);
 	}
 	.mh-boost[data-buff='hack'] i {
-		background: linear-gradient(90deg, #1a6a32, #7ad08a);
+		background: linear-gradient(90deg, #2c4a2e, #8fb08a);
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.mh-hp[data-tone='low'],
@@ -2809,6 +2838,14 @@
 		}
 	}
 	.mh-hud.driving {
+		visibility: hidden;
+	}
+	/* Showdown / title card (QA #2): only the film bars, the place and the score stay */
+	.mh-hud.cine .mh-meters,
+	.mh-hud.cine .mh-ammo,
+	.mh-hud.cine .mh-left,
+	.mh-hud.cine .mh-inv,
+	.mh-hud.cine .mh-combo {
 		visibility: hidden;
 	}
 
@@ -2869,7 +2906,7 @@
 	.mh-hud.compact .mh-tr {
 		position: absolute;
 		top: 0;
-		right: 150px;
+		right: 140px;
 		height: var(--bar);
 		display: flex;
 		align-items: center;
@@ -2933,17 +2970,21 @@
 		right: 8px;
 		font-size: 11px;
 	}
-	/* the page's own buttons (pause, sound, full screen): small dark war-film slabs sitting in the top film bar */
+	/* the page's own buttons (pause, sound, full screen): small dark war-film slabs IN the top film bar (fix round, QA #11):
+	   the slab is as tall as the bar, the tap area stays 44 × 44 (::before) */
 	.mh-tools {
 		position: absolute;
-		top: max(2px, calc((clamp(20px, 3.7cqw, 50px) - 44px) / 2));
+		top: 0;
 		right: 6px;
+		height: var(--bar);
 		display: flex;
+		align-items: center;
 		gap: 4px;
 	}
 	.mh-tool {
-		width: 44px;
-		height: 44px;
+		position: relative;
+		width: 40px;
+		height: max(18px, calc(var(--bar) - 6px));
 		border-radius: 3px;
 		border: 0;
 		background: linear-gradient(180deg, rgb(64 66 50 / 0.9), rgb(30 31 24 / 0.9));
@@ -2959,6 +3000,18 @@
 		transition:
 			box-shadow 0.15s,
 			filter 0.15s;
+	}
+	.mh-tools .mh-tool {
+		font-size: clamp(11px, calc(var(--bar) * 0.36), 14px);
+	}
+	/* the invisible 44 × 44 tap area around the slab */
+	.mh-tool::before {
+		content: '';
+		position: absolute;
+		left: -2px;
+		right: -2px;
+		top: calc(50% - 22px);
+		bottom: calc(50% - 22px);
 	}
 	.mh-tool:hover {
 		filter: brightness(1.15);
@@ -2983,6 +3036,7 @@
 	}
 	.mh-tool.wide {
 		width: auto;
+		height: 44px;
 		padding: 0 12px;
 		font-weight: 700;
 		font-size: 12px;
@@ -2999,8 +3053,8 @@
 		color: #e8b84a;
 	}
 	.mh-calls.on {
-		color: #c8e86a;
-		text-shadow: 0 0 6px rgb(170 220 80 / 0.8);
+		color: #ffc43c;
+		text-shadow: 0 0 6px rgb(255 120 24 / 0.7);
 	}
 
 	/* touch controls: dark see-through war-film keys with a faint warm edge (the picture stays visible behind them) */
@@ -3009,6 +3063,8 @@
 		inset: auto 0 0 0;
 		display: flex;
 		justify-content: space-between;
+		align-items: flex-end;
+		gap: 8px;
 		padding: 6px;
 		pointer-events: none;
 	}
@@ -3016,6 +3072,23 @@
 		display: flex;
 		gap: 5px;
 		pointer-events: auto;
+	}
+	.mh-pad:first-child {
+		flex: none;
+	}
+	/* Showdown / title card: you can't move anyway, so the keys fade back and the Showdown's fuse shows through them
+	   (they stay pressable: hiding a key under a held finger would leave it stuck down) */
+	.mh-touch.cine {
+		opacity: 0.28;
+		transition: opacity 0.2s;
+	}
+	/* the action keys: right-aligned, and when they don't fit in one row the extra ones go to a row ABOVE (the stage edge
+	   used to clip the last key, SQUAD, on a phone held sideways) */
+	.mh-pad:last-child {
+		min-width: 0;
+		flex-wrap: wrap-reverse;
+		justify-content: flex-end;
+		row-gap: 5px;
 	}
 	.mh-tb {
 		width: 44px;
@@ -3410,6 +3483,12 @@
 	@media (max-width: 639px) {
 		.mh {
 			padding: 8px;
+		}
+		.mh-radar {
+			top: var(--mh-radar-top, 4px);
+			left: 6px;
+			width: 56px;
+			height: 56px;
 		}
 		/* phones: a 2 × 2 cross on the left, a column on the right, so they fit a 330 px wide game */
 		.mh-pad:first-child {
@@ -4021,6 +4100,14 @@
 		text-align: center;
 		pointer-events: none;
 	}
+	/* a gadget readout is showing (canvas, bottom middle, with the crate labels and pickups around the player's feet): the
+	   hint moves up under the top film bar instead (QA #9). Touch screens put the hint near the top anyway (pointer: coarse) */
+	@media not (pointer: coarse) {
+		.mh-hint.lift {
+			bottom: auto;
+			top: calc(var(--bar) + 12px);
+		}
+	}
 	.mh-respawn {
 		position: absolute;
 		inset: 40% 0 auto;
@@ -4172,13 +4259,13 @@
 		color: #ffb27a;
 	}
 	.mh-chapter[data-ch='2'] h3 {
-		background: linear-gradient(90deg, #6ab8ff, #8aff6a);
+		background: linear-gradient(90deg, #86c4c8, #b3bd7e);
 		-webkit-background-clip: text;
 		background-clip: text;
 		color: transparent;
 	}
 	.mh-chapter[data-ch='3'] h3 {
-		background: linear-gradient(90deg, #ffb23a, #ff5a2a 50%, #2ac4d6);
+		background: linear-gradient(90deg, #ffb23a, #ff5a2a 50%, #6fb4bc);
 		-webkit-background-clip: text;
 		background-clip: text;
 		color: transparent;
@@ -4277,24 +4364,24 @@
 		font-weight: 900;
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
-		color: #10140a;
-		background: #b9cf62;
+		color: #14160e;
+		background: linear-gradient(180deg, rgb(255 255 255 / 0.22), transparent 60%) #a7b071;
 		box-shadow:
-			inset 0 1px 0 rgb(255 255 255 / 0.45),
+			inset 0 1px 0 rgb(255 255 255 / 0.4),
 			0 1px 2px rgb(0 0 0 / 0.5);
 	}
 	.mh-lv-pay[data-diff='2'] b {
-		background: #3ad6ff;
+		background-color: #7fb0b4;
 	}
 	.mh-lv-pay[data-diff='3'] b {
-		background: #e8b84a;
+		background-color: #e2a24c;
 	}
 	.mh-lv-pay[data-diff='4'] b {
-		background: #ff8a2a;
+		background-color: #e0702a;
 	}
 	.mh-lv-pay[data-diff='5'] b {
-		background: #ff3b2f;
-		color: #fff;
+		background-color: #c8321e;
+		color: #fff4e4;
 	}
 	.mh-lv-pay span {
 		opacity: 0.85;
@@ -4310,8 +4397,8 @@
 		margin: 2px 0 4px;
 		font-size: 14px;
 		font-weight: 800;
-		color: #8dff9e;
-		text-shadow: 0 0 10px rgb(90 255 120 / 0.55);
+		color: #f0c45a;
+		text-shadow: 0 0 10px rgb(255 140 40 / 0.5);
 	}
 	.mh-burgers-left {
 		margin: 0 0 4px;
@@ -4328,7 +4415,7 @@
 		margin: 0;
 		font-size: 14px;
 		font-weight: 800;
-		color: #b9cf62;
+		color: var(--mh-lime);
 	}
 	.mh-gambled.lost {
 		color: #ff3b2f;

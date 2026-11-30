@@ -7,7 +7,7 @@
 import type { Fighter, Mayhem, Pickup } from './engine.ts';
 import { GADGET_BY_ID, type Field, type GadgetId, type Gadgets, type Shot } from './gadgets.ts';
 import { drawSprite } from './sprites.ts';
-import { WF, WF_FONT, memoGrad } from './warfilm.ts';
+import { WF, WF_FONT, memoGrad, mix } from './warfilm.ts';
 import { box, glow, lamp } from './levelPropsArt.ts';
 
 type Ctx = CanvasRenderingContext2D;
@@ -272,16 +272,30 @@ export function gadgetIcon(c: Ctx, id: GadgetId, t = 0) {
 			break;
 		}
 		case 'cloud':
-			c.fillStyle = '#6dff8a';
-			c.strokeStyle = '#1d6a2a';
-			c.lineWidth = 0.8;
+			// a puff of holk haze: soft sage smoke lit from the upper left, a teal shade low right, no cartoon outline
+			c.fillStyle = memoGrad(c, 'gi-cloud', () => {
+				const g = c.createLinearGradient(-9, -8, 8, 8);
+				g.addColorStop(0, '#d2d8a6');
+				g.addColorStop(0.5, '#929f66');
+				g.addColorStop(1, '#4c5a44');
+				return g;
+			});
 			c.beginPath();
 			c.arc(-5, 2, 5, 0, Math.PI * 2);
 			c.arc(1, -2, 6.5, 0, Math.PI * 2);
 			c.arc(6, 3, 4.5, 0, Math.PI * 2);
 			c.fill();
-			c.fillStyle = '#e8fff0';
-			c.font = '800 6px Bahnschrift, Arial Black, sans-serif';
+			c.strokeStyle = 'rgba(10,14,14,0.5)';
+			c.lineWidth = 0.5;
+			c.stroke();
+			// a warm rim where the light hits the top
+			c.strokeStyle = 'rgba(255,224,170,0.45)';
+			c.lineWidth = 0.7;
+			c.beginPath();
+			c.arc(1, -2, 6, Math.PI * 1.05, Math.PI * 1.6);
+			c.stroke();
+			c.fillStyle = WF.hudText;
+			c.font = `800 6px ${WF_FONT}`;
 			c.textAlign = 'center';
 			c.fillText('420', 0, 4);
 			break;
@@ -339,7 +353,7 @@ export function drawCrate(c: Ctx, k: Pickup, t: number, near: boolean, swapKey: 
 		c.lineWidth = 3;
 		c.lineJoin = 'round';
 		c.strokeStyle = 'rgba(8,10,10,0.78)';
-		c.fillStyle = info.col;
+		c.fillStyle = mix(info.col, WF.hudText, 0.3);
 		const line = swapKey ? `${swapKey}: SWAP FOR ${info.name.toUpperCase()}` : info.name.toUpperCase();
 		c.strokeText(line, k.x, k.y - 40);
 		c.fillText(line, k.x, k.y - 40);
@@ -671,7 +685,8 @@ export function drawGadgetHud(c: Ctx, kit: Gadgets, vw: number, vh: number, key:
 		c.restore();
 		c.textAlign = 'left';
 		c.font = `700 8px ${WF_FONT}`;
-		c.fillStyle = info.col;
+		// the gadget's own colour, toned toward the film's off-white so a neon name (holk green, disco pink) sits in the palette
+		c.fillStyle = mix(info.col, WF.hudText, 0.4);
 		c.fillText(info.name.toUpperCase(), x + 27, y + 8.5);
 		c.fillStyle = WF.hudText;
 		c.font = `600 7px ${WF_FONT}`;
