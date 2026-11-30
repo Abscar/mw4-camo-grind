@@ -80,7 +80,7 @@
 		top: 10px;
 		max-width: min(46%, 300px);
 		padding: 10px 12px 9px;
-		border-radius: 14px;
+		border-radius: 6px;
 		background:
 			radial-gradient(120% 70px at 50% 0%, rgb(255 210 90 / 0.14), transparent),
 			linear-gradient(180deg, rgb(28 26 16 / 0.92), rgb(10 10 6 / 0.92));
@@ -140,7 +140,7 @@
 		text-decoration: line-through;
 	}
 	.hk-list li.done span {
-		color: #7ee236;
+		color: #a6cc48;
 		text-shadow: 0 0 6px rgb(126 226 54 / 0.6);
 	}
 	.hk-list li.now {
@@ -230,7 +230,7 @@
 		margin: 0;
 		max-width: min(90%, 520px);
 		padding: 10px 16px;
-		border-radius: 16px;
+		border-radius: 8px;
 		background: linear-gradient(180deg, #ffffff, #efebdc);
 		box-shadow:
 			inset 0 -2px 0 rgb(0 0 0 / 0.08),
@@ -331,7 +331,7 @@
 		transform: translateX(-50%);
 		width: min(92%, 620px);
 		padding: 14px 18px 12px;
-		border-radius: 18px;
+		border-radius: 8px;
 		background:
 			radial-gradient(100% 90px at 50% 0%, rgb(255 210 90 / 0.12), transparent),
 			linear-gradient(180deg, rgb(26 26 18 / 0.96), rgb(10 10 6 / 0.96));
@@ -369,7 +369,7 @@
 		min-height: 44px;
 		min-width: 44px;
 		padding: 0 18px;
-		border-radius: 12px;
+		border-radius: 6px;
 		font-weight: 900;
 		cursor: pointer;
 		transition:
@@ -420,7 +420,7 @@
 		padding: 12px 24px;
 		background: linear-gradient(180deg, #16203a, #0a1020);
 		border: 3px solid #f2d21b;
-		border-radius: 16px;
+		border-radius: 8px;
 		box-shadow:
 			inset 0 1px 0 rgb(255 255 255 / 0.12),
 			0 20px 40px -12px rgb(0 0 0 / 0.9),

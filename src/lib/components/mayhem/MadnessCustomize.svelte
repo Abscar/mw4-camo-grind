@@ -310,7 +310,7 @@
 <style>
 	/* the Barbershop in the menu skin (madness-ui.css): pink accent, raised chips, a lit mirror stage */
 	.cz {
-		--cz-acc: var(--mx-acc, #ff6ab8);
+		--cz-acc: var(--mx-acc, #d07a96);
 		display: grid;
 		gap: 14px;
 		color: #fff;
@@ -335,7 +335,7 @@
 		font-size: 13px;
 	}
 	.cz-wallet {
-		color: #8cff6a;
+		color: #b9cf62;
 		font-weight: 800;
 	}
 	.cz-intro {
@@ -364,7 +364,7 @@
 		opacity: 0.8;
 	}
 	.cz-item.trying {
-		border-color: #ffcf3a;
+		border-color: #e8b84a;
 		background:
 			radial-gradient(120% 90% at 50% 0%, rgb(255 207 58 / 0.22), transparent 75%),
 			var(--mx-card);
@@ -374,13 +374,13 @@
 	}
 	.cz-price {
 		font-size: 11px;
-		color: #ffcf3a;
+		color: #e8b84a;
 		font-weight: 800;
 	}
 	.cz-owned {
 		font-size: 11px;
 		font-weight: 700;
-		color: #8cff6a;
+		color: #b9cf62;
 	}
 	.cz-buy {
 		display: flex;
@@ -451,7 +451,7 @@
 	.cz-tabs {
 		gap: 3px;
 		padding: 3px;
-		border-radius: 13px;
+		border-radius: 6px;
 		background: var(--mx-well);
 		box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.5);
 	}
@@ -473,9 +473,9 @@
 	.cz-key {
 		min-height: 44px;
 		padding: 0 14px;
-		border-radius: 11px;
+		border-radius: 6px;
 		border: 1px solid rgb(255 255 255 / 0.13);
-		background: linear-gradient(180deg, #2b3228, #1b2019);
+		background: linear-gradient(180deg, #45473a, #26271f);
 		box-shadow:
 			inset 0 1px 0 rgb(255 255 255 / 0.1),
 			0 2px 0 #050605,
@@ -508,7 +508,7 @@
 		position: relative;
 		min-height: 42px;
 		padding: 0 15px;
-		border-radius: 10px;
+		border-radius: 6px;
 		border: 1px solid transparent;
 		background: transparent;
 		color: var(--mx-dim);
@@ -542,14 +542,16 @@
 	.cz-chip[aria-checked='true'],
 	.cz-poses .cz-chip[aria-checked='true'],
 	.cz-key[aria-checked='true'] {
-		border-color: color-mix(in srgb, var(--cz-acc) 60%, white);
-		background: linear-gradient(180deg, color-mix(in srgb, var(--cz-acc) 60%, white), var(--cz-acc) 60%, color-mix(in srgb, var(--cz-acc) 80%, black));
+		border-color: transparent;
+		background: linear-gradient(180deg, #eab060 0%, #e2a24c 40%, #a85f1e 100%);
 		box-shadow:
-			inset 0 1px 0 rgb(255 255 255 / 0.5),
-			0 2px 6px rgb(0 0 0 / 0.5),
-			0 0 14px -2px color-mix(in srgb, var(--cz-acc) 60%, transparent);
-		color: #22041a;
-		text-shadow: 0 1px 0 rgb(255 255 255 / 0.25);
+			0 0 0 1.5px rgb(255 206 90 / 0.85),
+			0 0 14px rgb(255 120 24 / 0.42),
+			inset 0 1px 0 rgb(255 240 200 / 0.5),
+			inset 0 -2px 0 rgb(90 40 8 / 0.35),
+			0 6px 14px -4px rgb(0 0 0 / 0.65);
+		color: #241405;
+		text-shadow: 0 1px 0 rgb(255 230 180 / 0.3);
 	}
 	.cz-btn.primary {
 		border-color: color-mix(in srgb, var(--cz-acc) 60%, white);
@@ -578,10 +580,10 @@
 		width: 7px;
 		height: 7px;
 		border-radius: 50%;
-		background: #ffcf3a;
+		background: #e8b84a;
 		box-shadow:
 			0 0 0 2px rgb(0 0 0 / 0.4),
-			0 0 6px #ffcf3a;
+			0 0 6px #e8b84a;
 	}
 	.cz-sw {
 		width: 20px;
@@ -607,7 +609,7 @@
 		gap: 7px;
 		align-items: center;
 		padding: 8px;
-		border-radius: 14px;
+		border-radius: 6px;
 		background: var(--mx-well);
 		box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.45);
 	}
@@ -615,7 +617,7 @@
 	.cz-swatch {
 		width: 44px;
 		height: 44px;
-		border-radius: 12px;
+		border-radius: 6px;
 		border: 1px solid rgb(0 0 0 / 0.5);
 		box-shadow:
 			inset 0 1px 0 rgb(255 255 255 / 0.35),
@@ -640,7 +642,7 @@
 		gap: 8px;
 		min-height: 44px;
 		padding: 0 12px 0 4px;
-		border-radius: 12px;
+		border-radius: 6px;
 		border: 1px dashed rgb(255 255 255 / 0.25);
 		cursor: pointer;
 		font-size: 13px;
@@ -668,7 +670,7 @@
 		gap: 5px;
 		min-height: 44px;
 		padding: 8px 5px 9px;
-		border-radius: 13px;
+		border-radius: 6px;
 		border: 1px solid var(--mx-line);
 		background: var(--mx-card);
 		box-shadow: var(--mx-hi), 0 1px 0 rgb(0 0 0 / 0.5), 0 6px 14px -8px rgb(0 0 0 / 0.8);
@@ -699,7 +701,7 @@
 	.cz-thumb {
 		width: 76px;
 		height: 64px;
-		border-radius: 10px;
+		border-radius: 6px;
 		background:
 			radial-gradient(70% 60% at 50% 35%, rgb(255 255 255 / 0.07), transparent),
 			linear-gradient(#232830, #101318);
@@ -732,7 +734,7 @@
 		box-shadow: inset 0 2px 6px rgb(0 0 0 / 0.5);
 	}
 	.cz-arrow {
-		border-radius: 12px;
+		border-radius: 6px;
 		border: 1px solid rgb(255 255 255 / 0.13);
 		background: linear-gradient(180deg, #343c31, #1b2019);
 		box-shadow:

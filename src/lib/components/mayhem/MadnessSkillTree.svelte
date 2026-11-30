@@ -177,6 +177,11 @@
 </div>
 
 <style>
+	/* the paths' own colours (data), muted toward the war film's khaki so they sit in the dusk palette */
+	.tr-path,
+	.tr-speed {
+		--pcm: color-mix(in oklab, var(--pc) 68%, #8c8470);
+	}
 	.tr {
 		display: grid;
 		gap: 14px;
@@ -204,7 +209,7 @@
 		line-height: 1;
 		font-weight: 900;
 		color: var(--mx-gold);
-		text-shadow: 0 0 18px rgb(255 210 58 / 0.35);
+		text-shadow: 0 0 18px rgb(232 184 74 / 0.35);
 	}
 	.tr-pts span {
 		font-size: 12px;
@@ -233,7 +238,7 @@
 	.tr-pips i.on {
 		background: linear-gradient(180deg, #ffe27a, #e9a91a);
 		box-shadow:
-			0 0 8px rgb(255 210 58 / 0.45),
+			0 0 8px rgb(232 184 74 / 0.45),
 			inset 0 1px 0 rgb(255 255 255 / 0.5);
 	}
 	.tr-pips small {
@@ -244,8 +249,8 @@
 		margin: 0;
 		padding: 10px 14px;
 		border-radius: var(--mx-r-sm);
-		border: 1px solid rgb(255 210 58 / 0.5);
-		background: linear-gradient(180deg, rgb(255 210 58 / 0.16), rgb(255 210 58 / 0.05));
+		border: 1px solid rgb(232 184 74 / 0.5);
+		background: linear-gradient(180deg, rgb(232 184 74 / 0.16), rgb(232 184 74 / 0.05));
 		color: #ffe9a0;
 		font-size: 13px;
 	}
@@ -290,11 +295,11 @@
 	}
 	.tr-chip.have {
 		color: var(--mx-ink);
-		border-color: rgb(157 255 46 / 0.45);
-		background: linear-gradient(180deg, rgb(157 255 46 / 0.16), rgb(157 255 46 / 0.05));
+		border-color: rgb(185 207 98 / 0.45);
+		background: linear-gradient(180deg, rgb(185 207 98 / 0.16), rgb(185 207 98 / 0.05));
 		box-shadow:
 			var(--mx-hi),
-			0 0 12px -4px rgb(157 255 46 / 0.5);
+			0 0 12px -4px rgb(185 207 98 / 0.5);
 	}
 	.tr-chip svg {
 		width: 14px;
@@ -318,22 +323,22 @@
 		gap: 10px;
 		padding: 14px 12px;
 		border-radius: var(--mx-r-lg);
-		border: 1px solid color-mix(in srgb, var(--pc) 28%, transparent);
+		border: 1px solid color-mix(in srgb, var(--pcm) 28%, transparent);
 		background:
-			radial-gradient(120% 180px at 50% 0%, color-mix(in srgb, var(--pc) 18%, transparent), transparent),
+			radial-gradient(120% 180px at 50% 0%, color-mix(in srgb, var(--pcm) 18%, transparent), transparent),
 			var(--mx-well);
 		box-shadow:
-			inset 0 1px 0 color-mix(in srgb, var(--pc) 28%, transparent),
+			inset 0 1px 0 color-mix(in srgb, var(--pcm) 28%, transparent),
 			var(--mx-shadow);
 		transition:
 			border-color 0.2s,
 			box-shadow 0.2s;
 	}
 	.tr-path.main {
-		border-color: color-mix(in srgb, var(--pc) 65%, transparent);
+		border-color: color-mix(in srgb, var(--pcm) 65%, transparent);
 		box-shadow:
-			inset 0 1px 0 color-mix(in srgb, var(--pc) 40%, transparent),
-			0 0 28px -10px color-mix(in srgb, var(--pc) 70%, transparent),
+			inset 0 1px 0 color-mix(in srgb, var(--pcm) 40%, transparent),
+			0 0 28px -10px color-mix(in srgb, var(--pcm) 70%, transparent),
 			var(--mx-shadow);
 	}
 	.tr-ph {
@@ -347,12 +352,12 @@
 		flex: none;
 		width: 44px;
 		height: 44px;
-		border-radius: 13px;
-		color: var(--pc);
+		border-radius: 6px;
+		color: var(--pcm);
 		background:
-			radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--pc) 30%, transparent), transparent 70%),
+			radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--pcm) 30%, transparent), transparent 70%),
 			rgb(0 0 0 / 0.4);
-		border: 1px solid color-mix(in srgb, var(--pc) 40%, transparent);
+		border: 1px solid color-mix(in srgb, var(--pcm) 40%, transparent);
 		box-shadow:
 			inset 0 1px 0 rgb(255 255 255 / 0.08),
 			0 4px 10px -4px rgb(0 0 0 / 0.8);
@@ -360,7 +365,7 @@
 	.tr-icon svg {
 		width: 28px;
 		height: 28px;
-		filter: drop-shadow(0 0 6px color-mix(in srgb, var(--pc) 60%, transparent));
+		filter: drop-shadow(0 0 6px color-mix(in srgb, var(--pcm) 60%, transparent));
 	}
 	.tr-ph > div {
 		flex: 1;
@@ -371,8 +376,8 @@
 		font-size: 17px;
 		font-weight: 900;
 		letter-spacing: 0.02em;
-		color: var(--pc);
-		text-shadow: 0 0 14px color-mix(in srgb, var(--pc) 40%, transparent);
+		color: var(--pcm);
+		text-shadow: 0 0 14px color-mix(in srgb, var(--pcm) 40%, transparent);
 	}
 	.tr-tag {
 		margin: 1px 0 0;
@@ -385,9 +390,9 @@
 		border-radius: 999px;
 		font-size: 12px;
 		font-weight: 800;
-		color: var(--pc);
+		color: var(--pcm);
 		background: rgb(0 0 0 / 0.4);
-		border: 1px solid color-mix(in srgb, var(--pc) 35%, transparent);
+		border: 1px solid color-mix(in srgb, var(--pcm) 35%, transparent);
 	}
 	.tr-trait {
 		margin: 0;
@@ -396,7 +401,7 @@
 		font-size: 11.5px;
 		color: var(--mx-dim);
 		background: rgb(0 0 0 / 0.25);
-		border-left: 3px solid var(--pc);
+		border-left: 3px solid var(--pcm);
 	}
 	.tr-trait b {
 		color: var(--mx-ink);
@@ -417,11 +422,11 @@
 		height: 16px;
 		margin-left: -1px;
 		border-radius: 2px;
-		background: color-mix(in srgb, var(--pc) 25%, transparent);
+		background: color-mix(in srgb, var(--pcm) 25%, transparent);
 	}
 	.tr-tier.lit::before {
-		background: var(--pc);
-		box-shadow: 0 0 8px var(--pc);
+		background: var(--pcm);
+		box-shadow: 0 0 8px var(--pcm);
 	}
 	.tr-tl {
 		position: absolute;
@@ -434,7 +439,7 @@
 		color: var(--mx-faint);
 	}
 	.tr-tier.top .tr-tl {
-		color: color-mix(in srgb, var(--pc) 80%, white);
+		color: color-mix(in srgb, var(--pcm) 80%, white);
 	}
 	.tr-pair {
 		display: grid;
@@ -459,7 +464,7 @@
 		min-height: 44px;
 		padding: 10px 10px 9px;
 		text-align: left;
-		border-radius: 12px;
+		border-radius: 6px;
 		border: 1px solid var(--mx-line);
 		background: var(--mx-card);
 		box-shadow:
@@ -486,14 +491,14 @@
 	}
 	.tr-card[data-state='ok'],
 	.tr-card[data-state='swap'] {
-		border-color: rgb(255 210 58 / 0.7);
+		border-color: rgb(232 184 74 / 0.7);
 		animation: tr-ready 2.2s ease-in-out infinite;
 	}
 	@keyframes tr-ready {
 		50% {
 			box-shadow:
 				var(--mx-hi),
-				0 0 16px -3px rgb(255 210 58 / 0.5),
+				0 0 16px -3px rgb(232 184 74 / 0.5),
 				0 6px 14px -8px rgb(0 0 0 / 0.8);
 		}
 	}
@@ -502,13 +507,13 @@
 		animation: none;
 	}
 	.tr-card[data-state='owned'] {
-		border-color: color-mix(in srgb, var(--pc) 75%, transparent);
+		border-color: color-mix(in srgb, var(--pcm) 75%, transparent);
 		background:
-			radial-gradient(120% 100% at 0% 0%, color-mix(in srgb, var(--pc) 28%, transparent), transparent 70%),
+			radial-gradient(120% 100% at 0% 0%, color-mix(in srgb, var(--pcm) 28%, transparent), transparent 70%),
 			var(--mx-card);
 		box-shadow:
-			inset 0 1px 0 color-mix(in srgb, var(--pc) 40%, transparent),
-			0 0 18px -4px color-mix(in srgb, var(--pc) 60%, transparent),
+			inset 0 1px 0 color-mix(in srgb, var(--pcm) 40%, transparent),
+			0 0 18px -4px color-mix(in srgb, var(--pcm) 60%, transparent),
 			0 6px 14px -8px rgb(0 0 0 / 0.8);
 	}
 	.tr-card[data-state='locked'],
@@ -532,9 +537,9 @@
 	.tr-card.cap {
 		padding: 12px 12px 11px;
 		border-width: 1.5px;
-		border-color: color-mix(in srgb, var(--pc) 45%, transparent);
+		border-color: color-mix(in srgb, var(--pcm) 45%, transparent);
 		background:
-			radial-gradient(140% 120% at 50% 0%, color-mix(in srgb, var(--pc) 16%, transparent), transparent 70%),
+			radial-gradient(140% 120% at 50% 0%, color-mix(in srgb, var(--pcm) 16%, transparent), transparent 70%),
 			var(--mx-card);
 	}
 	.tr-name {
@@ -548,13 +553,13 @@
 	}
 	.cap .tr-name {
 		font-size: 15px;
-		color: color-mix(in srgb, var(--pc) 70%, white);
+		color: color-mix(in srgb, var(--pcm) 70%, white);
 	}
 	.tr-crown {
 		width: 18px;
 		height: 12px;
 		fill: var(--mx-gold);
-		filter: drop-shadow(0 0 4px rgb(255 210 58 / 0.6));
+		filter: drop-shadow(0 0 4px rgb(232 184 74 / 0.6));
 	}
 	.tr-new {
 		padding: 1px 6px;
@@ -565,7 +570,7 @@
 		letter-spacing: 0.08em;
 		color: #1a0f00;
 		background: linear-gradient(180deg, #ffe27a, #f0a81c);
-		box-shadow: 0 0 8px rgb(255 210 58 / 0.4);
+		box-shadow: 0 0 8px rgb(232 184 74 / 0.4);
 	}
 	.tr-what {
 		flex: 1;
@@ -582,7 +587,7 @@
 		color: var(--mx-gold);
 	}
 	.tr-card[data-state='owned'] .tr-cost {
-		color: var(--pc);
+		color: var(--pcm);
 	}
 	.tr-card[data-state='locked'] .tr-cost,
 	.tr-card[data-state='full'] .tr-cost {

@@ -207,7 +207,7 @@
 		content: '';
 		flex: 1;
 		height: 1px;
-		background: linear-gradient(90deg, rgb(79 227 255 / 0.4), transparent);
+		background: linear-gradient(90deg, rgb(127 196 204 / 0.4), transparent);
 	}
 	.lab-presets {
 		display: grid;
@@ -232,9 +232,9 @@
 		gap: 2px;
 		padding: 8px 14px;
 		text-align: left;
-		border-radius: 12px;
-		border: 1px solid rgb(79 227 255 / 0.35);
-		background: linear-gradient(180deg, rgb(79 227 255 / 0.16), rgb(79 227 255 / 0.05));
+		border-radius: 6px;
+		border: 1px solid rgb(127 196 204 / 0.35);
+		background: linear-gradient(180deg, rgb(127 196 204 / 0.16), rgb(127 196 204 / 0.05));
 		box-shadow:
 			inset 0 1px 0 rgb(180 245 255 / 0.18),
 			0 1px 0 rgb(0 0 0 / 0.5),
@@ -260,11 +260,11 @@
 	}
 	.lab-play:hover {
 		transform: translateY(-2px);
-		border-color: rgb(79 227 255 / 0.75);
-		background: linear-gradient(180deg, rgb(79 227 255 / 0.28), rgb(79 227 255 / 0.1));
+		border-color: rgb(127 196 204 / 0.75);
+		background: linear-gradient(180deg, rgb(127 196 204 / 0.28), rgb(127 196 204 / 0.1));
 		box-shadow:
 			inset 0 1px 0 rgb(180 245 255 / 0.25),
-			0 0 18px -4px rgb(79 227 255 / 0.6),
+			0 0 18px -4px rgb(127 196 204 / 0.6),
 			0 10px 18px -10px rgb(0 0 0 / 0.9);
 	}
 	.lab-play:active {
@@ -274,9 +274,9 @@
 		flex: none;
 		min-width: 48px;
 		min-height: 48px;
-		border-radius: 12px;
+		border-radius: 6px;
 		border: 1px solid rgb(255 255 255 / 0.12);
-		background: linear-gradient(180deg, #2b3228, #1b2019);
+		background: linear-gradient(180deg, #45473a, #26271f);
 		box-shadow:
 			inset 0 1px 0 rgb(255 255 255 / 0.1),
 			0 2px 0 #050605;
@@ -299,9 +299,9 @@
 		gap: 12px;
 		margin-top: 4px;
 		padding: 14px;
-		border-radius: 12px;
+		border-radius: 6px;
 		background: rgb(0 8 14 / 0.6);
-		border: 1px solid rgb(79 227 255 / 0.15);
+		border: 1px solid rgb(127 196 204 / 0.15);
 		box-shadow: inset 0 2px 8px rgb(0 0 0 / 0.55);
 	}
 	.lab-opt {
@@ -321,7 +321,7 @@
 		flex-wrap: wrap;
 		gap: 3px;
 		padding: 3px;
-		border-radius: 12px;
+		border-radius: 6px;
 		background: rgb(0 0 0 / 0.45);
 		box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.5);
 		width: fit-content;
@@ -330,7 +330,7 @@
 	.lab-choices button {
 		min-height: 42px;
 		padding: 0 14px;
-		border-radius: 9px;
+		border-radius: 6px;
 		border: 1px solid transparent;
 		background: transparent;
 		color: #bfe4ee;
@@ -343,7 +343,7 @@
 	}
 	.lab-choices button:hover {
 		color: #fff;
-		background: rgb(79 227 255 / 0.1);
+		background: rgb(127 196 204 / 0.1);
 	}
 	.lab-choices button[aria-checked='true'] {
 		border-color: rgb(200 248 255 / 0.7);
@@ -357,7 +357,7 @@
 	}
 	.lab-small {
 		font-size: 12px;
-		color: #ffd23a;
+		color: #e8b84a;
 	}
 	.lab-bar {
 		display: grid;
@@ -374,8 +374,8 @@
 		min-width: 0;
 		min-height: 46px;
 		padding: 0 14px;
-		border-radius: 12px;
-		border: 1px solid rgb(79 227 255 / 0.3);
+		border-radius: 6px;
+		border: 1px solid rgb(127 196 204 / 0.3);
 		background: rgb(0 0 0 / 0.5);
 		box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.55);
 		color: #fff;
@@ -383,10 +383,10 @@
 	}
 	.lab-save input:focus {
 		outline: none;
-		border-color: #4fe3ff;
+		border-color: #7fc4cc;
 		box-shadow:
 			inset 0 2px 4px rgb(0 0 0 / 0.55),
-			0 0 0 3px rgb(79 227 255 / 0.25);
+			0 0 0 3px rgb(127 196 204 / 0.25);
 	}
 	.lab-save input::placeholder {
 		color: rgb(200 236 245 / 0.4);

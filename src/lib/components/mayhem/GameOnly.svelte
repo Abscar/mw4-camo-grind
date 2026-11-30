@@ -827,16 +827,19 @@
 		gap: 14px;
 		min-height: 48px;
 		padding: 10px 18px 10px 14px;
-		border: 1px solid rgb(255 255 255 / 0.12);
-		border-radius: 14px;
-		background: linear-gradient(180deg, rgb(40 14 10 / 0.82), rgb(14 5 4 / 0.82));
+		border: 0;
+		border-radius: 3px;
+		/* the war-film button (STILGUIDE §7, the sample's .b-mix): an olive slab lit from above, a thin hot-yellow edge */
+		background: linear-gradient(180deg, rgb(83 86 63 / 0.92) 0%, rgb(60 62 47 / 0.92) 52%, rgb(42 44 34 / 0.92) 100%);
 		box-shadow:
-			inset 0 1px 0 rgb(255 255 255 / 0.08),
-			0 1px 0 rgb(0 0 0 / 0.6),
+			0 0 0 1.5px rgb(255 196 60 / 0.7),
+			0 0 12px rgb(255 120 24 / 0.28),
+			inset 0 1px 0 rgb(255 255 255 / 0.13),
+			inset 0 -2px 0 rgb(0 0 0 / 0.25),
 			0 14px 28px -14px rgb(0 0 0 / 0.9);
 		backdrop-filter: blur(6px);
-		color: rgb(255 236 222 / 0.88);
-		font: 700 clamp(15px, 1vw, 19px) / 1 Bahnschrift, 'Segoe UI', sans-serif;
+		color: #ece4d0;
+		font: 700 clamp(15px, 1vw, 19px) / 1 Bahnschrift, 'DIN Alternate', 'Roboto Condensed', 'Segoe UI', sans-serif;
 		letter-spacing: 0.14em;
 		text-transform: uppercase;
 		cursor: pointer;
@@ -849,17 +852,21 @@
 	.ts-btn:hover,
 	.ts-btn:focus-visible {
 		transform: translateX(6px);
-		border-color: rgb(255 90 50 / 0.6);
-		color: #fff;
+		filter: brightness(1.14);
+		color: #fff6e6;
 		box-shadow:
-			inset 0 1px 0 rgb(255 255 255 / 0.12),
-			0 0 0 1px rgb(255 60 30 / 0.25),
-			0 0 22px -4px rgb(255 50 20 / 0.6),
+			0 0 0 1.5px rgb(255 206 90 / 1),
+			0 0 20px rgb(255 120 24 / 0.55),
+			inset 0 1px 0 rgb(255 255 255 / 0.15),
 			0 14px 28px -14px rgb(0 0 0 / 0.9);
 		outline: none;
 	}
+	.ts-btn:focus-visible {
+		outline: 2px solid #ffe2a0;
+		outline-offset: 4px;
+	}
 	.ts-btn:active {
-		transform: translateX(6px) scale(0.97);
+		transform: translate(6px, 2px);
 	}
 	.ts-ico svg,
 	.ts-play-ico svg {
@@ -877,41 +884,39 @@
 	.ts-key {
 		margin-left: 8px;
 		padding: 4px 7px;
-		border-radius: 6px;
-		border: 1px solid rgb(255 255 255 / 0.14);
+		border-radius: 2px;
+		border: 1px solid rgb(236 228 208 / 0.16);
 		background: rgb(0 0 0 / 0.35);
 		box-shadow: inset 0 -2px 0 rgb(0 0 0 / 0.4);
-		font: 600 10px/1 ui-monospace, 'Cascadia Mono', Consolas, monospace;
-		letter-spacing: 0.08em;
-		color: rgb(255 220 200 / 0.55);
+		font: 600 10px/1 Bahnschrift, ui-monospace, Consolas, monospace;
+		letter-spacing: 0.12em;
+		color: rgb(236 228 208 / 0.6);
 	}
 
 	/* PLAY: the big hot button */
 	.ts-play {
 		min-height: clamp(66px, 4.4vw, 86px);
 		padding: 12px clamp(26px, 1.8vw, 36px) 12px 14px;
-		border-color: rgb(255 210 140 / 0.55);
-		border-radius: 18px;
-		background:
-			linear-gradient(180deg, rgb(255 255 255 / 0.22), transparent 46%),
-			linear-gradient(180deg, #ff6a1f 0%, #e3260f 55%, #8f0d06 100%);
+		border-radius: 4px;
+		/* PLAY = the amber button, the main action */
+		background: linear-gradient(180deg, #eab060 0%, #e2a24c 40%, #a85f1e 100%);
 		box-shadow:
-			inset 0 1px 0 rgb(255 255 255 / 0.45),
-			inset 0 -3px 0 rgb(80 4 2 / 0.6),
-			0 2px 0 rgb(0 0 0 / 0.6),
-			0 0 34px -6px rgb(255 60 20 / 0.75),
+			0 0 0 1.5px rgb(255 206 90 / 0.9),
+			0 0 22px rgb(255 120 24 / 0.5),
+			inset 0 1px 0 rgb(255 240 200 / 0.5),
+			inset 0 -3px 0 rgb(90 40 8 / 0.4),
 			0 22px 40px -18px rgb(0 0 0 / 0.95);
-		color: #fff;
+		color: #241405;
 		font-size: clamp(26px, 1.75vw, 34px);
-		letter-spacing: 0.22em;
-		text-shadow: 0 2px 0 rgb(90 6 2 / 0.7);
+		letter-spacing: 0.24em;
+		text-shadow: 0 1px 0 rgb(255 230 180 / 0.35);
 	}
 	.ts-play::after {
 		content: '';
 		position: absolute;
 		inset: -4px;
-		border-radius: 22px;
-		border: 2px solid rgb(255 110 50 / 0.6);
+		border-radius: 7px;
+		border: 2px solid rgb(255 196 60 / 0.55);
 		opacity: 0;
 		animation: ts-ring 2.4s 2.4s ease-out infinite;
 		pointer-events: none;
@@ -928,14 +933,12 @@
 	}
 	.ts-play:hover,
 	.ts-play:focus-visible {
-		border-color: #ffe2b0;
-		color: #fff;
+		color: #1a0e03;
 		box-shadow:
-			inset 0 1px 0 rgb(255 255 255 / 0.55),
-			inset 0 -3px 0 rgb(80 4 2 / 0.6),
-			0 2px 0 rgb(0 0 0 / 0.6),
-			0 0 0 3px rgb(255 200 120 / 0.35),
-			0 0 48px -4px rgb(255 80 20 / 0.95),
+			0 0 0 1.5px rgb(255 226 140 / 1),
+			0 0 36px rgb(255 120 24 / 0.75),
+			inset 0 1px 0 rgb(255 240 200 / 0.55),
+			inset 0 -3px 0 rgb(90 40 8 / 0.4),
 			0 22px 40px -18px rgb(0 0 0 / 0.95);
 	}
 	.ts-play-ico {
@@ -943,12 +946,13 @@
 		place-items: center;
 		width: clamp(42px, 2.8vw, 54px);
 		height: clamp(42px, 2.8vw, 54px);
-		border-radius: 50%;
-		background: radial-gradient(circle at 40% 30%, #fff, #ffe0b8 60%, #f0a868);
+		border-radius: 3px;
+		background: linear-gradient(180deg, #3c3e2f, #1e1f19);
 		box-shadow:
-			inset 0 -2px 3px rgb(150 50 10 / 0.5),
-			0 2px 6px rgb(90 10 0 / 0.6);
-		color: #b4180a;
+			inset 0 1px 0 rgb(255 255 255 / 0.14),
+			0 0 0 1px rgb(90 40 8 / 0.5),
+			0 2px 6px rgb(60 20 0 / 0.5);
+		color: #ffb43a;
 	}
 	.ts-play-ico svg {
 		width: 22px;
@@ -957,9 +961,9 @@
 		fill: currentColor;
 	}
 	.ts-play .ts-key {
-		color: rgb(255 240 225 / 0.85);
-		border-color: rgb(255 255 255 / 0.3);
-		background: rgb(80 6 2 / 0.4);
+		color: rgb(36 20 5 / 0.75);
+		border-color: rgb(36 20 5 / 0.3);
+		background: rgb(255 230 180 / 0.25);
 		text-shadow: none;
 	}
 

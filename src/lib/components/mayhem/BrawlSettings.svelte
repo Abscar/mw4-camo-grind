@@ -88,7 +88,7 @@
 <style>
 	/* the same rail + pill and toggle rows as the rest of the menus (madness-ui.css) */
 	.bs {
-		--mx-tog: var(--bs-on, #ff3a7a);
+		--mx-tog: var(--bs-on, #c84a5e);
 		display: grid;
 		gap: 12px;
 		width: 100%;
@@ -116,7 +116,7 @@
 		flex-wrap: wrap;
 		gap: 3px;
 		padding: 3px;
-		border-radius: 12px;
+		border-radius: 6px;
 		background: linear-gradient(180deg, rgb(0 0 0 / 0.42), rgb(0 0 0 / 0.26));
 		box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.5);
 	}
@@ -125,7 +125,7 @@
 		min-width: 56px;
 		min-height: 42px;
 		padding: 0 10px;
-		border-radius: 9px;
+		border-radius: 6px;
 		background: transparent;
 		border: 1px solid transparent;
 		color: rgb(238 247 230 / 0.66);
@@ -141,7 +141,7 @@
 	}
 	/* the accent comes from where it sits (the game's settings are orange, the brawl's pink) */
 	.bs-seg button.on {
-		--c: var(--bs-on, #ff3a7a);
+		--c: var(--bs-on, #c84a5e);
 		border-color: color-mix(in srgb, var(--c) 60%, white);
 		background: linear-gradient(180deg, color-mix(in srgb, var(--c) 60%, white), var(--c) 60%, color-mix(in srgb, var(--c) 82%, black));
 		box-shadow:
@@ -151,7 +151,7 @@
 		color: var(--bs-on-ink, #fff);
 	}
 	.bs-seg button.on[data-d='easy'] {
-		--c: #3fb86a;
+		--c: #7a9a48;
 		color: #fff;
 		text-shadow: 0 1px 0 rgb(0 0 0 / 0.4);
 	}
@@ -187,7 +187,7 @@
 		flex: none;
 		min-height: 44px;
 		padding: 0 12px;
-		border-radius: 10px;
+		border-radius: 6px;
 		border: 1px solid rgb(255 255 255 / 0.14);
 		background: linear-gradient(180deg, rgb(255 255 255 / 0.1), rgb(255 255 255 / 0.03));
 		box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12), 0 2px 5px rgb(0 0 0 / 0.4);
@@ -204,7 +204,7 @@
 		grid-template-columns: repeat(4, minmax(0, 1fr));
 		gap: 8px;
 		padding: 8px;
-		border-radius: 14px;
+		border-radius: 6px;
 		background: linear-gradient(180deg, rgb(0 0 0 / 0.42), rgb(0 0 0 / 0.26));
 		box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.5);
 	}
@@ -232,7 +232,7 @@
 		max-width: 76px;
 		min-height: 46px;
 		padding: 0 6px;
-		border-radius: 11px;
+		border-radius: 6px;
 		border: 1px solid rgb(255 255 255 / 0.2);
 		border-bottom-color: rgb(0 0 0 / 0.5);
 		background: linear-gradient(180deg, #4a4f58, #2c3038 55%, #23262d);
@@ -269,7 +269,7 @@
 		color: rgb(255 255 255 / 0.35);
 	}
 	.bs-key.on .cap {
-		--c: var(--bs-on, #ff3a7a);
+		--c: var(--bs-on, #c84a5e);
 		background: linear-gradient(180deg, color-mix(in srgb, var(--c) 55%, white), var(--c) 60%, color-mix(in srgb, var(--c) 80%, black));
 		color: var(--bs-on-ink, #fff);
 		font-size: 12px;
@@ -292,7 +292,7 @@
 		outline: none;
 	}
 	.bs-key:focus-visible .cap {
-		outline: 2px solid var(--bs-on, #ff3a7a);
+		outline: 2px solid var(--bs-on, #c84a5e);
 		outline-offset: 2px;
 	}
 </style>

@@ -140,8 +140,9 @@
 		text-align: center;
 		color: #fff;
 		background:
-			radial-gradient(55% 45% at 50% 42%, rgb(40 120 70 / 0.45), transparent 70%),
-			radial-gradient(120% 90% at 50% 40%, #0f2a1b, #050c08 75%);
+			radial-gradient(55% 45% at 40% 40%, rgb(255 190 120 / 0.14), transparent 70%),
+			radial-gradient(55% 45% at 50% 42%, rgb(70 88 52 / 0.5), transparent 70%),
+			radial-gradient(120% 90% at 50% 40%, #222818, #0a0b08 75%);
 		backdrop-filter: blur(4px);
 	}
 	/* felt grain */
@@ -158,13 +159,15 @@
 	}
 	.mg-title {
 		margin-top: auto;
+		font-family: var(--mx-font);
 		font-size: clamp(22px, 3.4vw, 34px);
-		font-weight: 900;
-		letter-spacing: 0.04em;
-		color: #ffd23a;
+		font-weight: 700;
+		letter-spacing: 0.1em;
+		text-transform: uppercase;
+		color: #e8b84a;
 		text-shadow:
 			0 3px 0 rgb(0 0 0 / 0.55),
-			0 0 22px rgb(255 210 58 / 0.45);
+			0 0 22px rgb(232 184 74 / 0.45);
 	}
 	.mg-help {
 		max-width: 34rem;
@@ -183,8 +186,8 @@
 		flex-direction: column;
 		min-width: 96px;
 		padding: 6px 12px 7px;
-		border-radius: 12px;
-		border: 1px solid rgb(255 210 58 / 0.18);
+		border-radius: 6px;
+		border: 1px solid rgb(232 184 74 / 0.18);
 		background: linear-gradient(180deg, rgb(0 0 0 / 0.5), rgb(0 0 0 / 0.3));
 		box-shadow:
 			inset 0 2px 4px rgb(0 0 0 / 0.45),
@@ -199,7 +202,7 @@
 	}
 	.mg-amounts b {
 		font-size: 16px;
-		color: #ffd23a;
+		color: #e8b84a;
 	}
 	.mg-table {
 		display: flex;
@@ -216,14 +219,14 @@
 		place-items: center;
 		width: 78px;
 		height: 110px;
-		border-radius: 10px;
-		border: 2px solid #9dff2e;
+		border-radius: 6px;
+		border: 2px solid #e2a24c;
 		background:
 			radial-gradient(circle at 50% 50%, rgb(255 255 255 / 0.08), transparent 60%),
 			repeating-linear-gradient(45deg, #2a0d0b 0 7px, #3b1210 7px 14px);
 		box-shadow:
 			inset 0 0 0 3px rgb(0 0 0 / 0.35),
-			0 0 22px rgb(157 255 46 / 0.35),
+			0 0 22px rgb(255 150 40 / 0.35),
 			0 10px 18px rgb(0 0 0 / 0.65);
 		animation: mg-pulse 1.2s ease-in-out infinite alternate;
 		transition: transform 0.3s ease;
@@ -246,7 +249,7 @@
 	.mg-back {
 		width: 46px;
 		height: 46px;
-		filter: drop-shadow(0 0 6px rgb(157 255 46 / 0.5));
+		filter: drop-shadow(0 0 6px rgb(255 150 40 / 0.5));
 	}
 	.mg-rank {
 		position: absolute;
@@ -311,8 +314,8 @@
 		font-weight: 800;
 	}
 	.mg[data-outcome='right'] .mg-result {
-		color: #9dff2e;
-		text-shadow: 0 0 12px rgb(157 255 46 / 0.5);
+		color: #b9cf62;
+		text-shadow: 0 0 12px rgb(185 207 98 / 0.5);
 	}
 	.mg[data-outcome='wrong'] .mg-result {
 		color: #ff4a3d;
@@ -347,7 +350,7 @@
 	.mg-colour {
 		min-width: 124px;
 		min-height: 48px;
-		border-radius: 13px;
+		border-radius: 6px;
 		font-size: 16px;
 		font-weight: 900;
 		color: #fff;
@@ -360,7 +363,7 @@
 		opacity: 0.8;
 	}
 	.mg-colour.red {
-		background: linear-gradient(180deg, #ff5a4a, #d82a20 50%, #8e110b);
+		background: linear-gradient(180deg, #e0503a, #b82a1a 50%, #6e130a);
 		box-shadow:
 			inset 0 1px 0 rgb(255 255 255 / 0.35),
 			0 3px 0 #4a0805,
@@ -380,7 +383,7 @@
 		gap: 3px;
 		min-width: 58px;
 		min-height: 48px;
-		border-radius: 13px;
+		border-radius: 6px;
 		border: 1px solid rgb(0 0 0 / 0.3);
 		background: linear-gradient(180deg, #ffffff, #ece6d7);
 		box-shadow:
@@ -403,16 +406,21 @@
 		min-height: 48px;
 		margin-bottom: auto;
 		padding: 0 24px;
-		border-radius: 13px;
-		border: 1px solid #d4ff9a;
-		background: linear-gradient(180deg, #d2ff8a, #9dff2e 55%, #7ad81a);
+		border-radius: 3px;
+		border: 0;
+		background: linear-gradient(180deg, #eab060 0%, #e2a24c 40%, #a85f1e 100%);
 		box-shadow:
-			inset 0 1px 0 rgb(255 255 255 / 0.55),
-			0 3px 0 #3f6e0a,
-			0 8px 22px -6px rgb(157 255 46 / 0.6);
-		color: #102003;
+			0 0 0 1.5px rgb(255 206 90 / 0.85),
+			0 0 14px rgb(255 120 24 / 0.42),
+			inset 0 1px 0 rgb(255 240 200 / 0.5),
+			inset 0 -2px 0 rgb(90 40 8 / 0.35),
+			0 6px 14px -4px rgb(0 0 0 / 0.65);
+		color: #241405;
+		font-family: var(--mx-font);
 		font-size: 15px;
-		font-weight: 900;
+		font-weight: 700;
+		letter-spacing: 0.12em;
+		text-transform: uppercase;
 	}
 	.mg-take:disabled {
 		opacity: 0.45;
@@ -428,7 +436,7 @@
 		to {
 			box-shadow:
 				inset 0 0 0 3px rgb(0 0 0 / 0.35),
-				0 0 24px rgb(157 255 46 / 0.5),
+				0 0 24px rgb(255 150 40 / 0.5),
 				0 10px 18px rgb(0 0 0 / 0.65);
 		}
 	}

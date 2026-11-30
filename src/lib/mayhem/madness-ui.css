@@ -7,32 +7,39 @@
  */
 
 .mh {
-	/* radii */
-	--mx-r-lg: 18px;
-	--mx-r: 14px;
-	--mx-r-sm: 10px;
-	/* surfaces: a card is lighter at the top, like light from the ceiling */
-	--mx-panel: linear-gradient(180deg, #161b14 0%, #0e120d 100%);
-	--mx-card: linear-gradient(180deg, rgb(255 255 255 / 0.065), rgb(255 255 255 / 0.018));
-	--mx-card-hover: linear-gradient(180deg, rgb(255 255 255 / 0.1), rgb(255 255 255 / 0.03));
-	--mx-well: linear-gradient(180deg, rgb(0 0 0 / 0.38), rgb(0 0 0 / 0.22));
-	--mx-line: rgb(255 255 255 / 0.09);
-	--mx-line-hi: rgb(255 255 255 / 0.2);
+	/* 2026-11-30 "Krigsfilm + Abscar" (ritningar/art-style/STILGUIDE.md §7): war-grey/brown panels lit from above,
+	   small radii like stamped metal, a thin hot-yellow edge on the important ones, Bahnschrift everywhere */
+	--mx-font: Bahnschrift, 'DIN Alternate', 'Roboto Condensed', 'Segoe UI', sans-serif;
+	/* radii: soft, not bubbly */
+	--mx-r-lg: 8px;
+	--mx-r: 6px;
+	--mx-r-sm: 4px;
+	/* surfaces: dusk light from the top, warm grey-brown fading to near black */
+	--mx-panel: linear-gradient(180deg, #2b2a22 0%, #1c1c17 46%, #121310 100%);
+	--mx-card: linear-gradient(180deg, rgb(255 232 196 / 0.075), rgb(255 232 196 / 0.02));
+	--mx-card-hover: linear-gradient(180deg, rgb(255 232 196 / 0.11), rgb(255 232 196 / 0.035));
+	--mx-well: linear-gradient(180deg, rgb(4 5 4 / 0.5), rgb(4 5 4 / 0.28));
+	--mx-line: rgb(236 228 208 / 0.1);
+	--mx-line-hi: rgb(236 228 208 / 0.24);
+	/* the hot edge (buttons, important panels): thin yellow line + faint orange glow */
+	--mx-hot: rgb(255 196 60 / 0.75);
+	--mx-hot-glow: 0 0 0 1px rgb(255 196 60 / 0.6), 0 0 16px -2px rgb(255 120 24 / 0.35);
 	/* light on the top edge + a soft drop below */
-	--mx-hi: inset 0 1px 0 rgb(255 255 255 / 0.07);
-	--mx-shadow: 0 1px 0 rgb(0 0 0 / 0.55), 0 12px 26px -12px rgb(0 0 0 / 0.75);
-	--mx-shadow-lg: 0 2px 0 rgb(0 0 0 / 0.5), 0 30px 60px -20px rgb(0 0 0 / 0.85);
-	/* text */
-	--mx-ink: #eef7e6;
-	--mx-dim: rgb(238 247 230 / 0.66);
-	--mx-faint: rgb(238 247 230 / 0.42);
-	/* the accent: lime by default, each station panel sets its own */
-	--mx-acc: #9dff2e;
-	--mx-acc-ink: #0f1a04;
-	--mx-gold: #ffd23a;
-	--mx-orange: #ff6a1a;
-	--mx-red: #ff4a3d;
-	--mx-cyan: #4fe3ff;
+	--mx-hi: inset 0 1px 0 rgb(255 236 204 / 0.1);
+	--mx-shadow: 0 1px 0 rgb(0 0 0 / 0.55), 0 12px 26px -12px rgb(0 0 0 / 0.8);
+	--mx-shadow-lg: 0 2px 0 rgb(0 0 0 / 0.5), 0 30px 60px -20px rgb(0 0 0 / 0.9);
+	/* text: the film's warm off-white */
+	--mx-ink: #ece4d0;
+	--mx-dim: rgb(236 228 208 / 0.68);
+	--mx-faint: rgb(236 228 208 / 0.44);
+	/* the accent: the amber of the second button by default, each station panel sets its own (muted) */
+	--mx-acc: #e2a24c;
+	--mx-acc-ink: #241405;
+	--mx-gold: #e8b84a;
+	--mx-orange: #e8893a;
+	--mx-red: #e8483a;
+	--mx-cyan: #6fc4cf;
+	font-family: var(--mx-font);
 }
 
 /* ---------- form controls: a toggle switch instead of the grey tick box, a real slider ---------- */
@@ -153,7 +160,7 @@
 /* thin, dark scrollbars inside the panels (no grey Windows bar) */
 .mh * {
 	scrollbar-width: thin;
-	scrollbar-color: rgb(255 255 255 / 0.18) transparent;
+	scrollbar-color: rgb(236 228 208 / 0.2) transparent;
 }
 .mh ::-webkit-scrollbar {
 	width: 10px;
@@ -162,7 +169,7 @@
 .mh ::-webkit-scrollbar-thumb {
 	border-radius: 999px;
 	border: 3px solid transparent;
-	background: rgb(255 255 255 / 0.18) padding-box;
+	background: rgb(236 228 208 / 0.2) padding-box;
 }
 .mh ::-webkit-scrollbar-track {
 	background: transparent;
@@ -176,7 +183,8 @@
 }
 
 /* ---------- buttons (every menu shares these) ---------- */
-/* buttons: a raised slab, light on the top edge, a dark lip underneath; hover lifts it, a click presses it in */
+/* war-film buttons (the style sample's .b-mix): an olive slab lit from above, 3 px corners, a thin hot-yellow edge
+   with a faint orange glow, Bahnschrift caps with air between the letters. Hover = brighter + more glow, press = 2 px down */
 .mh .mh-btn {
 	position: relative;
 	display: inline-flex;
@@ -185,73 +193,89 @@
 	gap: 7px;
 	min-height: 44px;
 	padding: 0 18px;
-	border-radius: 12px;
-	border: 1px solid rgb(255 255 255 / 0.13);
-	background: linear-gradient(180deg, #2b3228 0%, #1b2019 100%);
-	color: #f3f8ee;
-	font-weight: 800;
-	letter-spacing: 0.01em;
+	border-radius: 3px;
+	border: 0;
+	background: linear-gradient(180deg, #53563f 0%, #3c3e2f 52%, #2a2c22 100%);
+	color: #ece4d0;
+	font-family: var(--mx-font);
+	font-weight: 700;
+	font-size: 13px;
+	letter-spacing: 0.1em;
+	line-height: 1.15;
+	text-transform: uppercase;
+	text-shadow: 0 1px 0 rgb(0 0 0 / 0.55);
 	cursor: pointer;
 	box-shadow:
-		inset 0 1px 0 rgb(255 255 255 / 0.1),
-		0 2px 0 #050605,
-		0 6px 14px -6px rgb(0 0 0 / 0.8);
+		0 0 0 1.5px var(--mx-hot),
+		0 0 12px rgb(255 120 24 / 0.3),
+		inset 0 1px 0 rgb(255 255 255 / 0.13),
+		inset 0 -2px 0 rgb(0 0 0 / 0.25),
+		0 6px 14px -4px rgb(0 0 0 / 0.65);
 	transition:
-		transform 0.12s,
-		box-shadow 0.12s,
-		background 0.15s,
-		border-color 0.15s;
+		transform 0.1s,
+		box-shadow 0.15s,
+		filter 0.15s;
 }
 .mh .mh-btn:hover {
-	transform: translateY(-1px);
-	border-color: rgb(255 255 255 / 0.24);
-	background: linear-gradient(180deg, #343c31 0%, #20261e 100%);
+	filter: brightness(1.14);
 	box-shadow:
-		inset 0 1px 0 rgb(255 255 255 / 0.13),
-		0 3px 0 #050605,
-		0 10px 18px -8px rgb(0 0 0 / 0.85);
+		0 0 0 1.5px rgb(255 196 60 / 0.95),
+		0 0 18px rgb(255 120 24 / 0.55),
+		inset 0 1px 0 rgb(255 255 255 / 0.15),
+		inset 0 -2px 0 rgb(0 0 0 / 0.25),
+		0 6px 14px -4px rgb(0 0 0 / 0.65);
 }
 .mh .mh-btn:active {
-	transform: translateY(1px);
+	transform: translateY(2px);
+	filter: brightness(0.96);
 	box-shadow:
-		inset 0 2px 4px rgb(0 0 0 / 0.45),
-		0 0 0 #050605;
+		0 0 0 1.5px rgb(255 196 60 / 0.85),
+		0 0 10px rgb(255 120 24 / 0.35),
+		inset 0 2px 4px rgb(0 0 0 / 0.35),
+		0 2px 6px -2px rgb(0 0 0 / 0.6);
+}
+.mh .mh-btn:focus-visible {
+	outline: 2px solid #ffe2a0;
+	outline-offset: 3px;
 }
 .mh .mh-btn:disabled {
 	opacity: 0.5;
 	transform: none;
+	filter: saturate(0.5);
 	cursor: default;
 }
-/* the main action: the room's colour, glowing */
+/* the main action: the amber second button of the sample (warm, dark ink) */
 .mh .mh-btn.primary {
-	border-color: color-mix(in srgb, var(--mx-acc) 60%, white);
-	background: linear-gradient(180deg, color-mix(in srgb, var(--mx-acc) 70%, white) 0%, var(--mx-acc) 55%, color-mix(in srgb, var(--mx-acc) 82%, black) 100%);
-	color: var(--mx-acc-ink);
-	text-shadow: 0 1px 0 rgb(255 255 255 / 0.3);
+	background: linear-gradient(180deg, #eab060 0%, #e2a24c 40%, #a85f1e 100%);
+	color: #241405;
+	text-shadow: 0 1px 0 rgb(255 230 180 / 0.35);
 	box-shadow:
-		inset 0 1px 0 rgb(255 255 255 / 0.55),
-		0 3px 0 color-mix(in srgb, var(--mx-acc) 40%, black),
-		0 8px 22px -6px color-mix(in srgb, var(--mx-acc) 60%, transparent);
+		0 0 0 1.5px rgb(255 206 90 / 0.85),
+		0 0 14px rgb(255 120 24 / 0.42),
+		inset 0 1px 0 rgb(255 240 200 / 0.5),
+		inset 0 -2px 0 rgb(90 40 8 / 0.35),
+		0 6px 14px -4px rgb(0 0 0 / 0.65);
 }
 .mh .mh-btn.primary:hover {
-	background: linear-gradient(180deg, color-mix(in srgb, var(--mx-acc) 55%, white) 0%, color-mix(in srgb, var(--mx-acc) 92%, white) 55%, var(--mx-acc) 100%);
 	box-shadow:
-		inset 0 1px 0 rgb(255 255 255 / 0.6),
-		0 4px 0 color-mix(in srgb, var(--mx-acc) 40%, black),
-		0 12px 28px -6px color-mix(in srgb, var(--mx-acc) 70%, transparent);
+		0 0 0 1.5px rgb(255 214 110 / 1),
+		0 0 22px rgb(255 120 24 / 0.62),
+		inset 0 1px 0 rgb(255 240 200 / 0.55),
+		inset 0 -2px 0 rgb(90 40 8 / 0.35),
+		0 6px 14px -4px rgb(0 0 0 / 0.65);
 }
 .mh .mh-btn.primary:active {
 	box-shadow:
-		inset 0 2px 5px rgb(0 0 0 / 0.3),
-		0 0 0 transparent;
+		0 0 0 1.5px rgb(255 206 90 / 0.9),
+		0 0 12px rgb(255 120 24 / 0.4),
+		inset 0 2px 5px rgb(90 40 8 / 0.45),
+		0 2px 6px -2px rgb(0 0 0 / 0.6);
 }
 .mh .mh-btn.big {
 	min-height: 54px;
 	padding: 0 34px;
-	border-radius: 14px;
-	font-size: 19px;
-	letter-spacing: 0.12em;
-	text-transform: uppercase;
+	font-size: 18px;
+	letter-spacing: 0.2em;
 }
 @media (prefers-reduced-motion: reduce) {
 	.mh .mh-btn,
@@ -264,11 +288,11 @@
 .mh .mh-btn.sm {
 	min-height: 44px;
 	padding: 0 14px;
-	border-radius: 11px;
-	font-size: 12px;
+	font-size: 11.5px;
+	letter-spacing: 0.1em;
 }
 
-/* ---------- the holo cards (sim room, cave) ---------- */
+/* ---------- the map-table cards (sim room, cave): a dark teal briefing table with a faint grid ---------- */
 .mh .mh-sim-card {
 	display: grid;
 	gap: 8px;
@@ -276,32 +300,32 @@
 	margin: 12px 0;
 	padding: 18px 20px;
 	border-radius: var(--mx-r);
-	border: 1px solid rgb(79 227 255 / 0.35);
+	border: 1px solid rgb(111 196 207 / 0.28);
 	background:
-		radial-gradient(80% 120% at 0% 0%, rgb(79 227 255 / 0.14), transparent 60%),
-		repeating-linear-gradient(0deg, rgb(79 227 255 / 0.05) 0 1px, transparent 1px 24px),
-		repeating-linear-gradient(90deg, rgb(79 227 255 / 0.05) 0 1px, transparent 1px 24px),
-		linear-gradient(180deg, #08182a, #040c16);
+		radial-gradient(80% 120% at 0% 0%, rgb(255 190 120 / 0.1), transparent 60%),
+		repeating-linear-gradient(0deg, rgb(140 210 215 / 0.05) 0 1px, transparent 1px 24px),
+		repeating-linear-gradient(90deg, rgb(140 210 215 / 0.05) 0 1px, transparent 1px 24px),
+		linear-gradient(180deg, #1a2a2c, #0d1617);
 	box-shadow:
-		inset 0 1px 0 rgb(160 240 255 / 0.12),
+		inset 0 1px 0 rgb(200 240 240 / 0.1),
 		0 0 0 1px rgb(0 0 0 / 0.5),
-		0 14px 30px -14px rgb(0 0 0 / 0.9),
-		0 0 26px -8px rgb(79 227 255 / 0.3);
+		0 14px 30px -14px rgb(0 0 0 / 0.9);
 }
 .mh .mh-sim-t {
 	margin: 0;
 	font-size: 20px;
-	color: #9ef0ff;
-	text-shadow: 0 0 10px rgba(60, 220, 255, 0.6);
+	letter-spacing: 0.04em;
+	color: #bfe6e6;
+	text-shadow: 0 0 10px rgb(90 190 200 / 0.35);
 }
 .mh .mh-sim-x {
 	margin: 0;
 	font-size: 14px;
 	line-height: 1.45;
-	color: #cfe9f2;
+	color: #d4ddd6;
 }
 .mh .mh-sim-best {
 	margin: 0;
 	font-size: 13px;
-	color: #e6ff4a;
+	color: #e8c27a;
 }

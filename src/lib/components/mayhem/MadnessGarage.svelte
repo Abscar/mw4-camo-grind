@@ -323,7 +323,7 @@
 		font-size: 13px;
 	}
 	.gx-cash {
-		color: #8cff6a;
+		color: #b9cf62;
 	}
 	.gx-dim {
 		color: var(--mx-dim);
@@ -530,7 +530,7 @@
 		margin-top: 0;
 	}
 	.gx-price {
-		color: #ffcf3a;
+		color: #e8b84a;
 		letter-spacing: 0;
 	}
 	.gx-chips {
@@ -567,7 +567,7 @@
 	}
 	.gx-chip small {
 		font-size: 11px;
-		color: #ffcf3a;
+		color: #e8b84a;
 		font-weight: 800;
 	}
 	.gx-chip[aria-pressed='true'] {
@@ -589,7 +589,7 @@
 		place-items: center;
 		width: 44px;
 		height: 44px;
-		border-radius: 12px;
+		border-radius: 6px;
 		border: 2px solid rgb(255 255 255 / 0.14);
 		background:
 			radial-gradient(70% 60% at 35% 25%, rgb(255 255 255 / 0.45), transparent 60%),

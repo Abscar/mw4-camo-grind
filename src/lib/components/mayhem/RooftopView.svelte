@@ -235,7 +235,7 @@
 {/if}
 
 <style>
-	/* the "use" prompt: the Madness menu skin, moonlight blue for this one */
+	/* the "use" prompt: the HQ's war-film caption (dark, thin hot-yellow edge, an amber key) */
 	.rf-use {
 		position: absolute;
 		transform: translate(-50%, -100%);
@@ -244,16 +244,19 @@
 		display: flex;
 		align-items: center;
 		gap: 8px;
-		border-radius: 999px;
-		border: 1px solid rgb(170 185 255 / 0.75);
-		background: linear-gradient(180deg, rgb(30 36 74 / 0.95), rgb(10 12 30 / 0.95));
+		border-radius: 4px;
+		border: 0;
+		background: linear-gradient(180deg, rgb(52 51 41 / 0.95), rgb(22 22 17 / 0.95));
 		backdrop-filter: blur(4px);
 		box-shadow:
-			inset 0 1px 0 rgb(220 228 255 / 0.22),
-			0 8px 18px -6px rgb(0 0 0 / 0.8),
-			0 0 18px -4px rgb(150 170 255 / 0.55);
-		color: #e8ecff;
-		font-weight: 800;
+			0 0 0 1px rgb(255 196 60 / 0.75),
+			0 0 16px -2px rgb(255 120 24 / 0.45),
+			inset 0 1px 0 rgb(255 236 204 / 0.12),
+			0 8px 18px -6px rgb(0 0 0 / 0.8);
+		color: #ece4d0;
+		font-family: var(--mx-font, Bahnschrift, sans-serif);
+		letter-spacing: 0.06em;
+		font-weight: 700;
 		font-size: 14px;
 		white-space: nowrap;
 		cursor: pointer;
@@ -272,13 +275,13 @@
 		height: 10px;
 		margin-left: -5px;
 		transform: rotate(45deg);
-		background: rgb(10 12 30 / 0.95);
-		border-right: 1px solid rgb(170 185 255 / 0.75);
-		border-bottom: 1px solid rgb(170 185 255 / 0.75);
+		background: rgb(22 22 17 / 0.95);
+		border-right: 1px solid rgb(255 196 60 / 0.75);
+		border-bottom: 1px solid rgb(255 196 60 / 0.75);
 	}
 	.rf-use:hover,
 	.rf-use:focus-visible {
-		background: linear-gradient(180deg, rgb(46 56 110 / 0.96), rgb(16 20 46 / 0.96));
+		background: linear-gradient(180deg, rgb(70 68 54 / 0.97), rgb(30 30 23 / 0.97));
 	}
 	.rf-use kbd {
 		display: inline-grid;
@@ -286,13 +289,14 @@
 		min-width: 28px;
 		height: 28px;
 		padding: 0 6px;
-		border-radius: 8px;
-		border: 1px solid #e6ebff;
-		background: linear-gradient(180deg, #f2f4ff, #c3ccff 60%, #8f9ce8);
+		border-radius: 3px;
+		border: 0;
+		background: linear-gradient(180deg, #eab060, #e2a24c 45%, #a85f1e);
 		box-shadow:
-			inset 0 1px 0 rgb(255 255 255 / 0.6),
-			0 2px 0 #3a4382;
-		color: #0e1230;
+			inset 0 1px 0 rgb(255 240 200 / 0.5),
+			0 0 0 1px rgb(255 206 90 / 0.8),
+			0 2px 0 #4a2208;
+		color: #241405;
 		font: 900 13px Bahnschrift, system-ui, sans-serif;
 	}
 	@keyframes rf-bob {
@@ -388,18 +392,21 @@
 		margin: 0;
 		display: grid;
 		justify-items: center;
+		font-family: var(--mx-font, Bahnschrift, sans-serif);
 		font-size: clamp(20px, 4vw, 38px);
+		font-weight: 700;
 		letter-spacing: 0.1em;
-		color: #f0f2ff;
+		text-transform: uppercase;
+		color: #ece4d0;
 		text-shadow:
 			0 2px 0 #000,
-			0 0 22px rgb(150 170 255 / 0.55);
+			0 0 18px rgb(255 120 24 / 0.35);
 		white-space: nowrap;
 	}
 	.rf-head small {
 		font-size: 0.34em;
 		letter-spacing: 0.32em;
-		color: #aab6ff;
+		color: #e2a24c;
 	}
 	@keyframes rf-fade {
 		from {
@@ -420,11 +427,12 @@
 		width: max-content;
 		max-width: calc(100% - 20px);
 		padding: 8px;
-		border-radius: 18px;
-		background: linear-gradient(180deg, rgb(26 30 60 / 0.82), rgb(8 10 24 / 0.88));
-		border: 1px solid rgb(170 185 255 / 0.3);
+		border-radius: 6px;
+		background: linear-gradient(180deg, rgb(36 35 28 / 0.86), rgb(12 12 10 / 0.9));
+		border: 0;
 		box-shadow:
-			inset 0 1px 0 rgb(220 228 255 / 0.14),
+			0 0 0 1px rgb(255 196 60 / 0.45),
+			inset 0 1px 0 rgb(255 236 204 / 0.1),
 			0 14px 30px -10px rgb(0 0 0 / 0.85);
 		backdrop-filter: blur(6px);
 		animation: rf-up 0.6s 1.2s ease-out both;
@@ -441,51 +449,55 @@
 		gap: 8px;
 		min-height: 44px;
 		padding: 8px 14px;
-		border-radius: 12px;
-		border: 1px solid rgb(170 185 255 / 0.35);
-		background: linear-gradient(180deg, rgb(54 62 112 / 0.9), rgb(24 28 58 / 0.95));
+		border-radius: 3px;
+		border: 0;
+		background: linear-gradient(180deg, #53563f 0%, #3c3e2f 52%, #2a2c22 100%);
 		box-shadow:
-			inset 0 1px 0 rgb(230 236 255 / 0.18),
-			0 3px 0 rgb(6 8 20 / 0.9),
-			0 6px 12px -6px rgb(0 0 0 / 0.8);
-		color: #e8ecff;
-		font-weight: 800;
-		font-size: 13px;
+			0 0 0 1.5px rgb(255 196 60 / 0.75),
+			0 0 12px rgb(255 120 24 / 0.3),
+			inset 0 1px 0 rgb(255 255 255 / 0.13),
+			inset 0 -2px 0 rgb(0 0 0 / 0.25),
+			0 6px 14px -4px rgb(0 0 0 / 0.65);
+		color: #ece4d0;
+		font-family: var(--mx-font, Bahnschrift, sans-serif);
+		font-weight: 700;
+		font-size: 12px;
+		letter-spacing: 0.1em;
+		text-transform: uppercase;
 		cursor: pointer;
 		transition:
-			transform 0.08s,
-			background 0.15s,
-			box-shadow 0.08s;
+			transform 0.1s,
+			filter 0.15s,
+			box-shadow 0.15s;
 	}
 	.rf-btn .short {
 		display: none;
 	}
 	.rf-btn:hover,
 	.rf-btn:focus-visible {
-		background: linear-gradient(180deg, rgb(74 84 150 / 0.95), rgb(34 40 82 / 0.95));
+		filter: brightness(1.14);
+		box-shadow:
+			0 0 0 1.5px rgb(255 196 60 / 0.95),
+			0 0 18px rgb(255 120 24 / 0.55),
+			inset 0 1px 0 rgb(255 255 255 / 0.15),
+			0 6px 14px -4px rgb(0 0 0 / 0.65);
 	}
 	.rf-btn:active {
 		transform: translateY(2px);
-		box-shadow:
-			inset 0 1px 0 rgb(230 236 255 / 0.18),
-			0 1px 0 rgb(6 8 20 / 0.9);
 	}
 	.rf-btn:disabled {
 		opacity: 0.55;
 		cursor: wait;
 	}
 	.rf-btn.primary {
-		border-color: rgb(255 190 120 / 0.7);
-		background: linear-gradient(180deg, #ff9a4a, #e0601a 60%, #b8460e);
-		color: #1e0c02;
+		background: linear-gradient(180deg, #eab060 0%, #e2a24c 40%, #a85f1e 100%);
+		color: #241405;
 		box-shadow:
-			inset 0 1px 0 rgb(255 230 200 / 0.6),
-			0 3px 0 #6a2606,
-			0 6px 14px -6px rgb(255 120 40 / 0.6);
-	}
-	.rf-btn.primary:hover,
-	.rf-btn.primary:focus-visible {
-		background: linear-gradient(180deg, #ffb06a, #f0702a 60%, #c4520f);
+			0 0 0 1.5px rgb(255 206 90 / 0.85),
+			0 0 14px rgb(255 120 24 / 0.42),
+			inset 0 1px 0 rgb(255 240 200 / 0.5),
+			inset 0 -2px 0 rgb(90 40 8 / 0.35),
+			0 6px 14px -4px rgb(0 0 0 / 0.65);
 	}
 	.rf-hint {
 		position: absolute;
@@ -494,7 +506,7 @@
 		transform: translateX(-50%);
 		margin: 0;
 		font-size: 11px;
-		color: rgb(200 210 255 / 0.7);
+		color: rgb(216 210 196 / 0.7);
 		text-shadow: 0 1px 0 #000;
 		white-space: nowrap;
 		pointer-events: none;

@@ -174,7 +174,7 @@
 		font-size: 13px;
 	}
 	.cd-cash {
-		color: #8cff6a;
+		color: #b9cf62;
 	}
 	.cd-dim {
 		color: var(--mx-dim);
@@ -291,7 +291,7 @@
 		display: block;
 		height: 100%;
 		border-radius: 999px;
-		background: linear-gradient(90deg, #3cb4ff, #9fe8ff);
+		background: linear-gradient(90deg, #7fa8c0, #bcd6e0);
 		box-shadow: 0 0 8px rgb(110 200 255 / 0.6);
 		transition: width 0.3s;
 	}
@@ -309,7 +309,7 @@
 		margin: 0;
 		font-size: 26px;
 		font-weight: 900;
-		color: #ffcf3a;
+		color: #e8b84a;
 		text-shadow: 0 2px 0 rgb(0 0 0 / 0.5);
 	}
 	.cd-buy :global(.mh-btn) {
@@ -372,11 +372,11 @@
 	}
 	.cd-card-p {
 		font-size: 11px;
-		color: #ffcf3a;
+		color: #e8b84a;
 		font-weight: 800;
 	}
 	.cd-card-p.own {
-		color: #8cff6a;
+		color: #b9cf62;
 	}
 	.cd-hint {
 		margin: 0;

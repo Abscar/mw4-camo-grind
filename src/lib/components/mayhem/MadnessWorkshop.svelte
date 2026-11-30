@@ -269,7 +269,7 @@
 <style>
 	/* the menu skin (madness-ui.css): raised cards, sunken wells, chunky buttons; the workshop is gold */
 	.ws {
-		--ws-gold: #ffc46a;
+		--ws-gold: #e2a24c;
 		display: grid;
 		gap: 14px;
 	}
@@ -314,10 +314,10 @@
 		font-size: clamp(24px, 4vw, 32px);
 		font-weight: 900;
 		line-height: 1.05;
-		color: #b4ff4a;
+		color: #e8b84a;
 		text-shadow:
 			0 2px 0 rgb(0 0 0 / 0.6),
-			0 0 18px rgb(157 255 46 / 0.35);
+			0 0 18px rgb(255 150 40 / 0.3);
 	}
 	.ws-burgers {
 		color: #ffb43a;
@@ -365,7 +365,7 @@
 	.ws-warn {
 		margin: 0;
 		padding: 10px 14px;
-		border-radius: 12px;
+		border-radius: 6px;
 		background: linear-gradient(180deg, rgb(255 106 26 / 0.18), rgb(255 106 26 / 0.08));
 		border: 1px solid rgb(255 106 26 / 0.45);
 		box-shadow: var(--mx-hi);
@@ -376,7 +376,7 @@
 		gap: 4px;
 		overflow-x: auto;
 		padding: 4px;
-		border-radius: 14px;
+		border-radius: 6px;
 		background: var(--mx-well);
 		box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.45);
 	}
@@ -385,7 +385,7 @@
 		flex: 1 0 auto;
 		min-height: 44px;
 		padding: 0 16px;
-		border-radius: 11px;
+		border-radius: 6px;
 		border: 1px solid transparent;
 		background: transparent;
 		color: var(--mx-dim);
@@ -400,16 +400,18 @@
 		background: rgb(255 255 255 / 0.05);
 	}
 	.ws-tab[aria-selected='true'] {
-		color: #1e1406;
-		border-color: rgb(255 230 180 / 0.7);
-		background: linear-gradient(180deg, #ffe0a8, var(--ws-gold) 55%, #e8a23e);
+		border-color: transparent;
+		background: linear-gradient(180deg, #eab060 0%, #e2a24c 40%, #a85f1e 100%);
 		box-shadow:
-			inset 0 1px 0 rgb(255 255 255 / 0.55),
-			0 2px 0 #7a5214,
-			0 6px 14px -6px rgb(255 196 106 / 0.6);
+			0 0 0 1.5px rgb(255 206 90 / 0.85),
+			0 0 14px rgb(255 120 24 / 0.42),
+			inset 0 1px 0 rgb(255 240 200 / 0.5),
+			inset 0 -2px 0 rgb(90 40 8 / 0.35),
+			0 6px 14px -4px rgb(0 0 0 / 0.65);
+		color: #241405;
 	}
 	.ws-tab.burger[aria-selected='true'] {
-		background: linear-gradient(180deg, #ffd08a, #ffb43a 55%, #e08a1a);
+		background: linear-gradient(180deg, #f0a858, #d8862e 45%, #9a4e14);
 	}
 	.ws-dot {
 		position: absolute;
@@ -426,13 +428,14 @@
 	.ws-toast {
 		margin: 0;
 		padding: 10px 14px;
-		border-radius: 12px;
-		background: linear-gradient(180deg, rgb(157 255 46 / 0.2), rgb(157 255 46 / 0.08));
-		border: 1px solid rgb(157 255 46 / 0.5);
+		border-radius: 6px;
+		background: linear-gradient(180deg, rgb(83 86 63 / 0.6), rgb(42 44 34 / 0.6));
+		border: 0;
 		box-shadow:
 			var(--mx-hi),
-			0 0 18px -6px rgb(157 255 46 / 0.6);
-		color: #e9fbd8;
+			0 0 0 1px rgb(255 196 60 / 0.6),
+			0 0 16px -4px rgb(255 120 24 / 0.4);
+		color: #ece4d0;
 		font-weight: 800;
 		animation: ws-in 0.25s ease-out;
 	}
@@ -476,10 +479,10 @@
 			var(--mx-card);
 	}
 	.ws-card.on {
-		border-color: #9dff2e;
+		border-color: #b9cf62;
 		box-shadow:
-			inset 0 0 0 1px rgb(157 255 46 / 0.35),
-			0 0 18px -4px rgb(157 255 46 / 0.5),
+			inset 0 0 0 1px rgb(185 207 98 / 0.35),
+			0 0 18px -4px rgb(185 207 98 / 0.5),
 			0 10px 20px -12px rgb(0 0 0 / 0.85);
 	}
 	.ws-card.mega {
@@ -507,7 +510,7 @@
 		width: 28px;
 		height: 28px;
 		margin-right: 4px;
-		border-radius: 9px;
+		border-radius: 6px;
 		vertical-align: middle;
 		background: rgb(0 0 0 / 0.35);
 		box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.5);
@@ -528,7 +531,7 @@
 		color: var(--ws-gold);
 	}
 	.ws-set {
-		color: #ff9ae8;
+		color: #d89ab0;
 	}
 	/* level pips: little sunken slots that light up */
 	.ws-pips {
@@ -551,26 +554,33 @@
 		min-height: 44px;
 		margin-top: 2px;
 		padding: 0 14px;
-		border-radius: 12px;
-		border: 1px solid #d4ff9a;
-		background: linear-gradient(180deg, #d2ff8a, #9dff2e 55%, #7ad81a);
+		border-radius: 6px;
+		border: 0;
+		border-radius: 3px;
+		background: linear-gradient(180deg, #53563f 0%, #3c3e2f 52%, #2a2c22 100%);
 		box-shadow:
-			inset 0 1px 0 rgb(255 255 255 / 0.55),
-			0 3px 0 #3f6e0a,
-			0 8px 18px -8px rgb(157 255 46 / 0.6);
-		color: #102003;
-		font-weight: 900;
+			0 0 0 1.5px rgb(255 196 60 / 0.75),
+			0 0 12px rgb(255 120 24 / 0.3),
+			inset 0 1px 0 rgb(255 255 255 / 0.13),
+			inset 0 -2px 0 rgb(0 0 0 / 0.25),
+			0 6px 14px -4px rgb(0 0 0 / 0.65);
+		color: #ece4d0;
+		font-weight: 700;
+		letter-spacing: 0.1em;
+		text-transform: uppercase;
+		text-shadow: 0 1px 0 rgb(0 0 0 / 0.5);
 		cursor: pointer;
 		transition:
 			transform 0.12s,
 			box-shadow 0.12s;
 	}
 	.ws-buy:not(:disabled):hover {
-		transform: translateY(-1px);
+		filter: brightness(1.14);
 		box-shadow:
-			inset 0 1px 0 rgb(255 255 255 / 0.6),
-			0 4px 0 #3f6e0a,
-			0 12px 22px -8px rgb(157 255 46 / 0.7);
+			0 0 0 1.5px rgb(255 196 60 / 0.95),
+			0 0 18px rgb(255 120 24 / 0.55),
+			inset 0 1px 0 rgb(255 255 255 / 0.15),
+			0 6px 14px -4px rgb(0 0 0 / 0.65);
 	}
 	.ws-buy:not(:disabled):active {
 		transform: translateY(2px);
@@ -581,21 +591,23 @@
 		font-size: 16px;
 	}
 	.ws-buy.burger {
-		border-color: #ffe0a8;
-		background: linear-gradient(180deg, #ffd59a, #ffb43a 55%, #e08a1a);
+		background: linear-gradient(180deg, #eab060 0%, #e2a24c 40%, #a85f1e 100%);
 		box-shadow:
-			inset 0 1px 0 rgb(255 255 255 / 0.55),
-			0 3px 0 #7a4a08,
-			0 8px 18px -8px rgb(255 180 58 / 0.6);
-		color: #2a1604;
+			0 0 0 1.5px rgb(255 206 90 / 0.85),
+			0 0 14px rgb(255 120 24 / 0.42),
+			inset 0 1px 0 rgb(255 240 200 / 0.5),
+			inset 0 -2px 0 rgb(90 40 8 / 0.35),
+			0 6px 14px -4px rgb(0 0 0 / 0.65);
+		color: #241405;
+		text-shadow: none;
 	}
 	.ws-buy.ghost {
-		border-color: rgb(255 255 255 / 0.14);
-		background: linear-gradient(180deg, #2b3228, #1b2019);
+		background: linear-gradient(180deg, #3a3b30, #1e1f19);
 		box-shadow:
+			0 0 0 1px rgb(255 196 60 / 0.35),
 			inset 0 1px 0 rgb(255 255 255 / 0.1),
-			0 2px 0 #050605;
-		color: #fff;
+			0 4px 10px -4px rgb(0 0 0 / 0.6);
+		color: #ece4d0;
 	}
 	.ws-buy:disabled {
 		cursor: default;
@@ -614,7 +626,7 @@
 		min-height: 44px;
 		display: grid;
 		place-items: center;
-		border-radius: 12px;
+		border-radius: 6px;
 		background: linear-gradient(180deg, rgb(255 196 106 / 0.16), rgb(255 196 106 / 0.06));
 		border: 1px solid rgb(255 196 106 / 0.3);
 		box-shadow: var(--mx-hi);
@@ -676,9 +688,9 @@
 		flex-wrap: wrap;
 		padding: 18px;
 		border-radius: var(--mx-r);
-		border: 1px solid rgb(157 255 46 / 0.3);
+		border: 1px solid rgb(185 207 98 / 0.3);
 		background:
-			radial-gradient(80% 140% at 0% 0%, rgb(157 255 46 / 0.14), transparent 60%),
+			radial-gradient(80% 140% at 0% 0%, rgb(185 207 98 / 0.14), transparent 60%),
 			var(--mx-card);
 		box-shadow: var(--mx-hi), var(--mx-shadow);
 	}
@@ -698,8 +710,8 @@
 		place-items: center;
 		width: 96px;
 		height: 96px;
-		border-radius: 20px;
-		background: radial-gradient(circle at 50% 40%, rgb(157 255 46 / 0.18), rgb(0 0 0 / 0.45) 75%);
+		border-radius: 8px;
+		background: radial-gradient(circle at 50% 40%, rgb(185 207 98 / 0.18), rgb(0 0 0 / 0.45) 75%);
 		box-shadow: inset 0 2px 8px rgb(0 0 0 / 0.55);
 		font-size: 56px;
 		line-height: 1;
@@ -725,13 +737,13 @@
 	}
 	.ws-setcard {
 		padding: 10px 12px;
-		border-radius: 12px;
+		border-radius: 6px;
 		border: 1px solid rgb(255 154 232 / 0.25);
 		background: var(--mx-well);
 		box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.35);
 	}
 	.ws-setcard.done {
-		border-color: #ff9ae8;
+		border-color: #d89ab0;
 		background:
 			radial-gradient(120% 100% at 0% 0%, rgb(255 154 232 / 0.16), transparent 65%),
 			var(--mx-card);
@@ -758,7 +770,7 @@
 	}
 	.ws-set-b {
 		font-size: 12px;
-		color: #ff9ae8;
+		color: #d89ab0;
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.ws-press.full,

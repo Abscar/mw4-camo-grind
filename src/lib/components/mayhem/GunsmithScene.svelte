@@ -257,6 +257,8 @@
 		display: block;
 		width: 100%;
 		height: 100%;
+		/* a touch of the war film's grade (muted, warm) so the cartoon smith sits in the dusk palette */
+		filter: saturate(0.8) sepia(0.1) contrast(1.04);
 	}
 	.gs-arm {
 		transform-box: view-box;

@@ -604,7 +604,10 @@
 		cash: 0,
 		cp: 0,
 		dead: false,
-		hint: ''
+		hint: '',
+		// for the letterbox HUD: the level clock (seconds) and whether the canvas gadget readout is showing
+		time: 0,
+		gadget: false
 	});
 	let drops = $state<{ uid: number; id: string; empty: boolean }[]>([]);
 	let dropKey = '';
@@ -1044,6 +1047,8 @@
 			cash: wallet,
 			cp: g.checkpoint,
 			dead: p.hp <= 0,
+			time: Math.floor(g.time),
+			gadget: !!g.kit.slot || g.kit.fuel > 0,
 			hint: g.takeover ? '' : settings.hints && g.time < (g.level.id === LEVELS[0].id ? 12 : 8) ? (g.level.id === LEVELS[0].id ? `${g.level.hint} ${M.hud.stealthTip}` : g.level.hint) : !p.held && p.hp > 0 && !g.carry && !g.home ? FIGHT_TEXT.hint : ''
 		};
 		for (const k of Object.keys(next) as (keyof typeof next)[]) if (h[k] !== next[k]) (h as Record<string, unknown>)[k] = next[k];
@@ -1269,6 +1274,8 @@
 
 	// touch buttons
 	let touchy = $state(false);
+	// the letterbox HUD packs the meters under the top bar on touch screens and narrow games (the pads cover the bottom bar)
+	const hudCompact = $derived(touchy || cssW < 760);
 	function hold(k: keyof Input) {
 		return {
 			onpointerdown: (e: PointerEvent) => {
@@ -1363,7 +1370,7 @@
 	<div class="mh-set-game" hidden={setTab !== 'game'}>{@render gameSet()}</div>
 	<div class="mh-set-brawl" hidden={setTab !== 'brawl'}>
 		<h3 class="mh-h3 font-head">{FIGHT_TEXT.set.title}</h3>
-		<div style="--bs-on: #ff3a7a">
+		<div style="--bs-on: #c84a5e">
 			<BrawlSettingsBox value={settings.brawl} onchange={(b) => saveSettings({ ...settings, brawl: b })} />
 		</div>
 		<p class="mh-note">{M.set.saved}</p>
@@ -1455,6 +1462,11 @@
 	</div>
 {/snippet}
 
+{#snippet pockets()}
+	{#each hud.keys ? hud.keys.split(',') : [] as k (k)}<span class="mh-key" style:background={KEY_COL[k]} title="{k} key"></span>{/each}
+	<span class="mh-knives num" title={M.hud.knives} aria-label="{M.hud.knives}: {hud.knives}">🔪 {hud.knives}</span><span class="mh-calls num" class:on={hud.ally} title={M.hud.squad}>📣 {hud.calls}{#if !touchy && settings.keys.call?.[0]}<em> · {keyLabel(settings.keys.call[0])}</em>{/if}</span>{#if skillSet.has('frag')}<span class="mh-nades num">💣 {hud.nades}</span>{/if}<span class="mh-cash num" title={M.cash.label}>{M.cash.amount(hud.cash)}</span>
+{/snippet}
+
 <svelte:window onkeydown={keydown} onkeyup={keyup} onpointerup={up} />
 
 <section class="mh" class:immersive={screen !== 'menu'} aria-labelledby="mh-h">
@@ -1524,37 +1536,14 @@
 				{/key}
 			{/if}
 			{#if screen === 'play'}
-				<!-- HUD -->
-				<div class="mh-hud" class:driving={hud.driving} aria-hidden="true">
-					<div class="mh-hud-l">
-						<span class="mh-wave-sm font-head">{noOf(playing)}. {playing.name}</span>
-						<div class="mh-hp" data-tone={hpTone}><i style:width="{(hud.hp / hud.maxHp) * 100}%"></i><span class="num">{hud.hp} HP</span></div>
-						<div class="mh-holk" class:on={hud.holkOn} class:ready={hud.holk >= 20}>
-							<i style:width="{hud.holk}%"></i><span>{M.hud.holk}{#if !touchy && settings.keys.holk[0]}<em> · {keyLabel(settings.keys.holk[0])}</em>{/if}</span>
-						</div>
-						<div class="mh-stam" class:winded={hud.winded} class:flash={hud.stamFlash}>
-							<i style:width="{hud.stamina}%"></i><span>{hud.winded ? M.hud.winded : M.hud.stamina}</span>
-						</div>
-						<div class="mh-mad" class:full={hud.madness >= MADNESS_MAX} class:near={hud.madness >= MADNESS_MAX * 0.8 && hud.madness < MADNESS_MAX} class:cool={hud.madCool > 0} data-pct={hud.madness}>
-							<i style:width="{hud.madCool > 0 ? (1 - hud.madCool / MADNESS_COOLDOWN) * 100 : (hud.madness / MADNESS_MAX) * 100}%"></i><span>{hud.madCool > 0 ? M.hud.madnessCool(hud.madCool) : hud.madness >= MADNESS_MAX ? M.hud.madnessFull : M.hud.madness}</span>
-						</div>
-						{#each hud.buffs ? hud.buffs.split(',') : [] as b (b.split(':')[0])}
-							{@const [id, s, pct] = b.split(':')}
-							<div class="mh-boost" data-buff={id}><i style:width="{pct}%"></i><span>{M.hud.buff[id as 'boost']} · {s}s</span></div>
-						{/each}
-						<div class="mh-inv">
-							{#each hud.keys ? hud.keys.split(',') : [] as k (k)}<span class="mh-key" style:background={KEY_COL[k]} title="{k} key"></span>{/each}
-							<span class="mh-knives num" title={M.hud.knives} aria-label="{M.hud.knives}: {hud.knives}">🔪 {hud.knives}</span><span class="mh-calls num" class:on={hud.ally} title={M.hud.squad}>📣 {hud.calls}{#if !touchy && settings.keys.call?.[0]}<em> · {keyLabel(settings.keys.call[0])}</em>{/if}</span>{#if skillSet.has('frag')}<span class="mh-nades num">💣 {hud.nades}</span>{/if}<span class="mh-cash num" title={M.cash.label}>{M.cash.amount(hud.cash)}</span>
-						</div>
-						{#if playing.cave}
-							<div class="mh-inv cave num">
-								{#if caveHud.pick}<span title={M.cave.pick}>⛏</span>{/if}{#if caveHud.lamp}<span title={M.cave.lamp}>🔦</span>{/if}
-								<span title={M.cave.iron} class="ore iron">● {caveHud.iron}</span><span title={M.cave.gold} class="ore gold">● {caveHud.gold}</span><span title={M.cave.shroom}>🍄 {caveHud.shroom}</span><span title={M.cave.food}>🍢 {caveHud.food}</span>
-							</div>
-						{/if}
-					</div>
-					<div class="mh-hud-c">
+				<!-- HUD: the war film's letterbox (STILGUIDE §7). Two thin film bars, the meters live in them; on touch / narrow
+				     screens the meters drop under the top bar (the touch pads cover the bottom one) -->
+				<div class="mh-hud" class:driving={hud.driving} class:compact={hudCompact} class:tiny={cssW < 520} class:notch={hud.gadget} aria-hidden="true">
+					<div class="mh-film top"></div>
+					<div class="mh-film bot"></div>
+					<div class="mh-place">
 						<span class="mh-wave font-head">{noOf(playing)}. {playing.name}</span>
+						<span class="mh-clock num">{fmtTime(hud.time)}</span>
 						{#if playing.home}
 							<span class="mh-left num">{M.home.hud}</span>
 						{:else if playing.cave}
@@ -1565,9 +1554,12 @@
 							<span class="mh-left num">{M.hud.kills(hud.kills, hud.total)} · {M.hud.cp(hud.cp, playing.checkpoints.length)}</span>
 						{/if}
 					</div>
-					<div class="mh-hud-r">
-						<span class="mh-score num">{fmt(hud.score)}</span>
-						{#if hud.combo >= 2}<span class="mh-combo font-head">×{Math.min(hud.combo, 6)} COMBO</span>{/if}
+					<div class="mh-tr">
+						<div class="mh-top-r">
+							{#if !hudCompact}<div class="mh-inv pockets">{@render pockets()}</div>{/if}
+							{#if hud.combo >= 2}<span class="mh-combo font-head">×{Math.min(hud.combo, 6)} COMBO</span>{/if}
+							<span class="mh-score num">{fmt(hud.score)}</span>
+						</div>
 						<span class="mh-ammo">
 							<b>{hud.gun}</b>
 							{#if hud.gunId && !hud.melee}
@@ -1575,6 +1567,31 @@
 							{/if}
 						</span>
 					</div>
+					<div class="mh-meters">
+						<div class="mh-hp" data-tone={hpTone}><i style:width="{(hud.hp / hud.maxHp) * 100}%"></i><span class="num">{hud.hp} HP</span></div>
+						<div class="mh-minis">
+							<div class="mh-holk" class:on={hud.holkOn} class:ready={hud.holk >= 20}>
+								<i style:width="{hud.holk}%"></i><span>{M.hud.holk}{#if !touchy && settings.keys.holk[0]}<em> · {keyLabel(settings.keys.holk[0])}</em>{/if}</span>
+							</div>
+							<div class="mh-stam" class:winded={hud.winded} class:flash={hud.stamFlash}>
+								<i style:width="{hud.stamina}%"></i><span>{hud.winded ? M.hud.winded : M.hud.stamina}</span>
+							</div>
+							<div class="mh-mad" class:full={hud.madness >= MADNESS_MAX} class:near={hud.madness >= MADNESS_MAX * 0.8 && hud.madness < MADNESS_MAX} class:cool={hud.madCool > 0} data-pct={hud.madness}>
+								<i style:width="{hud.madCool > 0 ? (1 - hud.madCool / MADNESS_COOLDOWN) * 100 : (hud.madness / MADNESS_MAX) * 100}%"></i><span>{hud.madCool > 0 ? M.hud.madnessCool(hud.madCool) : hud.madness >= MADNESS_MAX ? M.hud.madnessFull : M.hud.madness}</span>
+							</div>
+							{#each hud.buffs ? hud.buffs.split(',') : [] as b (b.split(':')[0])}
+								{@const [id, s, pct] = b.split(':')}
+								<div class="mh-boost" data-buff={id}><i style:width="{pct}%"></i><span>{M.hud.buff[id as 'boost']} · {s}s</span></div>
+							{/each}
+						</div>
+						{#if hudCompact}<div class="mh-inv pockets sub">{@render pockets()}</div>{/if}
+					</div>
+					{#if playing.cave}
+						<div class="mh-inv cave num">
+							{#if caveHud.pick}<span title={M.cave.pick}>⛏</span>{/if}{#if caveHud.lamp}<span title={M.cave.lamp}>🔦</span>{/if}
+							<span title={M.cave.iron} class="ore iron">● {caveHud.iron}</span><span title={M.cave.gold} class="ore gold">● {caveHud.gold}</span><span title={M.cave.shroom}>🍄 {caveHud.shroom}</span><span title={M.cave.food}>🍢 {caveHud.food}</span>
+						</div>
+					{/if}
 				</div>
 				{#if hud.hint}<p class="mh-hint" aria-live="polite">{hud.hint}</p>{/if}
 				{#if hud.dead && !playing.sim}<p class="mh-respawn font-head" aria-live="polite">{M.respawn}</p>{/if}
@@ -2152,15 +2169,15 @@
 		aspect-ratio: 16 / 9;
 	}
 	.mh {
-		--mh-ink: #e9fbd8;
-		--mh-lime: #9dff2e;
+		--mh-ink: #ece4d0;
+		--mh-lime: #b9cf62;
 		--mh-red: #ff3b2f;
 		color: var(--mh-ink);
 		background:
-			radial-gradient(120% 80% at 50% 0%, rgba(157, 255, 46, 0.1), transparent 60%),
-			linear-gradient(180deg, #121510, #0a0c09);
-		border: 1px solid rgba(157, 255, 46, 0.35);
-		border-radius: 14px;
+			radial-gradient(120% 80% at 0% 0%, rgba(255, 170, 90, 0.08), transparent 60%),
+			linear-gradient(180deg, #1c1c17, #0d0e0b);
+		border: 1px solid rgba(255, 196, 60, 0.3);
+		border-radius: 6px;
 		padding: 14px;
 		box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6) inset;
 	}
@@ -2182,21 +2199,30 @@
 		letter-spacing: 0.02em;
 		text-shadow: none !important;
 	}
+	/* the logo like the launcher's poster: chrome ABSCARS, burning MADNESS (Bahnschrift, upright) */
+	.mh-logo {
+		font-family: var(--mx-font) !important;
+	}
 	.mh-logo span {
-		color: #fff;
-		-webkit-text-stroke: 1px #000;
+		font-weight: 700;
+		letter-spacing: 0.3em;
+		background: linear-gradient(180deg, #f6f8fa 0%, #a9b2bc 36%, #3a3f47 52%, #6e625a 80%, #ff9a4a 100%);
+		-webkit-background-clip: text;
+		background-clip: text;
+		color: transparent;
+		filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.7));
 	}
 	.mh-logo b {
 		color: var(--mh-lime);
 		text-shadow:
-			0 0 18px rgba(157, 255, 46, 0.55),
+			0 0 18px rgba(185, 207, 98, 0.55),
 			3px 3px 0 #2a0a08 !important;
 		transform: skewX(-8deg);
 		display: inline-block;
 	}
 	.mh-best {
 		font-size: 13px;
-		color: rgba(233, 251, 216, 0.75);
+		color: rgba(236, 228, 208, 0.75);
 	}
 
 	.mh-shell {
@@ -2207,7 +2233,7 @@
 		width: 100%;
 		aspect-ratio: 16 / 9;
 		overflow: hidden;
-		border-radius: 10px;
+		border-radius: 6px;
 		background: #0b0d0a;
 		outline: none;
 		touch-action: manipulation;
@@ -2321,188 +2347,368 @@
 		width: 42px;
 		height: 16px;
 		transform-origin: 21px 8px;
-		filter: drop-shadow(0 0 4px rgba(157, 255, 46, 0.85));
+		filter: drop-shadow(0 0 4px rgba(185, 207, 98, 0.85));
 	}
 	.mh-drop.empty {
 		filter: grayscale(1) brightness(0.6);
 	}
 
-	/* HUD */
-	.mh-hud {
-		position: absolute;
-		inset: 0 0 auto 0;
-		display: grid;
-		grid-template-columns: 1fr auto 1fr;
-		gap: 8px;
-		padding: 8px 10px;
-		pointer-events: none;
-		font-size: 12px;
-		text-shadow: 0 1px 2px #000;
+	/* HUD: the war film's letterbox (2026-11-30, STILGUIDE §7). Two film bars, ~6.6 % of the height each, slightly see-through
+	   (rgba .8) so an enemy near the ceiling or a ledge at the bottom still shows through them: gameplay first.
+	   --bar follows the stage width (16:9, so 3.7cqw ≈ 6.6 % of the height). */
+	.mh-stage {
+		container-type: inline-size;
 	}
-	.mh-hud-l {
-		display: grid;
-		gap: 4px;
-		align-content: start;
-		max-width: 210px;
+	.mh-hud {
+		--bar: clamp(20px, 3.7cqw, 50px);
+		--hud-font: Bahnschrift, 'DIN Alternate', 'Roboto Condensed', 'Segoe UI', sans-serif;
+		position: absolute;
+		inset: 0;
+		pointer-events: none;
+		font-family: var(--hud-font);
+		font-size: 12px;
+		color: #d8d2c4;
+		text-shadow: 0 1px 2px rgb(0 0 0 / 0.8);
+	}
+	.mh-film {
+		position: absolute;
+		left: 0;
+		right: 0;
+		height: var(--bar);
+	}
+	.mh-film.top {
+		top: 0;
+		background: linear-gradient(180deg, rgb(5 6 6 / 0.9), rgb(5 6 6 / 0.8));
+	}
+	.mh-film.bot {
+		bottom: 0;
+		background: linear-gradient(0deg, rgb(5 6 6 / 0.9), rgb(5 6 6 / 0.8));
+	}
+	/* the thin warm line where the film bar meets the picture */
+	.mh-film::after {
+		content: '';
+		position: absolute;
+		left: 0;
+		right: 0;
+		height: 1px;
+		background: rgb(255 170 60 / 0.35);
+	}
+	.mh-film.top::after {
+		bottom: 0;
+	}
+	.mh-film.bot::after {
+		top: 0;
+	}
+	/* the gadget readout (drawn on the canvas, bottom middle) shows through: the bar thins out under it */
+	.mh-hud.notch .mh-film.bot {
+		-webkit-mask-image: linear-gradient(90deg, #000 0 28%, rgb(0 0 0 / 0.18) 34% 66%, #000 72%);
+		mask-image: linear-gradient(90deg, #000 0 28%, rgb(0 0 0 / 0.18) 34% 66%, #000 72%);
+	}
+
+	/* top left: the place and the clock, like the film's caption ("TAKET · 18:42") */
+	.mh-place {
+		position: absolute;
+		top: 0;
+		left: 2.2cqw;
+		right: 50%;
+		height: var(--bar);
+		display: flex;
+		align-items: center;
+		gap: 0.9em;
+		min-width: 0;
+		font-size: clamp(9px, 1.05cqw, 14px);
+		white-space: nowrap;
+	}
+	.mh-wave {
+		flex: none;
+		font-family: var(--hud-font);
+		font-size: 1em;
+		font-weight: 700;
+		letter-spacing: 0.16em;
+		text-transform: uppercase;
+		color: #d8d2c4;
+	}
+	.mh-clock {
+		flex: none;
+		font-weight: 600;
+		letter-spacing: 0.08em;
+		color: #d8d2c4;
+	}
+	.mh-clock::before {
+		content: '·';
+		margin-right: 0.9em;
+		color: rgb(216 210 196 / 0.55);
+	}
+	.mh-left {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		font-size: 0.86em;
+		letter-spacing: 0.1em;
+		text-transform: uppercase;
+		color: rgb(216 210 196 / 0.6);
+	}
+
+	/* wide: the wrapper is invisible, its two parts sit in their own corners */
+	.mh-tr {
+		display: contents;
+	}
+	/* top right: pockets, combo and the score in fire (left of the page's own buttons) */
+	.mh-top-r {
+		position: absolute;
+		top: 0;
+		right: 158px;
+		height: var(--bar);
+		display: flex;
+		align-items: center;
+		gap: 1.1em;
+		font-size: clamp(9px, 1.05cqw, 14px);
+		white-space: nowrap;
+	}
+	.mh-score {
+		font-family: var(--hud-font);
+		font-size: 1.85em;
+		font-weight: 700;
+		letter-spacing: 0.04em;
+		line-height: 1;
+		background: linear-gradient(180deg, #fff0a0 10%, #ffb43a 50%, #ff4418 92%);
+		-webkit-background-clip: text;
+		background-clip: text;
+		color: transparent;
+		text-shadow: none;
+		filter: drop-shadow(0 0 6px rgb(255 90 26 / 0.55));
+	}
+	.mh-combo {
+		font-family: var(--hud-font);
+		font-size: 0.95em;
+		font-weight: 700;
+		letter-spacing: 0.14em;
+		color: #ffc43c;
+		text-shadow: 0 0 8px rgb(255 120 24 / 0.7);
+	}
+	.mh-inv {
+		display: flex;
+		gap: 0.75em;
+		align-items: center;
+		min-height: 12px;
+	}
+	.mh-inv em {
+		font-style: normal;
+		opacity: 0.6;
+	}
+	.mh-key {
+		width: 15px;
+		height: 10px;
+		border-radius: 2px;
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.4),
+			0 0 6px currentColor;
+		border: 1px solid rgb(0 0 0 / 0.6);
+	}
+	.mh-cash {
+		color: #e8b84a;
+	}
+	.mh-cash,
+	.mh-nades,
+	.mh-knives,
+	.mh-calls {
+		font-size: 1em;
+		font-weight: 700;
+		letter-spacing: 0.04em;
+	}
+
+	/* bottom left: the meters. HP is the slanted red bar with the thin hot edge; Holk, stamina and Madness sit
+	   under it as small slanted strips. Slant = skewX on the box, the words are skewed back upright. */
+	.mh-meters {
+		position: absolute;
+		left: 2.2cqw;
+		bottom: 0;
+		height: var(--bar);
+		display: flex;
+		flex-direction: column;
+		justify-content: center;
+		gap: max(2px, calc(var(--bar) * 0.07));
+		width: min(27cqw, 310px);
+		padding-left: 4px;
+	}
+	.mh-minis {
+		display: flex;
+		gap: 6px;
+		align-items: center;
+	}
+	.mh-minis > * {
+		flex: 1 1 0;
+		min-width: 0;
 	}
 	.mh-hp,
-	.mh-holk {
+	.mh-holk,
+	.mh-stam,
+	.mh-mad,
+	.mh-boost {
 		position: relative;
-		height: 16px;
-		border-radius: 4px;
-		background: rgba(0, 0, 0, 0.55);
-		border: 1px solid rgba(255, 255, 255, 0.25);
 		overflow: hidden;
+		transform: skewX(-18deg);
+		border-radius: 1px;
+		background: linear-gradient(180deg, rgb(255 255 255 / 0.1), rgb(255 255 255 / 0.04));
+		box-shadow:
+			0 0 0 1px rgb(255 196 60 / 0.38),
+			inset 0 1px 2px rgb(0 0 0 / 0.5);
+	}
+	.mh-hp {
+		height: clamp(11px, calc(var(--bar) * 0.36), 18px);
+		box-shadow:
+			0 0 0 1px rgb(255 196 60 / 0.8),
+			0 0 8px rgb(255 90 20 / 0.25),
+			inset 0 1px 2px rgb(0 0 0 / 0.5);
+	}
+	.mh-holk,
+	.mh-stam,
+	.mh-mad,
+	.mh-boost {
+		height: clamp(8px, calc(var(--bar) * 0.25), 12px);
 	}
 	.mh-hp i,
-	.mh-holk i {
+	.mh-holk i,
+	.mh-stam i,
+	.mh-mad i,
+	.mh-boost i {
 		position: absolute;
 		inset: 0 auto 0 0;
-		background: #3ee06a;
 		transition: width 0.12s;
 	}
+	/* Abscar red → orange (the guide's health colour), a soft glow and a light top edge */
+	.mh-hp i {
+		background:
+			linear-gradient(180deg, rgb(255 255 255 / 0.28), transparent 45%),
+			linear-gradient(90deg, #ff2a14, #ff8a1a);
+		box-shadow: 0 0 8px rgb(255 58 20 / 0.6);
+	}
 	.mh-hp[data-tone='mid'] i {
-		background: #ffc233;
+		background:
+			linear-gradient(180deg, rgb(255 255 255 / 0.22), transparent 45%),
+			linear-gradient(90deg, #d8200e, #ff6a14);
+	}
+	/* low: the bar pulses so you notice */
+	.mh-hp[data-tone='low'] {
+		animation: mh-hp-low 0.9s ease-in-out infinite;
 	}
 	.mh-hp[data-tone='low'] i {
-		background: #ff3b2f;
+		background:
+			linear-gradient(180deg, rgb(255 255 255 / 0.2), transparent 45%),
+			linear-gradient(90deg, #b8140a, #ff3a14);
+	}
+	@keyframes mh-hp-low {
+		50% {
+			box-shadow:
+				0 0 0 1px #ffd25a,
+				0 0 14px rgb(255 40 20 / 0.8),
+				inset 0 1px 2px rgb(0 0 0 / 0.5);
+		}
 	}
 	.mh-hp span,
-	.mh-holk span {
+	.mh-holk span,
+	.mh-stam span,
+	.mh-mad span,
+	.mh-boost span {
 		position: relative;
-		padding-left: 6px;
-		font-size: 11px;
+		display: block;
+		height: 100%;
+		display: flex;
+		align-items: center;
+		padding-left: 7px;
+		transform: skewX(18deg);
+		font-family: var(--hud-font);
 		font-weight: 700;
-		line-height: 14px;
-		color: #fff;
-	}
-	.mh-holk {
-		height: 13px;
-	}
-	.mh-holk span {
-		font-size: 9.5px;
-		line-height: 11px;
-		letter-spacing: 0.06em;
+		letter-spacing: 0.1em;
 		text-transform: uppercase;
+		color: #fff4e4;
+		white-space: nowrap;
+		text-shadow: 0 1px 1px rgb(0 0 0 / 0.85);
+	}
+	.mh-hp span {
+		font-size: clamp(9px, calc(var(--bar) * 0.25), 12px);
+	}
+	.mh-holk span,
+	.mh-stam span,
+	.mh-mad span,
+	.mh-boost span {
+		font-size: clamp(7px, calc(var(--bar) * 0.18), 9px);
+		letter-spacing: 0.12em;
 	}
 	.mh-holk em {
 		font-style: normal;
 		opacity: 0.7;
 	}
+	/* Holk keeps its green, muted to the film's olive */
 	.mh-holk i {
-		background: linear-gradient(90deg, #2c8a3a, #9dff2e);
+		background:
+			linear-gradient(180deg, rgb(255 255 255 / 0.22), transparent 50%),
+			linear-gradient(90deg, #4a6a24, #a6cc48);
 	}
 	.mh-holk:not(.ready) i {
-		filter: saturate(0.4) brightness(0.7);
+		filter: saturate(0.45) brightness(0.75);
 	}
 	.mh-holk.on {
-		box-shadow: 0 0 10px #9dff2e;
+		box-shadow:
+			0 0 0 1px #c8e86a,
+			0 0 10px rgb(170 220 80 / 0.7);
 	}
 	/* stamina (2026-11-28): sprint, slide and dives use it */
-	.mh-stam {
-		position: relative;
-		height: 10px;
-		border-radius: 4px;
-		background: rgba(0, 0, 0, 0.55);
-		border: 1px solid rgba(255, 255, 255, 0.25);
-		overflow: hidden;
-	}
 	.mh-stam i {
-		position: absolute;
-		inset: 0 auto 0 0;
-		background: linear-gradient(90deg, #d9a21b, #ffe27a);
-		transition: width 0.12s;
-	}
-	.mh-stam span {
-		position: relative;
-		display: block;
-		padding-left: 6px;
-		font-size: 8px;
-		font-weight: 800;
-		line-height: 8px;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-		color: #fff;
-		white-space: nowrap;
-		text-shadow: 0 1px 1px #000;
+		background:
+			linear-gradient(180deg, rgb(255 255 255 / 0.22), transparent 50%),
+			linear-gradient(90deg, #a87420, #f0c464);
 	}
 	.mh-stam.winded i {
-		background: linear-gradient(90deg, #8a2a1a, #ff5a3a);
+		background: linear-gradient(90deg, #7a2214, #e8503a);
 	}
 	.mh-stam.flash {
 		animation: mh-stam-flash 0.25s steps(2) 2;
 	}
 	@keyframes mh-stam-flash {
 		50% {
-			border-color: #ff5a3a;
-			box-shadow: 0 0 8px #ff5a3a;
+			box-shadow:
+				0 0 0 1px #ff6a3a,
+				0 0 8px #ff5a3a;
 		}
 	}
-	@media (prefers-reduced-motion: reduce) {
-		.mh-stam.flash {
-			animation: none;
-			border-color: #ff5a3a;
-		}
-		.mh-stam i {
-			transition: none;
-		}
-	}
-	/* the Madness bar (2026-11-29): kills fill it, full = special attack (attacks come later) */
-	.mh-mad {
-		position: relative;
-		height: 13px;
-		border-radius: 4px;
-		background: rgba(0, 0, 0, 0.55);
-		border: 1px solid rgba(255, 255, 255, 0.25);
-		overflow: hidden;
-	}
+	/* the Madness bar (2026-11-29): kills fill it, full = a special. Deep crimson-magenta, full = it catches fire */
 	.mh-mad i {
-		position: absolute;
-		inset: 0 auto 0 0;
-		background: linear-gradient(90deg, #6a0f4e, #e0218a 60%, #ff5ad0);
+		background:
+			linear-gradient(180deg, rgb(255 255 255 / 0.2), transparent 50%),
+			linear-gradient(90deg, #5a1236, #b8285e 60%, #e8508a);
 		transition: width 0.2s;
-	}
-	.mh-mad span {
-		position: relative;
-		display: block;
-		padding-left: 6px;
-		font-size: 9.5px;
-		font-weight: 800;
-		line-height: 11px;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-		color: #fff;
-		white-space: nowrap;
-		text-shadow: 0 1px 1px #000;
 	}
 	/* the rest after a special: a grey bar filling back up with the seconds on it */
 	.mh-mad.cool i {
-		background: rgba(200, 200, 210, 0.45);
+		background: rgb(200 196 186 / 0.4);
 	}
 	.mh-mad.full {
-		height: 19px;
-		border: 2px solid #fff;
+		height: clamp(10px, calc(var(--bar) * 0.32), 16px);
+		box-shadow:
+			0 0 0 1.5px #ffd25a,
+			0 0 12px rgb(255 120 24 / 0.75);
 		animation: mh-mad-pulse 0.5s ease-in-out infinite;
 	}
 	.mh-mad.full span {
-		font-size: 12px;
-		line-height: 15px;
-		color: #1a0010;
-		text-shadow: 0 0 4px #fff;
+		color: #2a0a02;
+		text-shadow: 0 0 4px rgb(255 240 200 / 0.9);
 	}
 	/* almost there: a slow glow so you see it coming */
 	.mh-mad.near {
-		border-color: #ff8ae0;
+		box-shadow: 0 0 0 1px #e8508a;
 		animation: mh-mad-pulse 1.4s ease-in-out infinite;
 	}
 	.mh-mad.full i {
-		background: linear-gradient(90deg, #ff2a9a, #ffd23a, #ff2a9a);
+		background: linear-gradient(90deg, #ff3a12, #ffd85a, #ff8a1a, #ff3a12);
 		background-size: 200% 100%;
 		animation: mh-mad-flow 1.2s linear infinite;
 	}
 	@keyframes mh-mad-pulse {
 		50% {
-			box-shadow: 0 0 12px #ff3fbf, 0 0 4px #ffd23a;
+			box-shadow:
+				0 0 0 1.5px #ffe28a,
+				0 0 16px rgb(255 90 20 / 0.9);
 		}
 	}
 	@keyframes mh-mad-flow {
@@ -2510,114 +2716,176 @@
 			background-position: -200% 0;
 		}
 	}
+	.mh-boost {
+		box-shadow:
+			0 0 0 1px #ffb04a,
+			0 0 8px rgb(255 110 20 / 0.5);
+	}
+	.mh-boost i {
+		background: linear-gradient(90deg, #c41a0a, #ff6a14 55%, #e8b84a);
+		transition: width 0.3s linear;
+	}
+	.mh-boost[data-buff='slowmo'] {
+		box-shadow:
+			0 0 0 1px #8ab4d0,
+			0 0 8px rgb(120 170 210 / 0.5);
+	}
+	.mh-boost[data-buff='slowmo'] i {
+		background: linear-gradient(90deg, #2a4a7a, #8ab4d0);
+	}
+	.mh-boost[data-buff='hack'] {
+		box-shadow:
+			0 0 0 1px #7ad08a,
+			0 0 8px rgb(90 200 120 / 0.5);
+	}
+	.mh-boost[data-buff='hack'] i {
+		background: linear-gradient(90deg, #1a6a32, #7ad08a);
+	}
 	@media (prefers-reduced-motion: reduce) {
+		.mh-hp[data-tone='low'],
 		.mh-mad.full,
 		.mh-mad.near,
-		.mh-mad.full i {
+		.mh-mad.full i,
+		.mh-stam.flash {
 			animation: none;
 		}
-		.mh-mad.full {
-			box-shadow: 0 0 10px #ff3fbf;
+		.mh-hp i,
+		.mh-holk i,
+		.mh-stam i,
+		.mh-mad i,
+		.mh-boost i {
+			transition: none;
 		}
 	}
 	.mh-hud.driving {
 		visibility: hidden;
 	}
-	.mh-boost {
-		position: relative;
-		height: 13px;
-		border-radius: 4px;
-		background: rgba(0, 0, 0, 0.55);
-		border: 1px solid #ffb04a;
-		overflow: hidden;
-		box-shadow: 0 0 8px rgba(255, 110, 20, 0.6);
-	}
-	.mh-boost i {
-		position: absolute;
-		inset: 0 auto 0 0;
-		background: linear-gradient(90deg, #c41a0a, #ff6a14 55%, #ffd23a);
-		transition: width 0.3s linear;
-	}
-	.mh-boost[data-buff='slowmo'] {
-		border-color: #8ad0ff;
-		box-shadow: 0 0 8px rgba(120, 190, 255, 0.6);
-	}
-	.mh-boost[data-buff='slowmo'] i {
-		background: linear-gradient(90deg, #2a4ac4, #8ad0ff);
-	}
-	.mh-boost[data-buff='hack'] {
-		border-color: #4aff8a;
-		box-shadow: 0 0 8px rgba(60, 255, 120, 0.6);
-	}
-	.mh-boost[data-buff='hack'] i {
-		background: linear-gradient(90deg, #0a7a2a, #4aff8a);
-	}
-	.mh-boost span {
-		position: relative;
-		display: block;
-		padding-left: 6px;
-		font-size: 9.5px;
-		font-weight: 800;
-		line-height: 11px;
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
-		color: #fff;
-		white-space: nowrap;
-		text-shadow: 0 1px 1px #000;
-	}
-	.mh-wave-sm {
-		display: none;
-		font-size: 10px;
-		font-weight: 800;
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
-	}
-	.mh-hud-c {
-		display: grid;
-		justify-items: center;
-		align-content: start;
-	}
-	.mh-wave {
-		font-size: 16px;
-		font-weight: 800;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-	}
-	.mh-left {
-		font-size: 11px;
-		opacity: 0.8;
-	}
-	.mh-hud-r {
-		display: grid;
-		justify-items: end;
-		align-content: start;
-		gap: 1px;
-		padding-right: 150px;
-	}
-	.mh-score {
-		font-size: 20px;
-		font-weight: 800;
-	}
-	.mh-combo {
-		color: #ffd23a;
-		font-weight: 800;
-		font-size: 12px;
-	}
+
+	/* bottom right: the gun and the rounds, "30 / 90" */
 	.mh-ammo {
-		display: grid;
-		justify-items: end;
-		font-size: 11px;
+		position: absolute;
+		right: 2.2cqw;
+		bottom: 0;
+		height: var(--bar);
+		display: flex;
+		align-items: center;
+		gap: 0.9em;
+		font-size: clamp(9px, 1.05cqw, 14px);
+		white-space: nowrap;
 	}
 	.mh-ammo b {
-		color: #a0dcff;
+		font-weight: 700;
+		font-size: 0.86em;
+		letter-spacing: 0.16em;
+		text-transform: uppercase;
+		color: rgb(216 210 196 / 0.62);
+	}
+	.mh-ammo .num {
+		font-size: 1.3em;
+		font-weight: 700;
+		letter-spacing: 0.06em;
+		color: #d8d2c4;
 	}
 	.mh-ammo .out {
-		color: #ff6a5a;
+		color: #ff5a3a;
+		text-shadow: 0 0 8px rgb(255 60 30 / 0.6);
+	}
+	/* the cave's pockets: under the top bar on the left */
+	.mh-inv.cave {
+		position: absolute;
+		top: calc(var(--bar) + 8px);
+		left: 2.2cqw;
+		gap: 9px;
+		padding: 4px 10px;
+		border-radius: 3px;
+		background: linear-gradient(180deg, rgb(5 6 6 / 0.72), rgb(5 6 6 / 0.55));
+		box-shadow: 0 0 0 1px rgb(255 196 60 / 0.25);
+		font-size: 12px;
 		font-weight: 700;
 	}
+
+	/* narrow game (phone sideways, small window) or touch (class compact): the touch pads cover the bottom bar, so the
+	   meters drop under the top bar on the left and the gun + rounds move up next to the score */
+	.mh-hud.compact .mh-left,
+	.mh-hud.tiny .mh-ammo b {
+		display: none;
+	}
+	.mh-hud.compact .mh-place {
+		left: 10px;
+		font-size: clamp(9px, 2cqw, 12px);
+	}
+	/* the rounds sit just left of the score, both in the top bar (the score keeps the corner) */
+	.mh-hud.compact .mh-tr {
+		position: absolute;
+		top: 0;
+		right: 150px;
+		height: var(--bar);
+		display: flex;
+		align-items: center;
+		gap: 0.9em;
+		font-size: clamp(9px, 2cqw, 12px);
+	}
+	.mh-hud.compact .mh-tr > * {
+		position: static;
+		height: auto;
+		font-size: 1em;
+	}
+	.mh-hud.compact .mh-ammo {
+		order: -1;
+	}
+	.mh-hud.compact .mh-ammo .num {
+		font-size: 1.15em;
+	}
+	.mh-hud.compact .mh-meters {
+		top: calc(var(--bar) + 6px);
+		bottom: auto;
+		left: 8px;
+		height: auto;
+		width: min(42cqw, 170px);
+		gap: 4px;
+	}
+	.mh-hud.compact .mh-minis {
+		flex-direction: column;
+		align-items: stretch;
+		gap: 4px;
+	}
+	.mh-hud.compact .mh-hp {
+		height: 14px;
+	}
+	.mh-hud.compact .mh-hp span {
+		font-size: 9.5px;
+	}
+	.mh-hud.compact .mh-holk,
+	.mh-hud.compact .mh-stam,
+	.mh-hud.compact .mh-mad,
+	.mh-hud.compact .mh-boost {
+		flex: none;
+		height: 11px;
+	}
+	.mh-hud.compact .mh-mad.full {
+		height: 15px;
+	}
+	.mh-hud.compact .mh-holk span,
+	.mh-hud.compact .mh-stam span,
+	.mh-hud.compact .mh-mad span,
+	.mh-hud.compact .mh-boost span {
+		font-size: 8px;
+	}
+	/* the pockets (knives, squad calls, cash) go under the meters */
+	.mh-hud.compact .mh-inv.pockets {
+		margin-top: 2px;
+		font-size: 11px;
+	}
+	.mh-hud.compact .mh-inv.cave {
+		top: calc(var(--bar) + 52px);
+		left: auto;
+		right: 8px;
+		font-size: 11px;
+	}
+	/* the page's own buttons (pause, sound, full screen): small dark war-film slabs sitting in the top film bar */
 	.mh-tools {
 		position: absolute;
-		top: 6px;
+		top: max(2px, calc((clamp(20px, 3.7cqw, 50px) - 44px) / 2));
 		right: 6px;
 		display: flex;
 		gap: 4px;
@@ -2625,21 +2893,35 @@
 	.mh-tool {
 		width: 44px;
 		height: 44px;
-		border-radius: 12px;
-		background: linear-gradient(180deg, rgb(40 46 38 / 0.82), rgb(14 17 13 / 0.82));
-		border: 1px solid rgb(255 255 255 / 0.16);
+		border-radius: 3px;
+		border: 0;
+		background: linear-gradient(180deg, rgb(64 66 50 / 0.9), rgb(30 31 24 / 0.9));
 		box-shadow:
-			inset 0 1px 0 rgb(255 255 255 / 0.1),
-			0 2px 0 rgb(0 0 0 / 0.6),
-			0 6px 12px -6px rgb(0 0 0 / 0.8);
-		backdrop-filter: blur(4px);
-		color: #fff;
+			0 0 0 1px rgb(255 196 60 / 0.32),
+			inset 0 1px 0 rgb(255 255 255 / 0.12),
+			inset 0 -2px 0 rgb(0 0 0 / 0.3),
+			0 4px 10px -4px rgb(0 0 0 / 0.8);
+		color: #ece4d0;
+		font-family: var(--mx-font);
 		font-size: 14px;
 		cursor: pointer;
+		transition:
+			box-shadow 0.15s,
+			filter 0.15s;
+	}
+	.mh-tool:hover {
+		filter: brightness(1.15);
+		box-shadow:
+			0 0 0 1.5px rgb(255 196 60 / 0.85),
+			0 0 12px rgb(255 120 24 / 0.45),
+			inset 0 1px 0 rgb(255 255 255 / 0.14),
+			0 4px 10px -4px rgb(0 0 0 / 0.8);
 	}
 	.mh-tool:active {
-		transform: translateY(1px);
-		box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.5);
+		transform: translateY(2px);
+		box-shadow:
+			0 0 0 1px rgb(255 196 60 / 0.6),
+			inset 0 2px 4px rgb(0 0 0 / 0.5);
 	}
 	.mh-cavebtns {
 		position: absolute;
@@ -2650,28 +2932,27 @@
 	}
 	.mh-tool.wide {
 		width: auto;
-		padding: 0 10px;
-		font-weight: 800;
+		padding: 0 12px;
+		font-weight: 700;
 		font-size: 12px;
+		letter-spacing: 0.12em;
+		text-transform: uppercase;
 	}
 	.mh-tool:disabled {
 		opacity: 0.5;
 	}
 	.mh-inv.cave .ore.iron {
-		color: #e08a50;
+		color: #d88a58;
 	}
 	.mh-inv.cave .ore.gold {
-		color: #ffd84a;
+		color: #e8b84a;
 	}
 	.mh-calls.on {
-		color: #9dff7a;
-		text-shadow: 0 0 6px #9dff7a;
-	}
-	.mh-tool:hover {
-		border-color: var(--mh-lime);
+		color: #c8e86a;
+		text-shadow: 0 0 6px rgb(170 220 80 / 0.8);
 	}
 
-	/* touch controls */
+	/* touch controls: dark see-through war-film keys with a faint warm edge (the picture stays visible behind them) */
 	.mh-touch {
 		position: absolute;
 		inset: auto 0 0 0;
@@ -2688,36 +2969,51 @@
 	.mh-tb {
 		width: 44px;
 		height: 44px;
-		border-radius: 10px;
-		background: rgba(0, 0, 0, 0.45);
-		border: 1px solid rgba(255, 255, 255, 0.3);
-		color: #fff;
+		border-radius: 4px;
+		border: 0;
+		background: linear-gradient(180deg, rgb(58 60 46 / 0.6), rgb(16 17 13 / 0.6));
+		box-shadow:
+			0 0 0 1px rgb(255 196 60 / 0.3),
+			inset 0 1px 0 rgb(255 255 255 / 0.12);
+		color: #ece4d0;
+		font-family: var(--mx-font);
 		font-size: 15px;
+		text-shadow: 0 1px 2px rgb(0 0 0 / 0.8);
 		touch-action: none;
 	}
 	.mh-tb.sm {
 		width: auto;
 		min-width: 44px;
-		padding: 0 6px;
+		padding: 0 7px;
 		font-size: 10px;
-		font-weight: 800;
-		letter-spacing: 0.04em;
+		font-weight: 700;
+		letter-spacing: 0.1em;
 	}
 	.mh-tb.holk {
-		border-color: var(--mh-lime);
-		color: var(--mh-lime);
+		box-shadow:
+			0 0 0 1px rgb(166 204 72 / 0.75),
+			inset 0 1px 0 rgb(255 255 255 / 0.12);
+		color: #c8e86a;
 	}
 	.mh-tb.gadget {
-		border-color: #ff5cd0;
-		color: #ffb3ec;
+		box-shadow:
+			0 0 0 1px rgb(232 80 138 / 0.7),
+			inset 0 1px 0 rgb(255 255 255 / 0.12);
+		color: #f0a8c4;
 	}
 	.mh-tb:active {
-		background: rgba(157, 255, 46, 0.3);
+		transform: translateY(2px);
+		background: linear-gradient(180deg, rgb(226 162 76 / 0.55), rgb(168 95 30 / 0.55));
+		box-shadow:
+			0 0 0 1.5px rgb(255 196 60 / 0.9),
+			0 0 12px rgb(255 120 24 / 0.5);
 	}
 	.mh-tb.sprint[aria-pressed='true'] {
-		background: rgba(255, 176, 46, 0.35);
-		border-color: #ffb02e;
-		color: #ffd27a;
+		background: linear-gradient(180deg, rgb(226 162 76 / 0.5), rgb(168 95 30 / 0.5));
+		box-shadow:
+			0 0 0 1.5px rgb(255 196 60 / 0.9),
+			0 0 10px rgb(255 120 24 / 0.45);
+		color: #ffe2a8;
 	}
 
 	/* covers: paused, game over, the menu's play screen */
@@ -2732,8 +3028,9 @@
 		padding: 16px;
 		text-align: center;
 		background:
-			radial-gradient(60% 60% at 50% 45%, rgb(0 0 0 / 0.35), rgb(0 0 0 / 0.78)),
-			rgb(4 6 4 / 0.45);
+			radial-gradient(60% 60% at 50% 45%, rgb(10 6 3 / 0.3), rgb(5 4 3 / 0.8)),
+			linear-gradient(90deg, rgb(255 150 70 / 0.06), transparent 60%),
+			rgb(5 6 6 / 0.45);
 		backdrop-filter: blur(5px) saturate(0.75);
 		-webkit-backdrop-filter: blur(5px) saturate(0.75);
 		overflow-y: auto;
@@ -2748,13 +3045,14 @@
 		margin: auto;
 		padding: clamp(16px, 3vw, 28px) clamp(16px, 3vw, 30px);
 		border-radius: var(--mx-r-lg);
-		border: 1px solid var(--mx-line);
+		border: 0;
 		background:
-			radial-gradient(100% 120px at 50% 0%, color-mix(in srgb, var(--mx-acc) 12%, transparent), transparent),
+			radial-gradient(70% 140px at 0% 0%, rgb(255 190 120 / 0.1), transparent),
 			var(--mx-panel);
 		box-shadow:
 			var(--mx-hi),
-			0 0 0 1px rgb(0 0 0 / 0.6),
+			0 0 0 1px rgb(255 196 60 / 0.6),
+			0 0 24px -4px rgb(255 120 24 / 0.38),
 			var(--mx-shadow-lg);
 		animation: mh-pop-in 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
 	}
@@ -2802,26 +3100,32 @@
 		max-width: 560px;
 		font-size: 13px;
 		line-height: 1.45;
-		color: rgba(233, 251, 216, 0.85);
+		color: rgba(236, 228, 208, 0.85);
 	}
 	.mh-cover-t {
+		font-family: var(--mx-font);
 		font-size: clamp(24px, 4vw, 42px);
-		font-weight: 900;
+		font-weight: 700;
 		line-height: 1.05;
-		letter-spacing: 0.04em;
-		color: #fff;
-		text-shadow: 0 3px 0 rgb(0 0 0 / 0.55);
+		letter-spacing: 0.1em;
+		text-transform: uppercase;
+		color: #ece4d0;
+		text-shadow:
+			0 3px 0 rgb(0 0 0 / 0.55),
+			0 0 22px rgb(255 120 24 / 0.2);
 	}
 	.mh-cover-t.red {
-		color: var(--mh-red);
-		text-shadow: 0 0 20px rgba(255, 59, 47, 0.5);
+		color: #ff4a2a;
+		text-shadow:
+			0 3px 0 rgb(0 0 0 / 0.55),
+			0 0 20px rgba(255, 58, 20, 0.5);
 	}
 	.mh-cover-s {
 		font-size: 13px;
 		opacity: 0.8;
 	}
 	.mh-newbest {
-		color: #ffd23a;
+		color: #e8b84a;
 		font-weight: 800;
 	}
 	/* result numbers: small tiles */
@@ -2902,7 +3206,7 @@
 	.mh-op,
 	.mh-gunpick {
 		position: relative;
-		border-radius: 12px;
+		border-radius: 6px;
 		border: 1px solid var(--mx-line);
 		background: var(--mx-card);
 		box-shadow: var(--mx-hi), 0 1px 0 rgb(0 0 0 / 0.5), 0 6px 14px -8px rgb(0 0 0 / 0.8);
@@ -3012,8 +3316,8 @@
 		opacity: 1;
 	}
 	.mh-cover-t.sim {
-		color: #9ef0ff;
-		text-shadow: 0 0 14px rgba(60, 220, 255, 0.7);
+		color: #bfe6e6;
+		text-shadow: 0 0 14px rgba(90, 190, 200, 0.7);
 	}
 	.mh-note {
 		margin-top: 8px;
@@ -3042,7 +3346,7 @@
 		border-radius: 6px;
 		border: 1px solid rgb(255 255 255 / 0.16);
 		border-bottom-color: rgb(0 0 0 / 0.6);
-		background: linear-gradient(180deg, #3a4237, #232921);
+		background: linear-gradient(180deg, #4a4c3a, #2c2d23);
 		box-shadow:
 			inset 0 1px 0 rgb(255 255 255 / 0.12),
 			0 2px 0 #070807;
@@ -3055,26 +3359,6 @@
 	@media (max-width: 639px) {
 		.mh {
 			padding: 8px;
-		}
-		.mh-hud {
-			font-size: 10px;
-			padding: 4px 6px;
-		}
-		.mh-hud {
-			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-		}
-		.mh-hud-l {
-			max-width: 130px;
-		}
-		.mh-hud-c {
-			display: none;
-		}
-		.mh-wave-sm {
-			display: block !important;
-		}
-		.mh-hud-r {
-			padding-right: 0;
-			padding-top: 46px;
 		}
 		/* phones: a 2 × 2 cross on the left, a column on the right, so they fit a 330 px wide game */
 		.mh-pad:first-child {
@@ -3089,20 +3373,6 @@
 			align-items: flex-end;
 			padding: 4px;
 		}
-		.mh-score {
-			font-size: 14px;
-		}
-		.mh-wave {
-			font-size: 12px;
-		}
-		.mh-hp {
-			height: 13px;
-		}
-		.mh-hp span {
-			font-size: 9px;
-			line-height: 11px;
-		}
-		
 		.mh-intro {
 			display: none;
 		}
@@ -3135,7 +3405,7 @@
 		width: min(100%, 460px);
 		margin: 0 auto 12px;
 		padding: 4px;
-		border-radius: 14px;
+		border-radius: 6px;
 		background: var(--mx-well);
 		box-shadow:
 			inset 0 2px 6px rgb(0 0 0 / 0.55),
@@ -3149,7 +3419,7 @@
 		gap: 8px;
 		min-height: 46px;
 		padding: 0 14px;
-		border-radius: 10px;
+		border-radius: 6px;
 		color: var(--mx-dim);
 		font: 800 14px Bahnschrift, sans-serif;
 		letter-spacing: 0.02em;
@@ -3177,20 +3447,20 @@
 	}
 	.mh-settabs button.on {
 		color: #1a0a02;
-		background: linear-gradient(180deg, #ffa46a, var(--mx-orange) 60%, #e0560c);
+		background: linear-gradient(180deg, #eab060, #e2a24c 45%, #a85f1e);
 		box-shadow:
 			inset 0 1px 0 rgb(255 255 255 / 0.45),
 			0 2px 6px rgb(0 0 0 / 0.5),
-			0 0 16px -2px rgb(255 106 26 / 0.6);
+			0 0 16px -2px rgb(255 140 40 / 0.5);
 	}
 	.mh-settabs button.brawl.on {
 		color: #fff;
 		text-shadow: 0 1px 0 rgb(0 0 0 / 0.35);
-		background: linear-gradient(180deg, #ff7aa6, #ff3a7a 60%, #d0185a);
+		background: linear-gradient(180deg, #e0707e, #c84a5e 55%, #8a2232);
 		box-shadow:
 			inset 0 1px 0 rgb(255 255 255 / 0.45),
 			0 2px 6px rgb(0 0 0 / 0.5),
-			0 0 16px -2px rgb(255 58 122 / 0.6);
+			0 0 16px -2px rgb(200 74 94 / 0.5);
 	}
 	.mh-settabs button:focus-visible {
 		outline: 2px solid #fff;
@@ -3254,7 +3524,7 @@
 		gap: 2px;
 		margin-top: 10px;
 		padding: 4px;
-		border-radius: 12px;
+		border-radius: 6px;
 		background: var(--mx-well);
 		box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.4);
 	}
@@ -3264,7 +3534,7 @@
 		gap: 8px;
 		align-items: center;
 		padding: 3px 4px 3px 10px;
-		border-radius: 9px;
+		border-radius: 6px;
 		font-size: 13px;
 	}
 	.mh-bind:nth-child(odd) {
@@ -3292,10 +3562,10 @@
 		flex: 1;
 		min-height: 44px;
 		padding: 0 24px 3px 8px;
-		border-radius: 9px;
+		border-radius: 6px;
 		border: 1px solid rgb(255 255 255 / 0.15);
 		border-bottom-color: rgb(0 0 0 / 0.6);
-		background: linear-gradient(180deg, #3b4338 0%, #262c24 60%, #1e231c 100%);
+		background: linear-gradient(180deg, #4a4c3a 0%, #34352a 60%, #26271f 100%);
 		box-shadow:
 			inset 0 1px 0 rgb(255 255 255 / 0.13),
 			inset 0 -3px 0 rgb(0 0 0 / 0.35),
@@ -3327,10 +3597,10 @@
 	.mh-keybtn.wait {
 		padding-right: 8px;
 		border-color: var(--mx-gold);
-		background: linear-gradient(180deg, rgb(255 210 58 / 0.28), rgb(255 210 58 / 0.12));
+		background: linear-gradient(180deg, rgb(232 184 74 / 0.28), rgb(232 184 74 / 0.12));
 		box-shadow:
 			inset 0 2px 4px rgb(0 0 0 / 0.4),
-			0 0 14px rgb(255 210 58 / 0.35);
+			0 0 14px rgb(232 184 74 / 0.35);
 		transform: translateY(2px);
 		color: var(--mx-gold);
 		animation: mh-blink 1s ease-in-out infinite;
@@ -3339,7 +3609,7 @@
 		50% {
 			box-shadow:
 				inset 0 2px 4px rgb(0 0 0 / 0.4),
-				0 0 4px rgb(255 210 58 / 0.1);
+				0 0 4px rgb(232 184 74 / 0.1);
 		}
 	}
 	.mh-keyx {
@@ -3428,7 +3698,7 @@
 		display: flex;
 		gap: 3px;
 		padding: 3px;
-		border-radius: 12px;
+		border-radius: 6px;
 		background: var(--mx-well);
 		box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.5);
 	}
@@ -3436,7 +3706,7 @@
 		min-width: 64px;
 		min-height: 40px;
 		padding: 0 14px;
-		border-radius: 9px;
+		border-radius: 6px;
 		font-size: 13px;
 		font-weight: 800;
 		color: var(--mx-dim);
@@ -3452,11 +3722,11 @@
 	}
 	.mh-speed-b button.on {
 		color: #1a0a02;
-		background: linear-gradient(180deg, #ffa46a, var(--mx-orange) 60%, #e0560c);
+		background: linear-gradient(180deg, #eab060, #e2a24c 45%, #a85f1e);
 		box-shadow:
 			inset 0 1px 0 rgb(255 255 255 / 0.45),
 			0 2px 6px rgb(0 0 0 / 0.5),
-			0 0 14px -2px rgb(255 106 26 / 0.6);
+			0 0 14px -2px rgb(255 140 40 / 0.5);
 	}
 	.mh-check small {
 		display: block;
@@ -3504,15 +3774,20 @@
 	.mh-close {
 		min-height: 44px;
 		padding: 0 16px;
-		border-radius: 12px;
-		border: 1px solid rgb(255 255 255 / 0.14);
-		background: linear-gradient(180deg, #2b3228, #1b2019);
+		border-radius: 3px;
+		border: 0;
+		background: linear-gradient(180deg, #53563f 0%, #3c3e2f 52%, #2a2c22 100%);
 		box-shadow:
-			inset 0 1px 0 rgb(255 255 255 / 0.1),
-			0 2px 0 #050605,
-			0 6px 14px -6px rgb(0 0 0 / 0.8);
-		color: #fff;
-		font-weight: 800;
+			0 0 0 1.5px rgb(255 196 60 / 0.75),
+			0 0 12px rgb(255 120 24 / 0.3),
+			inset 0 1px 0 rgb(255 255 255 / 0.13),
+			inset 0 -2px 0 rgb(0 0 0 / 0.25),
+			0 6px 14px -4px rgb(0 0 0 / 0.65);
+		color: #ece4d0;
+		font-family: var(--mx-font);
+		font-weight: 700;
+		letter-spacing: 0.1em;
+		text-transform: uppercase;
 		margin-left: auto;
 		cursor: pointer;
 		transition:
@@ -3525,15 +3800,20 @@
 		gap: 7px;
 		min-height: 44px;
 		padding: 0 14px;
-		border-radius: 12px;
-		border: 1px solid rgb(157 255 46 / 0.35);
-		background: linear-gradient(180deg, #2b3a22, #182214);
+		border-radius: 3px;
+		border: 0;
+		background: linear-gradient(180deg, #53563f 0%, #3c3e2f 52%, #2a2c22 100%);
 		box-shadow:
-			inset 0 1px 0 rgb(255 255 255 / 0.1),
-			0 2px 0 #050605,
-			0 6px 14px -6px rgb(0 0 0 / 0.8);
-		color: #e9fbd8;
-		font-weight: 800;
+			0 0 0 1.5px rgb(255 196 60 / 0.75),
+			0 0 12px rgb(255 120 24 / 0.3),
+			inset 0 1px 0 rgb(255 255 255 / 0.13),
+			inset 0 -2px 0 rgb(0 0 0 / 0.25),
+			0 6px 14px -4px rgb(0 0 0 / 0.65);
+		color: #ece4d0;
+		font-family: var(--mx-font);
+		font-weight: 700;
+		letter-spacing: 0.1em;
+		text-transform: uppercase;
 		margin-left: auto;
 		margin-right: 8px;
 		cursor: pointer;
@@ -3543,9 +3823,17 @@
 			transform 0.08s;
 	}
 	.mh-save:hover,
-	.mh-save:focus-visible {
-		border-color: rgb(157 255 46 / 0.75);
-		background: linear-gradient(180deg, #3a5a26, #1f3014);
+	.mh-save:focus-visible,
+	.mh-close:hover {
+		filter: brightness(1.14);
+		box-shadow:
+			0 0 0 1.5px rgb(255 196 60 / 0.95),
+			0 0 18px rgb(255 120 24 / 0.55),
+			inset 0 1px 0 rgb(255 255 255 / 0.15),
+			0 6px 14px -4px rgb(0 0 0 / 0.65);
+	}
+	.mh-close:active {
+		transform: translateY(2px);
 	}
 	.mh-save:active {
 		transform: translateY(2px);
@@ -3557,7 +3845,7 @@
 		margin: -2px 0 2px;
 		text-align: center;
 		font-size: 11px;
-		color: rgb(233 251 216 / 0.55);
+		color: rgb(236 228 208 / 0.55);
 	}
 	/* the little "saved" note: bottom right, over everything, also while playing */
 	.mh-saved {
@@ -3571,16 +3859,20 @@
 		gap: 8px;
 		max-width: calc(100vw - 32px);
 		padding: 9px 16px 9px 12px;
-		border-radius: 999px;
-		border: 1px solid rgb(157 255 46 / 0.55);
-		background: linear-gradient(180deg, rgb(28 46 20 / 0.95), rgb(10 18 8 / 0.95));
+		border-radius: 3px;
+		border: 0;
+		background: linear-gradient(180deg, rgb(48 47 38 / 0.96), rgb(20 20 16 / 0.96));
 		box-shadow:
-			inset 0 1px 0 rgb(220 255 190 / 0.18),
-			0 10px 24px -8px rgb(0 0 0 / 0.85),
-			0 0 18px -6px rgb(157 255 46 / 0.6);
-		color: #e9fbd8;
-		font-weight: 800;
-		font-size: 13px;
+			0 0 0 1px rgb(255 196 60 / 0.6),
+			0 0 14px -4px rgb(255 120 24 / 0.4),
+			inset 0 1px 0 rgb(255 236 204 / 0.12),
+			0 10px 24px -8px rgb(0 0 0 / 0.85);
+		color: #ece4d0;
+		font-family: var(--mx-font, Bahnschrift, sans-serif);
+		font-weight: 700;
+		font-size: 12px;
+		letter-spacing: 0.1em;
+		text-transform: uppercase;
 		pointer-events: none;
 		animation: mh-saved 2.2s ease-out both;
 	}
@@ -3594,7 +3886,7 @@
 		animation-duration: 4.2s;
 	}
 	.mh-saved svg {
-		color: #9dff2e;
+		color: #e8b84a;
 		flex: none;
 	}
 	.mh-saved.fail svg {
@@ -3619,10 +3911,7 @@
 			animation: none;
 		}
 	}
-	.mh-close:hover {
-		border-color: rgb(255 74 61 / 0.7);
-		background: linear-gradient(180deg, #4a2420, #2a1412);
-	}
+
 	.mh-shell {
 		max-width: max(1100px, calc((100dvh - 110px) * 16 / 9));
 		margin-inline: auto;
@@ -3647,37 +3936,18 @@
 		border-radius: 0;
 	}
 	.mh-logo b {
-		color: #ff6a1a;
-		text-shadow:
-			0 0 18px rgba(255, 106, 26, 0.6),
-			3px 3px 0 #2a0a08 !important;
-	}
-	.mh-inv {
-		display: flex;
-		gap: 4px;
-		align-items: center;
-		min-height: 12px;
-	}
-	.mh-key {
-		width: 16px;
-		height: 11px;
-		border-radius: 2px;
-		box-shadow: 0 0 6px currentColor;
-		border: 1px solid rgba(0, 0, 0, 0.6);
-	}
-	.mh-cash {
-		color: #ffd650;
-		text-shadow: 0 1px 0 #000;
+		font-weight: 700;
+		letter-spacing: 0.08em;
+		transform: none;
+		background: linear-gradient(180deg, #fff0a0 10%, #ffb43a 52%, #ff4418 95%);
+		-webkit-background-clip: text;
+		background-clip: text;
+		color: transparent;
+		filter: drop-shadow(0 0 10px rgb(255 90 26 / 0.5)) drop-shadow(0 2px 0 rgb(0 0 0 / 0.6));
 	}
 	.mh-wallet,
 	dd.cash {
-		color: #ffd650;
-		font-weight: 700;
-	}
-	.mh-cash,
-	.mh-nades,
-	.mh-knives {
-		font-size: 11px;
+		color: #e8b84a;
 		font-weight: 700;
 	}
 	.mh-hint {
@@ -3686,12 +3956,17 @@
 		bottom: 14%;
 		transform: translateX(-50%);
 		max-width: min(90%, 520px);
-		padding: 6px 12px;
-		border-radius: 8px;
-		background: rgba(0, 0, 0, 0.65);
-		border: 1px solid rgba(255, 210, 59, 0.5);
-		color: #ffe69a;
+		padding: 7px 14px;
+		border-radius: 3px;
+		background: linear-gradient(180deg, rgb(28 27 22 / 0.88), rgb(10 10 8 / 0.88));
+		box-shadow:
+			0 0 0 1px rgb(255 196 60 / 0.45),
+			0 0 14px -4px rgb(255 120 24 / 0.35),
+			inset 0 1px 0 rgb(255 236 204 / 0.08);
+		color: #ece4d0;
+		font-family: var(--mx-font);
 		font-size: 13px;
+		letter-spacing: 0.03em;
 		text-align: center;
 		pointer-events: none;
 	}
@@ -3699,28 +3974,35 @@
 		position: absolute;
 		inset: 40% 0 auto;
 		text-align: center;
+		font-family: var(--mx-font);
 		font-size: clamp(18px, 4vw, 34px);
-		font-weight: 900;
-		color: var(--mh-red);
-		text-shadow: 0 0 18px rgba(255, 59, 47, 0.6), 0 2px 0 #000;
+		font-weight: 700;
+		letter-spacing: 0.14em;
+		text-transform: uppercase;
+		color: #ff5a2a;
+		text-shadow: 0 0 18px rgba(255, 58, 20, 0.6), 0 2px 0 #000;
 		pointer-events: none;
 	}
 	.mh-cover-k {
 		font-size: 11px;
-		font-weight: 800;
-		letter-spacing: 0.2em;
+		font-weight: 700;
+		letter-spacing: 0.26em;
 		text-transform: uppercase;
-		color: var(--mx-acc);
+		color: #d8d2c4;
 	}
 	.mh-cover-t.lime {
-		color: var(--mh-lime);
-		text-shadow: 0 0 22px rgba(157, 255, 46, 0.5);
+		background: linear-gradient(180deg, #fff0a0 10%, #ffb43a 52%, #ff4418 95%);
+		-webkit-background-clip: text;
+		background-clip: text;
+		color: transparent;
+		text-shadow: none;
+		filter: drop-shadow(0 0 12px rgb(255 90 26 / 0.45)) drop-shadow(0 3px 0 rgb(0 0 0 / 0.5));
 	}
 	.mh-stats dd.ok {
 		color: var(--mh-lime);
 	}
 	.mh-stats small {
-		color: #ffd23a;
+		color: #e8b84a;
 	}
 	
 	
@@ -3732,7 +4014,7 @@
 		min-width: 20px;
 		padding: 1px 6px;
 		border-radius: 99px;
-		background: #ffd23a;
+		background: #e8b84a;
 		color: #2a1600;
 		font-size: 11px;
 	}
@@ -3809,7 +4091,7 @@
 		--lv: #3ad6e6;
 	}
 	.mh-level[data-theme-l='sim'] {
-		--lv: #4fe3ff;
+		--lv: #7fc4cc;
 	}
 	.mh-level[data-theme-l='cave'] {
 		--lv: #b07aff;
@@ -3917,7 +4199,7 @@
 		color: rgba(255, 255, 255, 0.2);
 	}
 	.mh-lv-stars i.on {
-		color: #ffd23a;
+		color: #e8b84a;
 		text-shadow: 0 0 6px rgba(255, 210, 58, 0.6);
 	}
 	.mh-lv-stars em {
@@ -3945,7 +4227,7 @@
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		color: #10140a;
-		background: #9dff2e;
+		background: #b9cf62;
 		box-shadow:
 			inset 0 1px 0 rgb(255 255 255 / 0.45),
 			0 1px 2px rgb(0 0 0 / 0.5);
@@ -3954,7 +4236,7 @@
 		background: #3ad6ff;
 	}
 	.mh-lv-pay[data-diff='3'] b {
-		background: #ffd23a;
+		background: #e8b84a;
 	}
 	.mh-lv-pay[data-diff='4'] b {
 		background: #ff8a2a;
@@ -3970,7 +4252,7 @@
 		margin: 2px 0;
 		font-size: 17px;
 		font-weight: 800;
-		color: #ffd23a;
+		color: #e8b84a;
 		text-shadow: 0 0 14px rgba(255, 210, 58, 0.55);
 	}
 	.mh-luck {
@@ -3986,8 +4268,8 @@
 		opacity: 0.75;
 	}
 	.mh-btn.mh-gamble-btn {
-		border-color: #ffd23a;
-		color: #ffd23a;
+		border-color: #e8b84a;
+		color: #e8b84a;
 		background: linear-gradient(180deg, #5a1c18, #2a0c0a);
 		box-shadow: 0 0 16px rgba(255, 210, 58, 0.3);
 	}
@@ -3995,7 +4277,7 @@
 		margin: 0;
 		font-size: 14px;
 		font-weight: 800;
-		color: #9dff2e;
+		color: #b9cf62;
 	}
 	.mh-gambled.lost {
 		color: #ff3b2f;
@@ -4019,15 +4301,6 @@
 		max-width: 1100px;
 		margin-inline: auto;
 	}
-	.mh-holk {
-		height: 14px !important;
-	}
-	.mh-holk span {
-		display: block;
-		font-size: 9px !important;
-		line-height: 12px !important;
-		white-space: nowrap;
-	}
 	@media (pointer: coarse) {
 		.mh-hint {
 			bottom: auto;
@@ -4043,13 +4316,19 @@
 			left: 50%;
 			transform: translateX(-50%);
 			white-space: nowrap;
-			padding: 8px 14px;
-			border-radius: 99px;
-			background: rgba(255, 106, 26, 0.18);
-			border: 1px solid #ff6a1a;
-			color: #ffd9a8;
-			font-size: 13px;
+			padding: 9px 16px;
+			border-radius: 3px;
+			background: linear-gradient(180deg, #53563f, #2a2c22);
+			box-shadow:
+				0 0 0 1.5px rgb(255 196 60 / 0.75),
+				0 0 12px rgb(255 120 24 / 0.35),
+				inset 0 1px 0 rgb(255 255 255 / 0.12);
+			color: #ece4d0;
+			font-family: var(--mx-font);
+			font-size: 11px;
 			font-weight: 700;
+			letter-spacing: 0.06em;
+			text-transform: uppercase;
 		}
 	}
 	@media (max-width: 639px) {
@@ -4103,7 +4382,7 @@
 		font-size: clamp(26px, 4.4vw, 40px);
 		font-weight: 900;
 		line-height: 1.05;
-		color: #ffd23a;
+		color: #e8b84a;
 		text-shadow: 0 0 18px rgba(255, 160, 40, 0.55), 2px 2px 0 #2a1004;
 	}
 	.mh-forge-help {
@@ -4194,7 +4473,7 @@
 	.mh-rankbar i {
 		display: block;
 		height: 100%;
-		background: linear-gradient(90deg, #ffb21f, #ffd23a);
+		background: linear-gradient(90deg, #ffb21f, #e8b84a);
 	}
 	.mh-armempty {
 		margin-top: 12px;
@@ -4203,8 +4482,8 @@
 		font-size: 12.5px;
 		line-height: 1.5;
 		color: var(--mx-dim);
-		border-radius: 12px;
-		border: 1px dashed rgb(255 210 58 / 0.3);
+		border-radius: 6px;
+		border: 1px dashed rgb(232 184 74 / 0.3);
 		background: var(--mx-well);
 		box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.35);
 	}
@@ -4212,7 +4491,7 @@
 		min-width: 0;
 		padding: 16px;
 		border-radius: var(--mx-r);
-		border: 1px solid rgb(255 210 58 / 0.22);
+		border: 1px solid rgb(232 184 74 / 0.22);
 		background:
 			radial-gradient(100% 140px at 0% 0%, rgb(255 194 58 / 0.12), transparent),
 			var(--mx-card);
@@ -4222,8 +4501,8 @@
 		display: grid;
 		place-items: center;
 		padding: 8px 14px;
-		border-radius: 12px;
-		background: radial-gradient(circle at 50% 40%, rgb(255 210 58 / 0.12), rgb(0 0 0 / 0.35) 75%);
+		border-radius: 6px;
+		background: radial-gradient(circle at 50% 40%, rgb(232 184 74 / 0.12), rgb(0 0 0 / 0.35) 75%);
 		box-shadow: inset 0 2px 6px rgb(0 0 0 / 0.5);
 	}
 	.mh-armpic :global(.weapon-icon) {
@@ -4257,7 +4536,7 @@
 		font-size: 11px;
 		letter-spacing: 0.14em;
 		text-transform: uppercase;
-		color: rgba(233, 251, 216, 0.65);
+		color: rgba(236, 228, 208, 0.65);
 	}
 	.mh-armstats {
 		display: grid;
@@ -4292,7 +4571,7 @@
 	.mh-bar i {
 		position: absolute;
 		inset: 0 auto 0 0;
-		background: rgba(233, 251, 216, 0.75);
+		background: rgba(236, 228, 208, 0.75);
 	}
 	.mh-bar b {
 		position: absolute;
@@ -4345,7 +4624,7 @@
 		min-height: 44px;
 		padding: 8px 11px;
 		text-align: left;
-		border-radius: 11px;
+		border-radius: 6px;
 		border: 1px solid var(--mx-line);
 		background: var(--mx-card);
 		box-shadow: var(--mx-hi), 0 1px 0 rgb(0 0 0 / 0.5);
@@ -4377,7 +4656,7 @@
 	}
 	.mh-slot {
 		padding: 10px;
-		border-radius: 13px;
+		border-radius: 6px;
 		background: var(--mx-well);
 		border: 1px solid rgb(255 255 255 / 0.05);
 		box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.35);
@@ -4403,7 +4682,7 @@
 		color: var(--mh-lime);
 	}
 	.mh-slotnow.empty {
-		color: rgba(233, 251, 216, 0.5);
+		color: rgba(236, 228, 208, 0.5);
 		font-weight: 400;
 	}
 	.mh-statbox {
@@ -4418,19 +4697,19 @@
 	.mh-part[data-state='on'] {
 		border-color: var(--mh-lime);
 		background:
-			radial-gradient(120% 100% at 0% 0%, rgb(157 255 46 / 0.2), transparent 70%),
+			radial-gradient(120% 100% at 0% 0%, rgb(185 207 98 / 0.2), transparent 70%),
 			var(--mx-card);
 		box-shadow:
-			inset 0 0 0 1px rgb(157 255 46 / 0.35),
-			0 0 14px -3px rgb(157 255 46 / 0.45);
+			inset 0 0 0 1px rgb(185 207 98 / 0.35),
+			0 0 14px -3px rgb(185 207 98 / 0.45);
 	}
 	.mh-part[data-state='ok'] {
-		border-color: rgb(255 210 58 / 0.7);
+		border-color: rgb(232 184 74 / 0.7);
 	}
 	.mh-part[data-state='ok']:hover,
 	.mh-part[data-state='owned']:hover {
 		background:
-			radial-gradient(120% 100% at 0% 0%, rgb(255 210 58 / 0.14), transparent 70%),
+			radial-gradient(120% 100% at 0% 0%, rgb(232 184 74 / 0.14), transparent 70%),
 			var(--mx-card-hover);
 	}
 	.mh-part:disabled {
@@ -4461,7 +4740,7 @@
 	.mh-pst {
 		font-size: 11px;
 		font-weight: 800;
-		color: #ffd23a;
+		color: #e8b84a;
 	}
 	.mh-part[data-state='on'] .mh-pst {
 		color: var(--mh-lime);
@@ -4470,7 +4749,7 @@
 		margin: 2px 0;
 		font-size: 14px;
 		font-weight: 800;
-		color: #ffd23a;
+		color: #e8b84a;
 	}
 	.mh-armgain.new {
 		color: var(--mh-lime);
@@ -4479,7 +4758,7 @@
 	.mh-garm {
 		font-size: 9.5px;
 		font-weight: 800;
-		color: #ffd23a;
+		color: #e8b84a;
 	}
 	/* a gun with a secret effect (mayhem/perks.ts) */
 	.mh-secret {
@@ -4509,8 +4788,8 @@
 		overscroll-behavior: contain;
 		padding: clamp(8px, 2.2vw, 22px) clamp(6px, 2.4vw, 26px) 26px;
 		background:
-			radial-gradient(70% 60% at 50% 0%, color-mix(in srgb, var(--mx-acc) 12%, transparent), transparent 70%),
-			rgb(3 5 3 / 0.74);
+			radial-gradient(70% 60% at 20% 0%, rgb(255 170 90 / 0.1), transparent 70%),
+			radial-gradient(120% 90% at 50% 50%, rgb(8 7 5 / 0.62), rgb(4 4 3 / 0.86));
 		backdrop-filter: blur(7px) saturate(0.7);
 		-webkit-backdrop-filter: blur(7px) saturate(0.7);
 		animation: mh-st-in 0.22s ease-out both;
@@ -4518,37 +4797,37 @@
 	/* each room has its own colour */
 	.mh-station[data-station='levels'],
 	.mh-station[data-station='deploy'] {
-		--mx-acc: #ff7a2a;
+		--mx-acc: #e8893a;
 		--mx-acc-ink: #1a0a02;
 	}
 	.mh-station[data-station='gun'],
 	.mh-station[data-station='workshop'] {
-		--mx-acc: #ffc23a;
-		--mx-acc-ink: #1d1300;
+		--mx-acc: #e2a24c;
+		--mx-acc-ink: #241405;
 	}
 	.mh-station[data-station='skills'] {
-		--mx-acc: #6fe0ff;
+		--mx-acc: #86c4c8;
 		--mx-acc-ink: #021820;
 	}
 	.mh-station[data-station='settings'] {
-		--mx-acc: #ff8a3a;
+		--mx-acc: #e0954a;
 		--mx-acc-ink: #1a0a02;
 	}
 	.mh-station[data-station='sim'],
 	.mh-station[data-station='cave'] {
-		--mx-acc: #4fe3ff;
+		--mx-acc: #7fc4cc;
 		--mx-acc-ink: #021820;
 	}
 	.mh-station[data-station='barber'] {
-		--mx-acc: #ff6ab8;
+		--mx-acc: #d07a96;
 		--mx-acc-ink: #22041a;
 	}
 	.mh-station[data-station='dealer'] {
-		--mx-acc: #6ec8ff;
+		--mx-acc: #8fb4c8;
 		--mx-acc-ink: #031422;
 	}
 	.mh-station[data-station='garage'] {
-		--mx-acc: #ff8a3a;
+		--mx-acc: #e0954a;
 		--mx-acc-ink: #241000;
 	}
 	@keyframes mh-st-in {
@@ -4561,13 +4840,14 @@
 		max-width: 1160px;
 		margin: 0 auto;
 		border-radius: var(--mx-r-lg);
-		border: 1px solid var(--mx-line);
+		border: 0;
 		background:
-			radial-gradient(90% 140px at 50% 0%, color-mix(in srgb, var(--mx-acc) 9%, transparent), transparent),
+			radial-gradient(60% 160px at 0% 0%, rgb(255 190 120 / 0.08), transparent),
 			var(--mx-panel);
 		box-shadow:
 			var(--mx-hi),
-			0 0 0 1px rgb(0 0 0 / 0.6),
+			0 0 0 1px rgb(255 196 60 / 0.55),
+			0 0 22px -4px rgb(255 120 24 / 0.32),
 			var(--mx-shadow-lg);
 		animation: mh-panel-in 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.1) both;
 	}
@@ -4589,9 +4869,11 @@
 		gap: 10px;
 		padding: 14px clamp(14px, 2.4vw, 24px) 13px;
 		border-radius: var(--mx-r-lg) var(--mx-r-lg) 0 0;
-		background: linear-gradient(180deg, rgb(26 31 24 / 0.97), rgb(17 21 16 / 0.97));
-		border-bottom: 1px solid rgb(0 0 0 / 0.55);
-		box-shadow: 0 1px 0 rgb(255 255 255 / 0.04);
+		background: linear-gradient(180deg, rgb(40 39 31 / 0.98), rgb(24 24 19 / 0.98));
+		border-bottom: 1px solid rgb(0 0 0 / 0.6);
+		box-shadow:
+			inset 0 1px 0 rgb(255 236 204 / 0.1),
+			0 1px 0 rgb(255 255 255 / 0.04);
 	}
 	/* the accent line under the header */
 	.mh-st-head::after {
@@ -4614,19 +4896,21 @@
 	}
 	.mh-st-t small {
 		font-size: 11px;
-		font-weight: 800;
-		letter-spacing: 0.22em;
+		font-weight: 700;
+		letter-spacing: 0.26em;
 		text-transform: uppercase;
 		color: var(--mx-acc);
 	}
 	.mh-st-t span {
+		font-family: var(--mx-font);
 		font-size: clamp(20px, 2.8vw, 30px);
-		font-weight: 900;
-		letter-spacing: 0.03em;
-		color: #fff;
+		font-weight: 700;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: #ece4d0;
 		text-shadow:
 			0 2px 0 rgb(0 0 0 / 0.6),
-			0 0 22px color-mix(in srgb, var(--mx-acc) 35%, transparent);
+			0 0 18px rgb(255 120 24 / 0.18);
 		overflow-wrap: anywhere;
 	}
 	.mh-st-back {
@@ -4669,16 +4953,17 @@
 		margin-bottom: 16px;
 		padding: 18px 20px;
 		border-radius: var(--mx-r);
-		border: 1px solid rgb(255 122 42 / 0.45);
+		border: 0;
 		background:
-			radial-gradient(70% 140% at 0% 0%, rgb(255 122 42 / 0.26), transparent 65%),
-			repeating-linear-gradient(-45deg, rgb(255 255 255 / 0.018) 0 10px, transparent 10px 20px),
-			linear-gradient(180deg, #221710, #120c08);
+			radial-gradient(70% 140% at 0% 0%, rgb(255 150 60 / 0.22), transparent 65%),
+			linear-gradient(90deg, transparent 55%, rgb(29 58 66 / 0.25)),
+			repeating-linear-gradient(-45deg, rgb(255 255 255 / 0.016) 0 10px, transparent 10px 20px),
+			linear-gradient(180deg, #2c2419, #15110c);
 		box-shadow:
-			inset 0 1px 0 rgb(255 190 140 / 0.14),
-			0 0 0 1px rgb(0 0 0 / 0.5),
+			inset 0 1px 0 rgb(255 210 160 / 0.14),
+			0 0 0 1px rgb(255 196 60 / 0.6),
 			0 16px 30px -16px rgb(0 0 0 / 0.9),
-			0 0 30px -12px rgb(255 122 42 / 0.5);
+			0 0 26px -8px rgb(255 120 24 / 0.45);
 	}
 	.mh-deploy > div {
 		display: grid;
@@ -4687,11 +4972,14 @@
 	}
 	.mh-deploy-name {
 		margin: 0;
+		font-family: var(--mx-font);
 		font-size: clamp(22px, 3.6vw, 36px);
-		font-weight: 900;
+		font-weight: 700;
 		line-height: 1.05;
-		color: #fff;
-		text-shadow: 0 0 20px rgba(255, 106, 26, 0.5), 3px 3px 0 #2a0a08;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: #ece4d0;
+		text-shadow: 0 0 20px rgba(255, 106, 26, 0.4), 0 3px 0 rgb(0 0 0 / 0.6);
 	}
 	.mh-deploy-hint {
 		margin: 0;
@@ -4700,11 +4988,11 @@
 	}
 	/* secrets + bonus levels: gold */
 	.mh-cover-t.gold {
-		color: #ffcf40;
-		text-shadow: 0 0 24px rgba(255, 207, 64, 0.6);
+		color: #e8b84a;
+		text-shadow: 0 0 20px rgba(255, 170, 50, 0.5);
 	}
 	.mh-chapter.bonus h3 {
-		color: #ffcf40;
+		color: #e8b84a;
 	}
 	.mh-level.bonus:not(:disabled) {
 		border-color: rgba(255, 207, 64, 0.6);
