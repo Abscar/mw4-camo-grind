@@ -62,7 +62,6 @@
 	import { squad } from '#lib/squad.svelte.ts';
 	import { backpack } from '#lib/tokens.svelte.ts';
 	import { SQUAD_OPS, type SquadOp } from '#lib/squad-codec.ts';
-	import SquadAvatar from '../SquadAvatar.svelte';
 	import WeaponIcon from '../WeaponIcon.svelte';
 	import AttachmentIcon from '../AttachmentIcon.svelte';
 	import GunsmithScene from './GunsmithScene.svelte';
@@ -421,7 +420,8 @@
 			saved = { ...saved, reset: MADNESS_RESET, level: undefined, camp: keep };
 			writeSaved(saved);
 		}
-		op = saved.op && SQUAD_OPS.includes(saved.op) ? saved.op : (squad.me?.op ?? 'abscar');
+		// you always play as Abscar (2026-11-30, the user); an old saved `op` is just ignored
+		op = 'abscar';
 		outfits = readOutfits();
 		// the very first start opens the Barbershop: make your operator yours first (once per device)
 		if (!saved.czIntro) {
@@ -508,11 +508,6 @@
 		}
 		listening = null;
 		stage?.focus();
-	}
-	function pickOp(o: SquadOp) {
-		op = o;
-		saved = { ...saved, op: o };
-		writeSaved(saved);
 	}
 	// ---- Customize your character (outfit.ts): the Barbershop's station, per operator, per device ----
 	let outfits = $state<OutfitSave>({ v: 1, by: {} });
@@ -2132,33 +2127,10 @@
 				<MadnessGarage {garage} {wallet} onbuy={partBuy} onchange={garageSet} ondealer={() => openStation('dealer')} />
 			{:else if station === 'barber'}
 				<MadnessCustomize {op} outfit={outfits.by[op]} {wallet} {barber} intro={czIntro} onchange={changeOutfit} onbuy={barberBuy} onback={closeStation} />
-				{#if czIntro}
-					<div class="mh-box">
-						<h3 class="mh-h3 font-head">{M.pickOp}</h3>
-						<div class="mh-ops" role="radiogroup" aria-label={M.pickOp}>
-							{#each SQUAD_OPS as o (o)}
-								<button type="button" class="mh-op" role="radio" aria-checked={op === o} onclick={() => pickOp(o)}>
-									<SquadAvatar name={OP_NAMES[o]} op={o} size={44} />
-									<span>{OP_NAMES[o]}</span>
-								</button>
-							{/each}
-						</div>
-					</div>
-				{/if}
+				<!-- 2026-11-30, the user: "man bara får spela som abscar": no operator picker any more -->
 			{:else if station === 'operator'}
 				<button type="button" class="mh-btn primary mh-czopen" onclick={toBarber}>💈 {outfitText.open}</button>
 				<p class="mh-note">{outfitText.openHint}</p>
-				<div class="mh-box">
-					<h3 class="mh-h3 font-head">{M.pickOp}</h3>
-					<div class="mh-ops" role="radiogroup" aria-label={M.pickOp}>
-						{#each SQUAD_OPS as o (o)}
-							<button type="button" class="mh-op" role="radio" aria-checked={op === o} onclick={() => pickOp(o)}>
-								<SquadAvatar name={OP_NAMES[o]} op={o} size={44} />
-								<span>{OP_NAMES[o]}</span>
-							</button>
-						{/each}
-					</div>
-				</div>
 			{:else}
 				<!-- the gunsmith at work behind the cash -->
 				<div class="mh-forge">
@@ -3428,8 +3400,7 @@
 		height: 1px;
 		background: linear-gradient(90deg, color-mix(in srgb, var(--mx-acc) 45%, transparent), transparent);
 	}
-	/* a card you can pick (operator, gun): raised, lifts on hover, glows in the room colour when picked */
-	.mh-op,
+	/* a card you can pick (gun): raised, lifts on hover, glows in the room colour when picked */
 	.mh-gunpick {
 		position: relative;
 		border-radius: 6px;
@@ -3444,13 +3415,11 @@
 			background 0.14s,
 			box-shadow 0.14s;
 	}
-	.mh-op:hover,
 	.mh-gunpick:hover {
 		transform: translateY(-2px);
 		border-color: var(--mx-line-hi);
 		background: var(--mx-card-hover);
 	}
-	.mh-op[aria-checked='true'],
 	.mh-gunpick[aria-checked='true'] {
 		border-color: var(--mx-acc);
 		background:
@@ -3460,26 +3429,6 @@
 			inset 0 0 0 1px color-mix(in srgb, var(--mx-acc) 40%, transparent),
 			0 0 18px -2px color-mix(in srgb, var(--mx-acc) 45%, transparent),
 			0 6px 14px -8px rgb(0 0 0 / 0.8);
-	}
-	.mh-ops {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
-		gap: 8px;
-	}
-	.mh-op {
-		display: grid;
-		justify-items: center;
-		align-content: start;
-		gap: 6px;
-		min-height: 44px;
-		padding: 10px 4px 9px;
-		font-size: 11.5px;
-		font-weight: 700;
-		line-height: 1.15;
-	}
-	.mh-op :global(svg),
-	.mh-op :global(.squad-avatar) {
-		filter: drop-shadow(0 3px 4px rgb(0 0 0 / 0.6));
 	}
 	.mh-guns {
 		display: grid;
@@ -3505,11 +3454,9 @@
 		filter: drop-shadow(0 3px 3px rgb(0 0 0 / 0.6));
 	}
 	@media (prefers-reduced-motion: reduce) {
-		.mh-op,
 		.mh-gunpick {
 			transition: none;
 		}
-		.mh-op:hover,
 		.mh-gunpick:hover {
 			transform: none;
 		}

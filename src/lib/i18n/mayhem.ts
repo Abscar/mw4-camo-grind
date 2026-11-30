@@ -237,7 +237,7 @@ export const mayhemText = {
 		rooms: { locker: 'Locker room', war: 'War room', heli: 'Helipad', armory: 'Armory', lab: 'Augment lab', comms: 'Comms room', sim: 'Simulation room', workshop: 'Workshop', gym: 'Gym', barber: 'Barbershop', dealer: 'Car dealer', garage: 'Garage', pgarage: 'Private garage' },
 		icon: { locker: '🪖', war: '🗺', heli: '🚁', armory: '🔫', lab: '🧪', comms: '📡', sim: '🧟', workshop: '🔧', gym: '🏋', barber: '💈', dealer: '🚗', garage: '🛠', pgarage: '🔑' },
 		floorName: ['HQ · TOP FLOOR', 'HQ · BASEMENT'],
-		stations: { operator: 'Pick operator', levels: 'Missions', deploy: 'Deploy', gun: 'Guns & parts', skills: 'Skill tree', settings: 'Settings', sim: 'Simulations', workshop: 'Upgrade the HQ', cave: 'The Cave', gym: 'Train', barber: 'Get a fresh look', dealer: 'Buy a car', garage: 'Style your ride' },
+		stations: { operator: 'Locker room', levels: 'Missions', deploy: 'Deploy', gun: 'Guns & parts', skills: 'Skill tree', settings: 'Settings', sim: 'Simulations', workshop: 'Upgrade the HQ', cave: 'The Cave', gym: 'Train', barber: 'Get a fresh look', dealer: 'Buy a car', garage: 'Style your ride' },
 		deployTo: (name: string) => `Deploy: ${name}`,
 		panel: { operator: 'Locker room', levels: 'War room · Missions', deploy: 'Helipad', gun: 'Armory · Guns & attachments', skills: 'Augment lab · Skill tree', settings: 'Comms room · Settings', sim: 'Simulation room', workshop: 'Workshop · Upgrade your HQ', cave: 'Armory · The crack in the floor', gym: 'Gym', barber: 'Barbershop · Customize your character', dealer: 'Burgi Motors · Buy a car', garage: 'Abscar Customs · Your garage' },
 		back: 'Back to HQ',

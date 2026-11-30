@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-abscar-only',
+		date: '2026-11-30',
+		kind: 'update',
+		title: 'Madness: you play as Abscar',
+		text: 'Abscars Madness now always puts you in Abscar\'s boots. The operator picker is gone; your look is still yours in the Barbershop.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-speedrun',
 		date: '2026-11-30',
 		kind: 'new',
