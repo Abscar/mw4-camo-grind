@@ -59,6 +59,14 @@
 		if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
 		launcher?.focus();
 	}
+	// Operation Holk's finale closes the game so the police can storm the page (holkQuestRun.svelte.ts)
+	$effect(() => {
+		const shut = () => {
+			if (open) close();
+		};
+		window.addEventListener('mw4:madness-close', shut);
+		return () => window.removeEventListener('mw4:madness-close', shut);
+	});
 	$effect(() => {
 		if (!open) return;
 		const html = document.documentElement;

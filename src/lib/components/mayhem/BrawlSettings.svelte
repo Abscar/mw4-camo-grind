@@ -46,72 +46,94 @@
 </div>
 
 <style>
+	/* the same rail + pill and toggle rows as the rest of the menus (madness-ui.css) */
 	.bs {
+		--mx-tog: var(--bs-on, #ff3a7a);
 		display: grid;
-		gap: 10px;
+		gap: 12px;
 		width: 100%;
 		text-align: left;
 	}
 	.bs-row {
 		display: grid;
-		gap: 6px;
+		gap: 7px;
 	}
 	.bs-l,
 	.bs-check span {
 		display: flex;
 		flex-direction: column;
+		gap: 1px;
 		font-weight: 800;
 		font-size: 13px;
 	}
 	small {
 		font-weight: 500;
-		font-size: 12px;
-		opacity: 0.75;
+		font-size: 11.5px;
+		color: rgb(238 247 230 / 0.5);
 	}
 	.bs-seg {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 4px;
+		gap: 3px;
+		padding: 3px;
+		border-radius: 12px;
+		background: linear-gradient(180deg, rgb(0 0 0 / 0.42), rgb(0 0 0 / 0.26));
+		box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.5);
 	}
 	.bs-seg button {
 		flex: 1 1 0;
 		min-width: 56px;
-		min-height: 44px;
+		min-height: 42px;
 		padding: 0 10px;
-		border-radius: 10px;
-		background: rgba(255, 255, 255, 0.06);
-		border: 1px solid rgba(255, 255, 255, 0.22);
-		color: inherit;
+		border-radius: 9px;
+		background: transparent;
+		border: 1px solid transparent;
+		color: rgb(238 247 230 / 0.66);
 		font: 800 13px Bahnschrift, sans-serif;
 		cursor: pointer;
+		transition:
+			background 0.15s,
+			color 0.15s;
+	}
+	.bs-seg button:hover {
+		color: #fff;
+		background: rgb(255 255 255 / 0.05);
 	}
 	/* the accent comes from where it sits (the game's settings are orange, the brawl's pink) */
 	.bs-seg button.on {
-		background: var(--bs-on, #ff3a7a);
-		border-color: var(--bs-on, #ff3a7a);
+		--c: var(--bs-on, #ff3a7a);
+		border-color: color-mix(in srgb, var(--c) 60%, white);
+		background: linear-gradient(180deg, color-mix(in srgb, var(--c) 60%, white), var(--c) 60%, color-mix(in srgb, var(--c) 82%, black));
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.45),
+			0 2px 6px rgb(0 0 0 / 0.5),
+			0 0 14px -2px color-mix(in srgb, var(--c) 60%, transparent);
 		color: var(--bs-on-ink, #fff);
 	}
 	.bs-seg button.on[data-d='easy'] {
-		background: #3fb86a;
-		border-color: #3fb86a;
+		--c: #3fb86a;
 		color: #fff;
+		text-shadow: 0 1px 0 rgb(0 0 0 / 0.4);
 	}
 	.bs-seg button.on[data-d='brutal'] {
-		background: #b0141e;
-		border-color: #ff4a3a;
+		--c: #c41a22;
 		color: #fff;
+		text-shadow: 0 1px 0 rgb(0 0 0 / 0.4);
 	}
+	/* a toggle row: the words left, the switch right */
 	.bs-check {
 		display: flex;
+		flex-direction: row-reverse;
 		align-items: center;
-		gap: 10px;
-		min-height: 44px;
+		justify-content: space-between;
+		gap: 14px;
+		min-height: 48px;
+		padding: 4px 0;
+		border-top: 1px solid rgb(255 255 255 / 0.05);
 		cursor: pointer;
 	}
-	.bs-check input {
-		width: 20px;
-		height: 20px;
-		accent-color: var(--bs-on, #ff3a7a);
-		flex: none;
+	.bs-check span {
+		flex: 1;
+		line-height: 1.3;
 	}
 </style>

@@ -23,6 +23,62 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-rooftop',
+		date: '2026-11-30',
+		kind: 'new',
+		title: 'Madness: a secret way up',
+		text: 'Somewhere in the HQ a stairway leads to the roof. Stand watch over the city at night, then save the view as a wallpaper or print it.',
+		tab: 'madness'
+	},
+	{
+		id: 'madness-hq-detail',
+		date: '2026-11-30',
+		kind: 'update',
+		title: 'Madness HQ: sharper rooms',
+		text: 'Real tools on the Workshop board, a new bench and vault door, detailed guns in the Armory, and a new dumbbell rack and water cooler.',
+		tab: 'madness'
+	},
+	{
+		id: 'madness-specials-redraw',
+		date: '2026-11-30',
+		kind: 'update',
+		title: 'Madness: four specials redrawn',
+		text: 'Who Mekkar Fastest?, the Smoke-off, the Breach (and its Loot Rush) and the Drift run got all-new, detailed pictures.',
+		tab: 'madness'
+	},
+	{
+		id: 'madness-menus-polish',
+		date: '2026-11-30',
+		kind: 'update',
+		title: 'Madness: every menu redone',
+		text: 'All game menus float over the HQ with depth, glow and real switches. Finishing a level with rooms behind gates no longer gets stuck.',
+		tab: 'madness'
+	},
+	{
+		id: 'madness-holk-quest',
+		date: '2026-11-29',
+		kind: 'new',
+		title: 'Madness: a secret side quest',
+		text: 'Something small is hidden somewhere in the HQ. Find it and the squad gets a side quest. What could possibly go wrong?',
+		tab: 'madness'
+	},
+	{
+		id: 'madness-cat-cuddle-sim',
+		date: '2026-11-29',
+		kind: 'update',
+		title: 'Madness: cat cuddle simulation',
+		text: 'The Simulation room hologram is now a guy covered in cats, loving life. Hearts included. Holo cats in the pods, Purr level: MAX.',
+		tab: 'madness'
+	},
+	{
+		id: 'madness-grind-board',
+		date: '2026-11-29',
+		kind: 'new',
+		title: 'Madness: Eat, Sleep, Grind, Repeat',
+		text: 'A new board on the locker room wall in the HQ: Eat. Sleep. Grind. Repeat. With an angle grinder throwing sparks.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-new-art',
 		date: '2026-11-29',
 		kind: 'update',

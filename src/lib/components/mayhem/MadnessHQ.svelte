@@ -17,6 +17,12 @@
 	import { mayhemText as M } from '#lib/i18n/mayhem.ts';
 	import { REP_T } from '#lib/mayhem/gym.ts';
 	import type { GymInfo } from '#lib/mayhem/gymArt.ts';
+	import { HolkRun } from '#lib/mayhem/holkQuestRun.svelte.ts';
+	import { STEPS as HOLK_STEPS } from '#lib/mayhem/holkQuest.ts';
+	import HolkQuest from './HolkQuest.svelte';
+	import { nearRoof, ROOF_STAIRS } from '#lib/mayhem/rooftop.ts';
+	import { drawFireEscape } from '#lib/mayhem/rooftopArt.ts';
+	import RooftopView from './RooftopView.svelte';
 
 	let {
 		active = true,
@@ -65,6 +71,15 @@
 	} = $props();
 
 	const hq = new Hq(untrack(() => startAt));
+	/** Operation Holk, the hidden side quest (holkQuest.ts) */
+	const holk = new HolkRun();
+	/** the rooftop easter egg (rooftop.ts): standing at the fire escape, and up on the roof */
+	let roofNear = $state(false);
+	let onRoof = $state(false);
+	const roofUnder = (c: CanvasRenderingContext2D, t: number, h: Hq) => {
+		drawFireEscape(c, t);
+		holk.under(c, t, h);
+	};
 	hq.repT = REP_T;
 	let lifting = $state(false);
 	let pops = $state<{ id: number; text: string; tone: 'gain' | 'cooked' | 'lv' }[]>([]);
@@ -138,7 +153,10 @@
 	function frame(now: number) {
 		const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60;
 		last = now;
-		hq.step(dt, active ? input : HQ_NO_INPUT);
+		hq.step(dt, active && !holk.frozen && !onRoof ? input : HQ_NO_INPUT);
+		holk.tick(hq, dt);
+		const rn = !onRoof && !holk.frozen && !holk.near && nearRoof(hq.p);
+		if (rn !== roofNear) roofNear = rn;
 		for (const e of hq.events) handle(e);
 		const { tx, ty } = camTarget();
 		const k = reduce ? 1 : Math.min(1, dt * 6);
@@ -198,7 +216,9 @@
 			deco,
 			mates,
 			gym,
-			grow
+			grow,
+			under: roofUnder,
+			over: holk.over
 		});
 		if (lifting !== !!hq.lift) lifting = !!hq.lift;
 	}
@@ -229,6 +249,7 @@
 		return () => {
 			cancelAnimationFrame(raf);
 			clearTimeout(bannerTimer);
+			holk.stop();
 			ro.disconnect();
 		};
 	});
@@ -239,6 +260,11 @@
 		return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
 	}
 	function use() {
+		if (holk.use()) return;
+		if (roofNear) {
+			onRoof = true;
+			return;
+		}
 		const n = hq.near();
 		if (n?.station) useStation(n.station);
 	}
@@ -253,8 +279,16 @@
 		lifting = false;
 	}
 	function keydown(e: KeyboardEvent) {
-		if (!active || typing(e) || e.ctrlKey || e.metaKey || e.altKey) return;
+		if (!active || onRoof || typing(e) || e.ctrlKey || e.metaKey || e.altKey) return;
 		const a = keys.get(e.code);
+		// the side quest's cutscene / finale takes the keys: use, Enter or Space = the next line
+		if (holk.frozen) {
+			if (e.code === 'Enter' || e.code === 'Space' || a === 'pick') {
+				e.preventDefault();
+				if (!e.repeat) holk.use();
+			}
+			return;
+		}
 		if (e.code === 'Enter' || a === 'pick') {
 			if (e.repeat) return;
 			e.preventDefault();
@@ -281,6 +315,20 @@
 		const wx = cam.x + ((e.clientX - r.left) / r.width) * viewW;
 		const wy = cam.y + ((e.clientY - r.top) / r.height) * VIEW_H;
 		const f = floorOf(wy);
+		if (holk.frozen || onRoof) return;
+		// the fire escape (an easter egg): walk there, or go up when you're there
+		if (f === ROOF_STAIRS.floor && Math.abs(ROOF_STAIRS.x - wx) < 24 && wy < ROOF_STAIRS.y) {
+			if (roofNear) onRoof = true;
+			else hq.target = { x: ROOF_STAIRS.x, floor: f, station: null };
+			return;
+		}
+		// the side quest's spot (not the hidden bag): walk there, or use it when you're there
+		const qs = HOLK_STEPS[holk.step];
+		if (qs && qs.id !== 'bag' && qs.floor === f && Math.abs(qs.x - wx) < 50) {
+			if (holk.near) holk.use();
+			else hq.target = { x: qs.x, floor: f, station: null };
+			return;
+		}
 		const st = SPOTS.filter((x) => x.floor === f && Math.abs(x.sx - wx) < 64).sort((a, b) => Math.abs(a.sx - wx) - Math.abs(b.sx - wx))[0];
 		if (hq.lift) {
 			if (st?.station === 'gym') return;
@@ -345,7 +393,10 @@
 		</div>
 	{/if}
 
-	{#if near && promptAt && !lifting}
+	<HolkQuest run={holk} {camX} {camY} {viewW} {touchy} {pickLabel} />
+	<RooftopView bind:open={onRoof} near={roofNear && !lifting} {look} grow={grow ?? 0} {camX} {camY} {viewW} {touchy} {pickLabel} />
+
+	{#if near && promptAt && !lifting && !holk.near && !holk.frozen && !roofNear && !onRoof}
 		<button type="button" class="hq-use" style:left="{promptAt.left}%" style:top="{promptAt.top}%" onclick={use}>
 			{#if !touchy}<kbd>{pickLabel}</kbd>{/if}{STATION_NAME[near]}
 		</button>
@@ -462,10 +513,14 @@
 		top: 30%;
 		transform: translateX(-50%);
 		margin: 0;
-		padding: 8px 14px;
-		border-radius: 8px;
-		background: rgba(30, 22, 0, 0.85);
-		border: 1.5px solid #ffcf40;
+		padding: 10px 16px;
+		border-radius: 14px;
+		background: linear-gradient(180deg, rgb(60 44 4 / 0.92), rgb(26 18 0 / 0.92));
+		border: 1px solid rgb(255 207 64 / 0.7);
+		box-shadow:
+			inset 0 1px 0 rgb(255 230 150 / 0.2),
+			0 10px 24px -8px rgb(0 0 0 / 0.8),
+			0 0 24px -6px rgb(255 207 64 / 0.5);
 		color: #ffe28a;
 		font-size: clamp(13px, 2.2vw, 20px);
 		text-align: center;
@@ -477,13 +532,20 @@
 		left: 10px;
 		bottom: 64px;
 		width: min(240px, calc(100% - 20px));
-		padding: 10px 12px;
-		border-radius: 12px;
-		border: 1.5px solid #ff4a78;
-		background: rgba(18, 6, 10, 0.88);
+		padding: 12px 14px;
+		border-radius: 16px;
+		border: 1px solid rgb(255 74 120 / 0.45);
+		background:
+			radial-gradient(120% 80px at 50% 0%, rgb(255 74 120 / 0.18), transparent),
+			linear-gradient(180deg, rgb(34 12 18 / 0.94), rgb(14 4 8 / 0.94));
+		backdrop-filter: blur(4px);
 		color: #ffe6ec;
 		font-size: 12px;
-		box-shadow: 0 0 18px rgba(255, 74, 120, 0.3);
+		box-shadow:
+			inset 0 1px 0 rgb(255 190 210 / 0.12),
+			0 0 0 1px rgb(0 0 0 / 0.5),
+			0 16px 30px -12px rgb(0 0 0 / 0.85),
+			0 0 22px -6px rgb(255 74 120 / 0.45);
 	}
 	.hq-gym p {
 		margin: 2px 0;
@@ -501,16 +563,23 @@
 		color: #ffcf40;
 	}
 	.hq-gym-bar {
-		height: 8px;
-		border-radius: 4px;
-		background: rgba(255, 255, 255, 0.15);
+		height: 9px;
+		border-radius: 999px;
+		background: rgb(0 0 0 / 0.5);
+		box-shadow:
+			inset 0 1px 2px rgb(0 0 0 / 0.6),
+			0 1px 0 rgb(255 255 255 / 0.05);
 		overflow: hidden;
-		margin: 4px 0 6px;
+		margin: 5px 0 7px;
 	}
 	.hq-gym-bar i {
 		display: block;
 		height: 100%;
+		border-radius: inherit;
 		background: linear-gradient(90deg, #ff4a78, #ffb04a);
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.4),
+			0 0 8px rgb(255 120 100 / 0.6);
 		transition: width 0.3s;
 	}
 	.hq-gym-streak {
@@ -520,16 +589,24 @@
 		margin-top: 6px;
 		width: 100%;
 		min-height: 44px;
-		border-radius: 999px;
-		border: 1.5px solid rgba(255, 230, 236, 0.5);
-		background: transparent;
+		border-radius: 12px;
+		border: 1px solid rgb(255 255 255 / 0.14);
+		background: linear-gradient(180deg, #3a2028, #22121a);
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.1),
+			0 2px 0 #050203;
 		color: inherit;
-		font-weight: 700;
+		font-weight: 800;
 		cursor: pointer;
 	}
 	.hq-gym-stop:hover,
 	.hq-gym-stop:focus-visible {
-		background: rgba(255, 74, 120, 0.25);
+		border-color: rgb(255 74 120 / 0.6);
+		background: linear-gradient(180deg, #4a2230, #2a1220);
+	}
+	.hq-gym-stop:active {
+		transform: translateY(1px);
+		box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.5);
 	}
 	.hq-pops {
 		position: absolute;
@@ -581,32 +658,69 @@
 		align-items: center;
 		gap: 6px;
 		min-height: 44px;
-		padding: 6px 12px;
+		padding: 6px 18px;
 		border-radius: 999px;
-		border: 1.5px solid #9dff2e;
-		background: rgba(8, 14, 6, 0.88);
-		color: #e9fbd8;
-		font-weight: 700;
+		border: 1px solid rgb(157 255 46 / 0.7);
+		background: linear-gradient(180deg, rgb(30 48 18 / 0.94), rgb(10 18 6 / 0.94));
+		backdrop-filter: blur(4px);
+		color: #f0ffe4;
+		font-weight: 800;
 		font-size: 13px;
 		white-space: nowrap;
 		cursor: pointer;
-		box-shadow: 0 0 14px rgba(157, 255, 46, 0.35);
+		box-shadow:
+			inset 0 1px 0 rgb(200 255 150 / 0.2),
+			0 8px 18px -6px rgb(0 0 0 / 0.8),
+			0 0 18px -4px rgb(157 255 46 / 0.55);
+		animation: hq-use-bob 1.8s ease-in-out infinite;
+	}
+	.hq-use:has(kbd) {
+		padding-left: 7px;
+	}
+	/* a little tail pointing down at the station */
+	.hq-use::after {
+		content: '';
+		position: absolute;
+		left: 50%;
+		bottom: -6px;
+		width: 10px;
+		height: 10px;
+		margin-left: -5px;
+		transform: rotate(45deg);
+		background: rgb(10 18 6 / 0.94);
+		border-right: 1px solid rgb(157 255 46 / 0.7);
+		border-bottom: 1px solid rgb(157 255 46 / 0.7);
+	}
+	@keyframes hq-use-bob {
+		50% {
+			margin-top: -3px;
+		}
 	}
 	.hq-use:hover,
 	.hq-use:focus-visible {
-		background: #1c3a0a;
+		background: linear-gradient(180deg, rgb(44 74 22 / 0.96), rgb(18 34 8 / 0.96));
 	}
 	.hq-use kbd {
 		display: inline-grid;
 		place-items: center;
-		min-width: 22px;
-		height: 22px;
-		padding: 0 4px;
-		border-radius: 4px;
-		background: #9dff2e;
+		min-width: 28px;
+		height: 28px;
+		padding: 0 6px;
+		border-radius: 8px;
+		border: 1px solid #d4ff9a;
+		background: linear-gradient(180deg, #d2ff8a, #9dff2e 60%, #7ad81a);
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.55),
+			0 2px 0 #3f6e0a;
 		color: #0b1206;
 		font: inherit;
-		font-size: 12px;
+		font-size: 13px;
+		font-weight: 900;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.hq-use {
+			animation: none;
+		}
 	}
 	.hq-map {
 		position: absolute;

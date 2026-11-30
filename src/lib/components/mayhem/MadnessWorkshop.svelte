@@ -267,9 +267,11 @@
 </div>
 
 <style>
+	/* the menu skin (madness-ui.css): raised cards, sunken wells, chunky buttons; the workshop is gold */
 	.ws {
+		--ws-gold: #ffc46a;
 		display: grid;
-		gap: 12px;
+		gap: 14px;
 	}
 	.ws-top {
 		display: flex;
@@ -279,94 +281,135 @@
 	}
 	.ws-money,
 	.ws-rank {
-		padding: 10px 14px;
-		border-radius: 12px;
-		border: 1.5px solid rgba(255, 196, 106, 0.5);
-		background: linear-gradient(120deg, rgba(255, 196, 106, 0.14), rgba(0, 0, 0, 0.35));
 		min-width: 0;
+		padding: 12px 16px;
+		border-radius: var(--mx-r);
+		border: 1px solid rgb(255 196 106 / 0.3);
+		background:
+			radial-gradient(120% 140% at 0% 0%, rgb(255 196 106 / 0.16), transparent 60%),
+			var(--mx-card);
+		box-shadow: var(--mx-hi), var(--mx-shadow);
+	}
+	.ws-money {
+		display: grid;
+		align-content: center;
 	}
 	.ws-rank {
 		flex: 1 1 240px;
 		display: grid;
-		gap: 4px;
+		gap: 5px;
 		align-content: center;
 	}
 	.ws-k {
 		margin: 0;
-		font-size: 11px;
-		letter-spacing: 0.14em;
+		font-size: 10.5px;
+		font-weight: 800;
+		letter-spacing: 0.18em;
 		text-transform: uppercase;
-		opacity: 0.8;
+		color: var(--mx-faint);
 	}
 	.ws-cash,
 	.ws-burgers {
 		margin: 0;
-		font-size: clamp(22px, 4vw, 30px);
+		font-size: clamp(24px, 4vw, 32px);
 		font-weight: 900;
-		color: #9dff2e;
+		line-height: 1.05;
+		color: #b4ff4a;
+		text-shadow:
+			0 2px 0 rgb(0 0 0 / 0.6),
+			0 0 18px rgb(157 255 46 / 0.35);
 	}
 	.ws-burgers {
 		color: #ffb43a;
+		text-shadow:
+			0 2px 0 rgb(0 0 0 / 0.6),
+			0 0 18px rgb(255 180 58 / 0.35);
 	}
 	.ws-rank-n {
 		margin: 0;
-		font-size: 17px;
-		color: #ffc46a;
+		font-size: 18px;
+		color: var(--ws-gold);
+		text-shadow: 0 2px 0 rgb(0 0 0 / 0.5);
 	}
 	.ws-rank-s {
 		margin: 0;
 		font-size: 12px;
-		opacity: 0.85;
+		color: var(--mx-dim);
 	}
+	/* a progress bar: a sunken groove with a lit fill */
 	.ws-bar {
-		height: 6px;
-		border-radius: 3px;
-		background: rgba(255, 255, 255, 0.1);
+		height: 8px;
+		border-radius: 999px;
+		background: rgb(0 0 0 / 0.5);
+		box-shadow:
+			inset 0 1px 2px rgb(0 0 0 / 0.6),
+			0 1px 0 rgb(255 255 255 / 0.05);
 		overflow: hidden;
 	}
 	.ws-bar i {
 		display: block;
 		height: 100%;
-		background: linear-gradient(90deg, #ffc46a, #9dff2e);
+		border-radius: inherit;
+		background: linear-gradient(90deg, #ffb44a, #c8ff4a);
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.45),
+			0 0 8px rgb(200 255 74 / 0.5);
 	}
 	.ws-intro,
 	.ws-note {
 		margin: 0;
-		font-size: 13px;
-		opacity: 0.85;
+		font-size: 12.5px;
+		line-height: 1.5;
+		color: var(--mx-dim);
 	}
 	.ws-warn {
 		margin: 0;
-		padding: 8px 12px;
-		border-radius: 8px;
-		background: rgba(255, 106, 26, 0.15);
-		border: 1px solid rgba(255, 106, 26, 0.5);
+		padding: 10px 14px;
+		border-radius: 12px;
+		background: linear-gradient(180deg, rgb(255 106 26 / 0.18), rgb(255 106 26 / 0.08));
+		border: 1px solid rgb(255 106 26 / 0.45);
+		box-shadow: var(--mx-hi);
 	}
+	/* the tabs: a sunken rail, the open one a raised gold pill */
 	.ws-tabs {
 		display: flex;
-		gap: 6px;
+		gap: 4px;
 		overflow-x: auto;
-		padding-bottom: 2px;
+		padding: 4px;
+		border-radius: 14px;
+		background: var(--mx-well);
+		box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.45);
 	}
 	.ws-tab {
 		position: relative;
-		flex: 0 0 auto;
+		flex: 1 0 auto;
 		min-height: 44px;
-		padding: 0 14px;
-		border-radius: 999px;
-		border: 1px solid rgba(255, 255, 255, 0.25);
-		background: rgba(0, 0, 0, 0.45);
-		color: #fff;
-		font-weight: 700;
+		padding: 0 16px;
+		border-radius: 11px;
+		border: 1px solid transparent;
+		background: transparent;
+		color: var(--mx-dim);
+		font-weight: 800;
 		cursor: pointer;
+		transition:
+			background 0.15s,
+			color 0.15s;
+	}
+	.ws-tab:hover {
+		color: #fff;
+		background: rgb(255 255 255 / 0.05);
 	}
 	.ws-tab[aria-selected='true'] {
-		background: #ffc46a;
 		color: #1e1406;
-		border-color: #ffe0a8;
+		border-color: rgb(255 230 180 / 0.7);
+		background: linear-gradient(180deg, #ffe0a8, var(--ws-gold) 55%, #e8a23e);
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.55),
+			0 2px 0 #7a5214,
+			0 6px 14px -6px rgb(255 196 106 / 0.6);
 	}
 	.ws-tab.burger[aria-selected='true'] {
-		background: #ffb43a;
+		background: linear-gradient(180deg, #ffd08a, #ffb43a 55%, #e08a1a);
 	}
 	.ws-dot {
 		position: absolute;
@@ -376,16 +419,21 @@
 		height: 9px;
 		border-radius: 50%;
 		background: #ff3b2f;
-		box-shadow: 0 0 8px #ff3b2f;
+		box-shadow:
+			0 0 0 2px rgb(0 0 0 / 0.5),
+			0 0 8px #ff3b2f;
 	}
 	.ws-toast {
 		margin: 0;
-		padding: 8px 12px;
-		border-radius: 8px;
-		background: rgba(157, 255, 46, 0.14);
-		border: 1px solid rgba(157, 255, 46, 0.55);
+		padding: 10px 14px;
+		border-radius: 12px;
+		background: linear-gradient(180deg, rgb(157 255 46 / 0.2), rgb(157 255 46 / 0.08));
+		border: 1px solid rgb(157 255 46 / 0.5);
+		box-shadow:
+			var(--mx-hi),
+			0 0 18px -6px rgb(157 255 46 / 0.6);
 		color: #e9fbd8;
-		font-weight: 700;
+		font-weight: 800;
 		animation: ws-in 0.25s ease-out;
 	}
 	@keyframes ws-in {
@@ -397,146 +445,242 @@
 	.ws-grid {
 		display: grid;
 		grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
-		gap: 10px;
+		gap: 12px;
 	}
 	.ws-grid.small {
 		grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr));
 	}
+	/* a shop card */
 	.ws-card {
+		position: relative;
 		display: grid;
-		gap: 5px;
+		gap: 6px;
 		align-content: start;
-		padding: 10px 12px;
-		border-radius: 10px;
-		border: 1px solid rgba(255, 255, 255, 0.15);
-		background: rgba(0, 0, 0, 0.38);
 		min-width: 0;
+		padding: 14px 14px 12px;
+		border-radius: var(--mx-r);
+		border: 1px solid var(--mx-line);
+		background: var(--mx-card);
+		box-shadow: var(--mx-hi), 0 1px 0 rgb(0 0 0 / 0.5), 0 10px 20px -12px rgb(0 0 0 / 0.85);
+		transition:
+			transform 0.14s,
+			border-color 0.14s;
+	}
+	.ws-card:hover {
+		border-color: var(--mx-line-hi);
 	}
 	.ws-card.owned {
-		border-color: rgba(255, 196, 106, 0.6);
-		background: linear-gradient(160deg, rgba(255, 196, 106, 0.12), rgba(0, 0, 0, 0.4));
+		border-color: rgb(255 196 106 / 0.5);
+		background:
+			radial-gradient(120% 100% at 0% 0%, rgb(255 196 106 / 0.16), transparent 65%),
+			var(--mx-card);
 	}
 	.ws-card.on {
 		border-color: #9dff2e;
-		box-shadow: 0 0 12px rgba(157, 255, 46, 0.3);
+		box-shadow:
+			inset 0 0 0 1px rgb(157 255 46 / 0.35),
+			0 0 18px -4px rgb(157 255 46 / 0.5),
+			0 10px 20px -12px rgb(0 0 0 / 0.85);
 	}
 	.ws-card.mega {
-		border-color: rgba(255, 207, 64, 0.7);
-		box-shadow: inset 0 0 18px rgba(255, 207, 64, 0.12);
+		border-color: rgb(255 207 64 / 0.6);
+		background:
+			radial-gradient(120% 100% at 100% 0%, rgb(255 207 64 / 0.18), transparent 60%),
+			var(--mx-card);
+		box-shadow:
+			inset 0 1px 0 rgb(255 230 150 / 0.18),
+			0 0 22px -8px rgb(255 207 64 / 0.6),
+			0 10px 20px -12px rgb(0 0 0 / 0.85);
 	}
 	.ws-card.burger {
-		border-color: rgba(255, 180, 58, 0.45);
+		border-color: rgb(255 180 58 / 0.4);
 	}
 	.ws-name {
 		margin: 0;
 		font-weight: 800;
-		font-size: 14px;
+		font-size: 14.5px;
+		line-height: 1.25;
+	}
+	.ws-name span[aria-hidden] {
+		display: inline-grid;
+		place-items: center;
+		width: 28px;
+		height: 28px;
+		margin-right: 4px;
+		border-radius: 9px;
+		vertical-align: middle;
+		background: rgb(0 0 0 / 0.35);
+		box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.5);
+		font-size: 15px;
 	}
 	.ws-what {
 		margin: 0;
 		font-size: 12px;
-		opacity: 0.8;
+		line-height: 1.45;
+		color: var(--mx-dim);
 	}
 	.ws-lv,
 	.ws-set {
 		margin: 0;
 		font-size: 11px;
-		color: #ffc46a;
+		font-weight: 800;
+		letter-spacing: 0.04em;
+		color: var(--ws-gold);
 	}
 	.ws-set {
 		color: #ff9ae8;
 	}
+	/* level pips: little sunken slots that light up */
 	.ws-pips {
 		display: flex;
 		gap: 4px;
 	}
 	.ws-pips i {
 		flex: 1;
-		height: 5px;
-		border-radius: 3px;
-		background: rgba(255, 255, 255, 0.12);
+		height: 6px;
+		border-radius: 999px;
+		background: rgb(0 0 0 / 0.5);
+		box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.6);
 	}
 	.ws-pips i.on {
-		background: #ffc46a;
-		box-shadow: 0 0 6px rgba(255, 196, 106, 0.6);
+		background: linear-gradient(180deg, #ffe0a8, var(--ws-gold));
+		box-shadow: 0 0 8px rgb(255 196 106 / 0.6);
 	}
+	/* the buy button: lime slab with a lip; disabled = a dark slot showing the price */
 	.ws-buy {
 		min-height: 44px;
+		margin-top: 2px;
 		padding: 0 14px;
-		border-radius: 10px;
+		border-radius: 12px;
 		border: 1px solid #d4ff9a;
-		background: #9dff2e;
+		background: linear-gradient(180deg, #d2ff8a, #9dff2e 55%, #7ad81a);
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.55),
+			0 3px 0 #3f6e0a,
+			0 8px 18px -8px rgb(157 255 46 / 0.6);
 		color: #102003;
-		font-weight: 800;
+		font-weight: 900;
 		cursor: pointer;
+		transition:
+			transform 0.12s,
+			box-shadow 0.12s;
+	}
+	.ws-buy:not(:disabled):hover {
+		transform: translateY(-1px);
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.6),
+			0 4px 0 #3f6e0a,
+			0 12px 22px -8px rgb(157 255 46 / 0.7);
+	}
+	.ws-buy:not(:disabled):active {
+		transform: translateY(2px);
+		box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.3);
 	}
 	.ws-buy.big {
-		min-height: 50px;
+		min-height: 52px;
 		font-size: 16px;
 	}
 	.ws-buy.burger {
-		background: #ffb43a;
 		border-color: #ffe0a8;
+		background: linear-gradient(180deg, #ffd59a, #ffb43a 55%, #e08a1a);
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.55),
+			0 3px 0 #7a4a08,
+			0 8px 18px -8px rgb(255 180 58 / 0.6);
 		color: #2a1604;
 	}
 	.ws-buy.ghost {
-		background: rgba(0, 0, 0, 0.45);
+		border-color: rgb(255 255 255 / 0.14);
+		background: linear-gradient(180deg, #2b3228, #1b2019);
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.1),
+			0 2px 0 #050605;
 		color: #fff;
-		border-color: rgba(255, 255, 255, 0.3);
 	}
 	.ws-buy:disabled {
-		opacity: 0.45;
 		cursor: default;
-	}
-	.ws-buy:not(:disabled):hover {
-		filter: brightness(1.1);
+		border-color: rgb(255 255 255 / 0.06);
+		background: rgb(0 0 0 / 0.35);
+		box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.5);
+		color: rgb(255 255 255 / 0.42);
 	}
 	.ws-need {
 		margin: 0;
 		font-size: 11px;
-		opacity: 0.75;
+		color: var(--mx-faint);
 	}
 	.ws-max {
 		margin: 0;
 		min-height: 44px;
 		display: grid;
 		place-items: center;
-		border-radius: 10px;
-		background: rgba(255, 196, 106, 0.12);
-		color: #ffc46a;
-		font-weight: 800;
+		border-radius: 12px;
+		background: linear-gradient(180deg, rgb(255 196 106 / 0.16), rgb(255 196 106 / 0.06));
+		border: 1px solid rgb(255 196 106 / 0.3);
+		box-shadow: var(--mx-hi);
+		color: var(--ws-gold);
+		font-weight: 900;
 	}
 	.ws-box {
-		background: rgba(0, 0, 0, 0.35);
-		border: 1px solid rgba(255, 196, 106, 0.22);
-		border-radius: 10px;
-		padding: 10px 12px;
 		display: grid;
-		gap: 8px;
+		gap: 10px;
+		padding: 14px 16px;
+		border-radius: var(--mx-r);
+		border: 1px solid var(--mx-line);
+		background: var(--mx-card);
+		box-shadow: var(--mx-hi), var(--mx-shadow);
 	}
 	.ws-h {
+		display: flex;
+		align-items: center;
+		gap: 10px;
 		margin: 0;
-		font-size: 13px;
-		font-weight: 800;
-		letter-spacing: 0.1em;
+		font-size: 12px;
+		font-weight: 900;
+		letter-spacing: 0.18em;
 		text-transform: uppercase;
-		color: #ffc46a;
+		color: var(--ws-gold);
+	}
+	.ws-h::after {
+		content: '';
+		flex: 1;
+		height: 1px;
+		background: linear-gradient(90deg, rgb(255 196 106 / 0.4), transparent);
 	}
 	.ws-perks {
 		margin: 0;
-		padding-left: 18px;
+		padding: 0;
+		list-style: none;
 		display: grid;
-		gap: 3px;
+		gap: 6px;
 		font-size: 13px;
+	}
+	.ws-perks li {
+		display: flex;
+		align-items: baseline;
+		gap: 8px;
+	}
+	.ws-perks li::before {
+		content: '';
+		flex: none;
+		width: 7px;
+		height: 7px;
+		border-radius: 50%;
+		background: var(--ws-gold);
+		box-shadow: 0 0 6px rgb(255 196 106 / 0.7);
+		transform: translateY(-1px);
 	}
 	.ws-press {
 		display: flex;
-		gap: 16px;
+		gap: 18px;
 		flex-wrap: wrap;
-		padding: 14px;
-		border-radius: 12px;
-		border: 1.5px solid rgba(157, 255, 46, 0.4);
-		background: linear-gradient(120deg, rgba(157, 255, 46, 0.1), rgba(0, 0, 0, 0.35));
+		padding: 18px;
+		border-radius: var(--mx-r);
+		border: 1px solid rgb(157 255 46 / 0.3);
+		background:
+			radial-gradient(80% 140% at 0% 0%, rgb(157 255 46 / 0.14), transparent 60%),
+			var(--mx-card);
+		box-shadow: var(--mx-hi), var(--mx-shadow);
 	}
 	.ws-press.full {
 		border-color: #ff6a1a;
@@ -544,12 +688,22 @@
 	}
 	@keyframes ws-full {
 		50% {
-			box-shadow: 0 0 18px rgba(255, 106, 26, 0.5);
+			box-shadow:
+				var(--mx-hi),
+				0 0 22px -2px rgb(255 106 26 / 0.55);
 		}
 	}
 	.ws-press-pic {
-		font-size: 64px;
+		display: grid;
+		place-items: center;
+		width: 96px;
+		height: 96px;
+		border-radius: 20px;
+		background: radial-gradient(circle at 50% 40%, rgb(157 255 46 / 0.18), rgb(0 0 0 / 0.45) 75%);
+		box-shadow: inset 0 2px 8px rgb(0 0 0 / 0.55);
+		font-size: 56px;
 		line-height: 1;
+		filter: drop-shadow(0 4px 4px rgb(0 0 0 / 0.5));
 	}
 	.ws-press-x {
 		flex: 1 1 240px;
@@ -567,17 +721,23 @@
 	.ws-sets {
 		display: grid;
 		grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
-		gap: 8px;
+		gap: 10px;
 	}
 	.ws-setcard {
-		padding: 8px 10px;
-		border-radius: 8px;
-		border: 1px solid rgba(255, 154, 232, 0.35);
-		background: rgba(0, 0, 0, 0.3);
+		padding: 10px 12px;
+		border-radius: 12px;
+		border: 1px solid rgb(255 154 232 / 0.25);
+		background: var(--mx-well);
+		box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.35);
 	}
 	.ws-setcard.done {
 		border-color: #ff9ae8;
-		box-shadow: 0 0 12px rgba(255, 154, 232, 0.3);
+		background:
+			radial-gradient(120% 100% at 0% 0%, rgb(255 154 232 / 0.16), transparent 65%),
+			var(--mx-card);
+		box-shadow:
+			var(--mx-hi),
+			0 0 16px -4px rgb(255 154 232 / 0.5);
 	}
 	.ws-setcard p {
 		margin: 0;
@@ -586,7 +746,7 @@
 		display: flex;
 		gap: 4px;
 		font-size: 20px;
-		margin: 4px 0 !important;
+		margin: 6px 0 !important;
 	}
 	.ws-set-items span {
 		opacity: 0.3;
@@ -594,7 +754,7 @@
 	}
 	.ws-set-items span.have {
 		opacity: 1;
-		filter: none;
+		filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.5));
 	}
 	.ws-set-b {
 		font-size: 12px;
@@ -604,6 +764,10 @@
 		.ws-press.full,
 		.ws-toast {
 			animation: none;
+		}
+		.ws-buy,
+		.ws-card {
+			transition: none;
 		}
 	}
 </style>

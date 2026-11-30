@@ -126,6 +126,7 @@
 </div>
 
 <style>
+	/* double or nothing on a card table, in the menu skin (madness-ui.css) */
 	.mg {
 		position: absolute;
 		inset: 0;
@@ -133,76 +134,97 @@
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		gap: 8px;
+		gap: 9px;
 		padding: 14px 16px;
 		overflow-y: auto;
 		text-align: center;
 		color: #fff;
 		background:
-			radial-gradient(circle at 50% 38%, rgba(157, 255, 46, 0.14), transparent 60%),
-			repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.025) 0 6px, transparent 6px 12px),
-			rgba(6, 10, 6, 0.94);
-		backdrop-filter: blur(3px);
+			radial-gradient(55% 45% at 50% 42%, rgb(40 120 70 / 0.45), transparent 70%),
+			radial-gradient(120% 90% at 50% 40%, #0f2a1b, #050c08 75%);
+		backdrop-filter: blur(4px);
+	}
+	/* felt grain */
+	.mg::before {
+		content: '';
+		position: absolute;
+		inset: 0;
+		pointer-events: none;
+		background: repeating-linear-gradient(135deg, rgb(255 255 255 / 0.018) 0 2px, transparent 2px 5px);
 	}
 	.mg > * {
+		position: relative;
 		flex-shrink: 0;
 	}
 	.mg-title {
 		margin-top: auto;
-		font-size: clamp(20px, 3.4vw, 32px);
+		font-size: clamp(22px, 3.4vw, 34px);
 		font-weight: 900;
 		letter-spacing: 0.04em;
 		color: #ffd23a;
-		text-shadow: 0 0 18px rgba(255, 210, 58, 0.5);
+		text-shadow:
+			0 3px 0 rgb(0 0 0 / 0.55),
+			0 0 22px rgb(255 210 58 / 0.45);
 	}
 	.mg-help {
 		max-width: 34rem;
 		font-size: 12px;
-		opacity: 0.8;
+		line-height: 1.45;
+		color: rgb(230 245 235 / 0.7);
 	}
 	.mg-amounts {
 		display: flex;
 		flex-wrap: wrap;
 		justify-content: center;
-		gap: 6px;
+		gap: 8px;
 	}
 	.mg-amounts p {
 		display: flex;
 		flex-direction: column;
-		min-width: 92px;
-		padding: 4px 10px;
-		border-radius: 8px;
-		border: 1px solid rgba(255, 255, 255, 0.18);
-		background: rgba(0, 0, 0, 0.45);
+		min-width: 96px;
+		padding: 6px 12px 7px;
+		border-radius: 12px;
+		border: 1px solid rgb(255 210 58 / 0.18);
+		background: linear-gradient(180deg, rgb(0 0 0 / 0.5), rgb(0 0 0 / 0.3));
+		box-shadow:
+			inset 0 2px 4px rgb(0 0 0 / 0.45),
+			0 1px 0 rgb(255 255 255 / 0.05);
 	}
 	.mg-amounts span {
-		font-size: 10px;
-		letter-spacing: 0.08em;
+		font-size: 9.5px;
+		font-weight: 800;
+		letter-spacing: 0.14em;
 		text-transform: uppercase;
-		opacity: 0.7;
+		color: rgb(230 245 235 / 0.55);
 	}
 	.mg-amounts b {
-		font-size: 15px;
+		font-size: 16px;
 		color: #ffd23a;
 	}
 	.mg-table {
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		gap: 16px;
+		gap: 18px;
+		padding: 12px 18px;
+		border-radius: 999px;
+		background: radial-gradient(closest-side, rgb(0 0 0 / 0.28), transparent);
 	}
 	.mg-card {
 		position: relative;
 		display: grid;
 		place-items: center;
-		width: 74px;
-		height: 104px;
-		border-radius: 9px;
+		width: 78px;
+		height: 110px;
+		border-radius: 10px;
 		border: 2px solid #9dff2e;
-		background: repeating-linear-gradient(45deg, #2a0d0b 0 7px, #3b1210 7px 14px);
+		background:
+			radial-gradient(circle at 50% 50%, rgb(255 255 255 / 0.08), transparent 60%),
+			repeating-linear-gradient(45deg, #2a0d0b 0 7px, #3b1210 7px 14px);
 		box-shadow:
-			0 0 22px rgba(157, 255, 46, 0.35),
-			0 6px 14px rgba(0, 0, 0, 0.6);
+			inset 0 0 0 3px rgb(0 0 0 / 0.35),
+			0 0 22px rgb(157 255 46 / 0.35),
+			0 10px 18px rgb(0 0 0 / 0.65);
 		animation: mg-pulse 1.2s ease-in-out infinite alternate;
 		transition: transform 0.3s ease;
 	}
@@ -211,8 +233,11 @@
 	}
 	.mg-card.face {
 		animation: none;
-		border-color: #ddd;
-		background: #f7f4ea;
+		border-color: #fff;
+		background: linear-gradient(180deg, #ffffff, #efe9da);
+		box-shadow:
+			inset 0 0 0 1px rgb(0 0 0 / 0.08),
+			0 10px 18px rgb(0 0 0 / 0.65);
 		color: #111;
 	}
 	.mg-card.face[data-red='true'] {
@@ -221,6 +246,7 @@
 	.mg-back {
 		width: 46px;
 		height: 46px;
+		filter: drop-shadow(0 0 6px rgb(157 255 46 / 0.5));
 	}
 	.mg-rank {
 		position: absolute;
@@ -237,23 +263,24 @@
 		transform: rotate(180deg);
 	}
 	.mg-suit {
-		font-size: 40px;
+		font-size: 42px;
 		line-height: 1;
 	}
 	.mg-history {
 		display: flex;
 		flex-direction: column;
-		gap: 4px;
+		gap: 5px;
 	}
 	.mg-hist-lbl {
-		font-size: 10px;
-		letter-spacing: 0.08em;
+		font-size: 9.5px;
+		font-weight: 800;
+		letter-spacing: 0.14em;
 		text-transform: uppercase;
-		opacity: 0.7;
+		color: rgb(230 245 235 / 0.55);
 	}
 	.mg-history ol {
 		display: flex;
-		gap: 4px;
+		gap: 5px;
 		margin: 0;
 		padding: 0;
 		list-style: none;
@@ -261,10 +288,11 @@
 	.mg-mini {
 		display: grid;
 		place-items: center;
-		width: 26px;
-		height: 36px;
-		border-radius: 4px;
-		background: #f7f4ea;
+		width: 27px;
+		height: 38px;
+		border-radius: 5px;
+		background: linear-gradient(180deg, #ffffff, #ebe5d6);
+		box-shadow: 0 2px 4px rgb(0 0 0 / 0.55);
 		color: #111;
 		font-size: 11px;
 		font-weight: 800;
@@ -273,8 +301,9 @@
 		color: #d4161b;
 	}
 	.mg-mini.empty {
-		background: rgba(255, 255, 255, 0.08);
-		border: 1px dashed rgba(255, 255, 255, 0.25);
+		background: rgb(0 0 0 / 0.25);
+		border: 1px dashed rgb(255 255 255 / 0.2);
+		box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.5);
 	}
 	.mg-result {
 		min-height: 1.4em;
@@ -283,24 +312,47 @@
 	}
 	.mg[data-outcome='right'] .mg-result {
 		color: #9dff2e;
+		text-shadow: 0 0 12px rgb(157 255 46 / 0.5);
 	}
 	.mg[data-outcome='wrong'] .mg-result {
-		color: #ff3b2f;
+		color: #ff4a3d;
+		text-shadow: 0 0 12px rgb(255 74 61 / 0.5);
 	}
 	.mg-guesses,
 	.mg-suits {
 		display: flex;
-		gap: 8px;
+		gap: 9px;
 		justify-content: center;
 	}
+	/* chunky casino buttons: a lit top edge and a dark lip */
+	.mg-colour,
+	.mg-suit-btn,
+	.mg-take {
+		cursor: pointer;
+		transition:
+			transform 0.12s,
+			box-shadow 0.12s;
+	}
+	.mg-colour:not(:disabled):hover,
+	.mg-suit-btn:not(:disabled):hover,
+	.mg-take:not(:disabled):hover {
+		transform: translateY(-2px);
+	}
+	.mg-colour:not(:disabled):active,
+	.mg-suit-btn:not(:disabled):active,
+	.mg-take:not(:disabled):active {
+		transform: translateY(2px);
+		box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.4);
+	}
 	.mg-colour {
-		min-width: 120px;
-		min-height: 46px;
-		border-radius: 10px;
+		min-width: 124px;
+		min-height: 48px;
+		border-radius: 13px;
 		font-size: 16px;
-		font-weight: 800;
+		font-weight: 900;
 		color: #fff;
-		border: 1px solid rgba(255, 255, 255, 0.35);
+		text-shadow: 0 1px 0 rgb(0 0 0 / 0.5);
+		border: 1px solid rgb(255 255 255 / 0.25);
 	}
 	.mg-colour small,
 	.mg-suit-btn small {
@@ -308,21 +360,33 @@
 		opacity: 0.8;
 	}
 	.mg-colour.red {
-		background: linear-gradient(#d82a20, #8e110b);
+		background: linear-gradient(180deg, #ff5a4a, #d82a20 50%, #8e110b);
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.35),
+			0 3px 0 #4a0805,
+			0 8px 18px -6px rgb(216 42 32 / 0.6);
 	}
 	.mg-colour.black {
-		background: linear-gradient(#3a3a3a, #111);
+		background: linear-gradient(180deg, #4a4a4a, #2a2a2a 50%, #0e0e0e);
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.25),
+			0 3px 0 #000,
+			0 8px 18px -6px rgb(0 0 0 / 0.8);
 	}
 	.mg-suit-btn {
 		display: flex;
 		align-items: center;
 		justify-content: center;
 		gap: 3px;
-		min-width: 56px;
-		min-height: 46px;
-		border-radius: 10px;
-		border: 1px solid rgba(255, 255, 255, 0.35);
-		background: #f7f4ea;
+		min-width: 58px;
+		min-height: 48px;
+		border-radius: 13px;
+		border: 1px solid rgb(0 0 0 / 0.3);
+		background: linear-gradient(180deg, #ffffff, #ece6d7);
+		box-shadow:
+			inset 0 1px 0 #fff,
+			0 3px 0 #8a8270,
+			0 8px 16px -6px rgb(0 0 0 / 0.7);
 		color: #111;
 		font-size: 22px;
 		font-weight: 800;
@@ -336,30 +400,36 @@
 		cursor: default;
 	}
 	.mg-take {
-		min-height: 46px;
+		min-height: 48px;
 		margin-bottom: auto;
-		padding: 0 22px;
-		border-radius: 10px;
+		padding: 0 24px;
+		border-radius: 13px;
 		border: 1px solid #d4ff9a;
-		background: #9dff2e;
+		background: linear-gradient(180deg, #d2ff8a, #9dff2e 55%, #7ad81a);
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.55),
+			0 3px 0 #3f6e0a,
+			0 8px 22px -6px rgb(157 255 46 / 0.6);
 		color: #102003;
 		font-size: 15px;
-		font-weight: 800;
-		box-shadow: 0 0 18px rgba(157, 255, 46, 0.45);
+		font-weight: 900;
 	}
 	.mg-take:disabled {
 		opacity: 0.45;
+		cursor: default;
 	}
 	@keyframes mg-pulse {
 		from {
 			box-shadow:
-				0 0 10px rgba(255, 59, 47, 0.45),
-				0 6px 14px rgba(0, 0, 0, 0.6);
+				inset 0 0 0 3px rgb(0 0 0 / 0.35),
+				0 0 10px rgb(255 59 47 / 0.45),
+				0 10px 18px rgb(0 0 0 / 0.65);
 		}
 		to {
 			box-shadow:
-				0 0 22px rgba(157, 255, 46, 0.5),
-				0 6px 14px rgba(0, 0, 0, 0.6);
+				inset 0 0 0 3px rgb(0 0 0 / 0.35),
+				0 0 24px rgb(157 255 46 / 0.5),
+				0 10px 18px rgb(0 0 0 / 0.65);
 		}
 	}
 	/* a phone held sideways: everything on one screen */
@@ -379,6 +449,9 @@
 		}
 		.mg-amounts b {
 			font-size: 13px;
+		}
+		.mg-table {
+			padding: 4px 10px;
 		}
 		.mg-card {
 			width: 50px;
@@ -419,6 +492,12 @@
 			animation: none;
 			transition: none;
 			transform: none;
+		}
+		.mg-colour,
+		.mg-suit-btn,
+		.mg-take {
+			transition: none;
+			transform: none !important;
 		}
 	}
 </style>

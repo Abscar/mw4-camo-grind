@@ -40,6 +40,9 @@ export interface HqDrawOpts {
 	/** the gym's chalkboard (gym.ts) and how built up your operator is drawn (0 … 1, gym.ts) */
 	gym?: GymDraw | null;
 	grow?: number;
+	/** extra drawing in world units (Operation Holk, holkQuestArt.ts): under = before the squad, over = after you */
+	under?: (c: Ctx, t: number, hq: Hq) => void;
+	over?: (c: Ctx, t: number, hq: Hq) => void;
 }
 
 /** the deco the cached room pictures are drawn with (set before they are drawn) */
@@ -127,6 +130,7 @@ export function drawHq(c: Ctx, hq: Hq, o: HqDrawOpts) {
 		if (vis(r.x0, r.x1, y0, y1)) live(c, r, t, o);
 	}
 
+	o.under?.(c, t, hq);
 	// the squad on their bunks, your pet
 	if (o.mates?.length) drawMates(c, hq, o.mates, t, vis);
 	drawPet(c, hq, hq.t, deco);
@@ -183,6 +187,7 @@ export function drawHq(c: Ctx, hq: Hq, o: HqDrawOpts) {
 		);
 	}
 
+	o.over?.(c, t, hq);
 	// light over everything, then the rooms you haven't found yet
 	light(c, t, vis);
 	lightMode(c, t, deco, { x: o.cam.x, y: o.cam.y, w: vw, h: vh });
@@ -584,6 +589,94 @@ function wallBase(c: Ctx, r: Room) {
 // ---------------------------------------------------------------------------------------------------------------------
 // still props
 
+/** the "eat, sleep, grind, repeat" board in the locker room, with an angle grinder throwing sparks (the user,
+ * 2026-11-29); 72 x 74, top-left at x, y */
+function grindBoard(c: Ctx, x: number, y: number) {
+	// wooden frame + a dark chalk face
+	box(c, x, y, 72, 74, '#4a3220', '#2a1a0e');
+	c.fillStyle = grad(c, y + 3, y + 71, [
+		[0, '#1c2a24'],
+		[1, '#0f1714']
+	]);
+	c.fillRect(x + 3, y + 3, 66, 68);
+	c.fillStyle = 'rgba(255,255,255,0.035)';
+	c.fillRect(x + 6, y + 8, 40, 1);
+	c.fillRect(x + 20, y + 50, 44, 1);
+	// a pin at the top
+	c.fillStyle = '#ff3b2f';
+	c.beginPath();
+	c.arc(x + 36, y + 2, 2.2, 0, Math.PI * 2);
+	c.fill();
+	// the four words
+	stencil(c, 'EAT.', x + 7, y + 13, 8, '#e8e2d0');
+	stencil(c, 'SLEEP.', x + 7, y + 22, 8, '#e8e2d0');
+	stencil(c, 'GRIND.', x + 7, y + 32, 10, '#ff6a1a');
+	stencil(c, 'REPEAT.', x + 7, y + 41, 8, '#e8e2d0');
+	// a little loop arrow next to the words
+	c.strokeStyle = '#ffcf40';
+	c.lineWidth = 1.5;
+	c.beginPath();
+	c.arc(x + 58, y + 22, 6, -0.3, Math.PI * 1.55);
+	c.stroke();
+	c.fillStyle = '#ffcf40';
+	c.beginPath();
+	c.moveTo(x + 64.5, y + 17);
+	c.lineTo(x + 66, y + 23);
+	c.lineTo(x + 60.5, y + 21);
+	c.fill();
+	c.lineWidth = 1;
+	// the angle grinder: motor body, grip, side handle, gear head, guard + disc
+	const gx = x + 7;
+	const gy = y + 55;
+	c.fillStyle = '#1e1e1c';
+	round(c, gx, gy - 4, 10, 8, 3); // rear grip
+	c.fill();
+	c.fillStyle = hgrad(c, gx + 8, gx + 34, [
+		[0, '#e0661a'],
+		[0.5, '#ff8a2a'],
+		[1, '#c4520f']
+	]);
+	round(c, gx + 8, gy - 5, 26, 10, 3); // motor body
+	c.fill();
+	c.fillStyle = 'rgba(0,0,0,0.45)';
+	for (let i = 0; i < 4; i++) c.fillRect(gx + 13 + i * 4, gy - 3, 1.5, 6); // vents
+	c.fillStyle = '#2a2a28';
+	c.fillRect(gx + 2, gy - 1, 6, 2); // switch
+	c.fillStyle = '#8a8c88';
+	round(c, gx + 33, gy - 6, 9, 12, 2); // gear head
+	c.fill();
+	c.fillStyle = '#1e1e1c';
+	c.fillRect(gx + 36, gy - 14, 3, 9); // side handle
+	// disc + guard (guard covers the top half)
+	c.fillStyle = '#5a5c58';
+	c.beginPath();
+	c.arc(gx + 45, gy + 4, 7, 0, Math.PI * 2);
+	c.fill();
+	c.fillStyle = '#9a9c96';
+	c.beginPath();
+	c.arc(gx + 45, gy + 4, 2, 0, Math.PI * 2);
+	c.fill();
+	c.fillStyle = '#c4c6c0';
+	c.beginPath();
+	c.arc(gx + 45, gy + 4, 8.5, Math.PI * 1.05, Math.PI * 1.95);
+	c.lineTo(gx + 45, gy + 4);
+	c.fill();
+	// sparks flying off the bottom of the disc
+	for (const [dx, dy, col] of [
+		[10, 5, '#ffcf40'],
+		[13, 1, '#ff8a2a'],
+		[8, 8, '#fff2b0'],
+		[12, 9, '#ffcf40'],
+		[6, 11, '#ff8a2a']
+	] as const) {
+		c.strokeStyle = col;
+		c.beginPath();
+		c.moveTo(gx + 50, gy + 9);
+		c.lineTo(gx + 50 + dx, gy + 9 + dy * 0.5);
+		c.stroke();
+	}
+}
+
 function props(c: Ctx, r: Room) {
 	propsBase(c, r);
 	if (r.id === 'workshop') stillWorkshopProps(c, deco, GOLD_ABSCAR);
@@ -705,6 +798,7 @@ function propsBase(c: Ctx, r: Room) {
 			c.fillRect(-9, -4, 18, 8);
 			stencil(c, 'GG', 0, 3, 7, '#fff', 'center');
 			c.restore();
+			grindBoard(c, 396, 116);
 			// bench in front of the lockers
 			c.fillStyle = '#5a4630';
 			c.fillRect(244, bot - 20, 128, 5);
@@ -816,9 +910,44 @@ function propsBase(c: Ctx, r: Room) {
 		}
 		case 'armory': {
 			// pegboard with guns
-			box(c, 26, 314, 176, 120, '#4a3a28', '#2a2014');
-			c.fillStyle = 'rgba(0,0,0,0.35)';
-			for (let y = 320; y < 430; y += 8) for (let x = 32; x < 198; x += 8) c.fillRect(x, y, 1.6, 1.6);
+			c.fillStyle = 'rgba(0,0,0,0.4)';
+			round(c, 28, 316, 176, 120, 3);
+			c.fill();
+			c.fillStyle = grad(c, 314, 434, [
+				[0, '#6a5034'],
+				[1, '#3a2a18']
+			]);
+			round(c, 26, 314, 176, 120, 3);
+			c.fill();
+			c.fillStyle = 'rgba(255,230,190,0.3)';
+			c.fillRect(28, 314.6, 172, 0.8);
+			c.fillStyle = grad(c, 318, 430, [
+				[0, '#5a4630'],
+				[1, '#3e3020']
+			]);
+			c.fillRect(30, 318, 168, 112);
+			c.fillStyle = 'rgba(0,0,0,0.45)';
+			c.fillRect(30, 318, 168, 1.2);
+			c.fillRect(30, 318, 1.2, 112);
+			for (let y = 322; y < 428; y += 8)
+				for (let x = 34; x < 196; x += 8) {
+					c.fillStyle = 'rgba(16,10,4,0.55)';
+					c.fillRect(x, y, 1.6, 1.6);
+					c.fillStyle = 'rgba(255,230,190,0.1)';
+					c.fillRect(x, y + 1.6, 1.6, 0.5);
+				}
+			// corner bolts
+			for (const [bx, by] of [
+				[29, 317],
+				[199, 317],
+				[29, 431],
+				[199, 431]
+			] as const) {
+				c.fillStyle = '#9aa2aa';
+				c.beginPath();
+				c.arc(bx, by, 1.2, 0, Math.PI * 2);
+				c.fill();
+			}
 			gunShape(c, 38, 330, 'rifle');
 			gunShape(c, 38, 358, 'sniper');
 			gunShape(c, 38, 388, 'shotgun');
@@ -828,38 +957,59 @@ function propsBase(c: Ctx, r: Room) {
 			gunShape(c, 132, 392, 'smg');
 			stencil(c, 'ARMORY', 114, 428, 9, '#ffb060', 'center');
 			// the workbench (your gun lies on it)
-			c.fillStyle = grad(c, bot - 42, bot - 32, [
-				[0, '#7a5a38'],
-				[1, '#4a3420']
-			]);
-			c.fillRect(178, bot - 42, 104, 10);
-			c.fillStyle = '#3a2a1a';
-			c.fillRect(182, bot - 32, 6, 32);
-			c.fillRect(272, bot - 32, 6, 32);
-			c.fillRect(182, bot - 14, 96, 3);
-			// vice + tools under it
-			c.fillStyle = '#3a4048';
-			c.fillRect(268, bot - 52, 12, 10);
-			c.fillRect(264, bot - 48, 4, 6);
-			c.fillStyle = '#7a1c14';
-			round(c, 196, bot - 11, 22, 11, 2);
-			c.fill();
-			c.fillStyle = '#5a5a50';
-			c.fillRect(224, bot - 9, 30, 9);
+			armoryBench(c, bot);
 			// work lamp
-			c.strokeStyle = '#3a4048';
-			c.lineWidth = 2;
+			// a clamp, two arms with springs, joints, a conical shade with its bulb
+			c.fillStyle = metal(c, bot - 46, bot - 42, '#4a5058');
+			c.fillRect(182, bot - 46, 9, 4);
+			c.strokeStyle = '#5a6068';
+			c.lineWidth = 1.8;
 			c.beginPath();
-			c.moveTo(186, bot - 42);
+			c.moveTo(186, bot - 45);
 			c.lineTo(194, bot - 70);
-			c.lineTo(212, bot - 78);
+			c.lineTo(211, bot - 77);
+			c.stroke();
+			c.strokeStyle = '#9aa2aa';
+			c.lineWidth = 0.6;
+			c.beginPath();
+			for (let i = 0; i <= 8; i++) c.lineTo(188 + i * 0.8 + (i % 2 ? 1.2 : -0.6), bot - 48 - i * 2.4);
 			c.stroke();
 			c.lineWidth = 1;
-			c.fillStyle = '#c8701e';
+			for (const [jx, jy] of [
+				[186, bot - 45],
+				[194, bot - 70],
+				[211, bot - 77]
+			] as const) {
+				c.fillStyle = '#2a2d32';
+				c.beginPath();
+				c.arc(jx, jy, 2, 0, Math.PI * 2);
+				c.fill();
+				c.fillStyle = '#c8ced4';
+				c.beginPath();
+				c.arc(jx, jy, 0.8, 0, Math.PI * 2);
+				c.fill();
+			}
+			c.fillStyle = grad(c, bot - 84, bot - 68, [
+				[0, '#f0902e'],
+				[1, '#8a3a0a']
+			]);
 			c.beginPath();
-			c.moveTo(206, bot - 82);
-			c.lineTo(222, bot - 78);
-			c.lineTo(218, bot - 70);
+			c.moveTo(208, bot - 81);
+			c.lineTo(214, bot - 82);
+			c.lineTo(224, bot - 76);
+			c.lineTo(217, bot - 67);
+			c.closePath();
+			c.fill();
+			c.fillStyle = 'rgba(255,255,255,0.4)';
+			c.beginPath();
+			c.moveTo(209, bot - 80.6);
+			c.lineTo(214, bot - 81.4);
+			c.lineTo(222, bot - 76.4);
+			c.lineTo(221, bot - 75.6);
+			c.fill();
+			c.fillStyle = '#fff4c8';
+			c.beginPath();
+			c.ellipse(220.5, bot - 71.5, 1.6, 4.6, 0.9, 0, Math.PI * 2);
 			c.fill();
 			// ammo crates (a ledge)
 			crate(c, 290, 452, 74, 48, 'AMMO');
@@ -870,12 +1020,8 @@ function propsBase(c: Ctx, r: Room) {
 			for (let i = 0; i < 9; i++) (c.beginPath(), c.moveTo(426, 330 + i * 10), c.lineTo(464, 340 + i * 10), c.stroke());
 			c.fillStyle = '#ff8a2a';
 			c.fillRect(424, 372, 2, 10);
-			c.fillStyle = '#b8201a';
-			round(c, 438, bot - 34, 12, 30, 4);
-			c.fill();
-			c.fillStyle = '#222';
-			c.fillRect(441, bot - 40, 6, 6);
 			hazard(c, 418, bot - 6, 56, 6);
+			extinguisher(c, 444, bot - 4);
 			break;
 		}
 		case 'lab': {
@@ -971,11 +1117,12 @@ function propsBase(c: Ctx, r: Room) {
 			stencil(c, 'SIMULATION ROOM', 1920, 313, 10, '#9ef0ff', 'center');
 			// two wall screens
 			bezel(c, 1712, 330, 96, 56, '#020a12');
-			stencil(c, 'HOSTILES', 1760, 346, 8, '#3cdcff', 'center');
-			stencil(c, 'UNDEAD', 1760, 364, 12, '#e6ff4a', 'center');
+			// cat-themed since 2026-11-29 (the user: "byt den till något kattrelaterat"), was HOSTILES: UNDEAD / MODE: WAVES
+			stencil(c, 'PURR LEVEL', 1760, 346, 8, '#3cdcff', 'center');
+			stencil(c, 'MAX', 1760, 364, 12, '#e6ff4a', 'center');
 			bezel(c, 2140, 330, 96, 56, '#020a12');
 			stencil(c, 'MODE', 2188, 346, 8, '#3cdcff', 'center');
-			stencil(c, 'WAVES', 2188, 364, 12, '#9ef0ff', 'center');
+			stencil(c, 'CUDDLE', 2188, 364, 12, '#ff9ce0', 'center');
 			// catwalks with rails over the pods (their decks are the ledges)
 			for (const lx of [1560, 2160]) {
 				c.fillStyle = '#12303e';
@@ -1135,21 +1282,245 @@ function drum(c: Ctx, x: number, bot: number, col: string) {
 	c.ellipse(x, bot - 30, 11, 2.5, 0, 0, Math.PI * 2);
 	c.fill();
 }
+/** a military crate (2026-11-30: planks, steel corners, rope handles, a stencilled label and lot number) */
 function crate(c: Ctx, x: number, y: number, w: number, h: number, label: string) {
+	c.fillStyle = 'rgba(0,0,0,0.35)';
+	c.fillRect(x + 2, y + 2, w, h);
 	c.fillStyle = grad(c, y, y + h, [
-		[0, '#5c5030'],
-		[1, '#3a321c']
+		[0, '#6a6038'],
+		[0.5, '#4e4628'],
+		[1, '#36301a']
 	]);
 	c.fillRect(x, y, w, h);
-	c.strokeStyle = '#2a2414';
-	c.lineWidth = 2;
-	c.strokeRect(x + 1, y + 1, w - 2, h - 2);
+	// planks with gaps, lit on their top edge, some grain
+	const ph = h > 30 ? 8 : 6.5;
+	for (let yy = y + ph; yy < y + h - 2; yy += ph) {
+		c.fillStyle = 'rgba(20,16,6,0.6)';
+		c.fillRect(x, yy - 0.5, w, 1);
+		c.fillStyle = 'rgba(255,240,190,0.12)';
+		c.fillRect(x, yy + 0.5, w, 0.5);
+	}
+	c.fillStyle = 'rgba(30,24,10,0.3)';
+	for (let i = 0; i < Math.round(w / 2.5); i++) c.fillRect(x + rnd(x + i * 3.3) * (w - 8), y + rnd(y + i * 5.9) * h, 4 + rnd(i + w) * 8, 0.45);
+	// a frame of battens and steel corner caps with rivets
+	c.fillStyle = grad(c, y, y + h, [
+		[0, '#7a6e44'],
+		[1, '#443c20']
+	]);
+	c.fillRect(x, y, w, 3);
+	c.fillRect(x, y + h - 3, w, 3);
+	c.fillRect(x, y, 3.5, h);
+	c.fillRect(x + w - 3.5, y, 3.5, h);
+	c.fillStyle = 'rgba(255,240,190,0.3)';
+	c.fillRect(x, y, w, 0.7);
+	for (const cx of [x, x + w - 6])
+		for (const cy of [y, y + h - 6]) {
+			c.fillStyle = grad(c, cy, cy + 6, [
+				[0, '#9aa0a6'],
+				[1, '#4a4e54']
+			]);
+			c.fillRect(cx, cy, 6, 6);
+			c.fillStyle = '#2a2c30';
+			c.fillRect(cx + 2.5, cy + 2.5, 1, 1);
+		}
+	// rope handles on the sides (big crates)
+	if (h > 30)
+		for (const [rx, d] of [
+			[x + 3.5, -1],
+			[x + w - 3.5, 1]
+		] as const) {
+			c.strokeStyle = '#c8b078';
+			c.lineWidth = 1.4;
+			c.beginPath();
+			c.moveTo(rx, y + h / 2 - 5);
+			c.quadraticCurveTo(rx + d * 5, y + h / 2, rx, y + h / 2 + 5);
+			c.stroke();
+			c.lineWidth = 1;
+			c.fillStyle = '#2a2c30';
+			c.fillRect(rx - 1, y + h / 2 - 6, 2, 2);
+			c.fillRect(rx - 1, y + h / 2 + 4, 2, 2);
+		}
+	// the stencil, slightly worn, and a lot number under it
+	const fs = Math.min(10, h * 0.45);
+	c.globalAlpha = 0.9;
+	stencil(c, label, x + w / 2, y + h / 2 + 3, fs, '#ffcf40', 'center');
+	c.globalAlpha = 1;
+	c.fillStyle = 'rgba(78,70,40,0.55)';
+	for (let i = 0; i < 6; i++) c.fillRect(x + w / 2 - fs + rnd(x + i) * fs * 2, y + h / 2 - fs * 0.4 + rnd(y + i) * fs * 0.6, 1.2, 0.6);
+	if (h > 30) stencil(c, 'LOT 04-20  ▲ THIS SIDE UP', x + w / 2, y + h - 7, 4, 'rgba(255,207,64,0.55)', 'center');
+}
+/** the armory workbench: a steel-edged top, a vise, a cleaning mat with tools, an ammo can and a hard gun case under it */
+function armoryBench(c: Ctx, bot: number) {
+	const x0 = 178;
+	const x1 = 282;
+	const top = bot - 42;
+	c.fillStyle = 'rgba(0,0,0,0.3)';
+	c.fillRect(x0 + 3, top + 4, x1 - x0, 8);
+	for (const lx of [x0 + 4, x1 - 10]) {
+		c.fillStyle = hgrad(c, lx, lx + 6, [
+			[0, '#5a6068'],
+			[0.4, '#3a3e44'],
+			[1, '#1e2024']
+		]);
+		c.fillRect(lx, top + 10, 6, 32);
+		c.fillStyle = '#16181b';
+		c.fillRect(lx - 1, bot - 2, 8, 2);
+	}
+	c.fillStyle = grad(c, bot - 15, bot - 11, [
+		[0, '#4a4e54'],
+		[1, '#22252a']
+	]);
+	c.fillRect(x0 + 4, bot - 15, x1 - x0 - 8, 3);
+	// under it: an olive ammo can (lid, latch, carry handle, stencil) and a hard gun case
+	const ax = 194;
+	c.fillStyle = grad(c, bot - 14, bot, [
+		[0, '#6a7040'],
+		[1, '#383c1e']
+	]);
+	round(c, ax, bot - 13, 24, 13, 1.2);
+	c.fill();
+	c.fillStyle = grad(c, bot - 15, bot - 11, [
+		[0, '#7e8650'],
+		[1, '#4a4e2a']
+	]);
+	round(c, ax - 1, bot - 15, 26, 4, 1);
+	c.fill();
+	c.fillStyle = '#2a2c1a';
+	c.fillRect(ax + 21, bot - 13, 3, 6);
+	c.strokeStyle = '#2a2c30';
+	c.lineWidth = 1.4;
+	c.beginPath();
+	c.moveTo(ax + 7, bot - 15);
+	c.lineTo(ax + 8, bot - 18);
+	c.lineTo(ax + 16, bot - 18);
+	c.lineTo(ax + 17, bot - 15);
+	c.stroke();
 	c.lineWidth = 1;
-	c.fillStyle = 'rgba(0,0,0,0.25)';
-	for (let yy = y + 8; yy < y + h; yy += 8) c.fillRect(x + 2, yy, w - 4, 1);
-	c.fillStyle = '#6a5c38';
-	c.fillRect(x, y, w, 2);
-	stencil(c, label, x + w / 2, y + h / 2 + 3, Math.min(10, h * 0.45), '#ffcf40', 'center');
+	stencil(c, '5.56', ax + 11, bot - 4, 5, 'rgba(255,230,140,0.8)', 'center');
+	c.fillStyle = 'rgba(255,255,255,0.25)';
+	c.fillRect(ax, bot - 14.6, 24, 0.6);
+	const gx = 224;
+	c.fillStyle = grad(c, bot - 10, bot, [
+		[0, '#3a3e44'],
+		[1, '#16181b']
+	]);
+	round(c, gx, bot - 10, 44, 10, 2.5);
+	c.fill();
+	c.fillStyle = 'rgba(0,0,0,0.5)';
+	c.fillRect(gx + 1, bot - 5.4, 42, 0.8);
+	for (const lx of [gx + 6, gx + 34]) {
+		c.fillStyle = metal(c, bot - 7, bot - 3, '#8a9098');
+		c.fillRect(lx, bot - 7, 4, 3.4);
+	}
+	c.fillStyle = 'rgba(255,255,255,0.18)';
+	c.fillRect(gx + 2.5, bot - 9.6, 39, 0.6);
+	for (let i = 0; i < 4; i++) c.fillRect(gx + 14 + i * 4.5, bot - 8.6, 2.6, 2.4);
+	// the top: steel-edged wood, a green cleaning mat with a rod, a brush and an oil can on it
+	c.fillStyle = grad(c, top, top + 10, [
+		[0, '#9a7a4e'],
+		[0.25, '#7a5a38'],
+		[1, '#3e2a18']
+	]);
+	round(c, x0, top, x1 - x0, 10, 1.2);
+	c.fill();
+	c.fillStyle = metal(c, top + 7, top + 10, '#5a6068');
+	c.fillRect(x0, top + 7.6, x1 - x0, 2.4);
+	c.fillStyle = 'rgba(255,240,210,0.45)';
+	c.fillRect(x0 + 1, top + 0.4, x1 - x0 - 2, 0.7);
+	c.fillStyle = '#1e4a32';
+	c.fillRect(214, top - 1, 46, 1.4);
+	c.fillStyle = '#2e6a48';
+	c.fillRect(214, top - 1, 46, 0.5);
+	c.fillStyle = metal(c, top - 2.4, top - 1, '#b8a060');
+	c.fillRect(218, top - 2.4, 22, 1.2);
+	c.fillStyle = '#c8261a';
+	c.fillRect(216, top - 3, 3, 2.4);
+	c.fillStyle = '#e0d0a0';
+	c.fillRect(244, top - 2.4, 8, 1.2);
+	c.fillStyle = '#2a2c30';
+	c.fillRect(250, top - 3, 3, 2);
+	const ox = 200;
+	c.fillStyle = metal(c, top - 8, top, '#c89a30');
+	round(c, ox, top - 7, 6, 7, 1);
+	c.fill();
+	c.strokeStyle = '#8a6a20';
+	c.beginPath();
+	c.moveTo(ox + 3, top - 7);
+	c.lineTo(ox + 6, top - 12);
+	c.stroke();
+	c.fillStyle = 'rgba(255,255,255,0.4)';
+	c.fillRect(ox + 1, top - 6, 0.7, 5);
+	// the vise on the right end
+	const vx = 264;
+	c.fillStyle = metal(c, top - 9, top, '#4a5058');
+	round(c, vx, top - 9, 16, 9, 1);
+	c.fill();
+	c.fillStyle = '#2a4a8a';
+	round(c, vx + 1, top - 8, 14, 4.4, 0.8);
+	c.fill();
+	c.fillStyle = 'rgba(0,0,0,0.55)';
+	c.fillRect(vx + 7.6, top - 9, 0.8, 9);
+	c.fillStyle = metal(c, top - 6, top - 3, '#9aa0a6');
+	c.fillRect(vx + 16, top - 6, 6, 2);
+	c.fillRect(vx + 21, top - 11, 1.6, 12);
+	c.fillStyle = 'rgba(255,255,255,0.4)';
+	c.fillRect(vx + 1, top - 8.8, 14, 0.5);
+}
+/** a fire extinguisher on its wall bracket: red body with a shine, a label, the valve, its hose and nozzle */
+function extinguisher(c: Ctx, x: number, bot: number) {
+	const top = bot - 32;
+	c.fillStyle = '#2a2c30';
+	c.fillRect(x - 7, top + 8, 14, 2);
+	c.fillStyle = 'rgba(0,0,0,0.4)';
+	c.beginPath();
+	c.ellipse(x + 1.5, bot, 8, 1.4, 0, 0, Math.PI * 2);
+	c.fill();
+	c.fillStyle = hgrad(c, x - 6, x + 6, [
+		[0, '#6a0e0a'],
+		[0.3, '#e0362a'],
+		[0.55, '#c8261a'],
+		[1, '#4a0806']
+	]);
+	round(c, x - 6, top, 12, 32, 4);
+	c.fill();
+	c.fillStyle = 'rgba(255,255,255,0.55)';
+	c.fillRect(x - 3.6, top + 3, 1, 26);
+	c.fillStyle = '#e8e4d8';
+	c.fillRect(x - 5, top + 13, 10, 9);
+	c.fillStyle = '#c8261a';
+	c.fillRect(x - 3.6, top + 14.6, 7, 1.2);
+	c.fillStyle = 'rgba(40,40,40,0.7)';
+	c.fillRect(x - 3.6, top + 17, 6, 0.6);
+	c.fillRect(x - 3.6, top + 18.6, 4, 0.6);
+	c.fillRect(x - 3.6, top + 20, 5, 0.6);
+	// valve, gauge, handle
+	c.fillStyle = metal(c, top - 6, top, '#5a5e64');
+	c.fillRect(x - 2.5, top - 5, 5, 5);
+	c.fillStyle = '#e8e4d8';
+	c.beginPath();
+	c.arc(x - 4.5, top - 2.5, 2, 0, Math.PI * 2);
+	c.fill();
+	c.fillStyle = '#3ac860';
+	c.fillRect(x - 4.6, top - 3.6, 0.6, 1.4);
+	c.fillStyle = '#1e2024';
+	c.fillRect(x - 2, top - 8, 9, 1.6);
+	c.fillRect(x - 1, top - 6.6, 7, 1.2);
+	// the hose curling round to the nozzle clipped on the side
+	c.strokeStyle = '#1a1c1f';
+	c.lineWidth = 1.8;
+	c.beginPath();
+	c.moveTo(x + 2.5, top - 3);
+	c.quadraticCurveTo(x + 10, top - 2, x + 9, top + 10);
+	c.lineTo(x + 8.4, top + 20);
+	c.stroke();
+	c.lineWidth = 1;
+	c.fillStyle = '#2a2c30';
+	c.beginPath();
+	c.moveTo(x + 7, top + 19);
+	c.lineTo(x + 10, top + 19);
+	c.lineTo(x + 10.6, top + 25);
+	c.lineTo(x + 6.4, top + 25);
+	c.fill();
 }
 function rack(c: Ctx, x: number, y: number, w: number, h: number) {
 	c.fillStyle = hgrad(c, x, x + w, [
@@ -1167,33 +1538,233 @@ function rack(c: Ctx, x: number, y: number, w: number, h: number) {
 		c.fillRect(x + 3, yy, w - 6, 1);
 	}
 }
+// the guns on the armory wall (2026-11-30: redrawn from flat silhouettes into shaded guns with real parts; our own designs)
+type GunPart = [number, number][];
+function gunPoly(c: Ctx, pts: GunPart, fill: string | CanvasGradient, dx = 0, dy = 0) {
+	c.fillStyle = fill;
+	c.beginPath();
+	for (const [px, py] of pts) c.lineTo(px + dx, py + dy);
+	c.closePath();
+	c.fill();
+}
+function metal(c: Ctx, y0: number, y1: number, base = '#3a3f46') {
+	return grad(c, y0, y1, [
+		[0, shade(base, 0.45)],
+		[0.3, base],
+		[1, shade(base, -0.6)]
+	]);
+}
+function gunHook(c: Ctx, x: number, y: number) {
+	// a peg-board J hook: its stem goes into the board behind the gun, the tip curls up just under the gun
+	c.fillStyle = 'rgba(10,6,2,0.45)';
+	c.fillRect(x + 0.8, y - 3, 1.6, 6);
+	c.strokeStyle = '#9aa2aa';
+	c.lineWidth = 1.2;
+	c.beginPath();
+	c.moveTo(x, y - 4);
+	c.lineTo(x, y + 1.6);
+	c.quadraticCurveTo(x, y + 3.2, x + 2.2, y + 2.2);
+	c.lineTo(x + 2.4, y + 0.8);
+	c.stroke();
+	c.lineWidth = 1;
+	c.fillStyle = 'rgba(255,255,255,0.6)';
+	c.fillRect(x - 0.5, y - 1, 0.5, 2.4);
+}
 function gunShape(c: Ctx, x: number, y: number, kind: 'rifle' | 'sniper' | 'shotgun' | 'smg' | 'pistol') {
-	c.fillStyle = '#c8ccd0';
-	c.fillRect(x - 2, y + 2, 2, 3);
-	const body = '#1a1c1e';
-	const hi = 'rgba(255,255,255,0.12)';
-	c.fillStyle = body;
+	const P = (pts: GunPart): GunPart => pts.map(([a, b]) => [x + a, y + b]);
+	const parts: [GunPart, string | CanvasGradient][] = [];
+	const R = (a: number, b: number, w: number, h: number): GunPart => P([
+		[a, b],
+		[a + w, b],
+		[a + w, b + h],
+		[a, b + h]
+	]);
+	const tan = (y0: number, y1: number) => metal(c, y + y0, y + y1, '#a88a5a');
+	const wood = (y0: number, y1: number) =>
+		grad(c, y + y0, y + y1, [
+			[0, '#c07a40'],
+			[0.4, '#8a4a20'],
+			[1, '#4a220c']
+		]);
+	const gm = (y0: number, y1: number, base?: string) => metal(c, y + y0, y + y1, base);
+	const details: (() => void)[] = [];
+	const hooks: [number, number][] = [];
 	if (kind === 'pistol') {
-		c.fillRect(x, y, 18, 6);
-		c.fillRect(x + 2, y + 6, 6, 9);
-		c.fillStyle = hi;
-		c.fillRect(x, y, 18, 1);
-		return;
+		parts.push([R(0, 0, 18, 5.5), gm(0, 5.5, '#4a4f56')]); // slide
+		parts.push([P([[1, 5], [17, 5], [17, 7.5], [8, 7.5], [7.5, 8], [2.5, 8]]), gm(5, 8, '#22252a')]); // frame
+		parts.push([P([[2.5, 7.5], [7.5, 7.5], [6.5, 16], [1, 16], [0.5, 15]]), gm(7, 16, '#1e2024')]); // grip
+		parts.push([R(18, 1.6, 1.4, 2.4), gm(1, 4, '#2a2d32')]); // muzzle
+		details.push(() => {
+			c.fillStyle = 'rgba(0,0,0,0.6)';
+			for (let i = 0; i < 4; i++) c.fillRect(x + 1.5 + i * 1.2, y + 1, 0.5, 3.6);
+			c.fillRect(x + 9, y + 1.4, 4, 1.4);
+			c.fillStyle = 'rgba(255,255,255,0.08)';
+			for (let i = 0; i < 4; i++) c.fillRect(x + 1.5, y + 9 + i * 1.6, 4.5, 0.5);
+			c.strokeStyle = '#1a1c1f';
+			c.beginPath();
+			c.moveTo(x + 8, y + 7.5);
+			c.quadraticCurveTo(x + 8.5, y + 11, x + 12, y + 10.5);
+			c.lineTo(x + 13, y + 7.5);
+			c.stroke();
+			c.fillStyle = '#ffcf40';
+			c.fillRect(x + 16.5, y - 0.8, 1, 0.9);
+		});
+		hooks.push([12, 7.5]);
+	} else if (kind === 'rifle') {
+		parts.push([P([[0, 2], [18, 1.5], [18, 7.5], [7, 8.5], [0, 12]]), tan(1, 12)]); // stock
+		parts.push([R(0, 2, 1.6, 10), gm(2, 12, '#1e2024')]); // butt pad
+		parts.push([R(16, 2.2, 4, 4), gm(2, 6)]); // buffer tube
+		parts.push([R(18, 0, 26, 7), gm(0, 7)]); // upper
+		parts.push([R(23, 6, 19, 3.5), gm(6, 10, '#2e3238')]); // lower
+		parts.push([P([[27, 9], [32, 9], [30.5, 18], [25.5, 18]]), tan(9, 18)]); // grip
+		parts.push([P([[38.5, 9], [44.5, 9], [47, 20], [41, 21]]), gm(9, 21, '#26292e')]); // mag
+		parts.push([R(44, 0.4, 22, 6.4), tan(0, 7)]); // handguard
+		parts.push([R(66, 2.4, 9, 2), gm(2, 4.5)]); // barrel
+		parts.push([R(73, 1.6, 4.6, 3.6), gm(1, 5.5, '#2a2d32')]); // muzzle brake
+		parts.push([R(19, -1.6, 46, 1.6), gm(-1.6, 0, '#2a2d32')]); // top rail
+		parts.push([P([[61, -1.6], [63, -1.6], [63, -5], [62, -5]]), gm(-5, -1, '#2a2d32')]); // front sight
+		parts.push([R(21, -4.6, 5, 3), gm(-5, -1, '#2a2d32')]); // rear sight
+		details.push(() => {
+			c.fillStyle = 'rgba(0,0,0,0.55)';
+			c.fillRect(x + 30, y + 2, 6, 2.4);
+			for (let i = 0; i < 4; i++) c.fillRect(x + 47 + i * 4.6, y + 2.4, 2.6, 1.6);
+			for (let i = 0; i < 12; i++) c.fillRect(x + 20 + i * 3.8, y - 1.6, 1.4, 0.7);
+			for (let i = 0; i < 3; i++) c.fillRect(x + 74 + i * 1.3, y + 2.4, 0.5, 2);
+			c.fillStyle = 'rgba(255,255,255,0.12)';
+			for (let i = 0; i < 4; i++) c.fillRect(x + 40 + i * 0.4, y + 11 + i * 2.4, 5, 0.5);
+			c.strokeStyle = '#1a1c1f';
+			c.beginPath();
+			c.moveTo(x + 32, y + 9.5);
+			c.quadraticCurveTo(x + 32.5, y + 13, x + 36, y + 12.6);
+			c.lineTo(x + 38.5, y + 10);
+			c.stroke();
+			c.fillStyle = '#c8261a';
+			c.fillRect(x + 25, y + 7, 1.2, 1.2);
+		});
+		hooks.push([21, 6.2], [56, 6.8]);
+	} else if (kind === 'sniper') {
+		const od = '#5a6038';
+		parts.push([P([[0, 1], [6, 0.5], [26, 2], [26, 8], [16, 8.6], [10, 12], [3, 12], [0, 11]]), gm(0, 12, od)]); // stock with a thumbhole
+		parts.push([R(0, 1, 1.8, 11), gm(1, 12, '#1e2024')]); // pad
+		parts.push([R(26, 1, 24, 7), gm(1, 8, '#33373d')]); // action
+		parts.push([P([[30, 8], [35, 8], [33.5, 15], [29, 15]]), gm(8, 15, od)]); // grip
+		parts.push([R(39, 8, 6, 5), gm(8, 13, '#26292e')]); // box mag
+		parts.push([R(50, 1.4, 22, 6), gm(1, 8, od)]); // forend
+		parts.push([R(72, 3, 18, 1.8), gm(3, 5)]); // long barrel
+		parts.push([R(88, 2.2, 5, 3.4), gm(2, 6, '#2a2d32')]); // muzzle
+		parts.push([P([[58, 7.4], [76, 9.5], [76, 10.5], [58, 8.6]]), gm(7, 10, '#2a2d32')]); // folded bipod
+		// scope: rings, tube, bells
+		parts.push([R(38, -2, 2.2, 3), gm(-2, 1, '#2a2d32')]);
+		parts.push([R(56, -2, 2.2, 3), gm(-2, 1, '#2a2d32')]);
+		parts.push([P([[34, -7.5], [38, -6.5], [56, -6.5], [61, -8], [63, -8], [63, -1.4], [61, -1.4], [56, -3], [38, -3], [34, -2]]), gm(-8, -1, '#2e3238')]);
+		parts.push([R(45.5, -9, 3.4, 2.6), gm(-9, -6, '#2a2d32')]); // turret
+		details.push(() => {
+			c.fillStyle = '#3a8ad0';
+			c.fillRect(x + 62, y - 7.2, 1, 5);
+			c.fillStyle = 'rgba(255,255,255,0.75)';
+			c.fillRect(x + 62.2, y - 6.6, 0.6, 1.2);
+			c.fillStyle = 'rgba(0,0,0,0.55)';
+			round(c, x + 11, y + 6.2, 6, 3.2, 1.5);
+			c.fill();
+			c.fillRect(x + 32, y + 2.4, 7, 2);
+			for (let i = 0; i < 3; i++) c.fillRect(x + 89 + i * 1.3, y + 2.6, 0.5, 2.4);
+			// the bolt handle with its knob
+			c.strokeStyle = '#4a4f56';
+			c.lineWidth = 1;
+			c.beginPath();
+			c.moveTo(x + 34, y + 3);
+			c.lineTo(x + 31, y + 7.5);
+			c.stroke();
+			c.fillStyle = '#5a5f66';
+			c.beginPath();
+			c.arc(x + 30.6, y + 8, 1.3, 0, Math.PI * 2);
+			c.fill();
+			c.strokeStyle = '#1a1c1f';
+			c.beginPath();
+			c.moveTo(x + 35, y + 8.5);
+			c.quadraticCurveTo(x + 35.5, y + 11.5, x + 38.5, y + 11);
+			c.stroke();
+		});
+		hooks.push([47, 8], [64, 7.4]);
+	} else if (kind === 'shotgun') {
+		parts.push([P([[0, 3], [20, 1], [24, 2], [24, 7], [18, 8], [8, 10.5], [0, 13]]), wood(1, 13)]); // wooden stock
+		parts.push([R(0, 3, 1.8, 10), gm(3, 13, '#1e2024')]);
+		parts.push([R(24, 0.5, 20, 7.5), gm(0, 8)]); // receiver
+		parts.push([P([[27, 7.5], [33, 7.5], [32, 10], [28, 10]]), gm(7, 10)]);
+		parts.push([R(44, 1, 40, 2.4), gm(1, 3.5)]); // barrel
+		parts.push([R(44, 3.8, 34, 2.4), gm(3.8, 6.2, '#2e3238')]); // tube magazine
+		parts.push([R(52, 3, 18, 5.4), wood(3, 8.4)]); // pump
+		parts.push([R(78, 3.6, 3, 2.8), gm(3, 6.5, '#2a2d32')]); // tube cap
+		details.push(() => {
+			c.fillStyle = 'rgba(0,0,0,0.45)';
+			for (let i = 0; i < 6; i++) c.fillRect(x + 54 + i * 2.6, y + 3.4, 0.7, 4.6);
+			c.fillRect(x + 30, y + 2, 8, 2.4);
+			c.fillStyle = '#ffd23b';
+			c.fillRect(x + 82.5, y + 0.2, 1, 0.8);
+			c.fillStyle = 'rgba(255,220,180,0.25)';
+			c.fillRect(x + 4, y + 4.5, 16, 0.6);
+			c.strokeStyle = '#1a1c1f';
+			c.beginPath();
+			c.moveTo(x + 33, y + 8);
+			c.quadraticCurveTo(x + 34, y + 11.5, x + 37.5, y + 11);
+			c.lineTo(x + 39, y + 8);
+			c.stroke();
+			// shells in the side saddle
+			for (let i = 0; i < 4; i++) {
+				c.fillStyle = '#c8261a';
+				c.fillRect(x + 25 + i * 3.4, y + 1.2, 2.4, 3.2);
+				c.fillStyle = '#e0b040';
+				c.fillRect(x + 25 + i * 3.4, y + 4.4, 2.4, 1);
+			}
+		});
+		hooks.push([47, 6.2], [74, 6.2]);
+	} else {
+		// smg: a wire stock, a compact body, a long straight mag, a can on the muzzle
+		parts.push([R(12, 0, 22, 7), gm(0, 7)]); // receiver
+		parts.push([P([[17, 6.5], [22, 6.5], [20.5, 15], [16, 15]]), gm(6, 15, '#26292e')]); // grip
+		parts.push([P([[25.5, 6.5], [29.5, 6.5], [30.5, 20], [26.5, 20]]), gm(6, 20, '#22252a')]); // mag
+		parts.push([R(34, 1, 6, 4.6), gm(1, 6)]); // barrel shroud
+		parts.push([R(40, 0.4, 13, 5.8), gm(0, 6.2, '#2a2d32')]); // suppressor
+		parts.push([R(14, -1.6, 18, 1.6), gm(-1.6, 0, '#2a2d32')]); // rail
+		parts.push([R(18, -5, 8, 3.6), gm(-5, -1.4, '#22252a')]); // red dot
+		details.push(() => {
+			c.strokeStyle = '#4a4f56';
+			c.lineWidth = 1.2;
+			c.beginPath();
+			c.moveTo(x + 12, y + 1.5);
+			c.lineTo(x + 1, y + 2);
+			c.lineTo(x + 1, y + 10);
+			c.lineTo(x + 12, y + 5.5);
+			c.stroke();
+			c.lineWidth = 1;
+			c.fillStyle = '#1e2024';
+			c.fillRect(x, y + 1.4, 2, 9.4);
+			c.fillStyle = 'rgba(0,0,0,0.55)';
+			c.fillRect(x + 22, y + 1.6, 5, 2);
+			for (let i = 0; i < 3; i++) c.fillRect(x + 43 + i * 3.4, y + 0.4, 0.6, 5.8);
+			for (let i = 0; i < 5; i++) c.fillRect(x + 15 + i * 3.6, y - 1.6, 1.4, 0.7);
+			c.fillStyle = '#ff3b2f';
+			c.fillRect(x + 24.6, y - 4, 1, 1.4);
+			c.strokeStyle = '#1a1c1f';
+			c.beginPath();
+			c.moveTo(x + 22, y + 7);
+			c.quadraticCurveTo(x + 22.5, y + 10, x + 25.5, y + 9.5);
+			c.stroke();
+		});
+		hooks.push([14, 7], [37, 5.6]);
 	}
-	const len = kind === 'sniper' ? 92 : kind === 'smg' ? 52 : kind === 'shotgun' ? 84 : 78;
-	c.fillRect(x, y + 2, 20, 7); // stock
-	c.fillRect(x + 18, y, len - 30, 9); // receiver
-	c.fillRect(x + len - 14, y + 3, 16, 3); // barrel
-	c.fillRect(x + 34, y + 9, 6, 10); // grip
-	if (kind !== 'shotgun') c.fillRect(x + 44, y + 9, 6, kind === 'smg' ? 12 : 10); // mag
-	else c.fillRect(x + 50, y + 7, 24, 4);
-	if (kind === 'sniper') {
-		c.fillRect(x + 36, y - 6, 26, 5);
-		c.fillStyle = '#3a6aa0';
-		c.fillRect(x + 60, y - 5, 2, 3);
+	// shadow on the board, then the parts, a lit top edge on each, then the small details and the hooks over them
+	for (const [hx, hy] of hooks) gunHook(c, x + hx, y + hy);
+	for (const [pts] of parts) gunPoly(c, pts, 'rgba(10,6,2,0.45)', 1.6, 2);
+	for (const [pts, fill] of parts) gunPoly(c, pts, fill);
+	c.fillStyle = 'rgba(255,255,255,0.22)';
+	for (const [pts] of parts) {
+		const ys = pts.map((p) => p[1]);
+		const top = Math.min(...ys);
+		const xs = pts.filter((p) => p[1] - top < 0.6).map((p) => p[0]);
+		if (xs.length >= 2) c.fillRect(Math.min(...xs) + 0.3, top, Math.max(...xs) - Math.min(...xs) - 0.6, 0.5);
 	}
-	c.fillStyle = hi;
-	c.fillRect(x + 18, y, len - 30, 1);
+	for (const d of details) d();
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -1393,49 +1964,163 @@ function vignette(c: Ctx, r: Room) {
 		}
 }
 
-/** a see-through cyan zombie: arms out in front, shambling (the simulation room's holograms) */
-function holoZombie(c: Ctx, x: number, y: number, k: number, face: 1 | -1, t: number, a: number) {
+/**
+ * A see-through cyan hologram cat, origin at its feet, facing right (2026-11-29, the user: the simulation room's
+ * holograms should be "en liten simulation på hur det är att mysa med en katt"). tuck = lying down (no legs);
+ * blink = eyes shut (purring).
+ */
+function holoCat(c: Ctx, x: number, y: number, k: number, face: 1 | -1, t: number, a: number, tuck = false, blink = false) {
 	c.save();
 	c.translate(x, y);
 	c.scale(k * face, k);
-	c.rotate(Math.sin(t * 2.2) * 0.05);
 	c.strokeStyle = `rgba(120,235,255,${0.8 * a})`;
 	c.fillStyle = `rgba(60,220,255,${0.32 * a})`;
-	c.lineWidth = 3;
+	c.lineWidth = 2;
 	c.lineCap = 'round';
-	// legs
-	const step = Math.sin(t * 2.2) * 6;
+	c.lineJoin = 'round';
+	const lift = tuck ? 0 : 5;
+	// tail, swishing
 	c.beginPath();
-	c.moveTo(0, -40);
-	c.lineTo(-4 + step, 0);
-	c.moveTo(0, -40);
-	c.lineTo(5 - step, 0);
+	c.moveTo(-10, -4 - lift);
+	c.quadraticCurveTo(-21, -6 - lift, -17 + Math.sin(t * 2.6) * 4, -20 - lift);
 	c.stroke();
-	// body
+	// legs
+	if (!tuck) {
+		c.beginPath();
+		c.moveTo(-6, -4);
+		c.lineTo(-6, 0);
+		c.moveTo(6, -4);
+		c.lineTo(6, 0);
+		c.stroke();
+	}
+	// body, breathing
 	c.beginPath();
-	c.moveTo(-6, -40);
-	c.lineTo(-7, -68);
-	c.lineTo(7, -70);
-	c.lineTo(6, -40);
+	c.ellipse(0, -5 - lift, 11, 5.5 + Math.sin(t * 1.6) * 0.5, 0, 0, Math.PI * 2);
+	c.fill();
+	c.stroke();
+	// head with ears
+	c.beginPath();
+	c.moveTo(6, -14 - lift);
+	c.lineTo(7, -22 - lift);
+	c.lineTo(10.5, -17.5 - lift);
+	c.lineTo(13.5, -17.5 - lift);
+	c.lineTo(17, -22 - lift);
+	c.lineTo(17, -13 - lift);
+	c.arc(11.5, -11.5 - lift, 6, -0.3, Math.PI + 0.3);
 	c.closePath();
 	c.fill();
 	c.stroke();
-	// arms reaching forward
+	// eyes: glowing dots, or shut little arcs while purring
+	if (blink) {
+		c.lineWidth = 1.2;
+		c.beginPath();
+		c.arc(9.5, -13 - lift, 1.4, Math.PI, 0);
+		c.moveTo(15, -13 - lift);
+		c.arc(13.6, -13 - lift, 1.4, Math.PI, 0);
+		c.stroke();
+	} else {
+		c.fillStyle = `rgba(230,255,74,${0.9 * a})`;
+		c.fillRect(8.6, -14 - lift, 2, 2);
+		c.fillRect(12.8, -14 - lift, 2, 2);
+	}
+	c.restore();
+}
+
+/** a little hologram heart (the cat guy's bliss) */
+function holoHeart(c: Ctx, x: number, y: number, s: number, a: number) {
+	c.fillStyle = `rgba(255,140,220,${a})`;
 	c.beginPath();
-	c.moveTo(4, -64);
-	c.lineTo(22, -62 + Math.sin(t * 3) * 2);
-	c.moveTo(2, -60);
-	c.lineTo(20, -56 + Math.cos(t * 3) * 2);
+	c.moveTo(x, y + s * 0.9);
+	c.bezierCurveTo(x - s * 1.4, y - s * 0.1, x - s * 0.6, y - s * 1.1, x, y - s * 0.35);
+	c.bezierCurveTo(x + s * 0.6, y - s * 1.1, x + s * 1.4, y - s * 0.1, x, y + s * 0.9);
+	c.fill();
+}
+
+/**
+ * The simulation room's hologram: a guy standing there covered in cats, having the time of his life. A cat in his
+ * arms, one on his head, one over his shoulder, a kitten climbing his leg, two rubbing his ankles, hearts rising.
+ */
+function holoCatGuy(c: Ctx, x: number, y: number, t: number, a: number) {
+	c.save();
+	c.translate(x, y);
+	c.scale(1.2, 1.2);
+	const ink = `rgba(120,235,255,${0.8 * a})`;
+	const glass = `rgba(60,220,255,${0.32 * a})`;
+	// rocking gently from side to side, content
+	const rock = Math.sin(t * 1.1) * 0.035;
+	// the ankle cats stay on the floor
+	holoCat(c, -19 + Math.sin(t * 0.9) * 3, 0, 0.72, 1, t + 0.4, a);
+	holoCat(c, 19 + Math.sin(t * 1.3 + 1) * 3, 0, 0.78, -1, t + 1.7, a, false, Math.sin(t * 0.7) > 0.3);
+	c.rotate(rock);
+	c.strokeStyle = ink;
+	c.fillStyle = glass;
+	c.lineWidth = 3;
+	c.lineCap = 'round';
+	c.lineJoin = 'round';
+	// legs
+	c.beginPath();
+	c.moveTo(-3, -40);
+	c.lineTo(-6, 0);
+	c.moveTo(3, -40);
+	c.lineTo(6, 0);
 	c.stroke();
-	// head, tipped forward, one glowing eye
+	// the kitten climbing his leg, wriggling up and slipping back
+	c.save();
+	c.translate(-7, -10 - (Math.sin(t * 0.8) * 0.5 + 0.5) * 12);
+	c.rotate(-1.35);
+	holoCat(c, 0, 0, 0.48, 1, t * 1.5, a);
+	c.restore();
+	// the cat over his shoulder, behind him, lying across it with the tail hanging down his back
+	holoCat(c, -7, -66, 0.7, -1, t + 2.3, a, true, true);
+	// body
+	c.strokeStyle = ink;
+	c.fillStyle = glass;
+	c.lineWidth = 3;
 	c.beginPath();
-	c.arc(4, -78, 7, 0, Math.PI * 2);
+	c.moveTo(-7, -40);
+	c.lineTo(-8, -70);
+	c.lineTo(8, -70);
+	c.lineTo(7, -40);
+	c.closePath();
 	c.fill();
 	c.stroke();
-	c.fillStyle = `rgba(230,255,74,${0.9 * a})`;
-	c.fillRect(7, -80, 2.5, 2);
-	c.lineCap = 'butt';
+	// the cat in his arms, eyes shut, purring
+	holoCat(c, -1, -46, 0.82, 1, t + 0.9, a, true, true);
+	// arms wrapped round it, one hand slowly stroking its back
+	const pet = Math.sin(t * 1.8) * 5;
+	c.strokeStyle = ink;
+	c.lineWidth = 3;
+	c.beginPath();
+	c.moveTo(-7, -66);
+	c.lineTo(-12, -54);
+	c.lineTo(4, -47);
+	c.moveTo(7, -66);
+	c.lineTo(12, -58);
+	c.lineTo(pet - 2, -57);
+	c.stroke();
+	// head: eyes shut happy, a big smile
+	c.fillStyle = glass;
+	c.beginPath();
+	c.arc(0, -79, 8, 0, Math.PI * 2);
+	c.fill();
+	c.stroke();
+	c.lineWidth = 1.4;
+	c.beginPath();
+	c.arc(-3, -79, 1.8, Math.PI * 1.1, Math.PI * 1.9);
+	c.moveTo(4.6, -80);
+	c.arc(3, -79, 1.8, Math.PI * 1.1, Math.PI * 1.9);
+	c.stroke();
+	c.beginPath();
+	c.arc(0, -77, 4, 0.2, Math.PI - 0.2);
+	c.stroke();
+	// the cat loafing on his head
+	holoCat(c, -1, -86 + Math.sin(t * 1.6) * 0.6, 0.6, Math.sin(t * 0.25) > 0 ? 1 : -1, t + 3.1, a, true, Math.sin(t * 0.5) > -0.2);
 	c.restore();
+	// hearts drifting up from him
+	for (let i = 0; i < 4; i++) {
+		const h = (t * 0.32 + i / 4) % 1;
+		holoHeart(c, x + Math.sin(t * 1.4 + i * 2.1) * 10 + (i % 2 ? 9 : -9), y - 118 - h * 70, 3 + h * 2, 0.8 * a * (1 - h));
+	}
 }
 
 function ladder(c: Ctx, lx: number) {
@@ -1944,7 +2629,7 @@ function liveBase(c: Ctx, r: Room, t: number, o: HqDrawOpts) {
 				[1, 'rgba(60,220,255,0.16)']
 			]);
 			c.fillRect(sx - 40, CEILS[1] + 20, 40, bot - CEILS[1] - 44);
-			// the projector beam and three hologram zombies shambling on the pad
+			// the projector beam and the cat-cuddle simulation on the pad (2026-11-29, replaced three zombies)
 			const flick = 0.75 + 0.25 * Math.sin(t * 31) * Math.sin(t * 7);
 			c.fillStyle = grad(c, 310, bot, [
 				[0, `rgba(60,220,255,${0.22 * flick})`],
@@ -1956,13 +2641,8 @@ function liveBase(c: Ctx, r: Room, t: number, o: HqDrawOpts) {
 			c.lineTo(2118, bot);
 			c.lineTo(1982, bot);
 			c.fill();
-			for (const [k, zx] of [
-				[0, 2016],
-				[1, 2052],
-				[2, 2088]
-			] as const)
-				holoZombie(c, zx + Math.sin(t * 0.8 + k * 2) * 8, bot - 4, k === 1 ? 1 : 0.85, k === 2 ? -1 : 1, t + k * 1.3, flick);
-			// pods: a silhouette in each with glowing eyes, bubbles rising
+			holoCatGuy(c, 2050, bot - 4, t, flick);
+			// pods: a hologram cat in each, glowing eyes, bubbles rising
 			for (const [k, px] of [
 				[0, 1590],
 				[1, 1650],
@@ -1971,7 +2651,7 @@ function liveBase(c: Ctx, r: Room, t: number, o: HqDrawOpts) {
 			] as const) {
 				c.fillStyle = 'rgba(60,220,255,0.10)';
 				c.fillRect(px - 13, 438, 26, bot - 446);
-				holoZombie(c, px - 4, bot - 10, 0.62, k % 2 ? -1 : 1, t * 0.3 + k, 0.55);
+				holoCat(c, px - (k % 2 ? -4 : 4), bot - 10, 0.9, k % 2 ? -1 : 1, t * 0.6 + k, 0.6, k === 1, k === 1);
 				for (let i = 0; i < 4; i++) {
 					const b = (t * 0.5 + i / 4 + k * 0.17) % 1;
 					c.fillStyle = `rgba(160,240,255,${0.5 * (1 - b)})`;

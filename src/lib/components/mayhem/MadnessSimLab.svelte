@@ -181,159 +181,179 @@
 {/each}
 
 <style>
-	/* the game page's styles are scoped to it: the card and the buttons are drawn the same here */
-	.mh-sim-card {
-		display: grid;
-		gap: 8px;
-		margin: 10px 0;
-		padding: 14px 16px;
-		border-radius: 12px;
-		border: 1px solid rgba(60, 220, 255, 0.55);
-		background:
-			repeating-linear-gradient(0deg, rgba(60, 220, 255, 0.06) 0 1px, transparent 1px 24px),
-			repeating-linear-gradient(90deg, rgba(60, 220, 255, 0.06) 0 1px, transparent 1px 24px),
-			#05101a;
-		box-shadow: 0 0 18px rgba(60, 220, 255, 0.18);
-		min-width: 0;
-	}
-	.mh-sim-t {
-		margin: 0;
-		font-size: 20px;
-		color: #9ef0ff;
-		text-shadow: 0 0 10px rgba(60, 220, 255, 0.6);
-	}
-	.mh-sim-x {
-		margin: 0;
-		font-size: 14px;
-		line-height: 1.45;
-		color: #cfe9f2;
-	}
-	.mh-sim-best {
-		margin: 0;
-		font-size: 13px;
-		color: #e6ff4a;
-	}
-	.mh-btn {
-		min-height: 44px;
-		padding: 0 18px;
-		border-radius: 10px;
-		border: 1px solid rgba(255, 255, 255, 0.3);
-		background: rgba(0, 0, 0, 0.5);
-		color: #fff;
-		font-weight: 700;
-	}
-	.mh-btn.primary {
-		background: #9dff2e;
-		color: #102003;
-		border-color: #d4ff9a;
-		box-shadow: 0 0 18px rgba(157, 255, 46, 0.45);
-	}
-	.mh-btn:hover {
-		filter: brightness(1.1);
-	}
-	.lab {
+	/* the card + .mh-btn come from the shared menu skin (madness-ui.css) */
+	.mh-sim-card.lab {
 		justify-items: stretch;
+		min-width: 0;
 	}
 	.lab-row {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 8px;
+		gap: 10px;
+		margin-top: 2px;
 	}
 	.lab-h {
-		margin: 4px 0 0;
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		margin: 6px 0 0;
 		font-size: 11px;
-		letter-spacing: 0.12em;
+		font-weight: 900;
+		letter-spacing: 0.18em;
 		text-transform: uppercase;
-		color: #7fd8ec;
+		color: #7fe6ff;
+	}
+	.lab-h::after {
+		content: '';
+		flex: 1;
+		height: 1px;
+		background: linear-gradient(90deg, rgb(79 227 255 / 0.4), transparent);
 	}
 	.lab-presets {
 		display: grid;
-		gap: 6px;
+		gap: 8px;
 		margin: 0;
 		padding: 0;
 		list-style: none;
 	}
 	.lab-presets li {
 		display: flex;
-		gap: 6px;
+		gap: 8px;
 		min-width: 0;
 	}
+	/* a holo play tile: glass with a cyan rim, lights up on hover */
 	.lab-play {
+		position: relative;
 		flex: 1;
 		min-width: 0;
-		min-height: 44px;
+		min-height: 48px;
 		display: grid;
+		align-content: center;
 		gap: 2px;
-		padding: 6px 12px;
+		padding: 8px 14px;
 		text-align: left;
-		border-radius: 10px;
-		border: 1px solid rgba(60, 220, 255, 0.6);
-		background: rgba(60, 220, 255, 0.12);
+		border-radius: 12px;
+		border: 1px solid rgb(79 227 255 / 0.35);
+		background: linear-gradient(180deg, rgb(79 227 255 / 0.16), rgb(79 227 255 / 0.05));
+		box-shadow:
+			inset 0 1px 0 rgb(180 245 255 / 0.18),
+			0 1px 0 rgb(0 0 0 / 0.5),
+			0 6px 14px -8px rgb(0 0 0 / 0.9);
 		color: #e8fbff;
+		cursor: pointer;
+		transition:
+			transform 0.14s,
+			background 0.14s,
+			border-color 0.14s,
+			box-shadow 0.14s;
 	}
 	.lab-play b {
 		font-size: 14px;
 		overflow-wrap: anywhere;
+		text-shadow: 0 1px 0 rgb(0 0 0 / 0.6);
 	}
 	.lab-play small {
 		font-size: 11px;
 		line-height: 1.35;
-		color: #9fcfdc;
+		color: #9fd8e6;
 		overflow-wrap: anywhere;
 	}
 	.lab-play:hover {
-		background: rgba(60, 220, 255, 0.22);
+		transform: translateY(-2px);
+		border-color: rgb(79 227 255 / 0.75);
+		background: linear-gradient(180deg, rgb(79 227 255 / 0.28), rgb(79 227 255 / 0.1));
+		box-shadow:
+			inset 0 1px 0 rgb(180 245 255 / 0.25),
+			0 0 18px -4px rgb(79 227 255 / 0.6),
+			0 10px 18px -10px rgb(0 0 0 / 0.9);
+	}
+	.lab-play:active {
+		transform: translateY(1px);
 	}
 	.lab-x {
 		flex: none;
-		min-width: 44px;
-		min-height: 44px;
-		border-radius: 10px;
-		border: 1px solid rgba(255, 255, 255, 0.25);
-		background: rgba(0, 0, 0, 0.45);
+		min-width: 48px;
+		min-height: 48px;
+		border-radius: 12px;
+		border: 1px solid rgb(255 255 255 / 0.12);
+		background: linear-gradient(180deg, #2b3228, #1b2019);
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.1),
+			0 2px 0 #050605;
 		color: #ffb3a8;
-		font-weight: 700;
+		font-weight: 800;
+		cursor: pointer;
+	}
+	.lab-x:hover {
+		border-color: rgb(255 74 61 / 0.6);
 	}
 	.lab-x.sure {
-		padding: 0 10px;
-		background: #7a1d14;
+		padding: 0 12px;
+		border-color: #ff6a5a;
+		background: linear-gradient(180deg, #b0301f, #7a1d14);
 		color: #fff;
 	}
+	/* the tweak drawer: a sunken tray inside the card */
 	.lab-edit {
 		display: grid;
-		gap: 10px;
-		padding-top: 10px;
-		border-top: 1px dashed rgba(60, 220, 255, 0.35);
+		gap: 12px;
+		margin-top: 4px;
+		padding: 14px;
+		border-radius: 12px;
+		background: rgb(0 8 14 / 0.6);
+		border: 1px solid rgb(79 227 255 / 0.15);
+		box-shadow: inset 0 2px 8px rgb(0 0 0 / 0.55);
 	}
 	.lab-opt {
 		display: grid;
-		gap: 4px;
+		gap: 6px;
 	}
 	.lab-name {
-		font-size: 12px;
-		font-weight: 700;
-		color: #cfe9f2;
+		font-size: 11px;
+		font-weight: 900;
+		letter-spacing: 0.12em;
+		text-transform: uppercase;
+		color: #a8e6f4;
 	}
+	/* the choices: a segmented rail, the picked one a lit cyan pill */
 	.lab-choices {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 4px;
+		gap: 3px;
+		padding: 3px;
+		border-radius: 12px;
+		background: rgb(0 0 0 / 0.45);
+		box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.5);
+		width: fit-content;
+		max-width: 100%;
 	}
 	.lab-choices button {
-		min-height: 44px;
-		padding: 0 12px;
-		border-radius: 8px;
-		border: 1px solid rgba(60, 220, 255, 0.35);
-		background: rgba(0, 0, 0, 0.45);
-		color: #cfe9f2;
+		min-height: 42px;
+		padding: 0 14px;
+		border-radius: 9px;
+		border: 1px solid transparent;
+		background: transparent;
+		color: #bfe4ee;
 		font-size: 13px;
-		font-weight: 600;
+		font-weight: 700;
+		cursor: pointer;
+		transition:
+			background 0.14s,
+			color 0.14s;
+	}
+	.lab-choices button:hover {
+		color: #fff;
+		background: rgb(79 227 255 / 0.1);
 	}
 	.lab-choices button[aria-checked='true'] {
-		background: #3cdcff;
-		border-color: #9ef0ff;
+		border-color: rgb(200 248 255 / 0.7);
+		background: linear-gradient(180deg, #a8f2ff, #3cdcff 60%, #1cb4d8);
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.55),
+			0 2px 6px rgb(0 0 0 / 0.5),
+			0 0 14px -2px rgb(60 220 255 / 0.6);
 		color: #04131c;
-		box-shadow: 0 0 12px rgba(60, 220, 255, 0.5);
+		font-weight: 900;
 	}
 	.lab-small {
 		font-size: 12px;
@@ -342,25 +362,40 @@
 	.lab-bar {
 		display: grid;
 		grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-		gap: 6px;
+		gap: 8px;
 	}
 	.lab-save {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 8px;
+		gap: 10px;
 	}
 	.lab-save input {
 		flex: 1 1 160px;
 		min-width: 0;
-		min-height: 44px;
-		padding: 0 12px;
-		border-radius: 10px;
-		border: 1px solid rgba(60, 220, 255, 0.45);
-		background: #02090f;
+		min-height: 46px;
+		padding: 0 14px;
+		border-radius: 12px;
+		border: 1px solid rgb(79 227 255 / 0.3);
+		background: rgb(0 0 0 / 0.5);
+		box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.55);
 		color: #fff;
 		font-size: 16px;
 	}
-	.lab-save button:disabled {
-		opacity: 0.45;
+	.lab-save input:focus {
+		outline: none;
+		border-color: #4fe3ff;
+		box-shadow:
+			inset 0 2px 4px rgb(0 0 0 / 0.55),
+			0 0 0 3px rgb(79 227 255 / 0.25);
+	}
+	.lab-save input::placeholder {
+		color: rgb(200 236 245 / 0.4);
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.lab-play,
+		.lab-play:hover {
+			transition: none;
+			transform: none;
+		}
 	}
 </style>

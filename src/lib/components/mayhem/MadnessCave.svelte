@@ -143,6 +143,7 @@
 </div>
 
 <style>
+	/* the cave camp + map in the menu skin (madness-ui.css): warm lantern light for the camp, green for the map */
 	.cv-cover {
 		position: absolute;
 		inset: 0;
@@ -150,72 +151,130 @@
 		display: grid;
 		place-items: center;
 		padding: 12px;
-		background: rgb(2 6 4 / 0.78);
+		background:
+			radial-gradient(60% 60% at 50% 45%, rgb(0 0 0 / 0.3), rgb(0 0 0 / 0.8)),
+			rgb(2 6 4 / 0.5);
+		backdrop-filter: blur(5px) saturate(0.7);
+		-webkit-backdrop-filter: blur(5px) saturate(0.7);
 		overflow-y: auto;
 	}
 	.cv-box {
+		--cv: #ffb060;
 		width: min(760px, 100%);
 		max-height: 100%;
 		overflow-y: auto;
-		background: linear-gradient(#1a1410, #0d0a08);
-		border: 2px solid #6b4a2a;
-		border-radius: 12px;
-		padding: 14px;
+		padding: 18px 20px 20px;
+		border-radius: 18px;
+		border: 1px solid rgb(255 176 96 / 0.3);
+		background:
+			radial-gradient(80% 160px at 50% 0%, rgb(255 140 60 / 0.16), transparent),
+			linear-gradient(180deg, #1d1611, #0e0a07);
 		color: #f4e8d4;
-		box-shadow: 0 0 40px rgb(255 120 40 / 0.18);
+		box-shadow:
+			inset 0 1px 0 rgb(255 210 160 / 0.12),
+			0 0 0 1px rgb(0 0 0 / 0.6),
+			0 30px 60px -20px rgb(0 0 0 / 0.9),
+			0 0 50px -10px rgb(255 120 40 / 0.22);
+		animation: cv-in 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
+	}
+	@keyframes cv-in {
+		from {
+			opacity: 0;
+			transform: scale(0.95);
+		}
 	}
 	.cv-box.map {
-		border-color: #2f6b4a;
-		box-shadow: 0 0 40px rgb(60 255 160 / 0.12);
+		--cv: #6dffd0;
+		border-color: rgb(109 255 208 / 0.28);
+		background:
+			radial-gradient(80% 160px at 50% 0%, rgb(60 255 160 / 0.12), transparent),
+			linear-gradient(180deg, #0f1a15, #070d0a);
+		box-shadow:
+			inset 0 1px 0 rgb(160 255 220 / 0.1),
+			0 0 0 1px rgb(0 0 0 / 0.6),
+			0 30px 60px -20px rgb(0 0 0 / 0.9),
+			0 0 50px -10px rgb(60 255 160 / 0.18);
 	}
 	.cv-top {
+		position: relative;
 		display: flex;
 		justify-content: space-between;
 		align-items: center;
 		gap: 10px;
 		flex-wrap: wrap;
+		padding-bottom: 12px;
+		margin-bottom: 4px;
+	}
+	.cv-top::after {
+		content: '';
+		position: absolute;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		height: 2px;
+		border-radius: 2px;
+		background: linear-gradient(90deg, var(--cv), transparent 70%);
+		opacity: 0.8;
 	}
 	h3 {
 		margin: 0;
-		font-size: 1.25rem;
-		color: #ffb060;
-	}
-	.map h3 {
-		color: #6dffd0;
+		font-size: 1.4rem;
+		color: #fff;
+		text-shadow:
+			0 2px 0 rgb(0 0 0 / 0.6),
+			0 0 18px color-mix(in srgb, var(--cv) 45%, transparent);
 	}
 	h4 {
+		display: flex;
+		align-items: center;
+		gap: 8px;
 		margin: 0 0 4px;
-		color: #ffd27a;
-		font-size: 1rem;
+		font-size: 0.78rem;
+		font-weight: 900;
+		letter-spacing: 0.16em;
+		text-transform: uppercase;
+		color: var(--cv);
 	}
 	.cv-inv {
-		margin: 8px 0;
+		margin: 10px 0;
+		padding: 8px 12px;
+		border-radius: 999px;
+		background: rgb(0 0 0 / 0.35);
+		box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.5);
 		font-size: 0.9rem;
 		color: #e8d8c0;
+		width: fit-content;
+		max-width: 100%;
 	}
 	.cv-msg {
 		margin: 4px 0 8px;
 		color: #9dff7a;
-		font-weight: 700;
+		font-weight: 800;
+		text-shadow: 0 0 10px rgb(157 255 122 / 0.4);
 	}
 	.cv-grid {
 		display: grid;
 		grid-template-columns: 1fr 1fr;
-		gap: 10px;
+		gap: 12px;
 	}
 	.cv-sec {
-		background: rgb(255 255 255 / 0.04);
-		border: 1px solid rgb(255 200 140 / 0.15);
-		border-radius: 8px;
-		padding: 10px;
 		display: flex;
 		flex-direction: column;
-		gap: 6px;
+		gap: 8px;
 		align-items: flex-start;
+		padding: 12px 14px;
+		border-radius: 14px;
+		border: 1px solid rgb(255 200 140 / 0.1);
+		background: linear-gradient(180deg, rgb(255 255 255 / 0.06), rgb(255 255 255 / 0.015));
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.06),
+			0 1px 0 rgb(0 0 0 / 0.5),
+			0 10px 20px -12px rgb(0 0 0 / 0.85);
 	}
 	.cv-sec p {
 		margin: 0;
 		font-size: 0.85rem;
+		line-height: 1.45;
 		color: #cdbda4;
 	}
 	.cv-sec.wide {
@@ -234,8 +293,10 @@
 		justify-content: space-between;
 		align-items: center;
 		gap: 10px;
-		border-top: 1px solid rgb(255 255 255 / 0.06);
-		padding-top: 6px;
+		padding: 6px 6px 6px 10px;
+		border-radius: 10px;
+		background: rgb(0 0 0 / 0.25);
+		box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.4);
 	}
 	.cv-list div {
 		display: flex;
@@ -254,62 +315,94 @@
 	.cv-row {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 6px;
+		gap: 8px;
 	}
 	.cv-leave {
-		margin-top: 12px;
+		margin-top: 14px;
 	}
 	.cv-b {
 		min-height: 44px;
-		padding: 0 14px;
-		border-radius: 8px;
-		border: 1px solid rgb(255 200 140 / 0.35);
-		background: rgb(255 255 255 / 0.06);
+		padding: 0 16px;
+		border-radius: 12px;
+		border: 1px solid rgb(255 200 140 / 0.16);
+		background: linear-gradient(180deg, #3a2c20, #221911);
+		box-shadow:
+			inset 0 1px 0 rgb(255 220 180 / 0.12),
+			0 2px 0 #050302,
+			0 6px 12px -6px rgb(0 0 0 / 0.8);
 		color: #f4e8d4;
-		font-weight: 700;
+		font-weight: 800;
 		font-size: 0.9rem;
 		cursor: pointer;
+		transition:
+			transform 0.12s,
+			border-color 0.15s;
 	}
 	.cv-b:hover:not(:disabled) {
-		border-color: #ffb060;
-		background: rgb(255 176 96 / 0.14);
+		transform: translateY(-1px);
+		border-color: color-mix(in srgb, var(--cv) 60%, transparent);
+	}
+	.cv-b:active:not(:disabled) {
+		transform: translateY(1px);
+		box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.5);
 	}
 	.cv-b:focus-visible {
 		outline: 2px solid #ffd27a;
 		outline-offset: 2px;
 	}
 	.cv-b.primary {
-		background: linear-gradient(#ff9a3a, #d8641a);
-		border-color: #ffb060;
+		border-color: #ffc890;
+		background: linear-gradient(180deg, #ffc27a, #ff9a3a 55%, #d8641a);
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.5),
+			0 3px 0 #6a2c06,
+			0 8px 20px -6px rgb(255 140 50 / 0.6);
 		color: #1a0e04;
+		font-weight: 900;
 	}
 	.cv-b.sm {
 		font-size: 0.82rem;
-		padding: 0 10px;
+		padding: 0 12px;
 	}
 	.cv-b:disabled {
-		opacity: 0.45;
 		cursor: not-allowed;
+		border-color: rgb(255 255 255 / 0.05);
+		background: rgb(0 0 0 / 0.3);
+		box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.5);
+		color: rgb(244 232 212 / 0.4);
 	}
-	.map .cv-b {
-		border-color: rgb(109 255 208 / 0.4);
+	.map .cv-b:not(.primary):not(:disabled) {
+		background: linear-gradient(180deg, #1e3029, #121e19);
+		border-color: rgb(109 255 208 / 0.2);
 	}
 	.cv-map {
 		display: block;
 		width: 100%;
-		margin-top: 10px;
+		margin-top: 12px;
 		image-rendering: pixelated;
-		border-radius: 6px;
-		border: 1px solid #2f6b4a;
+		border-radius: 12px;
+		border: 1px solid rgb(109 255 208 / 0.25);
+		box-shadow:
+			inset 0 0 0 1px rgb(0 0 0 / 0.5),
+			0 8px 20px -10px rgb(0 0 0 / 0.9);
 	}
 	.cv-key {
-		margin: 6px 0 0;
+		margin: 8px 0 0;
 		font-size: 0.8rem;
 		color: #a8c8b8;
 	}
 	@media (max-width: 560px) {
 		.cv-grid {
 			grid-template-columns: 1fr;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.cv-box {
+			animation: none;
+		}
+		.cv-b {
+			transition: none;
+			transform: none !important;
 		}
 	}
 </style>

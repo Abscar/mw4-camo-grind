@@ -57,6 +57,7 @@
 	import WeaponIcon from '../WeaponIcon.svelte';
 	import AttachmentIcon from '../AttachmentIcon.svelte';
 	import GunsmithScene from './GunsmithScene.svelte';
+	import '#lib/mayhem/madness-ui.css';
 	import type { AttachmentSlot } from '#lib/data/loadouts.ts';
 
 	let { active = false, onclose }: { active?: boolean; onclose?: () => void } = $props();
@@ -250,7 +251,16 @@
 		setCamp({ cash: looted + whole });
 	}
 	/** a level's number: "3", "2-3" in chapter 2, "B1" for a bonus level */
-	const noOf = (l: Level) => (l.home ? '🏃' : l.cave ? '⛏' : l.sim ? 'SIM' : l.bonus ? `B${BONUS.indexOf(l) + 1}` : shortNo(LEVELS.indexOf(l)));
+	/** by id, not by object: a level with gates is a copy in the running game (rooms.ts withRooms), and looking the
+	    copy up by object found nothing, so finishing such a level crashed (2026-11-30) */
+	const noOf = (l: Level) => {
+		if (l.home) return '🏃';
+		if (l.cave) return '⛏';
+		if (l.sim) return 'SIM';
+		if (l.bonus) return `B${BONUS.findIndex((x) => x.id === l.id) + 1}`;
+		const i = LEVELS.findIndex((x) => x.id === l.id);
+		return i < 0 ? '?' : shortNo(i);
+	};
 	/** the Simulation room's best wave on this device */
 	const simBest = $derived(typeof camp.simBest === 'number' && camp.simBest > 0 ? Math.floor(camp.simBest) : 0);
 	/** a level's medals that have been paid in burgers: this device's record OR the burger bank's (so a level
@@ -1440,17 +1450,22 @@
 								<button type="button" class="mh-btn primary" onclick={() => (pauseSettings = false)}>{M.set.back}</button>
 							</div>
 						{:else}
-						<p class="mh-cover-t font-head">{M.paused}</p>
-						<p class="mh-cover-s">{M.pausedHint}</p>
-						<div class="mh-row">
-							<button type="button" class="mh-btn primary" onclick={() => pause(false)}>{M.resume}</button>
-							<button type="button" class="mh-btn" onclick={() => (pauseSettings = true)}>⚙ {M.tabs.settings}</button>
-							{#if playing.cave}
-								<button type="button" class="mh-btn" onclick={leaveCave}>{M.cave.leave}</button>
-							{:else}
-								<button type="button" class="mh-btn" onclick={() => begin(playing.id, lab)}>{M.restart}</button>
-								<button type="button" class="mh-btn" onclick={() => toMenu(playing.sim || lab ? 'sim' : undefined)}>{M.menu}</button>
-							{/if}
+						<div class="mh-pop pause">
+							<p class="mh-cover-k font-head">{noOf(playing)}. {playing.name}</p>
+							<p class="mh-cover-t font-head">{M.paused}</p>
+							<p class="mh-cover-s">{M.pausedHint}</p>
+							<div class="mh-col">
+								<button type="button" class="mh-btn primary big" onclick={() => pause(false)}>▶ {M.resume}</button>
+								<button type="button" class="mh-btn" onclick={() => (pauseSettings = true)}>⚙ {M.tabs.settings}</button>
+								{#if playing.cave}
+									<button type="button" class="mh-btn" onclick={leaveCave}>{M.cave.leave}</button>
+								{:else}
+									<div class="mh-row two">
+										<button type="button" class="mh-btn" onclick={() => begin(playing.id, lab)}>↻ {M.restart}</button>
+										<button type="button" class="mh-btn" onclick={() => toMenu(playing.sim || lab ? 'sim' : undefined)}>⌂ {M.menu}</button>
+									</div>
+								{/if}
+							</div>
 						</div>
 						{/if}
 					</div>
@@ -1460,127 +1475,137 @@
 			{#if screen === 'done' && homeResult}
 				{@const hr = homeResult}
 				<div class="mh-cover over home">
-					<p class="mh-cover-k font-head">{lab ? M.sim.lab.homeOver : M.home.kicker}</p>
-					<p class="mh-cover-t font-head" class:lime={hr.won}>{hr.won ? M.home.won : M.home.late}</p>
-					{#if hr.newBest}<p class="mh-newbest font-head">{M.home.newBest}</p>{/if}
-					<p class="mh-cover-s">{hr.won ? M.home.wonText : M.home.lateText}</p>
-					<dl class="mh-stats">
-						<div><dt>{M.home.time}</dt><dd class="num">{hr.won ? `${hr.time.toFixed(1)} s` : '–'}</dd></div>
-						<div><dt>{M.home.flips}</dt><dd class="num">{hr.flips}</dd></div>
-						<div><dt>{M.home.drops}</dt><dd class="num">{hr.drops}</dd></div>
-						{#if hr.cash}<div><dt>{M.home.cash}</dt><dd class="num cash">{M.cash.amount(hr.cash)}</dd></div>{/if}
-					</dl>
-					{#if hr.best}<p class="mh-cover-s num">{M.home.best(hr.best.toFixed(1))}</p>{/if}
-					<div class="mh-row">
-						<button type="button" class="mh-btn primary" onclick={() => begin(HOME_LEVEL.id, lab)}>{M.home.again}</button>
-						{#if lab}
-							<button type="button" class="mh-btn" onclick={() => toMenu('sim')}>{M.sim.lab.toSim}</button>
-						{:else}
-							<button type="button" class="mh-btn" onclick={() => toMenu('war')}>{M.menu}</button>
-						{/if}
+					<div class="mh-pop">
+						<p class="mh-cover-k font-head">{lab ? M.sim.lab.homeOver : M.home.kicker}</p>
+						<p class="mh-cover-t font-head" class:lime={hr.won}>{hr.won ? M.home.won : M.home.late}</p>
+						{#if hr.newBest}<p class="mh-newbest font-head">{M.home.newBest}</p>{/if}
+						<p class="mh-cover-s">{hr.won ? M.home.wonText : M.home.lateText}</p>
+						<dl class="mh-stats">
+							<div><dt>{M.home.time}</dt><dd class="num">{hr.won ? `${hr.time.toFixed(1)} s` : '–'}</dd></div>
+							<div><dt>{M.home.flips}</dt><dd class="num">{hr.flips}</dd></div>
+							<div><dt>{M.home.drops}</dt><dd class="num">{hr.drops}</dd></div>
+							{#if hr.cash}<div><dt>{M.home.cash}</dt><dd class="num cash">{M.cash.amount(hr.cash)}</dd></div>{/if}
+						</dl>
+						{#if hr.best}<p class="mh-cover-s num">{M.home.best(hr.best.toFixed(1))}</p>{/if}
+						<div class="mh-row">
+							<button type="button" class="mh-btn primary" onclick={() => begin(HOME_LEVEL.id, lab)}>{M.home.again}</button>
+							{#if lab}
+								<button type="button" class="mh-btn" onclick={() => toMenu('sim')}>{M.sim.lab.toSim}</button>
+							{:else}
+								<button type="button" class="mh-btn" onclick={() => toMenu('war')}>{M.menu}</button>
+							{/if}
+						</div>
 					</div>
 				</div>
 			{/if}
 			{#if screen === 'done' && caveResult}
 				{@const cr = caveResult}
 				<div class="mh-cover over cave">
-					<p class="mh-cover-k font-head">{M.cave.overKicker}</p>
-					<p class="mh-cover-t font-head lime">{M.cave.overTitle}</p>
-					{#if cr.newBest}<p class="mh-newbest font-head">{M.cave.newBest}</p>{/if}
-					<p class="mh-cover-s">{M.cave.overText}</p>
-					<dl class="mh-stats">
-						<div><dt>{M.cave.time}</dt><dd class="num">{fmtTime(cr.time)}</dd></div>
-						<div><dt>{M.cave.deaths}</dt><dd class="num">{cr.deaths}</dd></div>
-						<div><dt>{M.cave.mapPct}</dt><dd class="num">{cr.pct}%</dd></div>
-					</dl>
-					<div class="mh-row">
-						<button type="button" class="mh-btn primary" onclick={() => begin(CAVE_LEVEL.id)}>{M.cave.explore}</button>
-						<button type="button" class="mh-btn" onclick={() => toMenu('armory')}>{M.cave.toHq}</button>
+					<div class="mh-pop">
+						<p class="mh-cover-k font-head">{M.cave.overKicker}</p>
+						<p class="mh-cover-t font-head lime">{M.cave.overTitle}</p>
+						{#if cr.newBest}<p class="mh-newbest font-head">{M.cave.newBest}</p>{/if}
+						<p class="mh-cover-s">{M.cave.overText}</p>
+						<dl class="mh-stats">
+							<div><dt>{M.cave.time}</dt><dd class="num">{fmtTime(cr.time)}</dd></div>
+							<div><dt>{M.cave.deaths}</dt><dd class="num">{cr.deaths}</dd></div>
+							<div><dt>{M.cave.mapPct}</dt><dd class="num">{cr.pct}%</dd></div>
+						</dl>
+						<div class="mh-row">
+							<button type="button" class="mh-btn primary" onclick={() => begin(CAVE_LEVEL.id)}>{M.cave.explore}</button>
+							<button type="button" class="mh-btn" onclick={() => toMenu('armory')}>{M.cave.toHq}</button>
+						</div>
 					</div>
 				</div>
 			{/if}
 			{#if screen === 'done' && simResult}
 				{@const sr = simResult}
 				<div class="mh-cover over sim">
-					<p class="mh-cover-k font-head">{M.sim.overKicker}</p>
-					<p class="mh-cover-t font-head sim">{M.sim.overTitle(sr.wave)}</p>
-					{#if sr.record}<p class="mh-newbest font-head">{M.sim.record}</p>{/if}
-					<p class="mh-cover-s">{lab ? M.sim.lab.plainNote : M.sim.best(sr.best)}</p>
-					<dl class="mh-stats">
-						<div><dt>{M.sim.kills}</dt><dd class="num">{sr.kills}</dd></div>
-						<div><dt>{M.done.score}</dt><dd class="num">{fmt(sr.score)}</dd></div>
-					</dl>
-					<div class="mh-row">
-						<button type="button" class="mh-btn primary" onclick={() => begin(SIM_LEVEL.id, lab)}>{M.sim.again}</button>
-						<button type="button" class="mh-btn" onclick={() => toMenu('sim')}>{M.sim.toHq}</button>
+					<div class="mh-pop">
+						<p class="mh-cover-k font-head">{M.sim.overKicker}</p>
+						<p class="mh-cover-t font-head sim">{M.sim.overTitle(sr.wave)}</p>
+						{#if sr.record}<p class="mh-newbest font-head">{M.sim.record}</p>{/if}
+						<p class="mh-cover-s">{lab ? M.sim.lab.plainNote : M.sim.best(sr.best)}</p>
+						<dl class="mh-stats">
+							<div><dt>{M.sim.kills}</dt><dd class="num">{sr.kills}</dd></div>
+							<div><dt>{M.done.score}</dt><dd class="num">{fmt(sr.score)}</dd></div>
+						</dl>
+						<div class="mh-row">
+							<button type="button" class="mh-btn primary" onclick={() => begin(SIM_LEVEL.id, lab)}>{M.sim.again}</button>
+							<button type="button" class="mh-btn" onclick={() => toMenu('sim')}>{M.sim.toHq}</button>
+						</div>
 					</div>
 				</div>
 			{/if}
 			{#if screen === 'done' && secretResult}
 				{@const sr = secretResult}
 				<div class="mh-cover over secret">
-					<p class="mh-cover-k font-head">{M.secret.kicker}</p>
-					<p class="mh-cover-t font-head gold">{M.secret.title}</p>
-					<p class="mh-cover-s">{sr.isNew ? M.secret.unlocked(sr.no, sr.name) : M.secret.again(sr.no, sr.name)}</p>
-					<div class="mh-row">
-						<button type="button" class="mh-btn primary" onclick={() => begin(sr.id)}>{M.secret.play}</button>
-						<button type="button" class="mh-btn" onclick={() => toMenu('war')}>{M.menu}</button>
+					<div class="mh-pop">
+						<p class="mh-cover-k font-head">{M.secret.kicker}</p>
+						<p class="mh-cover-t font-head gold">{M.secret.title}</p>
+						<p class="mh-cover-s">{sr.isNew ? M.secret.unlocked(sr.no, sr.name) : M.secret.again(sr.no, sr.name)}</p>
+						<div class="mh-row">
+							<button type="button" class="mh-btn primary" onclick={() => begin(sr.id)}>{M.secret.play}</button>
+							<button type="button" class="mh-btn" onclick={() => toMenu('war')}>{M.menu}</button>
+						</div>
 					</div>
 				</div>
 			{/if}
 			{#if screen === 'done' && result}
 				<div class="mh-cover over">
-					<p class="mh-cover-k font-head">{M.done.kicker(result.no)}</p>
-					<p class="mh-cover-t font-head lime">{M.done.title}</p>
-					<p class="mh-cover-s">{result.name}</p>
-					{#if result.gained > 0}<p class="mh-newbest font-head">{M.done.points(result.gained)}</p>{/if}
-					{#if result.burgers > 0}<p class="mh-burgers font-head">{squad.me ? M.done.burgers(fmt(result.burgers)) : M.done.burgersNoSquad(fmt(result.burgers))}</p>{/if}
-					{#if result.gambled !== undefined}
-						<p class="mh-gambled font-head" class:lost={result.gambled === 0}>{result.gambled > 0 ? M.done.gambleKept(fmt(result.gambled)) : M.done.gambleLost(fmt(result.burgers))}</p>
-					{:else if result.burgers > 0 && squad.me}
-						<button type="button" class="mh-btn mh-gamble-btn font-head" onclick={() => (gambling = true)}>🃏 {M.done.gambleOffer(fmt(result.burgers))}</button>
-					{/if}
-					{#if result.luck}<p class="mh-luck font-head">{t.casino.luck.found}</p>{/if}
-					<p class="mh-burgers-left">{result.burgersLeft > 0 ? M.done.burgersLeft(fmt(result.burgersLeft)) : M.done.burgersAll}</p>
-					{#if result.gun?.fresh}<p class="mh-armgain new">{M.done.newGun(result.gun.name)}</p>
-					{:else if result.gun?.up}<p class="mh-armgain new">{M.done.rankUp(result.gun.name, result.gun.rank)}</p>{/if}
-					<dl class="mh-stats">
-						<div><dt>{M.done.time}</dt><dd class="num">{fmtTime(result.time)}{#if result.bestTime}<small> ★</small>{/if}</dd></div>
-						<div><dt>{M.done.kills}</dt><dd class="num" class:ok={result.all}>{result.kills}/{result.total}</dd></div>
-						<div><dt>{M.done.deaths}</dt><dd class="num" class:ok={result.clean}>{result.deaths}</dd></div>
-						<div><dt>{M.done.score}</dt><dd class="num">{fmt(result.score)}</dd></div>
-						<div><dt>{M.done.heads}</dt><dd class="num">{result.heads}</dd></div>
-						<div><dt>{M.done.acc}</dt><dd class="num">{result.acc}%</dd></div>
-						<div><dt>{M.done.cash}</dt><dd class="num cash">{M.cash.amount(result.cash)}</dd></div>
-					</dl>
-					<div class="mh-row">
-						{#if result.next}
-							{@const nx = result.next}
-							<button type="button" class="mh-btn primary" onclick={() => begin(nx)}>{M.done.next}</button>
-						{:else if result.bonus}
-							<button type="button" class="mh-btn primary" onclick={() => toMenu('war')}>{M.menu}</button>
-						{:else}
-							<p class="mh-newbest font-head">{M.done.allDone}</p>
+					<div class="mh-pop">
+						<p class="mh-cover-k font-head">{M.done.kicker(result.no)}</p>
+						<p class="mh-cover-t font-head lime">{M.done.title}</p>
+						<p class="mh-cover-s">{result.name}</p>
+						{#if result.gained > 0}<p class="mh-newbest font-head">{M.done.points(result.gained)}</p>{/if}
+						{#if result.burgers > 0}<p class="mh-burgers font-head">{squad.me ? M.done.burgers(fmt(result.burgers)) : M.done.burgersNoSquad(fmt(result.burgers))}</p>{/if}
+						{#if result.gambled !== undefined}
+							<p class="mh-gambled font-head" class:lost={result.gambled === 0}>{result.gambled > 0 ? M.done.gambleKept(fmt(result.gambled)) : M.done.gambleLost(fmt(result.burgers))}</p>
+						{:else if result.burgers > 0 && squad.me}
+							<button type="button" class="mh-btn mh-gamble-btn font-head" onclick={() => (gambling = true)}>🃏 {M.done.gambleOffer(fmt(result.burgers))}</button>
 						{/if}
-						<button type="button" class="mh-btn" onclick={() => begin(levelId)}>{M.done.again}</button>
-						<button
-							type="button"
-							class="mh-btn"
-							onclick={() => {
-								if (result?.next) levelId = result.next;
-								toMenu('lab');
-								openStation('skills');
-							}}>{M.done.skills(free)}</button
-						>
-						<button
-							type="button"
-							class="mh-btn"
-							onclick={() => {
-								if (result?.next) levelId = result.next;
-								toMenu('armory');
-								openStation('gun');
-							}}>{M.done.armory}</button
-						>
+						{#if result.luck}<p class="mh-luck font-head">{t.casino.luck.found}</p>{/if}
+						<p class="mh-burgers-left">{result.burgersLeft > 0 ? M.done.burgersLeft(fmt(result.burgersLeft)) : M.done.burgersAll}</p>
+						{#if result.gun?.fresh}<p class="mh-armgain new">{M.done.newGun(result.gun.name)}</p>
+						{:else if result.gun?.up}<p class="mh-armgain new">{M.done.rankUp(result.gun.name, result.gun.rank)}</p>{/if}
+						<dl class="mh-stats">
+							<div><dt>{M.done.time}</dt><dd class="num">{fmtTime(result.time)}{#if result.bestTime}<small> ★</small>{/if}</dd></div>
+							<div><dt>{M.done.kills}</dt><dd class="num" class:ok={result.all}>{result.kills}/{result.total}</dd></div>
+							<div><dt>{M.done.deaths}</dt><dd class="num" class:ok={result.clean}>{result.deaths}</dd></div>
+							<div><dt>{M.done.score}</dt><dd class="num">{fmt(result.score)}</dd></div>
+							<div><dt>{M.done.heads}</dt><dd class="num">{result.heads}</dd></div>
+							<div><dt>{M.done.acc}</dt><dd class="num">{result.acc}%</dd></div>
+							<div><dt>{M.done.cash}</dt><dd class="num cash">{M.cash.amount(result.cash)}</dd></div>
+						</dl>
+						<div class="mh-row">
+							{#if result.next}
+								{@const nx = result.next}
+								<button type="button" class="mh-btn primary" onclick={() => begin(nx)}>{M.done.next}</button>
+							{:else if result.bonus}
+								<button type="button" class="mh-btn primary" onclick={() => toMenu('war')}>{M.menu}</button>
+							{:else}
+								<p class="mh-newbest font-head">{M.done.allDone}</p>
+							{/if}
+							<button type="button" class="mh-btn" onclick={() => begin(levelId)}>{M.done.again}</button>
+							<button
+								type="button"
+								class="mh-btn"
+								onclick={() => {
+									if (result?.next) levelId = result.next;
+									toMenu('lab');
+									openStation('skills');
+								}}>{M.done.skills(free)}</button
+							>
+							<button
+								type="button"
+								class="mh-btn"
+								onclick={() => {
+									if (result?.next) levelId = result.next;
+									toMenu('armory');
+									openStation('gun');
+								}}>{M.done.armory}</button
+							>
+						</div>
 					</div>
 					{#if gambling && result.gambled === undefined}
 						{@const r = result}
@@ -1624,11 +1649,16 @@
 	</div>
 
 	{#if screen === 'menu' && station}
+		{@const stTitle = M.hq.panel[station].split(' · ')}
 		<div class="mh-station" role="dialog" aria-modal="true" aria-labelledby="mh-st-h" data-station={station}>
+			<div class="mh-st-panel">
 			<div class="mh-st-head">
-				<h3 id="mh-st-h" class="mh-st-t font-head">{M.hq.panel[station]}</h3>
-				<button type="button" class="mh-btn" bind:this={stBack} onclick={closeStation}>← {M.hq.back}</button>
+				<h3 id="mh-st-h" class="mh-st-t font-head">
+					{#if stTitle.length > 1}<small>{stTitle[0]}</small>{/if}<span>{stTitle[stTitle.length - 1]}</span>
+				</h3>
+				<button type="button" class="mh-btn mh-st-back" bind:this={stBack} onclick={closeStation}><span aria-hidden="true">←</span> {M.hq.back}</button>
 			</div>
+			<div class="mh-st-body">
 
 			{#if station === 'levels' || station === 'deploy'}
 				<div class="mh-deploy" data-theme-l={level.theme}>
@@ -1911,6 +1941,8 @@
 				</div>
 				<p class="mh-note">{M.secretGun.note}</p>
 			{/if}
+			</div>
+			</div>
 		</div>
 	{/if}
 	<!-- the sim room's Fight practice (over everything, outside the station panel) -->
@@ -2421,11 +2453,21 @@
 	.mh-tool {
 		width: 44px;
 		height: 44px;
-		border-radius: 8px;
-		background: rgba(0, 0, 0, 0.55);
-		border: 1px solid rgba(255, 255, 255, 0.25);
+		border-radius: 12px;
+		background: linear-gradient(180deg, rgb(40 46 38 / 0.82), rgb(14 17 13 / 0.82));
+		border: 1px solid rgb(255 255 255 / 0.16);
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.1),
+			0 2px 0 rgb(0 0 0 / 0.6),
+			0 6px 12px -6px rgb(0 0 0 / 0.8);
+		backdrop-filter: blur(4px);
 		color: #fff;
 		font-size: 14px;
+		cursor: pointer;
+	}
+	.mh-tool:active {
+		transform: translateY(1px);
+		box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.5);
 	}
 	.mh-cavebtns {
 		position: absolute;
@@ -2517,8 +2559,62 @@
 		gap: 10px;
 		padding: 16px;
 		text-align: center;
-		background: rgba(5, 7, 5, 0.72);
-		backdrop-filter: blur(2px);
+		background:
+			radial-gradient(60% 60% at 50% 45%, rgb(0 0 0 / 0.35), rgb(0 0 0 / 0.78)),
+			rgb(4 6 4 / 0.45);
+		backdrop-filter: blur(5px) saturate(0.75);
+		-webkit-backdrop-filter: blur(5px) saturate(0.75);
+		overflow-y: auto;
+	}
+	/* the card in the middle of pause / results */
+	.mh-pop {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 8px;
+		width: min(100%, 560px);
+		margin: auto;
+		padding: clamp(16px, 3vw, 28px) clamp(16px, 3vw, 30px);
+		border-radius: var(--mx-r-lg);
+		border: 1px solid var(--mx-line);
+		background:
+			radial-gradient(100% 120px at 50% 0%, color-mix(in srgb, var(--mx-acc) 12%, transparent), transparent),
+			var(--mx-panel);
+		box-shadow:
+			var(--mx-hi),
+			0 0 0 1px rgb(0 0 0 / 0.6),
+			var(--mx-shadow-lg);
+		animation: mh-pop-in 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
+	}
+	.mh-pop.pause {
+		width: min(100%, 380px);
+	}
+	@keyframes mh-pop-in {
+		from {
+			opacity: 0;
+			transform: scale(0.94);
+		}
+	}
+	.mh-col {
+		display: grid;
+		gap: 9px;
+		width: 100%;
+		margin-top: 6px;
+	}
+	.mh-row.two {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+	}
+	.mh-pop .mh-row {
+		width: 100%;
+	}
+	.mh-pop > .mh-row:last-child {
+		margin-top: 6px;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.mh-pop {
+			animation: none;
+		}
 	}
 	
 	
@@ -2537,9 +2633,12 @@
 		color: rgba(233, 251, 216, 0.85);
 	}
 	.mh-cover-t {
-		font-size: clamp(22px, 4vw, 40px);
+		font-size: clamp(24px, 4vw, 42px);
 		font-weight: 900;
+		line-height: 1.05;
 		letter-spacing: 0.04em;
+		color: #fff;
+		text-shadow: 0 3px 0 rgb(0 0 0 / 0.55);
 	}
 	.mh-cover-t.red {
 		color: var(--mh-red);
@@ -2553,51 +2652,38 @@
 		color: #ffd23a;
 		font-weight: 800;
 	}
+	/* result numbers: small tiles */
 	.mh-stats {
 		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-		gap: 6px 18px;
+		grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+		gap: 7px;
+		width: 100%;
+		margin: 6px 0 2px;
+	}
+	.mh-stats > div {
+		padding: 8px 6px 7px;
+		border-radius: var(--mx-r-sm);
+		border: 1px solid var(--mx-line);
+		background: var(--mx-well);
+		box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.35);
 	}
 	.mh-stats dt {
-		font-size: 10px;
-		letter-spacing: 0.08em;
+		font-size: 9.5px;
+		font-weight: 800;
+		letter-spacing: 0.14em;
 		text-transform: uppercase;
-		opacity: 0.7;
+		color: var(--mx-faint);
 	}
 	.mh-stats dd {
-		font-size: 18px;
-		font-weight: 800;
+		margin-top: 1px;
+		font-size: 19px;
+		font-weight: 900;
 	}
 	.mh-row {
 		display: flex;
 		gap: 8px;
 		flex-wrap: wrap;
 		justify-content: center;
-	}
-	.mh-btn {
-		min-height: 44px;
-		padding: 0 18px;
-		border-radius: 10px;
-		border: 1px solid rgba(255, 255, 255, 0.3);
-		background: rgba(0, 0, 0, 0.5);
-		color: #fff;
-		font-weight: 700;
-	}
-	.mh-btn.primary {
-		background: var(--mh-lime);
-		color: #102003;
-		border-color: #d4ff9a;
-		box-shadow: 0 0 18px rgba(157, 255, 46, 0.45);
-	}
-	.mh-btn.big {
-		min-height: 50px;
-		padding: 0 34px;
-		font-size: 18px;
-		letter-spacing: 0.1em;
-		text-transform: uppercase;
-	}
-	.mh-btn:hover {
-		filter: brightness(1.1);
 	}
 
 	/* setup boxes under the stage */
@@ -2612,70 +2698,119 @@
 			grid-template-columns: 1.1fr 1.3fr 1fr;
 		}
 	}
+	/* a section box inside a panel */
 	.mh-box {
-		background: rgba(0, 0, 0, 0.35);
-		border: 1px solid rgba(157, 255, 46, 0.2);
-		border-radius: 10px;
-		padding: 10px;
 		min-width: 0;
+		margin-top: 14px;
+		padding: 14px;
+		border-radius: var(--mx-r);
+		border: 1px solid var(--mx-line);
+		background: var(--mx-card);
+		box-shadow: var(--mx-hi), var(--mx-shadow);
 	}
+	/* a section heading: small caps in the room colour with a fading rule after it */
 	.mh-h3 {
-		font-size: 13px;
-		font-weight: 800;
-		letter-spacing: 0.1em;
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		font-size: 12px;
+		font-weight: 900;
+		letter-spacing: 0.18em;
 		text-transform: uppercase;
-		color: var(--mh-lime);
-		margin-bottom: 8px;
+		color: var(--mx-acc);
+		margin-bottom: 10px;
+	}
+	.mh-h3::after {
+		content: '';
+		flex: 1;
+		height: 1px;
+		background: linear-gradient(90deg, color-mix(in srgb, var(--mx-acc) 45%, transparent), transparent);
+	}
+	/* a card you can pick (operator, gun): raised, lifts on hover, glows in the room colour when picked */
+	.mh-op,
+	.mh-gunpick {
+		position: relative;
+		border-radius: 12px;
+		border: 1px solid var(--mx-line);
+		background: var(--mx-card);
+		box-shadow: var(--mx-hi), 0 1px 0 rgb(0 0 0 / 0.5), 0 6px 14px -8px rgb(0 0 0 / 0.8);
+		color: inherit;
+		cursor: pointer;
+		transition:
+			transform 0.14s,
+			border-color 0.14s,
+			background 0.14s,
+			box-shadow 0.14s;
+	}
+	.mh-op:hover,
+	.mh-gunpick:hover {
+		transform: translateY(-2px);
+		border-color: var(--mx-line-hi);
+		background: var(--mx-card-hover);
+	}
+	.mh-op[aria-checked='true'],
+	.mh-gunpick[aria-checked='true'] {
+		border-color: var(--mx-acc);
+		background:
+			radial-gradient(120% 90% at 50% 0%, color-mix(in srgb, var(--mx-acc) 24%, transparent), transparent 75%),
+			var(--mx-card);
+		box-shadow:
+			inset 0 0 0 1px color-mix(in srgb, var(--mx-acc) 40%, transparent),
+			0 0 18px -2px color-mix(in srgb, var(--mx-acc) 45%, transparent),
+			0 6px 14px -8px rgb(0 0 0 / 0.8);
 	}
 	.mh-ops {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
-		gap: 6px;
+		grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+		gap: 8px;
 	}
 	.mh-op {
 		display: grid;
 		justify-items: center;
-		gap: 4px;
+		align-content: start;
+		gap: 6px;
 		min-height: 44px;
-		padding: 6px 4px;
-		border-radius: 8px;
-		border: 1px solid rgba(255, 255, 255, 0.15);
-		background: rgba(255, 255, 255, 0.04);
-		font-size: 11px;
+		padding: 10px 4px 9px;
+		font-size: 11.5px;
+		font-weight: 700;
 		line-height: 1.15;
-		color: inherit;
 	}
-	.mh-op[aria-checked='true'] {
-		border-color: var(--mh-lime);
-		background: rgba(157, 255, 46, 0.14);
-		box-shadow: 0 0 10px rgba(157, 255, 46, 0.3);
+	.mh-op :global(svg),
+	.mh-op :global(.squad-avatar) {
+		filter: drop-shadow(0 3px 4px rgb(0 0 0 / 0.6));
 	}
 	.mh-guns {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
-		gap: 12px 6px;
-		max-height: 300px;
+		grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
+		gap: 14px 8px;
+		max-height: 320px;
 		overflow-y: auto;
-		padding: 10px 2px 2px;
+		padding: 12px 4px 6px;
+		border-radius: var(--mx-r);
+		background: var(--mx-well);
+		box-shadow: inset 0 2px 6px rgb(0 0 0 / 0.45);
 	}
 	.mh-gunpick {
 		display: grid;
 		justify-items: center;
-		gap: 2px;
+		gap: 3px;
 		min-height: 44px;
-		padding: 6px;
-		border-radius: 8px;
-		border: 1px solid rgba(255, 255, 255, 0.15);
-		background: rgba(255, 255, 255, 0.04);
-		color: inherit;
+		padding: 10px 6px 8px;
 	}
 	.mh-gunpick :global(.weapon-icon) {
-		width: 72px;
-		height: 27px;
+		width: 76px;
+		height: 29px;
+		filter: drop-shadow(0 3px 3px rgb(0 0 0 / 0.6));
 	}
-	.mh-gunpick[aria-checked='true'] {
-		border-color: var(--mh-lime);
-		background: rgba(157, 255, 46, 0.14);
+	@media (prefers-reduced-motion: reduce) {
+		.mh-op,
+		.mh-gunpick {
+			transition: none;
+		}
+		.mh-op:hover,
+		.mh-gunpick:hover {
+			transform: none;
+		}
 	}
 	.mh-gn {
 		font-size: 11.5px;
@@ -2704,46 +2839,15 @@
 		color: #c9a0ff;
 		opacity: 1;
 	}
-	.mh-sim-card {
-		display: grid;
-		gap: 8px;
-		justify-items: start;
-		margin: 10px 0;
-		padding: 14px 16px;
-		border-radius: 12px;
-		border: 1px solid rgba(60, 220, 255, 0.55);
-		background:
-			repeating-linear-gradient(0deg, rgba(60, 220, 255, 0.06) 0 1px, transparent 1px 24px),
-			repeating-linear-gradient(90deg, rgba(60, 220, 255, 0.06) 0 1px, transparent 1px 24px),
-			#05101a;
-		box-shadow: 0 0 18px rgba(60, 220, 255, 0.18);
-	}
-	.mh-sim-t {
-		margin: 0;
-		font-size: 20px;
-		color: #9ef0ff;
-		text-shadow: 0 0 10px rgba(60, 220, 255, 0.6);
-	}
-	.mh-sim-x {
-		margin: 0;
-		font-size: 14px;
-		line-height: 1.45;
-		color: #cfe9f2;
-	}
-	.mh-sim-best {
-		margin: 0;
-		font-size: 13px;
-		color: #e6ff4a;
-	}
 	.mh-cover-t.sim {
 		color: #9ef0ff;
 		text-shadow: 0 0 14px rgba(60, 220, 255, 0.7);
 	}
 	.mh-note {
 		margin-top: 8px;
-		font-size: 11.5px;
-		line-height: 1.4;
-		color: rgba(233, 251, 216, 0.65);
+		font-size: 12px;
+		line-height: 1.5;
+		color: var(--mx-dim);
 	}
 	.mh-keys {
 		display: grid;
@@ -2758,13 +2862,22 @@
 	.mh-keys dt {
 		min-width: 108px;
 	}
+	/* a little keycap */
 	kbd {
 		display: inline-block;
-		padding: 1px 6px;
-		border-radius: 4px;
-		border: 1px solid rgba(255, 255, 255, 0.3);
-		background: rgba(255, 255, 255, 0.07);
-		font: 600 11px/1.5 'Cascadia Mono', Consolas, monospace;
+		min-width: 1.9em;
+		padding: 1px 7px 2px;
+		border-radius: 6px;
+		border: 1px solid rgb(255 255 255 / 0.16);
+		border-bottom-color: rgb(0 0 0 / 0.6);
+		background: linear-gradient(180deg, #3a4237, #232921);
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.12),
+			0 2px 0 #070807;
+		color: #f0f6ea;
+		text-align: center;
+		font: 800 11px/1.5 'Bahnschrift', 'Segoe UI', sans-serif;
+		letter-spacing: 0.02em;
 	}
 
 	@media (max-width: 639px) {
@@ -2856,11 +2969,16 @@
 	}
 	.mh-set-keys,
 	.mh-set-opts {
-		background: rgba(0, 0, 0, 0.35);
-		border: 1px solid rgba(255, 255, 255, 0.14);
-		border-radius: 10px;
-		padding: 10px;
 		min-width: 0;
+		padding: 14px 16px 16px;
+		border-radius: var(--mx-r);
+		border: 1px solid var(--mx-line);
+		background: var(--mx-card);
+		box-shadow: var(--mx-hi), var(--mx-shadow);
+		--mx-tog: var(--mx-orange);
+	}
+	.mh-set-opts > .mh-h3:not(:first-child) {
+		margin-top: 16px;
 	}
 	.mh-set-head {
 		display: flex;
@@ -2873,96 +2991,161 @@
 	}
 	.mh-binds {
 		display: grid;
-		gap: 4px;
-		margin-top: 8px;
+		gap: 2px;
+		margin-top: 10px;
+		padding: 4px;
+		border-radius: 12px;
+		background: var(--mx-well);
+		box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.4);
 	}
 	.mh-bind {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) 118px 118px;
-		gap: 6px;
+		gap: 8px;
 		align-items: center;
+		padding: 3px 4px 3px 10px;
+		border-radius: 9px;
 		font-size: 13px;
+	}
+	.mh-bind:nth-child(odd) {
+		background: rgb(255 255 255 / 0.025);
+	}
+	.mh-bind:hover {
+		background: rgb(255 255 255 / 0.05);
 	}
 	.mh-bind.locked {
 		grid-template-columns: minmax(0, 1fr) auto;
-		opacity: 0.75;
+		min-height: 44px;
+		padding-right: 14px;
+		color: var(--mx-dim);
 	}
 	.mh-bind-name {
 		min-width: 0;
+		line-height: 1.3;
 	}
 	.mh-keycell {
 		position: relative;
 		display: flex;
 	}
+	/* the key boxes are keycaps: raised, a dark lip under them, pressed in while waiting for a key */
 	.mh-keybtn {
 		flex: 1;
 		min-height: 44px;
-		border-radius: 8px;
-		border: 1px solid rgba(255, 255, 255, 0.28);
-		background: rgba(255, 255, 255, 0.07);
+		padding: 0 24px 3px 8px;
+		border-radius: 9px;
+		border: 1px solid rgb(255 255 255 / 0.15);
+		border-bottom-color: rgb(0 0 0 / 0.6);
+		background: linear-gradient(180deg, #3b4338 0%, #262c24 60%, #1e231c 100%);
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.13),
+			inset 0 -3px 0 rgb(0 0 0 / 0.35),
+			0 2px 0 #060706;
 		color: #fff;
-		font: 700 13px/1 'Cascadia Mono', Consolas, monospace;
-		padding: 0 22px 0 8px;
+		font: 800 13px/1 'Bahnschrift', 'Segoe UI', sans-serif;
+		letter-spacing: 0.03em;
+		cursor: pointer;
+		transition:
+			transform 0.1s,
+			box-shadow 0.1s,
+			border-color 0.15s;
 	}
 	.mh-keybtn.empty {
-		color: rgba(255, 255, 255, 0.35);
 		padding-right: 8px;
+		border-style: dashed;
+		border-color: rgb(255 255 255 / 0.14);
+		background: rgb(0 0 0 / 0.2);
+		box-shadow: none;
+		color: rgb(255 255 255 / 0.3);
 	}
 	.mh-keybtn:hover {
-		border-color: #ff6a1a;
+		border-color: color-mix(in srgb, var(--mx-orange) 70%, white);
+	}
+	.mh-keybtn:active {
+		transform: translateY(2px);
+		box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08);
 	}
 	.mh-keybtn.wait {
-		border-color: #ffd23a;
-		background: rgba(255, 210, 58, 0.18);
-		color: #ffd23a;
 		padding-right: 8px;
-		animation: mh-blink 0.8s steps(2) infinite;
+		border-color: var(--mx-gold);
+		background: linear-gradient(180deg, rgb(255 210 58 / 0.28), rgb(255 210 58 / 0.12));
+		box-shadow:
+			inset 0 2px 4px rgb(0 0 0 / 0.4),
+			0 0 14px rgb(255 210 58 / 0.35);
+		transform: translateY(2px);
+		color: var(--mx-gold);
+		animation: mh-blink 1s ease-in-out infinite;
 	}
 	@keyframes mh-blink {
 		50% {
-			border-color: transparent;
+			box-shadow:
+				inset 0 2px 4px rgb(0 0 0 / 0.4),
+				0 0 4px rgb(255 210 58 / 0.1);
 		}
 	}
 	.mh-keyx {
 		position: absolute;
-		right: 0;
-		top: 0;
-		bottom: 0;
-		width: 26px;
-		color: rgba(255, 255, 255, 0.55);
-		font-size: 16px;
+		right: 2px;
+		top: 50%;
+		width: 22px;
+		height: 22px;
+		margin-top: -12px;
+		border-radius: 50%;
+		display: grid;
+		place-items: center;
+		color: rgb(255 255 255 / 0.45);
+		font-size: 15px;
+		line-height: 1;
+		cursor: pointer;
+	}
+	/* the × is small to look at, but the tap area reaches the whole height of the key box */
+	.mh-keyx::before {
+		content: '';
+		position: absolute;
+		inset: -11px -2px;
 	}
 	.mh-keyx:hover {
-		color: #ff6a5a;
+		color: #fff;
+		background: rgb(255 74 61 / 0.75);
 	}
 	.mh-fixed {
-		font: 600 12px/1.4 'Cascadia Mono', Consolas, monospace;
-		opacity: 0.85;
+		padding: 4px 10px;
+		border-radius: 8px;
+		background: rgb(0 0 0 / 0.3);
+		font: 700 12px/1.4 'Bahnschrift', 'Segoe UI', sans-serif;
 	}
 	.mh-range {
 		display: grid;
-		gap: 4px;
+		gap: 2px;
 		font-size: 13px;
-		margin-bottom: 6px;
+		margin-bottom: 4px;
+	}
+	.mh-range > span {
+		display: flex;
+		justify-content: space-between;
+	}
+	.mh-range b {
+		color: var(--mx-orange);
 	}
 	.mh-range input {
 		width: 100%;
 		min-height: 32px;
-		accent-color: #ff6a1a;
 	}
+	/* a toggle row: the words left, the switch right */
 	.mh-check {
 		display: flex;
 		align-items: center;
-		gap: 10px;
-		min-height: 44px;
+		flex-direction: row-reverse;
+		justify-content: space-between;
+		gap: 14px;
+		min-height: 48px;
+		padding: 4px 0;
+		border-top: 1px solid rgb(255 255 255 / 0.05);
 		font-size: 13px;
 		cursor: pointer;
 	}
-	.mh-check input {
-		width: 20px;
-		height: 20px;
-		accent-color: #ff6a1a;
-		flex: none;
+	.mh-check span {
+		flex: 1;
+		line-height: 1.3;
 	}
 	.mh-speed {
 		display: flex;
@@ -2971,39 +3154,54 @@
 		justify-content: space-between;
 		gap: 8px;
 		margin: 4px 0 6px;
+		padding-top: 6px;
+		border-top: 1px solid rgb(255 255 255 / 0.05);
 		font-size: 13px;
 	}
 	.mh-speed-l small {
 		display: block;
 		font-size: 11px;
-		opacity: 0.65;
+		color: var(--mx-faint);
 	}
+	/* a segmented choice: a sunken track, the picked one a raised pill */
 	.mh-speed-b {
 		display: flex;
-		border: 1px solid rgba(255, 106, 26, 0.6);
-		border-radius: 8px;
-		overflow: hidden;
+		gap: 3px;
+		padding: 3px;
+		border-radius: 12px;
+		background: var(--mx-well);
+		box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.5);
 	}
 	.mh-speed-b button {
 		min-width: 64px;
-		min-height: 44px;
-		padding: 0 12px;
+		min-height: 40px;
+		padding: 0 14px;
+		border-radius: 9px;
 		font-size: 13px;
-		font-weight: 700;
-		color: inherit;
+		font-weight: 800;
+		color: var(--mx-dim);
 		background: transparent;
+		cursor: pointer;
+		transition:
+			background 0.15s,
+			color 0.15s;
 	}
-	.mh-speed-b button + button {
-		border-left: 1px solid rgba(255, 106, 26, 0.35);
+	.mh-speed-b button:hover {
+		color: #fff;
+		background: rgb(255 255 255 / 0.05);
 	}
 	.mh-speed-b button.on {
-		background: #ff6a1a;
-		color: #160a02;
+		color: #1a0a02;
+		background: linear-gradient(180deg, #ffa46a, var(--mx-orange) 60%, #e0560c);
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.45),
+			0 2px 6px rgb(0 0 0 / 0.5),
+			0 0 14px -2px rgb(255 106 26 / 0.6);
 	}
 	.mh-check small {
 		display: block;
 		font-size: 11px;
-		opacity: 0.65;
+		color: var(--mx-faint);
 	}
 	.mh-cover.settings {
 		justify-content: flex-start;
@@ -3045,16 +3243,25 @@
 	}
 	.mh-close {
 		min-height: 44px;
-		padding: 0 14px;
-		border-radius: 10px;
-		border: 1px solid rgba(255, 255, 255, 0.3);
-		background: rgba(0, 0, 0, 0.5);
+		padding: 0 16px;
+		border-radius: 12px;
+		border: 1px solid rgb(255 255 255 / 0.14);
+		background: linear-gradient(180deg, #2b3228, #1b2019);
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.1),
+			0 2px 0 #050605,
+			0 6px 14px -6px rgb(0 0 0 / 0.8);
 		color: #fff;
 		font-weight: 800;
 		margin-left: auto;
+		cursor: pointer;
+		transition:
+			background 0.15s,
+			border-color 0.15s;
 	}
 	.mh-close:hover {
-		border-color: var(--mh-red);
+		border-color: rgb(255 74 61 / 0.7);
+		background: linear-gradient(180deg, #4a2420, #2a1412);
 	}
 	.mh-shell {
 		max-width: max(1100px, calc((100dvh - 110px) * 16 / 9));
@@ -3140,9 +3347,10 @@
 	}
 	.mh-cover-k {
 		font-size: 11px;
-		letter-spacing: 0.16em;
+		font-weight: 800;
+		letter-spacing: 0.2em;
 		text-transform: uppercase;
-		opacity: 0.75;
+		color: var(--mx-acc);
 	}
 	.mh-cover-t.lime {
 		color: var(--mh-lime);
@@ -3175,46 +3383,89 @@
 		max-width: 1100px;
 		margin: 10px auto 0;
 	}
+	/* a mission card: the level's colour glows in from the top left, the number sits in a round badge */
 	.mh-level {
+		--lv: #8a9a84;
 		position: relative;
+		overflow: hidden;
 		display: grid;
 		grid-template-columns: auto 1fr;
 		align-items: center;
-		gap: 2px 8px;
+		gap: 3px 10px;
 		min-height: 44px;
-		padding: 10px;
+		padding: 12px 12px 11px;
 		text-align: left;
-		border-radius: 10px;
-		border: 1px solid rgba(255, 255, 255, 0.15);
-		background: linear-gradient(135deg, rgba(255, 255, 255, 0.06), rgba(0, 0, 0, 0.2));
+		border-radius: var(--mx-r);
+		border: 1px solid var(--mx-line);
+		background:
+			radial-gradient(130% 80% at 0% 0%, color-mix(in srgb, var(--lv) 20%, transparent), transparent 60%),
+			var(--mx-card);
+		box-shadow: var(--mx-hi), 0 1px 0 rgb(0 0 0 / 0.5), 0 8px 16px -10px rgb(0 0 0 / 0.85);
 		color: inherit;
+		cursor: pointer;
+		transition:
+			transform 0.14s,
+			border-color 0.14s,
+			box-shadow 0.14s;
+	}
+	/* the colour strip along the top edge */
+	.mh-level::before {
+		content: '';
+		position: absolute;
+		left: 0;
+		right: 0;
+		top: 0;
+		height: 3px;
+		background: linear-gradient(90deg, var(--lv), color-mix(in srgb, var(--lv) 0%, transparent));
+	}
+	.mh-level:not(:disabled):hover {
+		transform: translateY(-2px);
+		border-color: color-mix(in srgb, var(--lv) 55%, transparent);
+		box-shadow:
+			var(--mx-hi),
+			0 1px 0 rgb(0 0 0 / 0.5),
+			0 14px 22px -12px rgb(0 0 0 / 0.9),
+			0 0 18px -6px color-mix(in srgb, var(--lv) 60%, transparent);
 	}
 	.mh-level[data-theme-l='office'] {
-		border-left: 4px solid #6a8aa0;
+		--lv: #7aa6c4;
 	}
 	.mh-level[data-theme-l='diner'] {
-		border-left: 4px solid #e0302a;
+		--lv: #ff4a3a;
 	}
 	.mh-level[data-theme-l='warehouse'] {
-		border-left: 4px solid #c48a3a;
+		--lv: #e0a24a;
 	}
 	.mh-level[data-theme-l='tower'] {
-		border-left: 4px solid #3b8bff;
+		--lv: #4a9aff;
 	}
 	.mh-level[data-theme-l='depths'] {
-		border-left: 4px solid #4ad62a;
+		--lv: #5ae63a;
 	}
 	.mh-level[data-theme-l='factory'] {
-		border-left: 4px solid #ff9a2a;
+		--lv: #ffa23a;
 	}
 	.mh-level[data-theme-l='docks'] {
-		border-left: 4px solid #2ac4d6;
+		--lv: #3ad6e6;
+	}
+	.mh-level[data-theme-l='sim'] {
+		--lv: #4fe3ff;
+	}
+	.mh-level[data-theme-l='cave'] {
+		--lv: #b07aff;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.mh-level,
+		.mh-level:not(:disabled):hover {
+			transition: none;
+			transform: none;
+		}
 	}
 	.mh-chapter {
 		grid-column: 1 / -1;
-		margin-top: 8px;
-		padding: 6px 2px 2px;
-		border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+		margin-top: 14px;
+		padding: 8px 2px 6px;
+		border-bottom: 1px solid rgb(255 255 255 / 0.08);
 	}
 	.mh-chapter:first-child {
 		margin-top: 0;
@@ -3245,30 +3496,55 @@
 		opacity: 0.75;
 	}
 	.mh-level[aria-pressed='true'] {
-		border-color: #ff6a1a;
-		box-shadow: 0 0 14px rgba(255, 106, 26, 0.4);
-		background: linear-gradient(135deg, rgba(255, 106, 26, 0.18), rgba(0, 0, 0, 0.2));
+		border-color: var(--mx-acc);
+		background:
+			radial-gradient(130% 90% at 0% 0%, color-mix(in srgb, var(--mx-acc) 26%, transparent), transparent 65%),
+			var(--mx-card);
+		box-shadow:
+			inset 0 0 0 1px color-mix(in srgb, var(--mx-acc) 45%, transparent),
+			0 0 22px -4px color-mix(in srgb, var(--mx-acc) 55%, transparent),
+			0 8px 16px -10px rgb(0 0 0 / 0.85);
 	}
 	.mh-level:disabled {
-		opacity: 0.45;
 		cursor: not-allowed;
+		background: var(--mx-well);
+		box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.35);
+	}
+	.mh-level:disabled > :not(.mh-lv-lock) {
+		opacity: 0.45;
+	}
+	.mh-level:disabled::before {
+		opacity: 0.35;
 	}
 	.mh-lv-no {
 		grid-row: span 3;
-		font-size: 22px;
+		display: grid;
+		place-items: center;
+		min-width: 38px;
+		height: 38px;
+		padding: 0 6px;
+		border-radius: 999px;
+		border: 1px solid color-mix(in srgb, var(--lv) 50%, transparent);
+		background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--lv) 35%, #1a1f18), #0c0f0b 75%);
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.12),
+			0 2px 6px rgb(0 0 0 / 0.6);
+		font-size: 16px;
 		font-weight: 900;
-		color: rgba(255, 255, 255, 0.5);
-		min-width: 26px;
+		color: #fff;
+		text-shadow: 0 1px 0 rgb(0 0 0 / 0.7);
 		text-align: center;
 	}
 	.mh-lv-name {
 		font-weight: 800;
 		font-size: 15px;
+		line-height: 1.15;
+		padding-right: 20px;
 	}
 	.mh-lv-hint {
-		font-size: 11px;
-		line-height: 1.3;
-		opacity: 0.75;
+		font-size: 11.5px;
+		line-height: 1.35;
+		color: var(--mx-dim);
 	}
 	.mh-lv-stars {
 		display: flex;
@@ -3294,18 +3570,25 @@
 		grid-column: 1 / -1;
 		white-space: nowrap;
 		display: flex;
-		gap: 6px;
+		gap: 8px;
 		align-items: center;
+		margin-top: 5px;
+		padding-top: 8px;
+		border-top: 1px solid rgb(255 255 255 / 0.06);
 		font-size: 11px;
 	}
 	.mh-lv-pay b {
-		padding: 1px 6px;
+		padding: 2px 8px;
 		border-radius: 999px;
-		font-size: 10px;
-		letter-spacing: 0.04em;
+		font-size: 9.5px;
+		font-weight: 900;
+		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		color: #10140a;
 		background: #9dff2e;
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.45),
+			0 1px 2px rgb(0 0 0 / 0.5);
 	}
 	.mh-lv-pay[data-diff='2'] b {
 		background: #3ad6ff;
@@ -3342,10 +3625,10 @@
 		font-size: 12px;
 		opacity: 0.75;
 	}
-	.mh-gamble-btn {
+	.mh-btn.mh-gamble-btn {
 		border-color: #ffd23a;
 		color: #ffd23a;
-		background: linear-gradient(#3b1210, #1a0807);
+		background: linear-gradient(180deg, #5a1c18, #2a0c0a);
 		box-shadow: 0 0 16px rgba(255, 210, 58, 0.3);
 	}
 	.mh-gambled {
@@ -3359,8 +3642,17 @@
 	}
 	.mh-lv-lock {
 		position: absolute;
-		top: 8px;
-		right: 10px;
+		top: 9px;
+		right: 9px;
+		display: grid;
+		place-items: center;
+		width: 24px;
+		height: 24px;
+		border-radius: 50%;
+		background: rgb(0 0 0 / 0.45);
+		box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.6);
+		font-size: 11px;
+		filter: grayscale(0.4);
 	}
 	.mh-levels + .mh-note,
 	.mh-skillhead,
@@ -3374,81 +3666,143 @@
 		justify-content: space-between;
 		align-items: center;
 		gap: 10px;
-		margin-top: 10px;
+		margin-top: 0;
+		padding: 10px 12px 10px 14px;
+		border-radius: var(--mx-r);
+		background: var(--mx-well);
+		box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.4);
 		font-size: 13px;
+		color: var(--mx-dim);
 	}
 	.mh-skillhead b {
-		font-size: 22px;
-		color: #ffd23a;
-	}
-	.mh-btn.sm {
-		min-height: 44px;
-		padding: 0 12px;
-		font-size: 12px;
+		display: inline-grid;
+		place-items: center;
+		min-width: 36px;
+		height: 36px;
+		margin-right: 4px;
+		padding: 0 8px;
+		border-radius: 999px;
+		vertical-align: middle;
+		font-size: 19px;
+		color: #2a1c00;
+		background: linear-gradient(180deg, #ffe58a, var(--mx-gold) 60%, #e0a812);
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.6),
+			0 2px 0 #7a5600,
+			0 0 16px -2px rgb(255 210 58 / 0.6);
 	}
 	.mh-tree {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
-		gap: 10px;
-		margin-top: 8px;
+		gap: 12px;
+		margin-top: 12px;
 	}
 	@media (min-width: 760px) {
 		.mh-tree {
 			grid-template-columns: repeat(3, minmax(0, 1fr));
 		}
 	}
+	/* a skill branch: a tall column with its own colour, the skills hang in it joined by a glowing wire */
 	.mh-branch {
 		display: grid;
 		gap: 0;
 		align-content: start;
-		padding: 10px;
-		border-radius: 12px;
-		border: 1px solid color-mix(in srgb, var(--bc) 40%, transparent);
-		background: linear-gradient(180deg, color-mix(in srgb, var(--bc) 12%, transparent), rgba(0, 0, 0, 0.3));
+		padding: 14px 12px 14px;
+		border-radius: var(--mx-r);
+		border: 1px solid color-mix(in srgb, var(--bc) 28%, transparent);
+		background:
+			radial-gradient(100% 160px at 50% 0%, color-mix(in srgb, var(--bc) 16%, transparent), transparent),
+			var(--mx-well);
+		box-shadow:
+			inset 0 1px 0 color-mix(in srgb, var(--bc) 25%, transparent),
+			var(--mx-shadow);
 	}
 	.mh-branch .mh-h3 {
-		color: var(--bc);
+		--mx-acc: var(--bc);
+		margin-bottom: 12px;
 	}
 	.mh-skill {
 		position: relative;
 		display: grid;
-		gap: 3px;
+		gap: 4px;
 		min-height: 44px;
-		padding: 9px 10px;
+		padding: 11px 12px 10px;
 		text-align: left;
-		border-radius: 10px;
-		border: 1px solid rgba(255, 255, 255, 0.15);
-		background: rgba(0, 0, 0, 0.35);
+		border-radius: 12px;
+		border: 1px solid var(--mx-line);
+		background: var(--mx-card);
+		box-shadow: var(--mx-hi), 0 1px 0 rgb(0 0 0 / 0.5), 0 6px 14px -8px rgb(0 0 0 / 0.8);
 		color: inherit;
-		margin-bottom: 14px;
+		margin-bottom: 16px;
+		transition:
+			transform 0.14s,
+			box-shadow 0.14s,
+			background 0.14s;
 	}
 	.mh-skill:not(:last-child)::after {
 		content: '';
 		position: absolute;
 		left: 50%;
-		bottom: -15px;
+		bottom: -17px;
 		width: 2px;
-		height: 14px;
-		background: color-mix(in srgb, var(--bc) 50%, transparent);
+		height: 16px;
+		margin-left: -1px;
+		border-radius: 2px;
+		background: color-mix(in srgb, var(--bc) 30%, transparent);
+	}
+	.mh-skill[data-state='owned']:not(:last-child)::after {
+		background: var(--bc);
+		box-shadow: 0 0 6px var(--bc);
 	}
 	.mh-skill:last-child {
 		margin-bottom: 0;
 	}
 	.mh-skill[data-state='owned'] {
-		border-color: var(--bc);
-		background: color-mix(in srgb, var(--bc) 18%, rgba(0, 0, 0, 0.4));
-		box-shadow: 0 0 12px color-mix(in srgb, var(--bc) 40%, transparent);
+		border-color: color-mix(in srgb, var(--bc) 70%, transparent);
+		background:
+			radial-gradient(120% 100% at 0% 0%, color-mix(in srgb, var(--bc) 26%, transparent), transparent 70%),
+			var(--mx-card);
+		box-shadow:
+			inset 0 1px 0 color-mix(in srgb, var(--bc) 35%, transparent),
+			0 0 16px -4px color-mix(in srgb, var(--bc) 55%, transparent),
+			0 6px 14px -8px rgb(0 0 0 / 0.8);
 	}
+	/* one you can buy now: a gold edge that breathes */
 	.mh-skill[data-state='ok'] {
-		border-color: #ffd23a;
+		border-color: rgb(255 210 58 / 0.75);
 		cursor: pointer;
+		animation: mh-sk-ready 2.2s ease-in-out infinite;
+	}
+	@keyframes mh-sk-ready {
+		50% {
+			box-shadow:
+				var(--mx-hi),
+				0 0 18px -3px rgb(255 210 58 / 0.55),
+				0 6px 14px -8px rgb(0 0 0 / 0.8);
+		}
 	}
 	.mh-skill[data-state='ok']:hover {
-		background: rgba(255, 210, 58, 0.12);
+		transform: translateY(-2px);
+		background:
+			radial-gradient(120% 100% at 0% 0%, rgb(255 210 58 / 0.16), transparent 70%),
+			var(--mx-card-hover);
 	}
 	.mh-skill[data-state='locked'],
 	.mh-skill[data-state='poor'] {
-		opacity: 0.6;
+		background: rgb(0 0 0 / 0.25);
+		box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.4);
+	}
+	.mh-skill[data-state='locked'] > *,
+	.mh-skill[data-state='poor'] > * {
+		opacity: 0.55;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.mh-skill[data-state='ok'] {
+			animation: none;
+		}
+		.mh-skill[data-state='ok']:hover {
+			transform: none;
+		}
 	}
 	.mh-skill:disabled {
 		cursor: default;
@@ -3523,9 +3877,13 @@
 		overflow: hidden;
 		height: clamp(150px, 22vw, 210px);
 		margin-bottom: 14px;
-		border-radius: 14px;
-		border: 1.5px solid rgba(255, 140, 40, 0.5);
-		box-shadow: 0 0 22px rgba(255, 110, 20, 0.18);
+		border-radius: var(--mx-r);
+		border: 1px solid rgb(255 140 40 / 0.4);
+		box-shadow:
+			inset 0 1px 0 rgb(255 200 140 / 0.12),
+			0 0 0 1px rgb(0 0 0 / 0.5),
+			0 16px 30px -16px rgb(0 0 0 / 0.9),
+			0 0 30px -10px rgb(255 110 20 / 0.35);
 	}
 	.mh-forge-art {
 		position: absolute;
@@ -3596,13 +3954,22 @@
 	.mh-step span {
 		display: grid;
 		place-items: center;
-		width: 26px;
-		height: 26px;
+		width: 28px;
+		height: 28px;
 		border-radius: 50%;
 		font-size: 14px;
-		color: #10140c;
-		background: var(--mh-lime);
-		box-shadow: 0 0 10px rgba(157, 255, 46, 0.45);
+		color: var(--mx-acc-ink);
+		background: linear-gradient(180deg, color-mix(in srgb, var(--mx-acc) 60%, white), var(--mx-acc));
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.5),
+			0 2px 0 color-mix(in srgb, var(--mx-acc) 40%, black),
+			0 0 12px -2px color-mix(in srgb, var(--mx-acc) 60%, transparent);
+	}
+	.mh-step::after {
+		content: '';
+		flex: 1;
+		height: 1px;
+		background: linear-gradient(90deg, rgb(255 255 255 / 0.12), transparent);
 	}
 	.mh-gunpick {
 		position: relative;
@@ -3619,8 +3986,9 @@
 		letter-spacing: 0.06em;
 		text-transform: uppercase;
 		white-space: nowrap;
-		color: #10140c;
-		background: var(--mh-lime);
+		color: var(--mx-acc-ink);
+		background: linear-gradient(180deg, color-mix(in srgb, var(--mx-acc) 60%, white), var(--mx-acc));
+		box-shadow: 0 2px 4px rgb(0 0 0 / 0.5);
 	}
 	.mh-rankbar {
 		height: 6px;
@@ -3637,20 +4005,36 @@
 	}
 	.mh-armempty {
 		margin-top: 12px;
-		padding: 14px;
+		padding: 16px 18px;
 		text-align: center;
 		font-size: 12.5px;
-		line-height: 1.45;
-		color: rgba(233, 251, 216, 0.8);
-		border: 1px dashed rgba(255, 210, 58, 0.4);
-		border-radius: 10px;
+		line-height: 1.5;
+		color: var(--mx-dim);
+		border-radius: 12px;
+		border: 1px dashed rgb(255 210 58 / 0.3);
+		background: var(--mx-well);
+		box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.35);
 	}
 	.mh-armbox {
 		min-width: 0;
-		padding: 12px;
+		padding: 16px;
+		border-radius: var(--mx-r);
+		border: 1px solid rgb(255 210 58 / 0.22);
+		background:
+			radial-gradient(100% 140px at 0% 0%, rgb(255 194 58 / 0.12), transparent),
+			var(--mx-card);
+		box-shadow: var(--mx-hi), var(--mx-shadow);
+	}
+	.mh-armpic {
+		display: grid;
+		place-items: center;
+		padding: 8px 14px;
 		border-radius: 12px;
-		border: 1px solid rgba(255, 210, 58, 0.35);
-		background: linear-gradient(180deg, rgba(255, 210, 58, 0.08), rgba(0, 0, 0, 0.35));
+		background: radial-gradient(circle at 50% 40%, rgb(255 210 58 / 0.12), rgb(0 0 0 / 0.35) 75%);
+		box-shadow: inset 0 2px 6px rgb(0 0 0 / 0.5);
+	}
+	.mh-armpic :global(.weapon-icon) {
+		filter: drop-shadow(0 4px 4px rgb(0 0 0 / 0.65));
 	}
 	.mh-armtop {
 		display: flex;
@@ -3766,12 +4150,21 @@
 		align-items: center;
 		gap: 2px 10px;
 		min-height: 44px;
-		padding: 7px 10px;
+		padding: 8px 11px;
 		text-align: left;
-		border-radius: 9px;
-		border: 1px solid rgba(255, 255, 255, 0.15);
-		background: rgba(0, 0, 0, 0.35);
+		border-radius: 11px;
+		border: 1px solid var(--mx-line);
+		background: var(--mx-card);
+		box-shadow: var(--mx-hi), 0 1px 0 rgb(0 0 0 / 0.5);
 		color: inherit;
+		cursor: pointer;
+		transition:
+			transform 0.12s,
+			background 0.12s,
+			border-color 0.12s;
+	}
+	.mh-part:not(:disabled):hover {
+		transform: translateY(-1px);
 	}
 	.mh-part :global(.att-icon) {
 		grid-row: span 2;
@@ -3790,10 +4183,11 @@
 		filter: grayscale(1);
 	}
 	.mh-slot {
-		padding: 8px;
-		border-radius: 10px;
-		background: rgba(0, 0, 0, 0.28);
-		border: 1px solid rgba(255, 255, 255, 0.08);
+		padding: 10px;
+		border-radius: 13px;
+		background: var(--mx-well);
+		border: 1px solid rgb(255 255 255 / 0.05);
+		box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.35);
 	}
 	.mh-slothead {
 		display: flex;
@@ -3830,19 +4224,29 @@
 	}
 	.mh-part[data-state='on'] {
 		border-color: var(--mh-lime);
-		background: rgba(157, 255, 46, 0.14);
-		box-shadow: 0 0 10px rgba(157, 255, 46, 0.25);
+		background:
+			radial-gradient(120% 100% at 0% 0%, rgb(157 255 46 / 0.2), transparent 70%),
+			var(--mx-card);
+		box-shadow:
+			inset 0 0 0 1px rgb(157 255 46 / 0.35),
+			0 0 14px -3px rgb(157 255 46 / 0.45);
 	}
 	.mh-part[data-state='ok'] {
-		border-color: #ffd23a;
+		border-color: rgb(255 210 58 / 0.7);
 	}
 	.mh-part[data-state='ok']:hover,
 	.mh-part[data-state='owned']:hover {
-		background: rgba(255, 210, 58, 0.1);
+		background:
+			radial-gradient(120% 100% at 0% 0%, rgb(255 210 58 / 0.14), transparent 70%),
+			var(--mx-card-hover);
 	}
 	.mh-part:disabled {
-		opacity: 0.55;
 		cursor: default;
+		background: rgb(0 0 0 / 0.2);
+		box-shadow: none;
+	}
+	.mh-part:disabled > * {
+		opacity: 0.55;
 	}
 	.mh-pn {
 		font-weight: 800;
@@ -3903,45 +4307,177 @@
 	}
 
 	/* the HQ's station panels (MadnessHQ.svelte opens them) */
+	/* the backdrop: the HQ stays visible behind, dimmed and blurred, so the panel floats over the room you are in */
 	.mh-station {
 		position: absolute;
 		inset: 0;
 		z-index: 5;
 		overflow: auto;
-		padding: 14px clamp(10px, 3vw, 28px) 28px;
+		overscroll-behavior: contain;
+		padding: clamp(8px, 2.2vw, 22px) clamp(6px, 2.4vw, 26px) 26px;
 		background:
-			radial-gradient(80% 50% at 50% 0%, rgba(157, 255, 46, 0.1), transparent 60%),
-			rgba(6, 9, 5, 0.97);
+			radial-gradient(70% 60% at 50% 0%, color-mix(in srgb, var(--mx-acc) 12%, transparent), transparent 70%),
+			rgb(3 5 3 / 0.74);
+		backdrop-filter: blur(7px) saturate(0.7);
+		-webkit-backdrop-filter: blur(7px) saturate(0.7);
+		animation: mh-st-in 0.22s ease-out both;
 	}
-	.mh-station > * {
-		max-width: 1100px;
-		margin-inline: auto;
+	/* each room has its own colour */
+	.mh-station[data-station='levels'],
+	.mh-station[data-station='deploy'] {
+		--mx-acc: #ff7a2a;
+		--mx-acc-ink: #1a0a02;
 	}
+	.mh-station[data-station='gun'],
+	.mh-station[data-station='workshop'] {
+		--mx-acc: #ffc23a;
+		--mx-acc-ink: #1d1300;
+	}
+	.mh-station[data-station='skills'] {
+		--mx-acc: #6fe0ff;
+		--mx-acc-ink: #021820;
+	}
+	.mh-station[data-station='settings'] {
+		--mx-acc: #ff8a3a;
+		--mx-acc-ink: #1a0a02;
+	}
+	.mh-station[data-station='sim'],
+	.mh-station[data-station='cave'] {
+		--mx-acc: #4fe3ff;
+		--mx-acc-ink: #021820;
+	}
+	.mh-station[data-station='barber'] {
+		--mx-acc: #ff6ab8;
+		--mx-acc-ink: #22041a;
+	}
+	@keyframes mh-st-in {
+		from {
+			opacity: 0;
+		}
+	}
+	.mh-st-panel {
+		position: relative;
+		max-width: 1160px;
+		margin: 0 auto;
+		border-radius: var(--mx-r-lg);
+		border: 1px solid var(--mx-line);
+		background:
+			radial-gradient(90% 140px at 50% 0%, color-mix(in srgb, var(--mx-acc) 9%, transparent), transparent),
+			var(--mx-panel);
+		box-shadow:
+			var(--mx-hi),
+			0 0 0 1px rgb(0 0 0 / 0.6),
+			var(--mx-shadow-lg);
+		animation: mh-panel-in 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.1) both;
+	}
+	@keyframes mh-panel-in {
+		from {
+			opacity: 0;
+			transform: translateY(14px) scale(0.985);
+		}
+	}
+	/* the panel's header bar: the room as a small kicker, the panel name big, the way back on the right; it stays
+	   on top while the panel scrolls */
 	.mh-st-head {
+		position: sticky;
+		top: 0;
+		z-index: 3;
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
 		gap: 10px;
-		flex-wrap: wrap;
-		margin-bottom: 12px;
+		padding: 14px clamp(14px, 2.4vw, 24px) 13px;
+		border-radius: var(--mx-r-lg) var(--mx-r-lg) 0 0;
+		background: linear-gradient(180deg, rgb(26 31 24 / 0.97), rgb(17 21 16 / 0.97));
+		border-bottom: 1px solid rgb(0 0 0 / 0.55);
+		box-shadow: 0 1px 0 rgb(255 255 255 / 0.04);
+	}
+	/* the accent line under the header */
+	.mh-st-head::after {
+		content: '';
+		position: absolute;
+		left: clamp(14px, 2.4vw, 24px);
+		right: clamp(14px, 2.4vw, 24px);
+		bottom: -1px;
+		height: 2px;
+		border-radius: 2px;
+		background: linear-gradient(90deg, var(--mx-acc), color-mix(in srgb, var(--mx-acc) 0%, transparent) 70%);
+		opacity: 0.85;
 	}
 	.mh-st-t {
+		display: grid;
+		gap: 1px;
+		min-width: 0;
 		margin: 0;
-		font-size: clamp(18px, 3vw, 28px);
-		letter-spacing: 0.06em;
-		color: var(--mh-lime);
+		line-height: 1.05;
 	}
+	.mh-st-t small {
+		font-size: 11px;
+		font-weight: 800;
+		letter-spacing: 0.22em;
+		text-transform: uppercase;
+		color: var(--mx-acc);
+	}
+	.mh-st-t span {
+		font-size: clamp(20px, 2.8vw, 30px);
+		font-weight: 900;
+		letter-spacing: 0.03em;
+		color: #fff;
+		text-shadow:
+			0 2px 0 rgb(0 0 0 / 0.6),
+			0 0 22px color-mix(in srgb, var(--mx-acc) 35%, transparent);
+		overflow-wrap: anywhere;
+	}
+	.mh-st-back {
+		flex: none;
+	}
+	.mh-st-back span {
+		display: inline-block;
+		transition: transform 0.15s;
+	}
+	.mh-st-back:hover span {
+		transform: translateX(-3px);
+	}
+	.mh-st-body {
+		padding: clamp(12px, 2.2vw, 22px) clamp(12px, 2.4vw, 24px) clamp(16px, 2.6vw, 26px);
+	}
+	.mh-st-body > :first-child {
+		margin-top: 0;
+	}
+	@media (max-width: 520px) {
+		.mh-st-back {
+			padding: 0 12px;
+			font-size: 12px;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.mh-station,
+		.mh-st-panel {
+			animation: none;
+		}
+	}
+	/* the picked mission, big, with Play: a lit briefing card */
 	.mh-deploy {
+		position: relative;
+		overflow: hidden;
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
 		gap: 12px 20px;
 		flex-wrap: wrap;
-		margin-bottom: 14px;
-		padding: 14px 16px;
-		border-radius: 12px;
-		border: 1.5px solid rgba(255, 106, 26, 0.55);
-		background: linear-gradient(120deg, rgba(255, 106, 26, 0.16), rgba(0, 0, 0, 0.35));
+		margin-bottom: 16px;
+		padding: 18px 20px;
+		border-radius: var(--mx-r);
+		border: 1px solid rgb(255 122 42 / 0.45);
+		background:
+			radial-gradient(70% 140% at 0% 0%, rgb(255 122 42 / 0.26), transparent 65%),
+			repeating-linear-gradient(-45deg, rgb(255 255 255 / 0.018) 0 10px, transparent 10px 20px),
+			linear-gradient(180deg, #221710, #120c08);
+		box-shadow:
+			inset 0 1px 0 rgb(255 190 140 / 0.14),
+			0 0 0 1px rgb(0 0 0 / 0.5),
+			0 16px 30px -16px rgb(0 0 0 / 0.9),
+			0 0 30px -12px rgb(255 122 42 / 0.5);
 	}
 	.mh-deploy > div {
 		display: grid;

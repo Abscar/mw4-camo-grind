@@ -197,61 +197,866 @@ export function stillWorkshopWall(c: Ctx, r: Room) {
 	for (let x = VAULT_X + 6; x < r.x1; x += 48) for (let y = top + 6; y < bot; y += 46) c.fillRect(x, y, 2, 2);
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// the tool board over the bench (2026-11-30: redrawn with real tools: a framed pegboard with painted outlines, hooks,
+// combination wrenches, a claw hammer, a hand saw, screwdrivers in a holder, pliers and a tape measure)
+
+/** drawing a tool twice: first as its painted outline / shadow on the board, then for real */
+let ghost: string | null = null;
+const ink = (c: Ctx, col: string | CanvasGradient) => (c.fillStyle = ghost ?? col);
+function steelV(c: Ctx, x0: number, x1: number) {
+	return hgrad(c, x0, x1, [
+		[0, '#f2f5f8'],
+		[0.35, '#b8c0c8'],
+		[0.7, '#7a848e'],
+		[1, '#4a525a']
+	]);
+}
+function steelH(c: Ctx, y0: number, y1: number) {
+	return grad(c, y0, y1, [
+		[0, '#f2f5f8'],
+		[0.4, '#aab2ba'],
+		[1, '#4a525a']
+	]);
+}
+function shadeW(hex: string, k: number) {
+	const n = parseInt(hex.slice(1), 16);
+	const f = (v: number) => Math.round(k >= 0 ? v + (255 - v) * k : v * (1 + k));
+	return `rgb(${f((n >> 16) & 255)},${f((n >> 8) & 255)},${f(n & 255)})`;
+}
+function hook(c: Ctx, x: number, y: number) {
+	c.strokeStyle = '#8a929a';
+	c.lineWidth = 1.1;
+	c.beginPath();
+	c.moveTo(x, y - 2);
+	c.lineTo(x, y + 1);
+	c.quadraticCurveTo(x, y + 2.6, x + 1.8, y + 2.2);
+	c.stroke();
+	c.lineWidth = 1;
+	c.fillStyle = '#c8ced4';
+	c.fillRect(x - 0.6, y - 2.4, 1.2, 1);
+}
+function comboWrench(c: Ctx, x: number, y: number, len: number, s: number) {
+	const w = 3.2 * s;
+	ink(c, steelV(c, x - w / 2, x + w / 2));
+	round(c, x - w / 2, y + 3 * s, w, len - 6 * s, 1);
+	c.fill();
+	// the ring end (top) and the open end (bottom)
+	ink(c, steelV(c, x - 4.4 * s, x + 4.4 * s));
+	c.beginPath();
+	c.arc(x, y + 1.5 * s, 4.4 * s, 0, Math.PI * 2);
+	c.fill();
+	c.beginPath();
+	c.arc(x, y + len - 2 * s, 4.2 * s, 0, Math.PI * 2);
+	c.fill();
+	if (ghost) return;
+	// the twelve-point hole in the ring, the jaw cut as a notch
+	c.fillStyle = '#2a2016';
+	c.beginPath();
+	for (let i = 0; i < 12; i++) {
+		const a = (i * Math.PI) / 6;
+		const rr = (i % 2 ? 2.1 : 2.5) * s;
+		c.lineTo(x + Math.cos(a) * rr, y + 1.5 * s + Math.sin(a) * rr);
+	}
+	c.fill();
+	c.fillStyle = '#5c4830';
+	c.beginPath();
+	c.moveTo(x - 1.9 * s, y + len + 2.4 * s);
+	c.lineTo(x - 1.5 * s, y + len - 2.4 * s);
+	c.lineTo(x + 1.5 * s, y + len - 2.4 * s);
+	c.lineTo(x + 1.9 * s, y + len + 2.4 * s);
+	c.fill();
+	// a groove down the shaft and a shine
+	c.fillStyle = 'rgba(30,36,42,0.45)';
+	c.fillRect(x - 0.35, y + 7 * s, 0.7, len - 14 * s);
+	c.fillStyle = 'rgba(255,255,255,0.7)';
+	c.fillRect(x - w / 2 + 0.3, y + 4 * s, 0.6, len - 8 * s);
+	c.fillStyle = 'rgba(255,255,255,0.5)';
+	c.beginPath();
+	c.arc(x, y + 1.5 * s, 3.9 * s, Math.PI * 1.05, Math.PI * 1.55);
+	c.arc(x, y + 1.5 * s, 2.7 * s, Math.PI * 1.55, Math.PI * 1.05, true);
+	c.fill();
+}
+function clawHammer(c: Ctx, x: number, y: number) {
+	// the handle: hickory with its grain, a rubber grip at the end
+	ink(
+		c,
+		hgrad(c, x - 2, x + 2, [
+			[0, '#d8a066'],
+			[0.45, '#a8703a'],
+			[1, '#5a3818']
+		])
+	);
+	round(c, x - 1.9, y + 4, 3.8, 34, 1.4);
+	c.fill();
+	ink(
+		c,
+		hgrad(c, x - 2.3, x + 2.3, [
+			[0, '#5a5e64'],
+			[0.4, '#2a2c30'],
+			[1, '#0e0f11']
+		])
+	);
+	round(c, x - 2.3, y + 27, 4.6, 13, 2);
+	c.fill();
+	// the head: a striking face on the left, the split claw curling back on the right
+	ink(c, steelH(c, y - 1, y + 6));
+	round(c, x - 9, y, 13, 5.2, 1);
+	c.fill();
+	round(c, x - 11, y - 0.8, 3.4, 6.8, 1.2);
+	c.fill();
+	c.beginPath();
+	c.moveTo(x + 3, y);
+	c.quadraticCurveTo(x + 9, y - 0.5, x + 12.5, y + 5.5);
+	c.lineTo(x + 10.5, y + 6);
+	c.quadraticCurveTo(x + 7.5, y + 3.6, x + 3, y + 5.2);
+	c.closePath();
+	c.fill();
+	if (ghost) return;
+	c.strokeStyle = 'rgba(70,40,14,0.55)';
+	c.lineWidth = 0.4;
+	for (let i = 0; i < 3; i++) {
+		c.beginPath();
+		c.moveTo(x - 1 + i * 0.9, y + 6);
+		c.quadraticCurveTo(x - 0.4 + i * 0.9 + (i % 2 ? 0.6 : -0.6), y + 16, x - 1 + i * 0.9, y + 26);
+		c.stroke();
+	}
+	c.lineWidth = 1;
+	c.fillStyle = 'rgba(0,0,0,0.55)';
+	for (let yy = y + 29; yy < y + 39; yy += 2) c.fillRect(x - 2.3, yy, 4.6, 0.6);
+	c.fillStyle = '#b8261a';
+	c.fillRect(x - 2.3, y + 27, 4.6, 1);
+	// the claw's split, the wedge in the eye, the shine
+	c.fillStyle = '#5c4830';
+	c.beginPath();
+	c.moveTo(x + 6, y + 2.2);
+	c.quadraticCurveTo(x + 9.5, y + 2.4, x + 11.6, y + 5.8);
+	c.lineTo(x + 11, y + 5.9);
+	c.quadraticCurveTo(x + 9, y + 3.2, x + 6, y + 2.8);
+	c.fill();
+	c.fillStyle = '#7a4a24';
+	c.fillRect(x - 1.4, y + 0.6, 2.8, 1.2);
+	c.fillStyle = 'rgba(255,255,255,0.75)';
+	c.fillRect(x - 10.6, y - 0.2, 12, 0.8);
+}
+function handSaw(c: Ctx, x: number, y: number) {
+	// blade from the handle (x) to the tip (x + 30): straight back, toothed edge
+	const tip = x + 30;
+	ink(
+		c,
+		grad(c, y, y + 16, [
+			[0, '#f4f6f8'],
+			[0.5, '#c4ccd4'],
+			[1, '#8a949e']
+		])
+	);
+	c.beginPath();
+	c.moveTo(x, y + 1);
+	c.lineTo(tip, y + 4);
+	c.lineTo(tip, y + 9);
+	c.lineTo(x, y + 17);
+	c.closePath();
+	c.fill();
+	if (!ghost) {
+		// the teeth
+		c.fillStyle = '#5a646e';
+		c.beginPath();
+		c.moveTo(x, y + 15.6);
+		for (let i = 0; i <= 15; i++) {
+			const k = i / 15;
+			const ex = x + k * 30;
+			const ey = y + 17 - k * 8;
+			c.lineTo(ex, ey);
+			if (i < 15) c.lineTo(ex + 1, ey + 1.3);
+		}
+		c.lineTo(tip, y + 7.8);
+		c.closePath();
+		c.fill();
+		// a sheen across the steel, the maker's etch, the hanging hole
+		c.fillStyle = 'rgba(255,255,255,0.45)';
+		c.beginPath();
+		c.moveTo(x + 9, y + 1.4);
+		c.lineTo(x + 14, y + 1.9);
+		c.lineTo(x + 8, y + 15.2);
+		c.lineTo(x + 4, y + 15.9);
+		c.fill();
+		c.fillStyle = 'rgba(40,50,60,0.35)';
+		c.fillRect(x + 16, y + 7, 8, 0.6);
+		c.fillRect(x + 16, y + 8.2, 5, 0.6);
+		c.fillStyle = '#2a2016';
+		c.beginPath();
+		c.arc(tip - 3, y + 5.6, 0.9, 0, Math.PI * 2);
+		c.fill();
+	}
+	// the wooden pistol handle with its hand hole and two brass bolts
+	ink(
+		c,
+		grad(c, y - 2, y + 20, [
+			[0, '#c8783a'],
+			[0.5, '#9a4a1e'],
+			[1, '#5a2410']
+		])
+	);
+	c.beginPath();
+	c.moveTo(x + 2, y - 1);
+	c.quadraticCurveTo(x - 12, y - 3, x - 13, y + 8);
+	c.quadraticCurveTo(x - 13, y + 19, x - 3, y + 20);
+	c.lineTo(x + 2, y + 18);
+	c.closePath();
+	c.fill();
+	if (ghost) return;
+	c.fillStyle = '#4e3c28';
+	round(c, x - 9, y + 3, 6, 11, 3);
+	c.fill();
+	c.fillStyle = 'rgba(0,0,0,0.35)';
+	round(c, x - 9, y + 3, 6, 2, 1);
+	c.fill();
+	c.strokeStyle = 'rgba(255,220,180,0.35)';
+	c.lineWidth = 0.6;
+	c.beginPath();
+	c.moveTo(x - 1, y - 1.6);
+	c.quadraticCurveTo(x - 11, y - 2, x - 12, y + 8);
+	c.stroke();
+	c.lineWidth = 1;
+	for (const by of [y + 3, y + 13]) {
+		c.fillStyle = '#e0b040';
+		c.beginPath();
+		c.arc(x - 0.6, by, 1.1, 0, Math.PI * 2);
+		c.fill();
+		c.fillStyle = 'rgba(255,255,255,0.7)';
+		c.fillRect(x - 1.1, by - 0.8, 0.6, 0.5);
+	}
+}
+function screwdriver(c: Ctx, x: number, y: number, col: string, phillips: boolean, len: number) {
+	// shaft + tip under the holder
+	ink(c, steelV(c, x - 0.8, x + 0.8));
+	c.fillRect(x - 0.8, y + 12, 1.6, len);
+	c.beginPath();
+	if (phillips) {
+		c.moveTo(x - 0.8, y + 12 + len);
+		c.lineTo(x, y + 14.5 + len);
+		c.lineTo(x + 0.8, y + 12 + len);
+	} else {
+		c.moveTo(x - 0.8, y + 12 + len);
+		c.lineTo(x - 1.3, y + 14 + len);
+		c.lineTo(x + 1.3, y + 14 + len);
+		c.lineTo(x + 0.8, y + 12 + len);
+	}
+	c.fill();
+	// the handle: fluted plastic, rounded top, a metal ferrule
+	ink(
+		c,
+		hgrad(c, x - 2.6, x + 2.6, [
+			[0, shadeW(col, 0.45)],
+			[0.4, col],
+			[1, shadeW(col, -0.55)]
+		])
+	);
+	round(c, x - 2.6, y, 5.2, 11, 2);
+	c.fill();
+	if (ghost) return;
+	c.fillStyle = 'rgba(0,0,0,0.3)';
+	for (const fx of [-1.3, 0, 1.3]) c.fillRect(x + fx - 0.25, y + 2.5, 0.5, 6);
+	c.fillStyle = 'rgba(255,255,255,0.45)';
+	c.fillRect(x - 1.9, y + 1.5, 0.7, 7);
+	c.fillStyle = '#20232a';
+	c.fillRect(x - 2.6, y + 8.8, 5.2, 0.8);
+	c.fillStyle = steelV(c, x - 1.6, x + 1.6);
+	c.fillRect(x - 1.6, y + 11, 3.2, 1.6);
+}
+function pliers(c: Ctx, x: number, y: number) {
+	// jaws up top, the pivot, two handles with red dipped grips spreading down
+	ink(c, steelV(c, x - 2.6, x + 2.6));
+	c.beginPath();
+	c.moveTo(x - 0.4, y);
+	c.lineTo(x + 0.4, y);
+	c.lineTo(x + 2.2, y + 8);
+	c.lineTo(x - 2.2, y + 8);
+	c.closePath();
+	c.fill();
+	c.beginPath();
+	c.arc(x, y + 9, 2.6, 0, Math.PI * 2);
+	c.fill();
+	for (const d of [-1, 1]) {
+		ink(c, steelV(c, x - 3, x + 3));
+		c.beginPath();
+		c.moveTo(x + d * 0.6, y + 10);
+		c.lineTo(x + d * 2.6, y + 15);
+		c.lineTo(x + d * 1.2, y + 15);
+		c.closePath();
+		c.fill();
+		ink(
+			c,
+			hgrad(c, x + d * 4.6, x, [
+				[0, '#6a0e0a'],
+				[0.5, '#e0362a'],
+				[1, '#8a140e']
+			])
+		);
+		c.beginPath();
+		c.moveTo(x + d * 1.2, y + 14.5);
+		c.lineTo(x + d * 3, y + 14.5);
+		c.lineTo(x + d * 4.6, y + 27);
+		c.quadraticCurveTo(x + d * 3.4, y + 28.4, x + d * 2.6, y + 27);
+		c.closePath();
+		c.fill();
+	}
+	if (ghost) return;
+	c.fillStyle = '#2a2e34';
+	c.beginPath();
+	c.arc(x, y + 9, 1, 0, Math.PI * 2);
+	c.fill();
+	c.fillStyle = 'rgba(0,0,0,0.45)';
+	for (let i = 0; i < 4; i++) c.fillRect(x - 1, y + 1.5 + i * 1.6, 2, 0.45);
+	c.fillStyle = 'rgba(255,255,255,0.4)';
+	c.fillRect(x - 3.3, y + 16.5, 0.6, 8);
+}
+function tapeMeasure(c: Ctx, x: number, y: number) {
+	ink(
+		c,
+		grad(c, y, y + 10, [
+			[0, '#ffe066'],
+			[1, '#c8901a']
+		])
+	);
+	round(c, x - 5, y, 10, 10, 3);
+	c.fill();
+	if (ghost) return;
+	c.fillStyle = '#1a1c1f';
+	c.beginPath();
+	c.arc(x, y + 5, 3, 0, Math.PI * 2);
+	c.fill();
+	c.fillStyle = '#3a3e44';
+	c.beginPath();
+	c.arc(x, y + 5, 1.4, 0, Math.PI * 2);
+	c.fill();
+	c.fillStyle = '#e8d070';
+	c.fillRect(x + 5, y + 7.6, 3, 1.6);
+	c.fillStyle = '#5a5e64';
+	c.fillRect(x + 7.4, y + 7, 0.8, 2.8);
+	c.fillStyle = 'rgba(255,255,255,0.6)';
+	c.fillRect(x - 3.8, y + 0.8, 6, 0.7);
+	c.fillStyle = '#2a2e34';
+	c.fillRect(x - 5, y + 3, 0.8, 4);
+}
+/** the closed round vault door (2026-11-30 redraw): a heavy steel ring with bolts, hinges, a dial and a spoked wheel */
+function vaultDoor(c: Ctx, x: number, y: number) {
+	const disc = (r: number, fill: string | CanvasGradient) => {
+		c.fillStyle = fill;
+		c.beginPath();
+		c.arc(x, y, r, 0, Math.PI * 2);
+		c.fill();
+	};
+	const lit = (r: number, a: number, b: number, col: string, w: number) => {
+		c.strokeStyle = col;
+		c.lineWidth = w;
+		c.beginPath();
+		c.arc(x, y, r, a, b);
+		c.stroke();
+		c.lineWidth = 1;
+	};
+	// shadow, the frame set into the wall, the hinges on the left
+	disc(62, 'rgba(0,0,0,0.45)');
+	disc(60, grad(c, y - 60, y + 60, [[0, '#4a4e56'], [1, '#16181b']]));
+	for (const hy of [y - 30, y + 22]) {
+		c.fillStyle = grad(c, hy, hy + 10, [
+			[0, '#8a9098'],
+			[1, '#33373d']
+		]);
+		round(c, x - 66, hy, 14, 10, 2);
+		c.fill();
+		c.fillStyle = '#1a1c1f';
+		c.fillRect(x - 61, hy - 2, 4, 14);
+		c.fillStyle = 'rgba(255,255,255,0.4)';
+		c.fillRect(x - 65, hy + 0.6, 12, 0.7);
+	}
+	// the door: brushed steel lit from the top left, a stepped inner ring
+	const g = c.createRadialGradient(x - 22, y - 26, 4, x, y, 58);
+	g.addColorStop(0, '#a8aeb6');
+	g.addColorStop(0.55, '#6a7078');
+	g.addColorStop(1, '#30343a');
+	disc(55, g);
+	lit(54.4, Math.PI * 0.95, Math.PI * 1.7, 'rgba(255,255,255,0.45)', 1);
+	lit(54.4, Math.PI * 0.05, Math.PI * 0.7, 'rgba(0,0,0,0.5)', 1.4);
+	c.strokeStyle = 'rgba(255,255,255,0.05)';
+	for (let r = 8; r < 54; r += 2.2) {
+		c.beginPath();
+		c.arc(x, y, r, 0, Math.PI * 2);
+		c.stroke();
+	}
+	// the locking bolts round the edge
+	for (let i = 0; i < 16; i++) {
+		const a = (i * Math.PI) / 8;
+		const bx = x + Math.cos(a) * 48.5;
+		const by = y + Math.sin(a) * 48.5;
+		const bg = c.createRadialGradient(bx - 0.8, by - 0.8, 0.2, bx, by, 2.6);
+		bg.addColorStop(0, '#e4e8ec');
+		bg.addColorStop(1, '#3a3e44');
+		c.fillStyle = bg;
+		c.beginPath();
+		c.arc(bx, by, 2.4, 0, Math.PI * 2);
+		c.fill();
+	}
+	// the inner plate, sunk in
+	disc(40, grad(c, y - 40, y + 40, [[0, '#2e3238'], [1, '#5a6068']]));
+	disc(37.5, grad(c, y - 38, y + 38, [[0, '#7a8088'], [1, '#3a3e44']]));
+	lit(37.5, Math.PI * 1.0, Math.PI * 1.6, 'rgba(255,255,255,0.35)', 0.8);
+	// the dial above the wheel: numbers round a black face, a red mark
+	const dy = y - 28;
+	c.fillStyle = grad(c, dy - 7, dy + 7, [
+		[0, '#c8ced4'],
+		[1, '#4a4e56']
+	]);
+	c.beginPath();
+	c.arc(x, dy, 7, 0, Math.PI * 2);
+	c.fill();
+	c.fillStyle = '#16181b';
+	c.beginPath();
+	c.arc(x, dy, 5.4, 0, Math.PI * 2);
+	c.fill();
+	c.fillStyle = '#e8e4d8';
+	for (let i = 0; i < 20; i++) {
+		const a = (i * Math.PI) / 10;
+		const r0 = i % 5 ? 4.2 : 3.4;
+		c.fillRect(x + Math.cos(a) * r0 - 0.25, dy + Math.sin(a) * r0 - 0.25, 0.5, 0.5);
+	}
+	c.fillStyle = '#ff3b2f';
+	c.fillRect(x - 0.4, dy - 8.4, 0.8, 1.8);
+	// the wheel: a rim, six spokes ending in knobs, a big hub
+	c.strokeStyle = '#1a1c1f';
+	c.lineWidth = 4.2;
+	c.beginPath();
+	c.arc(x, y + 4, 19, 0, Math.PI * 2);
+	c.stroke();
+	c.strokeStyle = '#c8ced4';
+	c.lineWidth = 2.6;
+	c.beginPath();
+	c.arc(x, y + 4, 19, 0, Math.PI * 2);
+	c.stroke();
+	c.lineWidth = 1;
+	lit(19, Math.PI * 1.05, Math.PI * 1.6, 'rgba(255,255,255,0.8)', 0.8);
+	for (let i = 0; i < 6; i++) {
+		const a = (i * Math.PI) / 3 + Math.PI / 6;
+		const ex = x + Math.cos(a) * 23;
+		const ey = y + 4 + Math.sin(a) * 23;
+		c.strokeStyle = '#1a1c1f';
+		c.lineWidth = 3.4;
+		c.beginPath();
+		c.moveTo(x, y + 4);
+		c.lineTo(ex, ey);
+		c.stroke();
+		c.strokeStyle = '#b8bec6';
+		c.lineWidth = 2;
+		c.stroke();
+		c.lineWidth = 1;
+		const kg = c.createRadialGradient(ex - 1, ey - 1, 0.3, ex, ey, 3.4);
+		kg.addColorStop(0, '#ffffff');
+		kg.addColorStop(1, '#5a6068');
+		c.fillStyle = kg;
+		c.beginPath();
+		c.arc(ex, ey, 3.2, 0, Math.PI * 2);
+		c.fill();
+	}
+	const hg = c.createRadialGradient(x - 2, y + 2, 0.5, x, y + 4, 8);
+	hg.addColorStop(0, '#f0f2f4');
+	hg.addColorStop(0.6, '#8a9098');
+	hg.addColorStop(1, '#3a3e44');
+	c.fillStyle = hg;
+	c.beginPath();
+	c.arc(x, y + 4, 7.5, 0, Math.PI * 2);
+	c.fill();
+	c.fillStyle = '#2a2d32';
+	c.beginPath();
+	c.arc(x, y + 4, 2.2, 0, Math.PI * 2);
+	c.fill();
+	// a stamped maker's plate under the wheel
+	c.fillStyle = grad(c, y + 30, y + 36, [
+		[0, '#d8b860'],
+		[1, '#7a5a18']
+	]);
+	round(c, x - 14, y + 30, 28, 6, 1);
+	c.fill();
+	stencil(c, 'BURGI SAFE CO.', x, y + 34.6, 3.4, '#3a2208', 'center');
+}
+/** a wooden crate: planks with gaps, corner battens, nail heads, a stencilled label */
+function woodCrate(c: Ctx, x: number, y: number, w: number, h: number, label: string) {
+	c.fillStyle = 'rgba(0,0,0,0.35)';
+	c.fillRect(x + 1.5, y + 1.5, w, h);
+	c.fillStyle = grad(c, y, y + h, [
+		[0, '#8a6a44'],
+		[1, '#5a4228']
+	]);
+	c.fillRect(x, y, w, h);
+	const planks = Math.max(2, Math.round(h / 7));
+	for (let i = 1; i < planks; i++) {
+		const py = y + (h * i) / planks;
+		c.fillStyle = 'rgba(30,18,8,0.6)';
+		c.fillRect(x, py - 0.4, w, 0.8);
+		c.fillStyle = 'rgba(255,230,190,0.18)';
+		c.fillRect(x, py + 0.4, w, 0.5);
+	}
+	// grain streaks
+	c.fillStyle = 'rgba(60,36,16,0.3)';
+	for (let i = 0; i < Math.round(w / 3); i++) c.fillRect(x + rnd(x + i * 3.1) * w, y + rnd(y + i * 7.7) * h, 3 + rnd(i + w) * 6, 0.4);
+	// battens on the corners and a diagonal brace
+	c.fillStyle = grad(c, y, y + h, [
+		[0, '#a07a4c'],
+		[1, '#6a4c2c']
+	]);
+	c.fillRect(x, y, 3, h);
+	c.fillRect(x + w - 3, y, 3, h);
+	c.fillRect(x, y, w, 2.2);
+	c.fillRect(x, y + h - 2.2, w, 2.2);
+	c.fillStyle = 'rgba(255,240,210,0.3)';
+	c.fillRect(x, y, w, 0.6);
+	c.fillStyle = '#2a2a2c';
+	for (const nx of [x + 1.5, x + w - 1.5]) for (const ny of [y + 1.1, y + h - 1.1]) c.fillRect(nx - 0.5, ny - 0.5, 1, 1);
+	if (label) {
+		c.globalAlpha = 0.85;
+		stencil(c, label, x + w / 2, y + h / 2 + 2.5, 7, '#1e140a', 'center');
+		c.globalAlpha = 1;
+	} else {
+		// a FRAGILE glass mark
+		c.strokeStyle = 'rgba(30,20,10,0.75)';
+		c.lineWidth = 0.8;
+		c.beginPath();
+		c.moveTo(x + w / 2 - 2.5, y + 5);
+		c.quadraticCurveTo(x + w / 2, y + 11, x + w / 2 + 2.5, y + 5);
+		c.moveTo(x + w / 2, y + 9.5);
+		c.lineTo(x + w / 2, y + 13);
+		c.moveTo(x + w / 2 - 2, y + 13);
+		c.lineTo(x + w / 2 + 2, y + 13);
+		c.stroke();
+		c.lineWidth = 1;
+	}
+}
+/** the workbench (the Workshop's station): a thick oak top, a vise, drawers, a shelf with paint tins, a red toolbox */
+function workbench(c: Ctx, bot: number) {
+	const x0 = 1600;
+	const x1 = 1724;
+	const top = bot - 48;
+	// shadow on the wall behind it
+	c.fillStyle = 'rgba(0,0,0,0.3)';
+	c.fillRect(x0 + 3, top + 4, x1 - x0, 10);
+	// legs (square posts, lit on the left) and the lower stretcher + shelf
+	for (const lx of [x0 + 4, x1 - 11]) {
+		c.fillStyle = hgrad(c, lx, lx + 7, [
+			[0, '#6a4c2c'],
+			[0.4, '#4a3420'],
+			[1, '#2a1c10']
+		]);
+		c.fillRect(lx, top + 10, 7, 38);
+	}
+	c.fillStyle = grad(c, bot - 17, bot - 13, [
+		[0, '#6a4c2c'],
+		[1, '#3a2814']
+	]);
+	c.fillRect(x0 + 4, bot - 17, x1 - x0 - 8, 4);
+	c.fillStyle = 'rgba(255,230,190,0.25)';
+	c.fillRect(x0 + 4, bot - 17, x1 - x0 - 8, 0.6);
+	// paint tins on the shelf, right of the toolbox
+	for (const [px, col, ph] of [
+		[1680, '#3a7ad0', 9],
+		[1691, '#e0a020', 7],
+		[1700, '#d03a2a', 9]
+	] as const) {
+		c.fillStyle = hgrad(c, px, px + 8, [
+			[0, '#e4e8ec'],
+			[0.4, '#a8b0b8'],
+			[1, '#5a626a']
+		]);
+		c.fillRect(px, bot - 17 - ph, 8, ph);
+		c.fillStyle = col;
+		c.fillRect(px, bot - 15 - ph + ph * 0.3, 8, ph * 0.5);
+		c.fillStyle = 'rgba(0,0,0,0.25)';
+		c.fillRect(px + 6, bot - 17 - ph, 2, ph);
+		c.fillStyle = col;
+		c.fillRect(px + 1, bot - 17 - ph, 4, 1);
+		c.fillStyle = '#c8ced4';
+		c.fillRect(px - 0.4, bot - 17.6 - ph, 8.8, 1);
+	}
+	// the red toolbox on the floor: lid, latches, a handle, a highlight
+	const tx = 1628;
+	const tw = 34;
+	c.fillStyle = 'rgba(0,0,0,0.4)';
+	c.beginPath();
+	c.ellipse(tx + tw / 2, bot, tw / 2 + 3, 1.6, 0, 0, Math.PI * 2);
+	c.fill();
+	c.fillStyle = grad(c, bot - 13, bot, [
+		[0, '#e8402e'],
+		[0.5, '#b8261a'],
+		[1, '#6a1008']
+	]);
+	round(c, tx, bot - 13, tw, 13, 2);
+	c.fill();
+	c.fillStyle = 'rgba(0,0,0,0.35)';
+	c.fillRect(tx, bot - 9, tw, 0.8);
+	c.fillStyle = 'rgba(255,255,255,0.4)';
+	c.fillRect(tx + 2, bot - 12.4, tw - 4, 0.7);
+	for (const lx of [tx + 4, tx + tw - 8]) {
+		c.fillStyle = steelV(c, lx, lx + 4);
+		c.fillRect(lx, bot - 10, 4, 3);
+	}
+	c.strokeStyle = '#2a2c30';
+	c.lineWidth = 1.6;
+	c.beginPath();
+	c.moveTo(tx + tw / 2 - 6, bot - 13);
+	c.lineTo(tx + tw / 2 - 6, bot - 16);
+	c.lineTo(tx + tw / 2 + 6, bot - 16);
+	c.lineTo(tx + tw / 2 + 6, bot - 13);
+	c.stroke();
+	c.lineWidth = 1;
+	// drawers under the top: panels with a lit edge, brass pulls, a label card
+	for (let i = 0; i < 2; i++) {
+		const dx = 1618 + i * 48;
+		c.fillStyle = grad(c, top + 11, top + 25, [
+			[0, '#5a4430'],
+			[1, '#3a2a1a']
+		]);
+		round(c, dx, top + 11, 42, 14, 1.2);
+		c.fill();
+		c.fillStyle = 'rgba(255,230,190,0.22)';
+		c.fillRect(dx + 1, top + 11.4, 40, 0.6);
+		c.fillStyle = 'rgba(0,0,0,0.45)';
+		c.fillRect(dx + 1, top + 24, 40, 1);
+		c.fillStyle = '#e8e0c8';
+		c.fillRect(dx + 5, top + 15, 9, 5);
+		c.fillStyle = 'rgba(40,30,20,0.6)';
+		c.fillRect(dx + 6, top + 16.6, 7, 0.5);
+		c.fillRect(dx + 6, top + 18, 5, 0.5);
+		c.fillStyle = grad(c, top + 16, top + 20, [
+			[0, '#ffe08a'],
+			[1, '#8a5a18']
+		]);
+		round(c, dx + 22, top + 16.5, 12, 3, 1.5);
+		c.fill();
+	}
+	// the top: a thick oak slab with its end grain, edge highlight and a few dents
+	c.fillStyle = grad(c, top, top + 10, [
+		[0, '#b08a58'],
+		[0.25, '#8a6a42'],
+		[1, '#4a3420']
+	]);
+	round(c, x0, top, x1 - x0, 10, 1.5);
+	c.fill();
+	c.fillStyle = 'rgba(255,240,210,0.5)';
+	c.fillRect(x0 + 1, top + 0.4, x1 - x0 - 2, 0.8);
+	c.strokeStyle = 'rgba(60,36,16,0.45)';
+	c.lineWidth = 0.5;
+	for (let i = 0; i < 3; i++) {
+		c.beginPath();
+		c.moveTo(x0 + 2, top + 3 + i * 2.2);
+		for (let x = x0 + 2; x < x1 - 2; x += 10) c.lineTo(x, top + 3 + i * 2.2 + Math.sin(x * 0.11 + i) * 0.5);
+		c.stroke();
+	}
+	c.lineWidth = 1;
+	c.fillStyle = 'rgba(30,18,8,0.5)';
+	for (const kx of [1640, 1688, 1708]) {
+		c.beginPath();
+		c.ellipse(kx, top + 5.5, 1.6, 1, 0, 0, Math.PI * 2);
+		c.fill();
+	}
+	// the vise on the left end: jaws, the screw and its tommy bar
+	const vx = x0 - 2;
+	c.fillStyle = steelH(c, top - 7, top + 1);
+	round(c, vx, top - 7, 16, 7, 1);
+	c.fill();
+	c.fillStyle = '#2a4a8a';
+	round(c, vx + 1, top - 6, 14, 4, 0.8);
+	c.fill();
+	c.fillStyle = 'rgba(0,0,0,0.5)';
+	c.fillRect(vx + 7.6, top - 7, 0.8, 7);
+	c.fillStyle = steelV(c, vx - 6, vx);
+	c.fillRect(vx - 5, top - 4.6, 5, 2);
+	c.fillStyle = steelV(c, vx - 7, vx - 5);
+	c.fillRect(vx - 6.6, top - 9, 1.6, 11);
+	c.fillStyle = '#c8ced4';
+	c.beginPath();
+	c.arc(vx - 5.8, top - 9, 1.2, 0, Math.PI * 2);
+	c.arc(vx - 5.8, top + 2, 1.2, 0, Math.PI * 2);
+	c.fill();
+	// a mug and a few screws on the top
+	const mx = 1712;
+	c.fillStyle = hgrad(c, mx, mx + 6, [
+		[0, '#f0ece4'],
+		[1, '#9a968e']
+	]);
+	round(c, mx, top - 7, 6, 7, 1.2);
+	c.fill();
+	c.strokeStyle = '#b8b4ac';
+	c.lineWidth = 1;
+	c.beginPath();
+	c.arc(mx + 6.5, top - 3.6, 1.8, -Math.PI / 2, Math.PI / 2);
+	c.stroke();
+	c.fillStyle = '#3a2010';
+	c.fillRect(mx + 0.6, top - 6.6, 4.8, 0.8);
+	c.fillStyle = '#9aa2aa';
+	for (const [sx, sy] of [
+		[1626, -1],
+		[1629, -0.8],
+		[1697, -1]
+	] as const)
+		c.fillRect(sx, top + sy, 2, 0.8);
+}
+function cordCoil(c: Ctx, x: number, y: number) {
+	// an orange extension cord wound in loops, its plug hanging below
+	c.lineWidth = 1.7;
+	for (let i = 0; i < 4; i++) {
+		c.strokeStyle = ghost ?? (i % 2 ? '#e8701a' : '#c85a12');
+		c.beginPath();
+		c.ellipse(x + (i - 1.5) * 0.6, y + 8, 5.6 - i * 0.2, 7, (i - 1.5) * 0.08, 0, Math.PI * 2);
+		c.stroke();
+	}
+	c.strokeStyle = ghost ?? '#c85a12';
+	c.beginPath();
+	c.moveTo(x + 4, y + 14);
+	c.quadraticCurveTo(x + 6, y + 17, x + 5, y + 19);
+	c.stroke();
+	c.lineWidth = 1;
+	ink(c, '#2a2c30');
+	round(c, x + 3, y + 18.5, 4, 3.5, 0.8);
+	c.fill();
+	if (ghost) return;
+	c.fillStyle = '#d8dce0';
+	c.fillRect(x + 3.8, y + 22, 0.7, 1.6);
+	c.fillRect(x + 5.6, y + 22, 0.7, 1.6);
+	c.strokeStyle = 'rgba(255,230,180,0.5)';
+	c.lineWidth = 0.5;
+	c.beginPath();
+	c.ellipse(x, y + 8, 5, 6.4, 0, Math.PI * 1.1, Math.PI * 1.5);
+	c.stroke();
+	c.lineWidth = 1;
+}
+function boxCutter(c: Ctx, x: number, y: number) {
+	// the blade poking out on the left, a yellow body with a black grip and a slider
+	ink(c, steelH(c, y, y + 3));
+	c.beginPath();
+	c.moveTo(x, y + 1.6);
+	c.lineTo(x + 3, y + 0.4);
+	c.lineTo(x + 3, y + 3);
+	c.closePath();
+	c.fill();
+	ink(
+		c,
+		grad(c, y - 0.5, y + 4, [
+			[0, '#ffe066'],
+			[1, '#c8901a']
+		])
+	);
+	round(c, x + 3, y - 0.4, 16, 4, 1.2);
+	c.fill();
+	if (ghost) return;
+	c.fillStyle = '#1e2024';
+	round(c, x + 9, y + 0.2, 9, 2.8, 1);
+	c.fill();
+	c.fillStyle = 'rgba(255,255,255,0.18)';
+	for (let i = 0; i < 4; i++) c.fillRect(x + 10 + i * 2, y + 0.5, 0.5, 2.2);
+	c.fillStyle = '#5a5e64';
+	c.fillRect(x + 5.4, y - 1, 2, 1.2);
+	c.fillStyle = 'rgba(255,255,255,0.6)';
+	c.fillRect(x + 3.6, y - 0.1, 5, 0.5);
+}
+function toolBoard(c: Ctx) {
+	const x0 = 1498;
+	const y0 = 56;
+	const w = 96;
+	const h = 80;
+	// a soft shadow on the brick, the frame (wood, bevelled), the masonite face
+	c.fillStyle = 'rgba(0,0,0,0.35)';
+	round(c, x0 + 2, y0 + 3, w, h, 3);
+	c.fill();
+	c.fillStyle = grad(c, y0, y0 + h, [
+		[0, '#8a6a44'],
+		[1, '#4a3420']
+	]);
+	round(c, x0, y0, w, h, 3);
+	c.fill();
+	c.fillStyle = 'rgba(255,230,190,0.35)';
+	c.fillRect(x0 + 2, y0 + 0.6, w - 4, 0.8);
+	const fx = x0 + 4;
+	const fy = y0 + 4;
+	const fw = w - 8;
+	const fh = h - 8;
+	c.fillStyle = grad(c, fy, fy + fh, [
+		[0, '#7a6244'],
+		[1, '#5a4630']
+	]);
+	c.fillRect(fx, fy, fw, fh);
+	c.fillStyle = 'rgba(0,0,0,0.4)';
+	c.fillRect(fx, fy, fw, 1.2);
+	c.fillRect(fx, fy, 1.2, fh);
+	// the holes: dark, each with a lit lip under it
+	for (let y = fy + 4; y < fy + fh - 2; y += 6)
+		for (let x = fx + 4; x < fx + fw - 2; x += 6) {
+			c.fillStyle = 'rgba(20,12,4,0.55)';
+			c.fillRect(x, y, 1.5, 1.5);
+			c.fillStyle = 'rgba(255,230,190,0.12)';
+			c.fillRect(x, y + 1.5, 1.5, 0.5);
+		}
+	const tools = () => {
+		comboWrench(c, 1509, 66, 44, 1);
+		comboWrench(c, 1518, 70, 34, 0.8);
+		clawHammer(c, 1534.5, 66);
+		handSaw(c, 1560, 63);
+		for (let i = 0; i < 4; i++) screwdriver(c, 1552 + i * 7.5, 89, ['#e8501a', '#3ac860', '#f0c030', '#5a78f0'][i], i % 2 === 1, 8 + (i % 3) * 2);
+		pliers(c, 1585, 92);
+		tapeMeasure(c, 1527, 116);
+		cordCoil(c, 1553, 112);
+		boxCutter(c, 1564, 125);
+	};
+	// first the painted outlines (every tool has its spot), then the drop shadows, then the tools themselves
+	c.save();
+	ghost = 'rgba(232,220,190,0.2)';
+	c.translate(-0.8, -0.8);
+	tools();
+	c.translate(2.2, 2.4);
+	ghost = 'rgba(16,10,4,0.5)';
+	tools();
+	c.restore();
+	ghost = null;
+	tools();
+	// the hooks they hang on, and the screwdriver holder
+	for (const [hx, hy] of [
+		[1509, 62],
+		[1518, 66.5],
+		[1534.5, 63.5],
+		[1575, 65],
+		[1585, 90],
+		[1527, 114],
+		[1553, 110.5]
+	] as const)
+		hook(c, hx, hy);
+	c.fillStyle = grad(c, 100, 103, [
+		[0, '#9aa2aa'],
+		[1, '#3a4048']
+	]);
+	round(c, 1547, 100, 32, 3, 1);
+	c.fill();
+	c.fillStyle = 'rgba(255,255,255,0.6)';
+	c.fillRect(1548, 100.2, 30, 0.5);
+	for (const sx of [1548.5, 1577.5]) {
+		c.fillStyle = '#c8ced4';
+		c.beginPath();
+		c.arc(sx, 101.5, 0.7, 0, Math.PI * 2);
+		c.fill();
+	}
+	// the brass name plate on the frame
+	c.fillStyle = grad(c, y0 + h - 6, y0 + h + 2, [
+		[0, '#f0c870'],
+		[1, '#8a5a18']
+	]);
+	round(c, 1530, y0 + h - 6, 32, 8, 1.5);
+	c.fill();
+	c.fillStyle = 'rgba(255,255,255,0.55)';
+	c.fillRect(1531, y0 + h - 5.6, 30, 0.6);
+	stencil(c, 'TOOLS', 1546, y0 + h, 6, '#3a2208', 'center');
+}
+
 export function stillWorkshopProps(c: Ctx, d: WsDeco | null, goldLook: Look) {
 	const bot = FLOORS[0];
-	// pegboard with tools
-	box(c, 1500, 58, 92, 74, '#5a4630', '#2a2014');
-	c.fillStyle = 'rgba(0,0,0,0.35)';
-	for (let y = 64; y < 128; y += 7) for (let x = 1505; x < 1588; x += 7) c.fillRect(x, y, 1.5, 1.5);
-	// wrench, hammer, saw, screwdrivers
-	c.fillStyle = '#9aa4ac';
-	c.fillRect(1510, 70, 4, 40);
-	c.beginPath();
-	c.arc(1512, 68, 6, 0, Math.PI * 2);
-	c.fill();
-	c.fillStyle = '#5a4630';
-	c.fillRect(1510, 64, 4, 5);
-	c.fillStyle = '#7a4a24';
-	c.fillRect(1530, 74, 4, 38);
-	c.fillStyle = '#3a4048';
-	c.fillRect(1522, 70, 20, 8);
-	c.fillStyle = '#c8ccd0';
-	c.beginPath();
-	c.moveTo(1552, 70);
-	c.lineTo(1580, 74);
-	c.lineTo(1580, 92);
-	c.lineTo(1552, 86);
-	c.fill();
-	c.fillStyle = '#7a1c14';
-	c.fillRect(1546, 70, 8, 16);
-	for (let i = 0; i < 4; i++) {
-		c.fillStyle = ['#ff6a1a', '#5dff7a', '#ffcf40', '#8a9cff'][i];
-		c.fillRect(1552 + i * 9, 100, 5, 12);
-		c.fillStyle = '#c8ccd0';
-		c.fillRect(1553.5 + i * 9, 112, 2, 12);
-	}
-	stencil(c, 'TOOLS', 1546, 130, 7, '#ffcf7a', 'center');
+	toolBoard(c);
 	// the workbench with the blueprint (the station)
-	c.fillStyle = grad(c, bot - 48, bot - 38, [
-		[0, '#8a6a42'],
-		[1, '#5a4024']
-	]);
-	c.fillRect(1600, bot - 48, 124, 10);
-	c.fillStyle = '#3a2a1a';
-	c.fillRect(1604, bot - 38, 7, 38);
-	c.fillRect(1713, bot - 38, 7, 38);
-	c.fillRect(1604, bot - 16, 116, 3);
-	// drawers + a toolbox under it
-	for (let i = 0; i < 2; i++) {
-		box(c, 1620 + i * 46, bot - 34, 40, 14, '#4a3a28', '#2a1e12');
-		c.fillStyle = '#c8a050';
-		c.fillRect(1636 + i * 46, bot - 28, 8, 2);
-	}
-	c.fillStyle = '#b8261a';
-	round(c, 1630, bot - 12, 30, 12, 2);
-	c.fill();
-	c.fillStyle = '#4a0e0a';
-	c.fillRect(1640, bot - 15, 10, 3);
+	workbench(c, bot);
 	// blueprint on the bench (it glows: live)
 	c.fillStyle = '#123a6a';
 	c.save();
@@ -267,9 +1072,8 @@ export function stillWorkshopProps(c: Ctx, d: WsDeco | null, goldLook: Look) {
 	c.fillStyle = '#2a2018';
 	c.fillRect(1826, 174, 4, bot - 174);
 	c.fillRect(1920, 174, 4, bot - 174);
-	box(c, 1836, 140, 34, 28, '#6a5236', '#3a2a18');
-	box(c, 1876, 150, 26, 18, '#5a4630', '#3a2a18');
-	stencil(c, 'PARTS', 1853, 158, 7, '#ffcf7a', 'center');
+	woodCrate(c, 1836, 140, 34, 28, 'PARTS');
+	woodCrate(c, 1876, 150, 26, 18, '');
 	// the room sign
 	box(c, 1446, 30, 140, 16, '#140e08', '#ffc46a');
 	stencil(c, 'WORKSHOP', 1516, 42, 10, '#ffc46a', 'center');
@@ -396,37 +1200,7 @@ export function stillWorkshopProps(c: Ctx, d: WsDeco | null, goldLook: Look) {
 		c.stroke();
 		stencil(c, 'VAULT', VAULT_X, doorTop - 12, 8, '#ffcf40', 'center');
 	} else {
-		c.fillStyle = grad(c, bot - 120, bot, [
-			[0, '#7a8088'],
-			[1, '#33373d']
-		]);
-		c.beginPath();
-		c.arc(VAULT_X, bot - 60, 58, 0, Math.PI * 2);
-		c.fill();
-		c.strokeStyle = '#1a1c1f';
-		c.lineWidth = 3;
-		c.stroke();
-		c.lineWidth = 1;
-		c.fillStyle = '#4a4e56';
-		c.beginPath();
-		c.arc(VAULT_X, bot - 60, 40, 0, Math.PI * 2);
-		c.fill();
-		// the wheel
-		c.strokeStyle = '#c8ccd2';
-		c.lineWidth = 3;
-		for (let i = 0; i < 3; i++) {
-			const a = (i * Math.PI) / 3;
-			c.beginPath();
-			c.moveTo(VAULT_X - Math.cos(a) * 20, bot - 60 - Math.sin(a) * 20);
-			c.lineTo(VAULT_X + Math.cos(a) * 20, bot - 60 + Math.sin(a) * 20);
-			c.stroke();
-		}
-		c.lineWidth = 1;
-		c.fillStyle = '#1a1c1f';
-		for (let i = 0; i < 12; i++) {
-			const a = (i * Math.PI) / 6;
-			c.fillRect(VAULT_X + Math.cos(a) * 50 - 1.5, bot - 60 + Math.sin(a) * 50 - 1.5, 3, 3);
-		}
+		vaultDoor(c, VAULT_X, bot - 60);
 		box(c, VAULT_X - 34, doorTop - 26, 68, 14, '#1a0806', '#ff3b2f');
 		stencil(c, 'LOCKED', VAULT_X, doorTop - 15, 9, '#ff6a5a', 'center');
 	}
