@@ -15,7 +15,8 @@ type Ctx = CanvasRenderingContext2D;
 /** x cm from the rear, y cm up, optional corner radius */
 type P = [number, number, number?];
 
-export type WheelStyle = 'hubcap' | 'slots' | 'star' | 'spoke5' | 'mesh' | 'spoke8';
+/** split7 = the V70's own split seven-spoke wheels (factory only, not sold in the garage) */
+export type WheelStyle = 'hubcap' | 'slots' | 'star' | 'spoke5' | 'mesh' | 'spoke8' | 'split7';
 export type Finish = 'gloss' | 'metallic' | 'pearl' | 'matte' | 'chrome';
 export type WingKind = 'stock' | 'none' | 'duck' | 'gt' | 'tall';
 export type KitKind = 'stock' | 'street' | 'race';
@@ -478,6 +479,36 @@ function wheel(c: Ctx, m: CarModel, cx: number, spin: number) {
 				}
 			}
 			lip(r * 0.17);
+			c.fillStyle = face;
+			c.beginPath();
+			c.arc(cx, R, r * 0.3, 0, Math.PI * 2);
+			c.fill();
+			break;
+		}
+		case 'split7': {
+			// seven pairs of thin spokes splitting toward the rim
+			c.fillStyle = dark;
+			c.beginPath();
+			c.arc(cx, R, r, 0, Math.PI * 2);
+			c.fill();
+			c.fillStyle = face;
+			for (let i = 0; i < 7; i++) {
+				const a = (i * Math.PI * 2) / 7 + Math.PI / 2;
+				for (const sd of [-1, 1]) {
+					const [x0, y0] = at(a + sd * 0.015, r * 0.26);
+					const [x1, y1] = at(a + sd * 0.035, r * 0.9);
+					const [x2, y2] = at(a + sd * 0.16, r * 0.9);
+					const [x3, y3] = at(a + sd * 0.1, r * 0.26);
+					c.beginPath();
+					c.moveTo(x0, y0);
+					c.lineTo(x1, y1);
+					c.lineTo(x2, y2);
+					c.lineTo(x3, y3);
+					c.closePath();
+					c.fill();
+				}
+			}
+			lip(r * 0.1);
 			c.fillStyle = face;
 			c.beginPath();
 			c.arc(cx, R, r * 0.3, 0, Math.PI * 2);
@@ -1527,110 +1558,201 @@ export const CAR_MODELS: CarModel[] = [
 	},
 	{
 		id: 'v70p2',
-		name: 'Volvo V70 (fas 2)',
-		years: '2005–2007',
-		length: 471,
-		axles: [103, 379],
-		wheelR: 33,
-		rimK: 0.68,
-		sill: 22,
-		belt: 104,
+		name: 'Volvo V70 (2008–2012)',
+		years: '2008–2012',
+		length: 482,
+		axles: [98, 391],
+		wheelR: 30.8,
+		rimK: 0.78,
+		sill: 15,
+		belt: 92,
+		// Abscar's own car (2026-11-30): traced 1:1 from the side view he approved (a picture made from his photos):
+		// the third V70 (the id stays v70p2, it is stored). Long and low, chrome round the windows, black B and C
+		// pillars, a fuel flap, tall rear lamps with a clear lower part, a roof spoiler, arched silver roof rails,
+		// chrome strips on the bumpers and doors, split seven-spoke wheels, mud flaps.
 		body: [
-			[6, 22],
-			[0, 56, 6],
-			[2, 108, 10],
-			[22, 146, 16],
-			[150, 149, 40],
-			[236, 146, 14],
-			[320, 101, 8],
-			[456, 91, 14],
-			[469, 80, 8],
-			[473, 46, 8],
-			[468, 22]
+			[4, 24],
+			[0, 40, 5],
+			[1, 55, 4],
+			[7, 70, 3],
+			[10, 95, 4],
+			[24, 128, 8],
+			[58, 134, 10],
+			[145, 134.5, 90],
+			[254, 131, 20],
+			[277, 128.5, 10],
+			[350, 92, 8],
+			[440, 79, 30],
+			[467, 75, 10],
+			[479, 69, 8],
+			[482, 49, 6],
+			[479, 25, 3],
+			[470, 23]
 		],
 		windows: [
 			[
-				[312, 102],
-				[240, 141, 10],
-				[208, 143, 4],
-				[208, 104, 1]
+				[306, 93],
+				[274, 125.5, 8],
+				[224, 127.5, 3],
+				[224, 93, 1]
 			],
 			[
-				[198, 104, 1],
-				[198, 143, 3],
-				[142, 144, 4],
-				[142, 106, 1]
+				[213, 93, 1],
+				[213, 128, 3],
+				[133, 128, 3],
+				[133, 94, 1]
 			],
 			[
-				[132, 106, 1],
-				[132, 144, 4],
-				[48, 143, 10],
-				[36, 109, 4]
+				[120, 95, 1],
+				[120, 127, 3],
+				[50, 126.5, 14],
+				[42, 97, 6]
 			]
 		],
-		paint: '#6f7f8e',
-		wheel: 'spoke5',
-		rim: '#d2d6db',
-		frame: '#121316',
-		deck: [26, 145],
+		paint: '#76757a',
+		wheel: 'split7',
+		rim: '#d9dce0',
+		frame: '#d0d5da',
+		deck: [24, 130],
 		wagon: true,
-		hood: [320, 101, 456, 91],
+		hood: [350, 92, 467, 75],
 		details: (k) => {
-			// black B-pillar between the door glasses
-			k.poly(k.box(197, 103, 209, 144, 1), '#0e0f11');
+			// black B and C pillars between the glasses
+			k.poly(k.box(212, 92, 225, 129, 1), '#0e0f11');
+			k.poly(k.box(119, 94, 134, 128.5, 1), '#0e0f11');
+			// door seams, the bonnet line
 			k.seam([
-				[332, 22],
-				[328, 70],
-				[318, 101]
+				[335, 92],
+				[337, 28]
 			]);
 			k.seam([
-				[136, 106],
-				[140, 64],
-				[142, 22]
+				[226, 92],
+				[227, 28]
 			]);
 			k.seam([
-				[346, 98],
-				[452, 90]
+				[118, 93],
+				[121, 55],
+				[130, 30]
 			]);
 			k.seam([
-				[4, 60],
-				[8, 106]
+				[352, 91],
+				[440, 78.5]
 			]);
-			// the Volvo shoulder running front to back
+			// the fuel flap
+			k.poly(k.box(44, 68, 63, 82.5, 5), 'rgba(0,0,0,0.06)', 'rgba(0,0,0,0.5)', 0.6);
+			// the shoulder just under the glass, a soft lower body line
 			k.crease([
-				[452, 88],
-				[330, 95, 40],
-				[150, 99, 40],
-				[34, 104]
-			], 0.4);
-			k.strip(36, 442, 44, 50, BLACK_TRIM);
-			k.lower(30, '#1d1e21');
-			k.handle(296, 94, k.paint, 14);
-			k.handle(184, 95, k.paint, 14);
-			// tall lamps up the rear pillar
+				[440, 80],
+				[330, 86, 60],
+				[150, 88, 60],
+				[40, 90]
+			], 0.45);
+			k.crease([
+				[340, 38],
+				[140, 38]
+			], 0.2);
+			// chrome strips: along the doors, across the rear bumper, low on the front bumper
+			const chrome = (x0: number, x1: number, y: number, h: number) =>
+				k.poly(k.box(x0, y, x1, y + h, h / 2), k.vgrad(y, y + h, [
+					[0, '#8a9098'],
+					[0.5, '#f2f5f8'],
+					[1, '#9aa0a8']
+				]), 'rgba(0,0,0,0.35)', 0.4);
+			chrome(132, 356, 27.5, 2.8);
+			chrome(1, 60, 37, 2.6);
+			chrome(430, 481, 25.5, 2.2);
+			// dark lips under the bumpers, the front fog lamp
+			k.poly(k.box(0, 22, 42, 27, 2), '#1d1e21');
+			k.poly(k.box(440, 20, 482, 24, 2), '#1d1e21');
+			k.poly([
+				[452, 28, 2],
+				[476, 29, 2],
+				[474, 37, 2],
+				[456, 37, 2]
+			], '#141517');
+			k.circle(463, 32.5, 2.8, '#e8e6d8', '#0a0b0d');
+			// door handles
+			k.handle(143, 78.4, k.paint, 16);
+			k.handle(246.5, 76, k.paint, 16);
+			// the rear lamp: tall up the pillar, a clear lower part
 			k.lamp([
-				[1, 64, 2],
-				[10, 64, 2],
-				[26, 124, 4],
-				[14, 130, 3],
-				[4, 108, 2]
+				[7, 69.5, 2],
+				[30, 69.5, 2],
+				[26.4, 95, 3],
+				[40, 125, 3],
+				[33, 126.5, 2],
+				[10, 95, 3]
 			], '#c81d1d', {
 				pts: [
-					[4, 82],
-					[13, 82],
-					[16, 92],
-					[6, 92]
+					[7.5, 70, 1],
+					[29.5, 70, 1],
+					[28, 84, 1],
+					[8.5, 84, 1]
 				],
-				col: '#f0f0f0'
+				col: '#ece6e2'
 			});
+			// headlamp: clear with projectors, the amber corner at its rear end
 			k.lamp([
-				[446, 79, 2],
-				[468, 75, 3],
-				[471, 86, 2],
-				[452, 91, 3]
+				[440, 70, 2],
+				[467, 68.5, 3],
+				[474, 62, 2],
+				[470, 55.5, 3],
+				[446, 58.5, 3]
 			], '#e9eef2');
-			k.mirror(314, 104, k.paint);
-			k.rails(40, 220, 148);
+			k.lamp([
+				[438.5, 70.3, 2],
+				[448, 69.6, 1],
+				[449, 58.4, 1],
+				[443, 59, 2]
+			], '#f0901c');
+			k.circle(462, 63, 3.2, '#cfd8e0', 'rgba(0,0,0,0.4)');
+			k.circle(469, 62, 2.4, '#cfd8e0', 'rgba(0,0,0,0.4)');
+			// the body-coloured mirror with its indicator
+			k.poly([
+				[296, 90, 2],
+				[316, 92, 3],
+				[318, 101, 3],
+				[300, 102, 2],
+				[295, 96, 2]
+			], k.vgrad(90, 102, [
+				[0, shade(k.paint, -0.3)],
+				[1, shade(k.paint, 0.25)]
+			]), '#0a0b0d', 0.6);
+			k.line([
+				[299, 94],
+				[312, 94.5]
+			], '#ffb43a', 0.8);
+			// arched silver roof rails on dark feet
+			k.poly([
+				[60, 134.5, 2],
+				[70, 140.5, 5],
+				[248, 139, 6],
+				[262, 131.5, 2],
+				[254, 131.5, 2],
+				[244, 136.5, 4],
+				[72, 137.5, 4],
+				[66, 134.5, 2]
+			], k.vgrad(134, 141, [
+				[0, '#8a9098'],
+				[1, '#eef1f4']
+			]), '#4a4f55', 0.5);
+			k.poly(k.box(150, 134, 158, 138, 1), '#2a2c30');
+			// black mud flaps behind both wheels
+			k.poly(k.box(56, 11, 61, 41, 1), '#111');
+			k.poly(k.box(349, 11, 354, 35, 1), '#111');
+		},
+		// the roof spoiler over the tailgate
+		stockWing: (k) => {
+			k.poly([
+				[58, 134.5, 2],
+				[22, 131.5, 4],
+				[19, 128, 3],
+				[28, 127, 2],
+				[60, 131, 2]
+			], k.vgrad(127, 135, [
+				[0, shade(k.paint, -0.35)],
+				[1, shade(k.paint, 0.3)]
+			]), '#0a0b0d', 0.6);
 		}
 	},
 	{

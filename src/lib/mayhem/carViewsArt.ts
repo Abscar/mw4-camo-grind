@@ -19,7 +19,7 @@ const SHAPE: Record<string, { w: number; lamp: Lamp; darkBumper?: boolean; coupe
 	v745: { w: 175, lamp: 'tall', darkBumper: true },
 	v940: { w: 175, lamp: 'wide' },
 	v945: { w: 175, lamp: 'tall' },
-	v70p2: { w: 180, lamp: 'tall' },
+	v70p2: { w: 186, lamp: 'tall' },
 	'impreza-bugeye': { w: 173, lamp: 'round' },
 	s13: { w: 169, lamp: 'wide', coupe: true },
 	s15: { w: 169, lamp: 'corner', coupe: true },

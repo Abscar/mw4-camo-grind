@@ -32,7 +32,7 @@ export const CAR_OFFERS: CarOffer[] = [
 	{ id: 'v745', nick: 'Tegelkombin', kind: 'The brick, as an estate', price: 13000, speed: 4, grip: 4, style: 6 },
 	{ id: 'v940', nick: 'Niofyran', kind: 'Soft-edged 90s saloon', price: 18000, speed: 5, grip: 5, style: 5 },
 	{ id: 'v945', nick: 'Niofemman', kind: 'The 90s family hauler', price: 21000, speed: 5, grip: 5, style: 6 },
-	{ id: 'v70p2', nick: 'Familjeraketen', kind: '2000s estate, phase 2', price: 30000, speed: 6, grip: 6, style: 6 },
+	{ id: 'v70p2', nick: 'Familjeraketen', kind: 'Late-2000s family estate', price: 30000, speed: 6, grip: 6, style: 6 },
 	{ id: 'ae86', nick: 'Hachiroku', kind: 'Light 80s hatch, rear drive', price: 38000, speed: 5, grip: 8, style: 8 },
 	{ id: 's13', nick: 'Kaze 13', kind: 'Late-80s drift coupé', price: 48000, speed: 7, grip: 7, style: 8 },
 	{ id: 'impreza-bugeye', nick: 'Bug-Eye', kind: 'Rally saloon, round lamps', price: 65000, speed: 8, grip: 9, style: 8 },

@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-v70-facelift',
+		date: '2026-11-30',
+		kind: 'update',
+		title: 'Madness: Familjeraketen redrawn',
+		text: 'The family estate at the car dealer is now the 2008–2012 model: smoother body, chrome window trim, rear lamps up to the roof.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-war-film-look',
 		date: '2026-11-30',
 		kind: 'update',

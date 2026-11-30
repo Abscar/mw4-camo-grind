@@ -57,7 +57,7 @@ export const GARAGE_TEXT = {
 		rev: 'Spin the wheels',
 		names: {
 			finish: { gloss: 'Gloss', metallic: 'Metallic', matte: 'Matte', pearl: 'Pearl', chrome: 'Chrome' },
-			rim: { stock: 'Factory', hubcap: 'Dish caps', slots: 'Turbine', star: 'Star 8', spoke5: 'Five spoke', mesh: 'Mesh', spoke8: 'Deep dish' },
+			rim: { stock: 'Factory', hubcap: 'Dish caps', slots: 'Turbine', star: 'Star 8', spoke5: 'Five spoke', mesh: 'Mesh', spoke8: 'Deep dish', split7: 'Split seven' },
 			wing: { stock: 'Factory', none: 'None', duck: 'Ducktail', gt: 'GT wing', tall: 'Sky-high' },
 			kit: { stock: 'Factory', street: 'Street', race: 'Wide race' },
 			hood: { stock: 'Factory', vents: 'Vents', scoop: 'Scoop', carbon: 'Carbon' },
