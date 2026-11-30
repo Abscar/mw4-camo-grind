@@ -560,7 +560,8 @@ export function liveGym(c: Ctx, t: number, g: GymDraw | null, lifting: boolean) 
 	liveLampGlow(c, LAMP[0], LAMP[1], t, 44);
 
 	// the punching bag on the right, swinging gently: oxblood leather lit from the left, a chain, straps
-	const bx = X1 - 40;
+	// (moved in from the corner 2026-11-30: the private garage's ladder comes down there)
+	const bx = X1 - 66;
 	const sw = Math.sin(t * 1.6) * 0.06;
 	c.save();
 	c.translate(bx, TOP + 6);

@@ -17,6 +17,7 @@ import { liveCarHall, stillCarHall } from './carHallArt.ts';
 import type { RideDraw } from './garage.ts';
 import { drawMates, drawPet, goldLookOf, heliPaint, lightMode, liveRoomExtras, liveWorkshop, stillFloor, stillPaint, stillRoomExtras, stillWorkshopProps, stillWorkshopWall, type HqMate } from './hqWorkshopArt.ts';
 import { filmGrade, filmGrain } from './render.ts';
+import { livePgarage, stillPgarageDivider, stillPgarageProps, stillPgarageWall } from './hqPrivateGarageArt.ts';
 import { CHROME_EDGE, WF, WF_FONT, baked, chromeGrad, hotEdge, litCol, memoGrad, shadeCol, sideGrad } from './warfilm.ts';
 import { drumFire, duskWindow, heliSkyLive, heliSkyStill, oilDrum, roomGrade, sandbags, warSign } from './hqWarArt.ts';
 
@@ -73,7 +74,8 @@ const TONE: Record<RoomId, [string, string, string]> = {
 	gym: ['#2b2224', '#151012', '#e8907e'],
 	barber: ['#14302e', '#0b1a19', '#ecd2a0'],
 	dealer: ['#121826', '#070910', '#b0d0e6'],
-	garage: ['#3a2a24', '#1a1210', '#ecb46a']
+	garage: ['#3a2a24', '#1a1210', '#ecb46a'],
+	pgarage: ['#2a201a', '#14100c', '#e8dcc0']
 };
 /** the rooms this file draws itself (the rest have their own art modules); they get the war-film light pass */
 const OWN: ReadonlySet<RoomId> = new Set(['locker', 'war', 'heli', 'armory', 'lab', 'comms', 'sim']);
@@ -103,7 +105,8 @@ const LAMPS: { x: number; f: 0 | 1; col: string; w: number; room: RoomId }[] = [
 	{ x: 3500, f: 1, col: '#e8ecf0', w: 110, room: 'dealer' },
 	{ x: 3760, f: 1, col: '#e8ecf0', w: 110, room: 'dealer' },
 	{ x: 3990, f: 1, col: '#ffd9a8', w: 110, room: 'garage' },
-	{ x: 4180, f: 1, col: '#ffd9a8', w: 130, room: 'garage' }
+	{ x: 4180, f: 1, col: '#ffd9a8', w: 130, room: 'garage' },
+	{ x: 2636, f: 0, col: '#e6ecd6', w: 150, room: 'pgarage' }
 ];
 
 /** the walls with a door between rooms, per floor (the basement goes on into the simulation room) */
@@ -278,6 +281,7 @@ function still(c: Ctx, names: Partial<Record<RoomId, string>>) {
 	for (const r of ROOMS) wall(c, r);
 	for (const r of ROOMS) props(c, r);
 	structure(c);
+	stillPgarageDivider(c);
 	for (const lx of LADDERS) ladder(c, lx);
 	LEDGES.forEach((l, i) => ledge(c, i, l.x, l.y, l.w));
 	for (const r of ROOMS) vignette(c, r);
@@ -421,6 +425,10 @@ function wallBase(c: Ctx, r: Room) {
 	}
 	if (r.id === 'gym') {
 		stillGym(c);
+		return;
+	}
+	if (r.id === 'pgarage') {
+		stillPgarageWall(c);
 		return;
 	}
 	if (r.id === 'barber') {
@@ -684,6 +692,7 @@ function grindBoard(c: Ctx, x: number, y: number) {
 function props(c: Ctx, r: Room) {
 	propsBase(c, r);
 	if (r.id === 'workshop') stillWorkshopProps(c, deco, GOLD_ABSCAR);
+	if (r.id === 'pgarage') stillPgarageProps(c);
 	stillRoomExtras(c, r, deco);
 }
 function propsBase(c: Ctx, r: Room) {
@@ -1934,7 +1943,8 @@ function floorTop(c: Ctx, r: Room) {
 		gym: ['#2a2a2e', '#18181b'],
 		barber: ['#3a3634', '#1c1a19'],
 		dealer: ['#4a5262', '#1a1d24'],
-		garage: ['#4a4844', '#1e1c1a']
+		garage: ['#4a4844', '#1e1c1a'],
+		pgarage: ['#46443e', '#201e1a']
 	};
 	const [a, b] = col[r.id];
 	c.fillStyle = grad(c, y, y + 8, [
@@ -1994,7 +2004,8 @@ function vignette(c: Ctx, r: Room) {
 /** the lamps in a room's ceiling: a steel hood (lit on the left), its rod, the glowing tube */
 function lampFixtures(c: Ctx, r: Room) {
 	for (const l of LAMPS)
-		if (l.room === r.id) {
+		if (l.room === r.id && l.room !== 'pgarage') {
+			// (the private garage hangs its own tube light)
 			const y = CEILS[l.f];
 			c.fillStyle = WF.steelDark;
 			c.fillRect(l.x - 1, y + 2, 2, 16);
@@ -2286,6 +2297,7 @@ function live(c: Ctx, r: Room, t: number, o: HqDrawOpts) {
 	if (r.id === 'workshop') liveWorkshop(c, t, deco, o.near?.id === r.id);
 	if (r.id === 'gym') liveGym(c, t, o.gym ?? null, liftingNow);
 	if (r.id === 'barber') liveBarber(c, t);
+	if (r.id === 'pgarage') livePgarage(c, t);
 	if (r.id === 'dealer' || r.id === 'garage') liveCarHall(c, r.id, t, o.ride ?? null, o.carsOwned ?? []);
 	liveRoomExtras(c, r, t, deco);
 }
@@ -3352,7 +3364,7 @@ function light(c: Ctx, t: number, vis: (x0: number, x1: number, y0: number, y1: 
 		// the cones lean a little to the right: the light in the world comes from the left (STILGUIDE §2)
 		const lean = l.w * 0.16;
 		if (!vis(l.x - l.w, l.x + l.w + lean, top, bot)) return;
-		const flick = l.room === 'armory' && Math.sin(t * 23) > 0.97 ? 0.5 : 1;
+		const flick = (l.room === 'armory' && Math.sin(t * 23) > 0.97) || (l.room === 'pgarage' && Math.sin(t * 0.9) > 0.985 && Math.sin(t * 41) > 0) ? 0.5 : 1;
 		// gradients are made once per lamp (and flicker state) and reused every frame
 		c.fillStyle = memoGrad(c, `cone${li}|${flick}`, () => {
 			const g = c.createLinearGradient(0, top, 0, bot);

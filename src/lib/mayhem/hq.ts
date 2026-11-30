@@ -17,7 +17,13 @@ export const SIM_W = 960;
  * The top floor goes on past the helipad into the Workshop (2026-11-29, the user: "ett rum … edit headquarters, där du
  * kommer kunna köpa upgrades"): as wide as the Simulation room under it, the workbench on the left, the vault on the right.
  */
-export const FLOOR_W = [HQ_W + SIM_W, HQ_W + SIM_W + 960 + 960] as const;
+export const FLOOR_W = [HQ_W + SIM_W + 480, HQ_W + SIM_W + 960 + 960] as const;
+/**
+ * Your own private garage (2026-11-30, the user: "höger om workshopen … ett litet slitigt garage … vägg i vägg med
+ * workshopen", later upgradable): one room past the Workshop's vault. The vault has no back door, so a solid wall stands
+ * between them and a ladder comes up through the floor from the gym below. Where it starts.
+ */
+export const PGARAGE_X = HQ_W + SIM_W;
 /** the basement gym past the Simulation room (2026-11-29, gym.ts): where it starts */
 export const GYM_X = HQ_W + SIM_W;
 /** the Barbershop past the gym, at the far end of the basement (2026-11-29, barberArt.ts / outfit.ts): where it starts */
@@ -39,7 +45,7 @@ export const CEILS = [20, 282] as const;
 export const VIEW_H = 270;
 
 export type Station = 'operator' | 'levels' | 'deploy' | 'gun' | 'skills' | 'settings' | 'sim' | 'workshop' | 'cave' | 'gym' | 'barber' | 'dealer' | 'garage';
-export type RoomId = 'locker' | 'war' | 'heli' | 'armory' | 'lab' | 'comms' | 'sim' | 'workshop' | 'gym' | 'barber' | 'dealer' | 'garage';
+export type RoomId = 'locker' | 'war' | 'heli' | 'armory' | 'lab' | 'comms' | 'sim' | 'workshop' | 'gym' | 'barber' | 'dealer' | 'garage' | 'pgarage';
 
 export interface Room {
 	id: RoomId;
@@ -56,6 +62,7 @@ export const ROOMS: Room[] = [
 	{ id: 'war', floor: 0, x0: 480, x1: 960, station: 'levels', sx: 735 },
 	{ id: 'heli', floor: 0, x0: 960, x1: 1440, station: 'deploy', sx: 1250 },
 	{ id: 'workshop', floor: 0, x0: 1440, x1: 2400, station: 'workshop', sx: 1660 },
+	{ id: 'pgarage', floor: 0, x0: PGARAGE_X, x1: PGARAGE_X + 480, station: null, sx: 2600 },
 	{ id: 'armory', floor: 1, x0: 0, x1: 480, station: 'gun', sx: 230 },
 	{ id: 'lab', floor: 1, x0: 480, x1: 960, station: 'skills', sx: 735 },
 	{ id: 'comms', floor: 1, x0: 960, x1: 1440, station: 'settings', sx: 1220 },
@@ -76,7 +83,12 @@ export const SPOTS: { station: Station; floor: 0 | 1; sx: number; id: RoomId }[]
 export const ROOM_BY_ID = new Map(ROOMS.map((r) => [r.id, r]));
 
 /** ladders between the floors (x of the middle) */
-export const LADDERS = [400, 1020] as const;
+export const LADDERS = [400, 1020, PGARAGE_X + 448] as const;
+/**
+ * The top floor is two walkable stretches: the HQ + Workshop (up to its wall), and the private garage behind it.
+ * Which one an x is on (the basement is all one).
+ */
+export const segOf = (x: number, f: 0 | 1) => (f === 0 && x >= PGARAGE_X ? 1 : 0);
 /** one-way ledges you can jump onto (and drop through with down) */
 export interface Ledge {
 	x: number;
@@ -277,12 +289,15 @@ export class Hq {
 			const tg = this.target;
 			const f = floorOf(p.y);
 			if (p.climbing !== null) {
-				up = tg.floor === 0;
-				downHeld = tg.floor === 1;
-			} else if (f !== tg.floor) {
-				const lx = LADDERS.reduce((a, b) => (Math.abs(b - p.x) < Math.abs(a - p.x) ? b : a), LADDERS[0] as number);
+				// up only if this ladder's top is on the stretch you're going to
+				up = tg.floor === 0 && segOf(p.climbing, 0) === segOf(tg.x, 0);
+				downHeld = !up;
+			} else if (f !== tg.floor || segOf(p.x, f) !== segOf(tg.x, tg.floor)) {
+				// down a ladder on your stretch, or (in the basement) up one whose top is on the target's stretch
+				const ok = LADDERS.filter((l) => segOf(l, 0) === (f === 0 ? segOf(p.x, 0) : segOf(tg.x, 0)));
+				const lx = ok.reduce((a, b) => (Math.abs(b - p.x) < Math.abs(a - p.x) ? b : a), ok[0] as number);
 				if (Math.abs(lx - p.x) > 6) want = Math.sign(lx - p.x);
-				else this.#climb(lx, tg.floor === 0 ? -1 : 1);
+				else this.#climb(lx, f === 0 ? 1 : -1);
 			} else if (Math.abs(tg.x - p.x) > 5) want = Math.sign(tg.x - p.x);
 			else {
 				this.target = null;
@@ -363,7 +378,7 @@ export class Hq {
 		// move + land
 		const py = p.y;
 		if (!p.onGround) p.vy = Math.min(900, p.vy + GRAV * (p.vy < 0 && !inp.jump && !this.target ? 1.8 : 1) * dt);
-		p.x = Math.max(14, Math.min(this.rightEdge(floorOf(p.y)), p.x + p.vx * dt));
+		p.x = this.clampX(floorOf(p.y), p.x + p.vx * dt, p.x);
 		if (!p.onGround) {
 			p.y += p.vy * dt;
 			const f = floorOf(py);
@@ -420,9 +435,14 @@ export class Hq {
 		this.#prev = { ...inp };
 	}
 
-	/** how far right you can walk on a floor (the vault door stops you until it's bought) */
+	/** how far right you can walk on a floor (the vault door stops you until it's bought, the garage wall after it) */
 	rightEdge(f: 0 | 1) {
-		return f === 0 && !this.vaultOpen ? VAULT_X - 16 : FLOOR_W[f] - 14;
+		return f === 0 ? (this.vaultOpen ? PGARAGE_X - 14 : VAULT_X - 16) : FLOOR_W[f] - 14;
+	}
+	/** keep x on the stretch of floor `from` is on (the private garage is walled off from the Workshop) */
+	clampX(f: 0 | 1, x: number, from = x) {
+		if (segOf(from, f) === 1) return Math.max(PGARAGE_X + 14, Math.min(FLOOR_W[0] - 14, x));
+		return Math.max(14, Math.min(this.rightEdge(f), x));
 	}
 
 	#climb(lx: number, dir: 1 | -1) {

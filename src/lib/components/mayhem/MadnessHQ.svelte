@@ -354,7 +354,7 @@
 		if (st?.station) {
 			if (hq.near()?.station === st.station) useStation(st.station);
 			else hq.goTo(st.station);
-		} else hq.target = { x: Math.max(14, Math.min(hq.rightEdge(f), wx)), floor: f, station: null };
+		} else hq.target = { x: hq.clampX(f, wx), floor: f, station: null };
 	}
 
 	function hold(k: keyof HqInput) {
@@ -430,7 +430,7 @@
 					class:here={room === r.id}
 					class:known
 					data-room={r.id}
-					style:grid-column={r.id === 'gym' ? 5 : r.id === 'barber' ? 6 : Math.floor(r.x0 / 480) + 1}
+					style:grid-column={r.id === 'gym' || r.id === 'pgarage' ? 5 : r.id === 'barber' ? 6 : Math.floor(r.x0 / 480) + 1}
 					style:grid-row={r.floor + 1}
 					disabled={!known}
 					aria-label={known ? M.hq.travel(M.hq.rooms[r.id], r.station ? M.hq.stations[r.station] : '') : M.hq.unknown}
@@ -801,7 +801,7 @@
 		position: absolute;
 		pointer-events: none;
 	}
-	.hq-cell:not([data-room='heli']):not([data-room='workshop']):not([data-room='barber'])::before {
+	.hq-cell:not([data-room='heli']):not([data-room='workshop']):not([data-room='pgarage']):not([data-room='barber'])::before {
 		left: 100%;
 		top: 50%;
 		width: 7px;
@@ -810,7 +810,8 @@
 		background: #3a3a30;
 	}
 	.hq-cell[data-room='locker']::after,
-	.hq-cell[data-room='heli']::after {
+	.hq-cell[data-room='heli']::after,
+	.hq-cell[data-room='pgarage']::after {
 		top: 100%;
 		left: 50%;
 		width: 3px;

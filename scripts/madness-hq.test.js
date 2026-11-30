@@ -2,7 +2,7 @@
 // the secret vent.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { FLOOR_W, FLOORS, Hq, HQ_NO_INPUT, HQ_W, LADDERS, LEDGES, PILE_X, ROOMS, SECRET_LEDGE, VAULT_X, roomAt } from '../src/lib/mayhem/hq.ts';
+import { FLOOR_W, FLOORS, Hq, HQ_NO_INPUT, HQ_W, LADDERS, LEDGES, PGARAGE_X, PILE_X, ROOMS, SECRET_LEDGE, VAULT_X, roomAt } from '../src/lib/mayhem/hq.ts';
 
 const run = (hq, secs, inp = HQ_NO_INPUT) => {
 	const ev = [];
@@ -13,14 +13,14 @@ const run = (hq, secs, inp = HQ_NO_INPUT) => {
 	return ev;
 };
 
-test('twelve rooms, one station each, the stations inside their rooms and clear of the ladders', () => {
-	assert.equal(ROOMS.length, 12);
-	assert.deepEqual(ROOMS.map((r) => r.station).sort(), ['barber', 'dealer', 'deploy', 'garage', 'gun', 'gym', 'levels', 'operator', 'settings', 'sim', 'skills', 'workshop']);
+test('thirteen rooms, one station each (the private garage has none), inside their rooms and clear of the ladders', () => {
+	assert.equal(ROOMS.length, 13);
+	assert.deepEqual(ROOMS.filter((r) => r.station).map((r) => r.station).sort(), ['barber', 'dealer', 'deploy', 'garage', 'gun', 'gym', 'levels', 'operator', 'settings', 'sim', 'skills', 'workshop']);
 	for (const r of ROOMS) {
 		assert.ok(r.sx > r.x0 + 40 && r.sx < r.x1 - 40, r.id);
 		for (const lx of LADDERS) assert.ok(Math.abs(lx - r.sx) > 100, `${r.id} too near a ladder`);
 	}
-	for (const lx of LADDERS) assert.ok(lx > 0 && lx < HQ_W);
+	for (const lx of LADDERS) assert.ok((lx > 0 && lx < HQ_W) || (lx > PGARAGE_X && lx < FLOOR_W[0] - 14));
 });
 
 test('starts in the locker room on the floor, walks right into the war room', () => {
@@ -213,4 +213,47 @@ test('the car hall: dealer then garage at the far end of the basement, both reac
 		assert.ok(ev.some((e) => e.t === 'arrive' && e.station === id), id);
 		assert.equal(hq.room, id);
 	}
+});
+
+test('the private garage: walled off from the Workshop, reached by the ladder up from the gym', () => {
+	const r = ROOMS.find((x) => x.id === 'pgarage');
+	assert.ok(r && r.floor === 0 && r.x0 === ROOMS.find((x) => x.id === 'workshop').x1 && r.x1 === FLOOR_W[0]);
+	const gym = ROOMS.find((x) => x.id === 'gym');
+	const lad = LADDERS.find((l) => l > r.x0);
+	assert.ok(lad > gym.x0 && lad < gym.x1, 'its ladder comes up from the gym');
+	// walking right through the open vault stops at the wall
+	const ws = new Hq('workshop');
+	ws.vaultOpen = true;
+	run(ws, 12, { ...HQ_NO_INPUT, right: true });
+	assert.equal(ws.room, 'workshop');
+	assert.ok(ws.p.x < PGARAGE_X);
+	// fast travel in, walk about: you stay in the garage
+	const g = new Hq('locker');
+	g.teleport('pgarage');
+	run(g, 0.1);
+	assert.equal(g.room, 'pgarage');
+	run(g, 6, { ...HQ_NO_INPUT, left: true });
+	assert.equal(g.room, 'pgarage');
+	assert.ok(g.p.x >= PGARAGE_X + 14);
+	run(g, 6, { ...HQ_NO_INPUT, right: true });
+	assert.ok(g.p.x <= FLOOR_W[0] - 14);
+	// from the garage auto-walk finds its way to the Workshop (down to the gym, along the basement, up the HQ's ladder)
+	g.goTo('workshop');
+	let ev = [];
+	for (let i = 0; i < 60 * 90 && !ev.some((e) => e.t === 'arrive'); i++) {
+		g.step(1 / 60, HQ_NO_INPUT);
+		ev = g.events;
+	}
+	assert.ok(ev.some((e) => e.t === 'arrive' && e.station === 'workshop'));
+	// and from the gym, a tap on the garage floor walks you up its ladder
+	const up = new Hq('gym');
+	up.target = { x: up.clampX(0, r.x0 + 200), floor: 0, station: null };
+	for (let i = 0; i < 60 * 30 && up.target; i++) up.step(1 / 60, HQ_NO_INPUT);
+	assert.equal(up.room, 'pgarage');
+	// a tap on the Workshop floor from the garage goes the long way round, not through the wall
+	const back = new Hq('locker');
+	back.teleport('pgarage');
+	back.target = { x: 1700, floor: 0, station: null };
+	for (let i = 0; i < 60 * 90 && back.target; i++) back.step(1 / 60, HQ_NO_INPUT);
+	assert.equal(back.room, 'workshop');
 });

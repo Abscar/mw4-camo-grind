@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-private-garage',
+		date: '2026-11-30',
+		kind: 'new',
+		title: 'Madness: your own private garage',
+		text: 'A small, worn garage next to the Workshop in the HQ with your V70 inside. Climb the ladder up from the gym.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-v70-facelift',
 		date: '2026-11-30',
 		kind: 'update',
