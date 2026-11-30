@@ -10,6 +10,7 @@
 import type { GunKind } from './guns.ts';
 import { paintGear } from './outfitArt.ts';
 import { drawSprite } from './sprites.ts';
+import { endoAt, endoBone, endoPicReady, partAngle } from './endoPic.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -439,7 +440,13 @@ let CORE = '#ff2a1a';
 function endoTint(L: Look) {
 	STEEL = L.metal ?? STEEL_0;
 	CORE = L.endo ? L.accent : '#ff2a1a';
+	// the user's own picture (endoPic.ts) once it has loaded; a custom metal colour keeps the drawn one
+	PIC = !!L.endo && (!L.metal || L.metal.toLowerCase() === STEEL_0) && endoPicReady();
 }
+/** paint the endoskeleton from the user's picture (set per figure by endoTint) */
+let PIC = false;
+/** picture scales: game units per picture pixel */
+const PK_LIMB = 0.074, PK_ARM = 0.08, PK_FOOT = 0.068, PK_HEAD = 0.09, PK_PELVIS = 0.1;
 
 function joint(c: Ctx, at: P, r: number, dim: number) {
 	c.beginPath();
@@ -491,6 +498,18 @@ function bone(c: Ctx, a: P, b: P, ra: number, rb: number, dim: number) {
 }
 
 function endoLeg(c: Ctx, hip: P, knee: P, foot: P, dim: number, turn = 0) {
+	if (PIC) {
+		const ankle: P = [foot[0], foot[1] - 8.6];
+		if (turn) {
+			const s = Math.sin(turn), co = Math.cos(turn), dx = ankle[0] - foot[0], dy = ankle[1] - foot[1];
+			ankle[0] = foot[0] + dx * co - dy * s;
+			ankle[1] = foot[1] + dx * s + dy * co;
+		}
+		endoAt(c, 'foot', ankle, turn, PK_FOOT, dim);
+		endoBone(c, 'shin', knee, ankle, PK_LIMB, dim);
+		endoBone(c, 'thigh', hip, knee, PK_LIMB, dim);
+		return;
+	}
 	piston(c, hip, knee, -3, dim);
 	bone(c, hip, knee, 2.6, 2.1, dim);
 	piston(c, knee, foot, 2.6, dim);
@@ -533,6 +552,12 @@ function endoFoot(c: Ctx, foot: P, dim: number) {
 }
 
 function endoArm(c: Ctx, sh: P, el: P, h: P, dim: number) {
+	if (PIC) {
+		endoBone(c, 'fore', el, h, PK_ARM, dim);
+		endoAt(c, 'hand', h, Math.atan2(h[1] - el[1], h[0] - el[0]) - partAngle('fore'), PK_ARM, dim);
+		endoBone(c, 'upper', sh, el, PK_ARM, dim);
+		return h;
+	}
 	piston(c, sh, el, 2.6, dim);
 	bone(c, sh, el, 2.4, 2, dim);
 	// forearm: two thin bones side by side
@@ -555,6 +580,13 @@ function endoArm(c: Ctx, sh: P, el: P, h: P, dim: number) {
 }
 
 function endoTorso(c: Ctx, dim: number) {
+	if (PIC) {
+		// a bit high, so the round plate on the chest sits under the near shoulder
+		const A: P = [0.4, -RIG.shoulder - 6.2], B: P = [0.6, -RIG.hip - 3.4];
+		const q = Math.hypot(B[0] - A[0], B[1] - A[1]) / 242;
+		endoBone(c, 'torso', A, B, q, dim);
+		return;
+	}
 	const top = -RIG.shoulder - 2;
 	// spine
 	for (let y = -RIG.hip; y > top; y -= 3.4) box(c, -1.6, y - 2.8, 3.2, 2.8, 0.8, tone(STEEL, dim - 0.1));
@@ -600,6 +632,10 @@ function endoTorso(c: Ctx, dim: number) {
 }
 
 function endoPelvis(c: Ctx, dim: number) {
+	if (PIC) {
+		endoAt(c, 'pelvis', [0, -RIG.hip - 2.4], 0, PK_PELVIS, dim);
+		return;
+	}
 	c.beginPath();
 	c.moveTo(-8, -RIG.hip - 2);
 	c.lineTo(8, -RIG.hip - 2);
@@ -960,7 +996,9 @@ function head(c: Ctx, L: Look, p: Pose) {
 function headInner(c: Ctx, L: Look, p: Pose) {
 	const cx = 1.2, cy = -RIG.head;
 	// neck (an endoskeleton gets steel vertebrae and cables)
-	if (L.endo) {
+	if (L.endo && PIC) {
+		// the torso picture has the neck
+	} else if (L.endo) {
 		for (let y = -RIG.shoulder - 1; y > cy + 4; y -= 2.2) box(c, -1.4, y - 2, 2.8, 2, 0.6, L.metal ?? '#8a929c');
 		c.strokeStyle = '#1c1f24';
 		c.lineWidth = 0.9;
@@ -973,6 +1011,10 @@ function headInner(c: Ctx, L: Look, p: Pose) {
 	} else limb(c, 0, -RIG.shoulder - 2, 0.6, cy + 5, 3.2, 3, L.head === 'abscar' ? '#5a4024' : L.head === 'aw' || L.head === 'joker' || L.head === 'ingman' ? L.skin : '#1c1c1c');
 	switch (L.head) {
 		case 'endo': {
+			if (PIC) {
+				endoAt(c, 'head', [cx + 0.8, cy - 0.4], 0, PK_HEAD);
+				break;
+			}
 			// a chrome terminator-style skull: cranium, deep sockets with red eyes, cheekbones, steel teeth, jaw pistons
 			headShape(c, cx + 0.6, cy - 0.6, L.metal ?? '#b8c0ca', 6.2, 7);
 			c.fillStyle = 'rgba(255,255,255,0.45)';

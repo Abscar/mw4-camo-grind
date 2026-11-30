@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-abscar-new-model',
+		date: '2026-11-30',
+		kind: 'update',
+		title: 'Madness: Abscar gets a new body',
+		text: 'Abscar is now a lean, battle-worn chrome robot skeleton in Abscars Madness, with glowing red eyes and core. He still walks, jumps and aims.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-respec-fee',
 		date: '2026-11-30',
 		kind: 'update',
