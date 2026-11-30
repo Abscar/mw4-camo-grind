@@ -13,9 +13,9 @@ const run = (hq, secs, inp = HQ_NO_INPUT) => {
 	return ev;
 };
 
-test('ten rooms, one station each, the stations inside their rooms and clear of the ladders', () => {
-	assert.equal(ROOMS.length, 10);
-	assert.deepEqual(ROOMS.map((r) => r.station).sort(), ['barber', 'deploy', 'gun', 'gym', 'levels', 'operator', 'settings', 'sim', 'skills', 'workshop']);
+test('twelve rooms, one station each, the stations inside their rooms and clear of the ladders', () => {
+	assert.equal(ROOMS.length, 12);
+	assert.deepEqual(ROOMS.map((r) => r.station).sort(), ['barber', 'dealer', 'deploy', 'garage', 'gun', 'gym', 'levels', 'operator', 'settings', 'sim', 'skills', 'workshop']);
 	for (const r of ROOMS) {
 		assert.ok(r.sx > r.x0 + 40 && r.sx < r.x1 - 40, r.id);
 		for (const lx of LADDERS) assert.ok(Math.abs(lx - r.sx) > 100, `${r.id} too near a ladder`);
@@ -183,9 +183,10 @@ test('the gym past the simulation room: walk there, train (a rep every repT), an
 	assert.equal(new Hq('war').startLift(), false, 'only at the bench');
 });
 
-test('the Barbershop sits past the gym at the far end of the basement, and you can walk there', () => {
+test('the Barbershop sits past the gym, the car hall at the far end of the basement, and you can walk there', () => {
 	const r = ROOMS.find((x) => x.id === 'barber');
-	assert.ok(r && r.floor === 1 && r.x1 === FLOOR_W[1]);
+	assert.ok(r && r.floor === 1 && r.x1 === ROOMS.find((x) => x.id === 'dealer').x0);
+	assert.equal(ROOMS.find((x) => x.id === 'garage').x1, FLOOR_W[1]);
 	const hq = new Hq('locker');
 	hq.goTo('barber');
 	let ev = [];
@@ -198,4 +199,18 @@ test('the Barbershop sits past the gym at the far end of the basement, and you c
 	const t = new Hq('locker');
 	t.teleport('barber');
 	assert.equal(t.near()?.station, 'barber');
+});
+
+test('the car hall: dealer then garage at the far end of the basement, both reachable', () => {
+	for (const id of ['dealer', 'garage']) {
+		const hq = new Hq('locker');
+		hq.goTo(id);
+		let ev = [];
+		for (let i = 0; i < 60 * 90 && !ev.some((e) => e.t === 'arrive'); i++) {
+			hq.step(1 / 60, HQ_NO_INPUT);
+			ev = hq.events;
+		}
+		assert.ok(ev.some((e) => e.t === 'arrive' && e.station === id), id);
+		assert.equal(hq.room, id);
+	}
 });

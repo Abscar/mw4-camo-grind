@@ -7,6 +7,7 @@
 -->
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
+	import type { RideDraw } from '#lib/mayhem/garage.ts';
 	import { Hq, HQ_NO_INPUT, FLOORS, FLOOR_W, HQ_W, ROOMS, ROOM_BY_ID, SPOTS, VIEW_H, floorOf, type HqEvent, type HqInput, type RoomId, type Station } from '#lib/mayhem/hq.ts';
 	import { drawHq } from '#lib/mayhem/hqRender.ts';
 	import type { GunKind } from '#lib/mayhem/guns.ts';
@@ -38,6 +39,8 @@
 		secret = false,
 		deco = null,
 		mates = [],
+		ride = null,
+		carsOwned = [],
 		gym = null,
 		grow = 0,
 		onrep,
@@ -61,6 +64,9 @@
 		deco?: WsDeco | null;
 		/** squad mates hanging out in the HQ */
 		mates?: HqMate[];
+		/** the car hall (garage.ts): your active car on the garage lift, the cars you own */
+		ride?: RideDraw | null;
+		carsOwned?: string[];
 		/** the gym's numbers, how big your operator is drawn, and one rep done (the page saves it and says what it gave; grow = how built up you look, 0 … 1) */
 		gym?: GymInfo | null;
 		grow?: number;
@@ -218,6 +224,8 @@
 			names: M.hq.rooms,
 			deco,
 			mates,
+			ride,
+			carsOwned,
 			gym,
 			grow,
 			under: roofUnder,

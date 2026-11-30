@@ -46,6 +46,10 @@
 	import { ACTIONS, bind, cleanSettings, DEFAULT_KEYS, DEFAULT_SETTINGS, inputOf, keyLabel, keyMap, PACE, SPEEDS, unbind, type Action, type Settings } from '#lib/mayhem/controls.ts';
 	import { LOOKS, type GunPic } from '#lib/mayhem/painter.ts';
 	import MadnessCustomize from './MadnessCustomize.svelte';
+	import MadnessCarDealer from './MadnessCarDealer.svelte';
+	import MadnessGarage from './MadnessGarage.svelte';
+	import { buyCar, buyPart as buyGaragePart, cleanGarage, OFFER_BY_ID, rideOf, setActive, type Garage } from '#lib/mayhem/garage.ts';
+	import { GARAGE_TEXT } from '#lib/i18n/garage.ts';
 	import { applyOutfit, buyGear, cleanBarber, cleanSave, emptyOutfit, isPlain, OUTFIT_KEY, type Outfit, type OutfitSave } from '#lib/mayhem/outfit.ts';
 	import { baseLook, setOutfits } from '#lib/mayhem/myLook.ts';
 	import { outfitText } from '#lib/i18n/outfit.ts';
@@ -66,7 +70,7 @@
 
 	const KEY = 'mw4-camo-grind:mayhem';
 	/** `cash` = every dollar ever looted on this device, `spent` = dollars spent on Armory attachments (wallet = cash − spent); `parts` = the old Gun Parts (no longer used) */
-	type Camp = { done?: Record<string, LevelRecord>; skills?: SkillId[]; tree?: number; armory?: unknown; parts?: number; cash?: number; spent?: number; found?: string[]; simBest?: number; kills?: number; ws?: unknown; cave?: CaveSave; homeBest?: number; gym?: unknown; barber?: unknown };
+	type Camp = { done?: Record<string, LevelRecord>; skills?: SkillId[]; tree?: number; armory?: unknown; parts?: number; cash?: number; spent?: number; found?: string[]; simBest?: number; kills?: number; ws?: unknown; cave?: CaveSave; homeBest?: number; gym?: unknown; barber?: unknown; garage?: unknown };
 	type Saved = { op?: SquadOp; gun?: string; mute?: boolean; level?: string; camp?: Camp; settings?: unknown; hq?: { seen?: string[]; secret?: boolean }; reset?: number; czIntro?: number };
 	function readSaved(): Saved {
 		try {
@@ -222,7 +226,27 @@
 	}
 	// the HQ Barbershop (outfit.ts): pieces bought with looted cash come off the wallet too
 	const barber = $derived(cleanBarber(camp.barber));
-	const wallet = $derived(Math.max(0, looted - spent - ws.spent - barber.spent));
+	// the car hall (garage.ts): cars and parts come off the wallet too
+	const garage = $derived(cleanGarage(camp.garage));
+	const ride = $derived(rideOf(garage));
+	const wallet = $derived(Math.max(0, looted - spent - ws.spent - barber.spent - garage.spent));
+	function carBuy(id: string): boolean {
+		const r = buyCar(garage, id, wallet);
+		if (r.result !== 'ok') return false;
+		setCamp({ garage: r.state });
+		sfx.play({ t: 'switch' });
+		return true;
+	}
+	function partBuy(id: string): boolean {
+		const r = buyGaragePart(garage, id, wallet);
+		if (r.result !== 'ok') return false;
+		setCamp({ garage: r.state });
+		sfx.play({ t: 'switch' });
+		return true;
+	}
+	function garageSet(next: Garage | null) {
+		if (next) setCamp({ garage: next });
+	}
 	function barberBuy(id: string): boolean {
 		const r = buyGear(barber, id, wallet);
 		if (!r.ok) return false;
@@ -706,6 +730,7 @@
 		game.bonusKnives = wsPerks.knives;
 		game.gymPower = gymP.melee;
 		game.gymGrow = gymP.grow;
+		game.ride = ride;
 		game.knives = game.knivesStart;
 		game.shortHop = settings.shortHop;
 		game.pace = PACE[settings.speed] * (lab?.s.pace ?? 1);
@@ -1413,6 +1438,18 @@
 				<input type="checkbox" checked={settings.hints} onchange={(e) => saveSettings({ ...settings, hints: e.currentTarget.checked })} />
 				<span>{M.set.hints}</span>
 			</label>
+			<!-- the car the minigames use (garage.ts), also picked in the HQ garage -->
+			<div class="mh-speed" role="radiogroup" aria-label={GARAGE_TEXT.settings.title}>
+				<span class="mh-speed-l">{GARAGE_TEXT.settings.title}<small>{garage.own.length ? GARAGE_TEXT.settings.help : GARAGE_TEXT.settings.none}</small></span>
+				{#if garage.own.length}
+					<div class="mh-speed-b">
+						<button type="button" role="radio" aria-checked={!garage.active} class:on={!garage.active} onclick={() => garageSet(setActive(garage, null))}>{GARAGE_TEXT.settings.own}</button>
+						{#each garage.own as id (id)}
+							<button type="button" role="radio" aria-checked={garage.active === id} class:on={garage.active === id} onclick={() => garageSet(setActive(garage, id))}>{OFFER_BY_ID.get(id)?.nick ?? id}</button>
+						{/each}
+					</div>
+				{/if}
+			</div>
 			<p class="mh-note">{M.set.saved}</p>
 		</div>
 	</div>
@@ -1791,6 +1828,8 @@
 					go={goHq}
 					deco={hqDeco}
 					mates={hqMates}
+					{ride}
+					carsOwned={garage.own}
 					seen={saved.hq?.seen ?? []}
 					secret={!!saved.hq?.secret}
 					onuse={openStation}
@@ -1934,6 +1973,10 @@
 				<p class="mh-note">{M.sim.intro}</p>
 				<p class="mh-note">{M.sim.soon}</p>
 				<MadnessSimLab {simBest} onstart={startLab} />
+			{:else if station === 'dealer'}
+				<MadnessCarDealer {garage} {wallet} onbuy={carBuy} ongarage={() => openStation('garage')} />
+			{:else if station === 'garage'}
+				<MadnessGarage {garage} {wallet} onbuy={partBuy} onchange={garageSet} ondealer={() => openStation('dealer')} />
 			{:else if station === 'barber'}
 				<MadnessCustomize {op} outfit={outfits.by[op]} {wallet} {barber} intro={czIntro} onchange={changeOutfit} onbuy={barberBuy} onback={closeStation} />
 				{#if czIntro}
@@ -4499,6 +4542,14 @@
 	.mh-station[data-station='barber'] {
 		--mx-acc: #ff6ab8;
 		--mx-acc-ink: #22041a;
+	}
+	.mh-station[data-station='dealer'] {
+		--mx-acc: #6ec8ff;
+		--mx-acc-ink: #031422;
+	}
+	.mh-station[data-station='garage'] {
+		--mx-acc: #ff8a3a;
+		--mx-acc-ink: #241000;
 	}
 	@keyframes mh-st-in {
 		from {

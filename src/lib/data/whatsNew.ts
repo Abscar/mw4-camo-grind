@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-car-dealer',
+		date: '2026-11-30',
+		kind: 'new',
+		title: 'Madness: car dealer + garage',
+		text: 'New HQ rooms: buy one of 11 classic cars with looted cash, paint it, fit rims, wings, kits and neon. It drives in the car minigames.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-skill-paths',
 		date: '2026-11-30',
 		kind: 'new',

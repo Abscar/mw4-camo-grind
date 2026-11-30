@@ -10,6 +10,8 @@
  */
 import { bendAt, CarRun, RUN_LENGTH, VMAX, type Blocker } from './carRun.ts';
 import { drawSedanBack, SEDAN_BACK_H } from './sedanArt.ts';
+import type { RideDraw } from './garage.ts';
+import { drawRideBack } from './rideArt.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -166,7 +168,7 @@ function rowColour(a: string, b: string, k: number) {
 	return `rgb(${m(1)},${m(3)},${m(5)})`;
 }
 
-export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: boolean) {
+export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: boolean, ride: RideDraw | null = null) {
 	const u = ph / 270; // one design pixel
 	const hor = ph * 0.4;
 	const P = Z_NEAR * (ph - hor);
@@ -290,7 +292,8 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 
 	// the car from behind
 	const carW = LW * (P / CAR_Z) * 0.82;
-	carBack(c, sx(run.x, CAR_Z), sy(CAR_Z), carW, run);
+	if (ride) drawRideBack(c, ride, sx(run.x, CAR_Z), sy(CAR_Z), carW, run);
+	else carBack(c, sx(run.x, CAR_Z), sy(CAR_Z), carW, run);
 
 	// speed lines at the edges when it's fast
 	const fast = Math.max(0, (run.v - 50) / (VMAX - 50));

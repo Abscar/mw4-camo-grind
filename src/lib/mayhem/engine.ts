@@ -29,6 +29,7 @@
  * Frying Pan, Bullwhip, Pitchfork, Grim Scythe, Power Gloves, Big Holk Club, Plunger). `strike` is their hit; the kit
  * gets the click, each enemy bullet (`block`) and each enemy's AI (`daze`).
  */
+import type { RideDraw } from './garage.ts';
 import { gunOf, OUT_WEAPONS, STARTER, weaponsOfKind, type GunKind, type GunStats } from './guns.ts';
 import { BARRICADE_HP, CEIL, DOOR_H, FLOOR, LEVEL_BY_ID, LEVELS, isWallDoor, type Block, type KeyColour, type Level, type PortalStyle, type Spawn } from './levels.ts';
 import { makeRag, pushRag, ragCenter, ragHit, stepRag, type Rag } from './ragdoll.ts';
@@ -2415,6 +2416,8 @@ export class Mayhem {
 	get carSize(): number {
 		return this.player.scale * growSize(this.gymGrow);
 	}
+	/** your own car from the garage (garage.ts rideOf) for the car minigames; null = the game's own car (set by the page) */
+	ride: RideDraw | null = null;
 	get knivesMax() {
 		return KNIVES_MAX + (this.skills.has('knives') ? 2 : 0) + this.bonusKnives;
 	}

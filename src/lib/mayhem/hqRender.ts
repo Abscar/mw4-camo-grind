@@ -6,13 +6,15 @@
  * props, lamps and moving bits (screens, LEDs, rotors, bubbles, radar …). Everything that never moves is drawn once per
  * room into a cache canvas (`roomCache`), so a frame only blits those and draws the moving parts, the player and the light.
  */
-import { BARBER_X, CEILS, FLOORS, FLOOR_W, GYM_X, HQ_W, LADDERS, LEDGES, ROOMS, ROOM_W, SECRET_LEDGE, roomW, type Hq, type Room, type RoomId } from './hq.ts';
+import { BARBER_X, CARS_X, CEILS, FLOORS, FLOOR_W, GYM_X, HQ_W, LADDERS, LEDGES, ROOMS, ROOM_W, SECRET_LEDGE, roomW, type Hq, type Room, type RoomId } from './hq.ts';
 import type { GunKind } from './guns.ts';
 import { CLIMB_REACH, paintFigure, LOOKS, type GunPic, type Look } from './painter.ts';
 import { decoKey, type WsDeco } from './workshop.ts';
 import { drawPlate, liftPose, liveGym, paintBuilt, stillGym, type GymDraw } from './gymArt.ts';
 import { growSize, growWide } from './gym.ts';
 import { liveBarber, stillBarber } from './barberArt.ts';
+import { liveCarHall, stillCarHall } from './carHallArt.ts';
+import type { RideDraw } from './garage.ts';
 import { drawMates, drawPet, goldLookOf, heliPaint, lightMode, liveRoomExtras, liveWorkshop, stillFloor, stillPaint, stillRoomExtras, stillWorkshopProps, stillWorkshopWall, type HqMate } from './hqWorkshopArt.ts';
 
 type Ctx = CanvasRenderingContext2D;
@@ -43,6 +45,9 @@ export interface HqDrawOpts {
 	/** extra drawing in world units (Operation Holk, holkQuestArt.ts): under = before the squad, over = after you */
 	under?: (c: Ctx, t: number, hq: Hq) => void;
 	over?: (c: Ctx, t: number, hq: Hq) => void;
+	/** the car hall (garage.ts): your active car on the lift, the cars you own (SOLD on the podium) */
+	ride?: RideDraw | null;
+	carsOwned?: string[];
 }
 
 /** the deco the cached room pictures are drawn with (set before they are drawn) */
@@ -60,7 +65,9 @@ const TONE: Record<RoomId, [string, string, string]> = {
 	sim: ['#06101c', '#03070e', '#3cdcff'],
 	workshop: ['#2a2622', '#16130f', '#ffc46a'],
 	gym: ['#2b2224', '#151012', '#ff6a5a'],
-	barber: ['#14302e', '#0b1a19', '#ffd890']
+	barber: ['#14302e', '#0b1a19', '#ffd890'],
+	dealer: ['#121826', '#070910', '#9fd8ff'],
+	garage: ['#3a2a24', '#1a1210', '#ffb347']
 };
 
 /** ceiling lamps: x, which floor, colour, cone half-width at the floor */
@@ -84,11 +91,15 @@ const LAMPS: { x: number; f: 0 | 1; col: string; w: number; room: RoomId }[] = [
 	{ x: 2520, f: 1, col: '#ffd8c8', w: 110, room: 'gym' },
 	{ x: 2700, f: 1, col: '#ff9a8a', w: 130, room: 'gym' },
 	{ x: 3010, f: 1, col: '#ffe0b0', w: 110, room: 'barber' },
-	{ x: 3150, f: 1, col: '#ffd890', w: 120, room: 'barber' }
+	{ x: 3150, f: 1, col: '#ffd890', w: 120, room: 'barber' },
+	{ x: 3500, f: 1, col: '#dfefff', w: 110, room: 'dealer' },
+	{ x: 3760, f: 1, col: '#dfefff', w: 110, room: 'dealer' },
+	{ x: 3990, f: 1, col: '#ffd8a0', w: 110, room: 'garage' },
+	{ x: 4180, f: 1, col: '#ffd8a0', w: 130, room: 'garage' }
 ];
 
 /** the walls with a door between rooms, per floor (the basement goes on into the simulation room) */
-const WALLS_AT: Record<0 | 1, number[]> = { 0: [ROOM_W, ROOM_W * 2, HQ_W], 1: [ROOM_W, ROOM_W * 2, HQ_W, GYM_X, BARBER_X] };
+const WALLS_AT: Record<0 | 1, number[]> = { 0: [ROOM_W, ROOM_W * 2, HQ_W], 1: [ROOM_W, ROOM_W * 2, HQ_W, GYM_X, BARBER_X, CARS_X] };
 
 const rnd = (i: number) => {
 	const r = Math.sin(i * 12.9898 + 78.233) * 43758.5453;
@@ -384,6 +395,10 @@ function wallBase(c: Ctx, r: Room) {
 	}
 	if (r.id === 'barber') {
 		stillBarber(c);
+		return;
+	}
+	if (r.id === 'dealer' || r.id === 'garage') {
+		stillCarHall(c, r.id);
 		return;
 	}
 	const [a, b] = TONE[r.id];
@@ -1895,7 +1910,9 @@ function floorTop(c: Ctx, r: Room) {
 		sim: ['#0c2a3a', '#061420'],
 		workshop: ['#4a4038', '#2a241e'],
 		gym: ['#2a2a2e', '#18181b'],
-		barber: ['#3a3634', '#1c1a19']
+		barber: ['#3a3634', '#1c1a19'],
+		dealer: ['#4a5262', '#1a1d24'],
+		garage: ['#4a4844', '#1e1c1a']
 	};
 	const [a, b] = col[r.id];
 	c.fillStyle = grad(c, y, y + 8, [
@@ -2255,6 +2272,7 @@ function live(c: Ctx, r: Room, t: number, o: HqDrawOpts) {
 	if (r.id === 'workshop') liveWorkshop(c, t, deco, o.near?.id === r.id);
 	if (r.id === 'gym') liveGym(c, t, o.gym ?? null, liftingNow);
 	if (r.id === 'barber') liveBarber(c, t);
+	if (r.id === 'dealer' || r.id === 'garage') liveCarHall(c, r.id, t, o.ride ?? null, o.carsOwned ?? []);
 	liveRoomExtras(c, r, t, deco);
 }
 function liveBase(c: Ctx, r: Room, t: number, o: HqDrawOpts) {

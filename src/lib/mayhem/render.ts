@@ -25,6 +25,7 @@ import { drawSedanSide } from './sedanArt.ts';
 import { drawMadnessCard } from './madnessCardArt.ts';
 import { drawShowdownScreen, drawShowdownWorld } from './showdownArt.ts';
 import { drawDrift } from './driftArt.ts';
+import { drawRideArriving } from './rideArt.ts';
 import { drawBag, drawHomeBack, drawHomeHud, drawHomeProps, homeBlock, homeTable } from './homeArt.ts';
 import { bodyOf, SPIN_T, BREACH_ARRIVE, PEE_T, CAR_ARRIVE, CEIL, CRUMBLE_T, CRUSHER_HEAD, FLOOR, H, PAD_W, SMOKE_ARRIVE, SPECIAL_DELAY, SPIKE_H, VH, VW, W, type Arena, type Corpse, type Fighter, type Mayhem, type Crumble, type Crusher, type Platform } from './engine.ts';
 import { gunOf, type GunKind } from './guns.ts';
@@ -1947,12 +1948,12 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	meleeKit = g.melee;
 	// a Madness special: the car run fills the screen
 	if (g.special?.run) {
-		drawCarRun(c, g.special.run, v.pw, v.ph, v.shake !== false);
+		drawCarRun(c, g.special.run, v.pw, v.ph, v.shake !== false, g.ride);
 		return;
 	}
 	// the drift run fills the screen too
 	if (g.special?.drift) {
-		drawDrift(c, g.special.drift, v.pw, v.ph, v.shake !== false);
+		drawDrift(c, g.special.drift, v.pw, v.ph, v.shake !== false, g.ride);
 		return;
 	}
 	if (g.special?.room) {
@@ -2178,9 +2179,13 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 			}
 			c.stroke();
 		}
-	// the car run picks you up in the boxy sedan, drawn to your size (gym + Munchies); the drift run in the coupé
-	if (g.special?.kind === 'car' && g.special.phase === 'arrive') drawSedanSide(c, g.special.carX, g.player.y, g.special.t, g.special.t < CAR_ARRIVE, g.carSize);
-	if (g.special?.kind === 'drift' && g.special.phase === 'arrive') drawArrivingCar(c, g.special.carX, g.player.y, g.special.t, g.special.t < CAR_ARRIVE);
+	// your own car from the garage first; otherwise the car run's boxy sedan (drawn to your size) / the drift run's coupé
+	if (g.ride && (g.special?.kind === 'car' || g.special?.kind === 'drift') && g.special.phase === 'arrive')
+		drawRideArriving(c, g.ride, g.special.carX, g.player.y, g.special.t, g.special.t < CAR_ARRIVE, g.special.kind === 'car' ? g.carSize : undefined);
+	else {
+		if (g.special?.kind === 'car' && g.special.phase === 'arrive') drawSedanSide(c, g.special.carX, g.player.y, g.special.t, g.special.t < CAR_ARRIVE, g.carSize);
+		if (g.special?.kind === 'drift' && g.special.phase === 'arrive') drawArrivingCar(c, g.special.carX, g.player.y, g.special.t, g.special.t < CAR_ARRIVE);
+	}
 	if (g.special?.kind === 'breach' && g.special.phase === 'arrive') drawBreachDoor(c, g.special.carX, g.player.y, g.special.t, BREACH_ARRIVE);
 	for (const m of g.mates) drawMate(c, m, v.op, g.t, g.chutes.has(m.uid));
 	// the Showdown is seen in first person (2026-11-29, the user): no figure of you, a gun at the bottom of the screen instead

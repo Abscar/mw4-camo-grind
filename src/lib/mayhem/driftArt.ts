@@ -12,6 +12,8 @@
  * asphalt, and the HUD in pills like the other specials.
  */
 import { DRIFT_T, GOAL, HALF, TRACK, WALL, type Drift } from './drift.ts';
+import type { RideDraw } from './garage.ts';
+import { drawRideTop } from './rideArt.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -334,7 +336,7 @@ function tyreMarks(c: Ctx, d: Drift) {
 	}
 }
 
-export function drawDrift(c: Ctx, d: Drift, pw: number, ph: number, shake = true) {
+export function drawDrift(c: Ctx, d: Drift, pw: number, ph: number, shake = true, ride: RideDraw | null = null) {
 	const u = ph / 270;
 	// at least 560 × 315 world units in view, pulled back as it speeds up
 	const z = Math.min(pw / 560, ph / 315) * d.zoom;
@@ -398,7 +400,8 @@ export function drawDrift(c: Ctx, d: Drift, pw: number, ph: number, shake = true
 	c.restore();
 	decor(c);
 	tyreMarks(c, d);
-	car(c, d);
+	if (ride) drawRideTop(c, ride, d);
+	else car(c, d);
 	// smoke rolling off the back wheels, over the car
 	for (const p of d.puffs) {
 		const k = p.life / p.max;
