@@ -9,8 +9,9 @@
  */
 import { SHOWDOWN, type Mayhem } from './engine.ts';
 import { drawSprite } from './sprites.ts';
-import { sideGrad, WF } from './warfilm.ts';
+import { memoGrad, sideGrad, WF } from './warfilm.ts';
 import { slantBar, wfText } from './specialFilm.ts';
+import { hudPlate } from './roomFx.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -147,14 +148,19 @@ export function drawShowdownScreen(c: Ctx, g: Mayhem, vw: number, vh: number) {
 	sun.addColorStop(1, 'rgba(255,150,70,0)');
 	c.fillStyle = sun;
 	c.fillRect(0, 0, vw, vh);
-	// bars with the thin warm line
+	// No film bars of our own (QA 2026-11-30: they stacked under the page's letterbox HUD, which stays on in the
+	// Showdown, and hid the fuse). Only a soft dusk shade at the top and bottom edges, so the frame closes in whether
+	// the page's bars are there or not; everything we draw keeps clear of the outer 10 % (`bar`).
 	const bar = vh * 0.1;
-	c.fillStyle = WF.bar;
-	c.fillRect(0, 0, vw, bar);
-	c.fillRect(0, vh - bar, vw, bar);
-	c.fillStyle = 'rgba(255,170,60,0.35)';
-	c.fillRect(0, bar, vw, 0.5);
-	c.fillRect(0, vh - bar - 0.5, vw, 0.5);
+	c.fillStyle = memoGrad(c, `sd-edge-${vh}`, () => {
+		const e = c.createLinearGradient(0, 0, 0, vh);
+		e.addColorStop(0, 'rgba(8,7,5,0.5)');
+		e.addColorStop(0.16, 'rgba(8,7,5,0)');
+		e.addColorStop(0.84, 'rgba(8,7,5,0)');
+		e.addColorStop(1, 'rgba(8,7,5,0.5)');
+		return e;
+	});
+	c.fillRect(0, 0, vw, vh);
 	drawFpGun(c, g, s, vw, vh);
 	if (aim) {
 		// the opening line (2026-11-29, the user: "skriv I'm high.... noon..?"), then DRAW!
@@ -175,21 +181,26 @@ export function drawShowdownScreen(c: Ctx, g: Mayhem, vw: number, vh: number) {
 		} else word('DRAW!', vw / 2, bar + 26, 30, 'fire', 1 + Math.sin(s.t * 10) * 0.05);
 		const n = s.targets?.length ?? 0;
 		wfText(c, n ? `${n} IN YOUR SIGHTS · CLICK TO FIRE` : 'NOBODY IN SIGHT…', vw / 2, bar + 50, 9, WF.hudText, { weight: 600, spacing: 0.6 });
-		// the fuse: when it burns out you fire anyway (a slanted meter in the bottom bar, embers at the burning end)
+		// the fuse: when it burns out you fire anyway. A slanted meter on its own gunmetal plate right under the call-out
+		// (well inside the picture: clear of the page's HUD bars and of the gun coming up at the bottom right), the
+		// seconds left in the fire colours, embers at the burning end.
 		const left = Math.max(0, 1 - s.t / SHOWDOWN.aim);
-		const fy = vh - bar / 2 - 3;
-		wfText(c, 'FUSE', vw / 2 - 88, fy + 3, 7, WF.hudText, { align: 'right', weight: 600, shadow: false, spacing: 0.8 });
-		slantBar(c, vw / 2 - 80, fy, 160, 6, left, WF.red, left < 0.3 ? WF.red : WF.redHot);
-		const ex = vw / 2 - 80 + 160 * left + 2;
+		const py = bar + 59, ph = 15, pw = 214, px = vw / 2 - pw / 2;
+		hudPlate(c, px, py, pw, ph, 5, 0.6);
+		const mx = px + 40, mw = 134, my = py + 4.5;
+		wfText(c, 'FUSE', mx - 6, py + ph / 2 + 0.3, 7.5, WF.hudText, { align: 'right', weight: 700, shadow: false, spacing: 0.9 });
+		slantBar(c, mx, my, mw, 6, left, WF.red, left < 0.3 ? WF.red : WF.redHot);
+		wfText(c, `${(left * SHOWDOWN.aim).toFixed(1)}s`, px + pw - 9, py + ph / 2 + 0.3, 8, 'fire', { align: 'right', weight: 800, shadow: false });
+		const ex = mx + mw * left + 2;
 		c.fillStyle = WF.sparkNew;
-		c.fillRect(ex - 1.2, fy + 1.8, 2.4, 2.4);
+		c.fillRect(ex - 1.2, my + 1.8, 2.4, 2.4);
 		for (let i = 0; i < 4; i++) {
 			const k = (s.t * 3 + i / 4) % 1;
-			c.globalAlpha = (1 - k) * 0.8;
+			c.globalAlpha = fade * (1 - k) * 0.8;
 			c.fillStyle = k < 0.45 ? WF.sparkNew : WF.sparkOld;
-			c.fillRect(ex + Math.sin(i * 7 + s.t * 5) * 5 * k, fy + 2 - k * 9, 1, 1);
+			c.fillRect(ex + Math.sin(i * 7 + s.t * 5) * 5 * k, my + 2 - k * 9, 1, 1);
 		}
-		c.globalAlpha = 1;
+		c.globalAlpha = fade;
 	}
 	c.restore();
 }

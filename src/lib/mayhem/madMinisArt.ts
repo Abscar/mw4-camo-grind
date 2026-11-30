@@ -12,7 +12,7 @@ import { BH, BW } from './breach.ts';
 import { LEAF_PATHS } from '../leaf.ts';
 import { BUDDY_LOOK, buddyHead, type BuddyId } from './buddyArt.ts';
 import { ROLL_KEYS, SEAL_HALF, SEAL_MID, SPOTS, SYMBOLS, type AnyMini, type Arrow, type RollRace, type SlotSpin, type Sym } from './madMinis.ts';
-import { CHROME_EDGE, WF, WF_FONT, chromeGrad, lightGrad, memoGrad } from './warfilm.ts';
+import { CHROME_EDGE, WF, WF_FONT, chromeGrad, lightGrad, litCol, memoGrad, shadeCol } from './warfilm.ts';
 import { fireText, hintPlate, hudPlate, hudText, motionOK, roomGrade, roomGrain, wfBanner } from './roomFx.ts';
 
 type Ctx = CanvasRenderingContext2D;
@@ -49,12 +49,21 @@ function rg(c: Ctx, x: number, y: number, r: number, stops: [number, string][]) 
 	for (const [o, col] of stops) g.addColorStop(o, col);
 	return g;
 }
+/**
+ * big painted words the war-film way (fix 2026-11-30: these had thick black cartoon outlines): a soft dark drop
+ * down and right, a thin soft edge, then the fill. `stroke` tints the drop (the old outline colour, kept dark).
+ */
 function outlined(c: Ctx, s: string, x: number, y: number, size: number, fill: string | CanvasGradient, stroke = '#1a0508', lw = 3) {
-	c.font = `900 ${size}px ${FONT}`;
+	c.font = `800 ${size}px ${FONT}`;
 	c.textAlign = 'center';
 	c.lineJoin = 'round';
-	c.lineWidth = lw;
-	c.strokeStyle = stroke;
+	c.save();
+	c.globalAlpha *= 0.6;
+	c.fillStyle = stroke;
+	c.fillText(s, x + size * 0.04, y + size * 0.07);
+	c.restore();
+	c.lineWidth = Math.min(lw * 0.3, Math.max(0.5, size * 0.06));
+	c.strokeStyle = 'rgba(10,8,6,0.55)';
 	c.strokeText(s, x, y);
 	c.fillStyle = fill;
 	c.fillText(s, x, y);
@@ -66,7 +75,22 @@ const CHROME: [number, string][] = [
 	[1, '#2e3038']
 ];
 
-/** a reel symbol, about 24 × 24 around (0, 0) */
+/**
+ * a reel symbol, about 24 × 24 around (0, 0). War-film look (fix 2026-11-30, QA: the old ones had black cartoon
+ * outlines and candy-green cash): every part shaded from the upper LEFT (warm lit side → base → teal shadow), only the
+ * soft dark edge, muted base colours; strong colour only on the gold, the skull's red eyes and the fuse spark. The
+ * gradients are in the symbol's own units, so one memoized gradient serves every copy on every reel.
+ */
+const SYM_EDGE = 'rgba(10,14,14,0.5)';
+/** a diagonal light-from-the-upper-left gradient over the box (x, y, w, h), memoized under `key` */
+function symGrad(c: Ctx, key: string, x: number, y: number, w: number, h: number, col: string) {
+	return memoGrad(c, 'sym-' + key, () => lightGrad(c, x, y, w, h, col));
+}
+function edge(c: Ctx, lw = 0.5) {
+	c.strokeStyle = SYM_EDGE;
+	c.lineWidth = lw;
+	c.stroke();
+}
 function symbol(c: Ctx, s: Sym, x: number, y: number, k: number, t: number) {
 	c.save();
 	c.translate(x, y);
@@ -74,19 +98,18 @@ function symbol(c: Ctx, s: Sym, x: number, y: number, k: number, t: number) {
 	c.lineJoin = 'round';
 	c.lineCap = 'round';
 	if (s === 'burger') {
-		c.strokeStyle = '#3a1a08';
-		c.lineWidth = 1;
-		c.fillStyle = lg(c, 0, 4, 0, 10, [[0, '#e09a40'], [1, '#a8641c']]);
+		// bottom bun, patty, cheese, lettuce, the top bun with seeds: muted, lit from the upper left
+		c.fillStyle = symGrad(c, 'bun-lo', -11, 4, 22, 6, '#a8743e');
 		c.beginPath();
 		c.roundRect(-11, 4, 22, 6, [1, 1, 4, 4]);
 		c.fill();
-		c.stroke();
-		c.fillStyle = lg(c, 0, 0, 0, 5, [[0, '#7a3e1c'], [1, '#3e1a08']]);
+		edge(c);
+		c.fillStyle = symGrad(c, 'patty', -12, 0, 24, 5, '#4e3020');
 		c.beginPath();
 		c.roundRect(-12, 0, 24, 5, 2.5);
 		c.fill();
-		c.stroke();
-		c.fillStyle = '#ffc928';
+		edge(c);
+		c.fillStyle = symGrad(c, 'cheese', -11, -1, 22, 5, '#d0a04a');
 		c.beginPath();
 		c.moveTo(-11, -0.5);
 		c.lineTo(11, -0.5);
@@ -100,8 +123,7 @@ function symbol(c: Ctx, s: Sym, x: number, y: number, k: number, t: number) {
 		c.lineTo(-10, 1.5);
 		c.closePath();
 		c.fill();
-		c.stroke();
-		c.fillStyle = '#5cc23a';
+		c.fillStyle = symGrad(c, 'lettuce', -12, -3, 24, 3, '#6e7e3a');
 		c.beginPath();
 		c.moveTo(-12, -2.5);
 		c.lineTo(12, -2.5);
@@ -109,25 +131,23 @@ function symbol(c: Ctx, s: Sym, x: number, y: number, k: number, t: number) {
 		for (let i = 7; i >= 0; i--) c.arc(-10.5 + i * 3, -1, 1.5, 0, Math.PI, false);
 		c.closePath();
 		c.fill();
-		c.stroke();
-		c.fillStyle = lg(c, 0, -12, 0, -2, [[0, '#ffcf7a'], [0.5, '#e8a040'], [1, '#b8701e']]);
+		c.fillStyle = symGrad(c, 'bun-hi', -12, -12, 24, 10, '#b88044');
 		c.beginPath();
 		c.moveTo(-12, -2.5);
 		c.bezierCurveTo(-12, -13, 12, -13, 12, -2.5);
 		c.closePath();
 		c.fill();
-		c.stroke();
-		c.fillStyle = 'rgba(255,255,255,0.4)';
+		edge(c);
+		c.fillStyle = 'rgba(255,215,160,0.3)';
 		c.beginPath();
-		c.ellipse(-4, -8, 4, 1.5, -0.3, 0, Math.PI * 2);
+		c.ellipse(-5, -8, 3.6, 1.3, -0.35, 0, Math.PI * 2);
 		c.fill();
-		c.fillStyle = '#fff4d6';
+		c.fillStyle = '#e6d8b8';
 		for (const [sx, sy, r] of [[-6, -5.5, 0.4], [-1, -9, -0.2], [4, -7, 0.5], [7, -4.5, 0.2], [1, -5, -0.4]])
 			(c.beginPath(), c.ellipse(sx, sy, 1.1, 0.6, r, 0, Math.PI * 2), c.fill());
 	} else if (s === 'skull') {
-		c.fillStyle = lg(c, 0, -12, 0, 12, [[0, '#ffffff'], [1, '#aeb0bc']]);
-		c.strokeStyle = '#24242c';
-		c.lineWidth = 1.2;
+		// old bone, warm on the left, teal in the shade; the red eyes are the one hot spot
+		c.fillStyle = symGrad(c, 'bone', -12, -12, 24, 23, '#cbc2aa');
 		c.beginPath();
 		c.moveTo(-10, 2);
 		c.bezierCurveTo(-13, -15, 13, -15, 10, 2);
@@ -137,25 +157,39 @@ function symbol(c: Ctx, s: Sym, x: number, y: number, k: number, t: number) {
 		c.lineTo(-7, 5);
 		c.closePath();
 		c.fill();
-		c.stroke();
-		c.fillStyle = '#1a0a0a';
+		edge(c, 0.6);
+		c.fillStyle = 'rgba(255,225,180,0.28)';
+		c.beginPath();
+		c.ellipse(-4.5, -8.5, 4, 2, -0.4, 0, Math.PI * 2);
+		c.fill();
+		c.fillStyle = WF.dark;
 		c.beginPath();
 		c.ellipse(-4.5, -2, 3.6, 4, 0.15, 0, Math.PI * 2);
 		c.ellipse(4.5, -2, 3.6, 4, -0.15, 0, Math.PI * 2);
 		c.fill();
-		c.fillStyle = `rgba(255,${40 + Math.round(30 * Math.sin(t * 6))},40,1)`;
+		const glow = 0.75 + 0.25 * Math.sin(t * 6);
+		c.fillStyle = `rgba(255,42,20,${glow * 0.35})`;
 		c.beginPath();
-		c.arc(-4.5, -1.5, 1.5, 0, Math.PI * 2);
-		c.arc(4.5, -1.5, 1.5, 0, Math.PI * 2);
+		c.arc(-4.5, -1.5, 2.8, 0, Math.PI * 2);
+		c.arc(4.5, -1.5, 2.8, 0, Math.PI * 2);
 		c.fill();
-		c.fillStyle = '#1a0a0a';
+		c.fillStyle = WF.red;
+		c.beginPath();
+		c.arc(-4.5, -1.5, 1.3, 0, Math.PI * 2);
+		c.arc(4.5, -1.5, 1.3, 0, Math.PI * 2);
+		c.fill();
+		c.fillStyle = '#ffe2d6';
+		c.fillRect(-4.9, -1.9, 0.8, 0.8);
+		c.fillRect(4.1, -1.9, 0.8, 0.8);
+		c.fillStyle = WF.dark;
 		c.beginPath();
 		c.moveTo(0, 2.2);
 		c.lineTo(-1.7, 5);
 		c.lineTo(1.7, 5);
 		c.closePath();
 		c.fill();
-		c.lineWidth = 0.8;
+		c.strokeStyle = 'rgba(21,26,27,0.75)';
+		c.lineWidth = 0.7;
 		c.beginPath();
 		for (const tx of [-3.5, 0, 3.5]) (c.moveTo(tx, 6.5), c.lineTo(tx, 11));
 		c.moveTo(-7, 8.5);
@@ -165,41 +199,42 @@ function symbol(c: Ctx, s: Sym, x: number, y: number, k: number, t: number) {
 		c.lineTo(4, -5);
 		c.stroke();
 	} else if (s === 'cash') {
+		// two worn sage-grey notes (not candy green), the gold band round the top one
 		for (const [r, dx, dy, band] of [[-0.2, -1.5, 2.5, false], [0.1, 1, -1.5, true]] as const) {
 			c.save();
 			c.translate(dx, dy);
 			c.rotate(r);
-			c.fillStyle = lg(c, 0, -8, 0, 8, [[0, '#6fd47a'], [1, '#2a7a34']]);
-			c.strokeStyle = '#103a16';
-			c.lineWidth = 1;
+			c.fillStyle = symGrad(c, band ? 'note-a' : 'note-b', -14, -8, 28, 16, band ? '#7f8a62' : '#6c7656');
 			c.beginPath();
 			c.roundRect(-14, -8, 28, 16, 2);
 			c.fill();
-			c.stroke();
-			c.strokeStyle = 'rgba(255,255,255,0.4)';
+			edge(c);
+			c.strokeStyle = 'rgba(232,226,196,0.3)';
+			c.lineWidth = 0.6;
 			c.beginPath();
 			c.roundRect(-12, -6, 24, 12, 1.5);
 			c.stroke();
-			c.fillStyle = '#dcf7cc';
+			c.fillStyle = 'rgba(214,210,178,0.75)';
 			c.beginPath();
 			c.ellipse(1.5, 0, 5.5, 5, 0, 0, Math.PI * 2);
 			c.fill();
-			c.fillStyle = '#1a5a22';
-			c.font = `900 9px ${FONT}`;
+			c.fillStyle = '#3c4630';
+			c.font = `800 9px ${FONT}`;
 			c.textAlign = 'center';
 			c.fillText('$', 1.5, 3.3);
 			if (band) {
-				c.fillStyle = lg(c, -10, 0, -6, 0, [[0, '#ffe27a'], [1, '#c48a10']]);
+				c.fillStyle = symGrad(c, 'band', -10, -8, 4, 16, WF.gold);
 				c.fillRect(-10, -8, 4, 16);
-				c.strokeStyle = '#6a4a08';
+				c.strokeStyle = 'rgba(60,36,8,0.5)';
+				c.lineWidth = 0.5;
 				c.strokeRect(-10, -8, 4, 16);
 			}
 			c.restore();
 		}
 	} else if (s === 'gun') {
-		c.strokeStyle = '#08080a';
-		c.lineWidth = 1;
-		c.fillStyle = lg(c, 0, -7, 0, 4, [[0, '#6a6e78'], [1, '#22242a']]);
+		// gunmetal lit from the upper left, the gold grip of the secret gun
+		const steel = symGrad(c, 'gun', -16, -8, 34, 12, '#4a4f53');
+		c.fillStyle = steel;
 		c.beginPath();
 		c.moveTo(-9, -5);
 		c.lineTo(-16, -4);
@@ -208,16 +243,18 @@ function symbol(c: Ctx, s: Sym, x: number, y: number, k: number, t: number) {
 		c.lineTo(-9, 0);
 		c.closePath();
 		c.fill();
-		c.stroke();
+		edge(c);
 		c.beginPath();
 		c.roundRect(-9, -6, 19, 8, 1.5);
 		c.fill();
-		c.stroke();
-		c.fillRect(10, -4.5, 6, 3);
-		c.strokeRect(10, -4.5, 6, 3);
-		c.fillStyle = '#16161a';
+		edge(c);
+		c.beginPath();
+		c.rect(10, -4.5, 6, 3);
+		c.fill();
+		edge(c);
+		c.fillStyle = WF.gunDark;
 		c.fillRect(15.5, -5.2, 2, 4.4);
-		c.fillStyle = lg(c, 0, -7, 0, 4, [[0, '#6a6e78'], [1, '#22242a']]);
+		c.fillStyle = steel;
 		c.beginPath();
 		c.moveTo(-4, 2);
 		c.lineTo(0, 2);
@@ -225,8 +262,8 @@ function symbol(c: Ctx, s: Sym, x: number, y: number, k: number, t: number) {
 		c.lineTo(-5.5, 10);
 		c.closePath();
 		c.fill();
-		c.stroke();
-		c.fillStyle = lg(c, 3, 2, 8, 12, [[0, '#ffe27a'], [1, '#c48a10']]);
+		edge(c);
+		c.fillStyle = symGrad(c, 'grip', 3, 2, 6, 10, WF.gold);
 		c.beginPath();
 		c.moveTo(3, 2);
 		c.lineTo(7.5, 2);
@@ -234,65 +271,73 @@ function symbol(c: Ctx, s: Sym, x: number, y: number, k: number, t: number) {
 		c.lineTo(4, 12);
 		c.closePath();
 		c.fill();
-		c.stroke();
-		c.fillStyle = '#2a2c32';
+		edge(c);
+		c.fillStyle = WF.gun;
 		c.fillRect(-4, -8.5, 5, 2.5);
-		c.fillStyle = '#ffd23a';
-		c.fillRect(-7, -3, 12, 1.2);
-		c.fillStyle = 'rgba(255,255,255,0.3)';
-		c.fillRect(-8, -5, 17, 1);
+		c.fillStyle = 'rgba(232,184,74,0.8)';
+		c.fillRect(-7, -3, 12, 1);
+		c.fillStyle = 'rgba(255,215,160,0.3)';
+		c.fillRect(-8, -5.2, 17, 0.9);
 	} else if (s === 'leaf') {
+		// a dusty olive leaf, lit from the upper left
 		leafPaths ??= LEAF_PATHS.map((d) => new Path2D(d));
 		c.scale(1.6, 1.6);
 		c.translate(-12, -16);
-		c.fillStyle = lg(c, 12, 0, 12, 22, [[0, '#9dff8a'], [1, '#1f9a3a']]);
+		c.fillStyle = symGrad(c, 'leaf', 0, 0, 24, 22, '#6a8040');
 		for (const p of leafPaths) c.fill(p);
-		c.strokeStyle = '#0c4a1a';
-		c.lineWidth = 0.7;
+		c.strokeStyle = SYM_EDGE;
+		c.lineWidth = 0.35;
 		for (const p of leafPaths) c.stroke(p);
-		c.strokeStyle = '#6a4a1a';
-		c.lineWidth = 1.2;
+		c.strokeStyle = '#6a5034';
+		c.lineWidth = 1;
 		c.beginPath();
 		c.moveTo(12, 19);
 		c.lineTo(12, 25);
 		c.stroke();
 	} else {
-		c.fillStyle = rg(c, -4, -1, 14, [[0, '#7a7a88'], [0.35, '#2a2a32'], [1, '#050506']]);
-		c.strokeStyle = '#000';
-		c.lineWidth = 1;
+		// an iron bomb: a warm highlight on the upper left, teal in the shade, a real little fire on the fuse
+		c.fillStyle = memoGrad(c, 'sym-bomb', () => rg(c, -4, -1, 14, [[0, '#7e7a70'], [0.4, '#3a3d3c'], [1, '#141818']]));
 		c.beginPath();
 		c.arc(0, 3, 10, 0, Math.PI * 2);
 		c.fill();
-		c.stroke();
-		c.fillStyle = 'rgba(255,255,255,0.35)';
+		edge(c, 0.6);
+		c.fillStyle = 'rgba(29,58,66,0.35)';
 		c.beginPath();
-		c.ellipse(-4, -1, 3, 1.8, -0.6, 0, Math.PI * 2);
+		c.arc(0, 3, 10, -0.6, 1.6);
+		c.arc(0, 3, 7, 1.6, -0.6, true);
+		c.closePath();
 		c.fill();
-		c.fillStyle = lg(c, 0, -9, 0, -5, [[0, '#b8bcc4'], [1, '#4a4e56']]);
+		c.fillStyle = 'rgba(255,215,160,0.4)';
+		c.beginPath();
+		c.ellipse(-4, -1, 3, 1.6, -0.6, 0, Math.PI * 2);
+		c.fill();
+		c.fillStyle = symGrad(c, 'cap', -3.5, -9.5, 7, 4.5, '#6a6e70');
 		c.beginPath();
 		c.roundRect(-3.5, -9.5, 7, 4.5, 1);
 		c.fill();
-		c.stroke();
-		c.strokeStyle = '#c9a46a';
-		c.lineWidth = 1.8;
+		edge(c);
+		c.strokeStyle = '#a08660';
+		c.lineWidth = 1.6;
 		c.beginPath();
 		c.moveTo(0, -9.5);
 		c.quadraticCurveTo(3, -15, 8, -13);
 		c.stroke();
-		const f = 2.6 + Math.sin(t * 30) * 1.2;
-		c.strokeStyle = '#ffe066';
-		c.lineWidth = 1;
+		// the burning tip: glow, a small flame, two square sparks
+		const f = 1 + Math.sin(t * 30) * 0.25;
+		c.fillStyle = memoGrad(c, 'sym-fuse', () => rg(c, 8.5, -13.5, 6, [[0, 'rgba(255,138,26,0.55)'], [1, 'rgba(255,90,20,0)']]));
+		c.fillRect(2.5, -19.5, 12, 12);
+		c.fillStyle = WF.fire2;
 		c.beginPath();
-		for (let i = 0; i < 4; i++) {
-			const a = i * (Math.PI / 4) + t * 4;
-			c.moveTo(8.5 + Math.cos(a) * f, -13.5 + Math.sin(a) * f);
-			c.lineTo(8.5 - Math.cos(a) * f, -13.5 - Math.sin(a) * f);
-		}
-		c.stroke();
-		c.fillStyle = '#fff';
-		c.beginPath();
-		c.arc(8.5, -13.5, 1.3, 0, Math.PI * 2);
+		c.ellipse(8.5, -14 - f, 1.6, 2.6 * f, 0.3, 0, Math.PI * 2);
 		c.fill();
+		c.fillStyle = WF.fire3;
+		c.beginPath();
+		c.arc(8.5, -13.5, 1.1, 0, Math.PI * 2);
+		c.fill();
+		c.fillStyle = WF.sparkNew;
+		c.fillRect(11 + Math.sin(t * 9) * 1.5, -17 - (t * 6) % 3, 0.9, 0.9);
+		c.fillStyle = WF.sparkOld;
+		c.fillRect(6 + Math.cos(t * 7) * 1.5, -18 - (t * 5) % 3, 0.8, 0.8);
 	}
 	c.restore();
 }
@@ -413,7 +458,7 @@ function slot(c: Ctx, g: SlotSpin) {
 		const by = (1 - u) ** 2 * 34 + 2 * (1 - u) * u * -8 + u * u * 34 + 5;
 		bulb(c, bx, by, 2.2, (Math.floor(t * 10) + i) % 3 === 0);
 	}
-	outlined(c, 'MADNESS', 240, 42, 21, lg(c, 0, 24, 0, 42, [[0, '#fff6c0'], [0.5, '#ffc928'], [1, '#e0700a']]), '#3a0808', 4);
+	outlined(c, 'MADNESS', 240, 42, 21, lg(c, 0, 24, 0, 42, [[0, WF.scoreTop], [0.5, WF.scoreMid], [1, WF.scoreBot]]), '#3a0808', 4);
 	outlined(c, 'S  L  O  T', 240, 56, 8, WF.hudText, '#1a0e08', 2.5);
 	symbol(c, 'skull', 174, 46, 0.5, t);
 	symbol(c, 'skull', 306, 46, 0.5, t);
@@ -465,8 +510,8 @@ function slot(c: Ctx, g: SlotSpin) {
 		// a winning symbol glows
 		if (g.phase === 'show' && g.prize?.sym && g.showing(k) === g.prize.sym) {
 			const p = 0.5 + 0.5 * Math.sin(t * 10);
-			c.fillStyle = `rgba(255,214,58,${0.1 + 0.12 * p})`;
-			c.strokeStyle = `rgba(255,214,58,${0.6 + 0.4 * p})`;
+			c.fillStyle = `rgba(255,170,60,${0.08 + 0.1 * p})`;
+			c.strokeStyle = `rgba(255,196,60,${0.6 + 0.4 * p})`;
 			c.lineWidth = 2.5;
 			c.beginPath();
 			c.roundRect(rx + 2, CY - 16, rw - 4, 32, 4);
@@ -477,7 +522,7 @@ function slot(c: Ctx, g: SlotSpin) {
 		// the reel that stops next
 		if (k === next) {
 			const p = 0.5 + 0.5 * Math.sin(t * 12);
-			c.strokeStyle = `rgba(255,214,58,${0.45 + 0.55 * p})`;
+			c.strokeStyle = `rgba(255,196,60,${0.45 + 0.55 * p})`;
 			c.lineWidth = 2;
 			c.beginPath();
 			c.roundRect(rx - 1.5, RY - 1.5, rw + 3, RH + 3, 4);
@@ -521,7 +566,8 @@ function slot(c: Ctx, g: SlotSpin) {
 	else if (g.prize) {
 		const p = g.prize;
 		msg = p.big && p.sym ? PRIZE_TEXT[p.sym][0] : p.sym ? `WIN · ${PRIZE_TEXT[p.sym][1]}` : 'NO MATCH · +$25';
-		col = p.big ? '#ffe066' : p.sym ? '#5aff7a' : '#ff8a8a';
+		// war-film LED: pale fire for the jackpot, gold for a win, a dull red for nothing (no candy green)
+		col = p.big ? WF.scoreTop : p.sym ? WF.gold : '#d8664a';
 	}
 	c.save();
 	c.globalAlpha = alpha;
@@ -563,9 +609,9 @@ function slot(c: Ctx, g: SlotSpin) {
 	c.fill();
 	if (g.phase === 'show' && g.prize?.sym)
 		for (let i = 0; i < (g.prize.big ? 9 : 4); i++) {
-			c.fillStyle = '#ffd23a';
-			c.strokeStyle = '#7a4a08';
-			c.lineWidth = 0.6;
+			c.fillStyle = memoGrad(c, 'sl-coin', () => lg(c, 200, 239, 290, 243, [[0, '#f6d888'], [0.5, WF.gold], [1, WF.goldDark]]));
+			c.strokeStyle = 'rgba(60,36,8,0.5)';
+			c.lineWidth = 0.5;
 			c.beginPath();
 			c.ellipse(204 + i * 9 + (i % 2) * 2, 241, 4, 1.6, 0, 0, Math.PI * 2);
 			c.fill();
@@ -577,15 +623,15 @@ function slot(c: Ctx, g: SlotSpin) {
 	const phi = g.lever * 2.3;
 	const ex = px + 3, ey = py - 58 * Math.cos(phi), br = 8 * (1 + 0.35 * Math.sin(phi));
 	c.fillStyle = lg(c, 340, 0, 358, 0, CHROME);
-	c.strokeStyle = '#1a1a20';
-	c.lineWidth = 1;
+	c.strokeStyle = CHROME_EDGE;
+	c.lineWidth = 0.7;
 	c.beginPath();
 	c.roundRect(339, 120, 18, 28, 5);
 	c.fill();
 	c.stroke();
 	c.lineCap = 'round';
-	c.strokeStyle = '#1a1a20';
-	c.lineWidth = 6;
+	c.strokeStyle = CHROME_EDGE;
+	c.lineWidth = 5;
 	c.beginPath();
 	c.moveTo(px, py);
 	c.lineTo(ex, ey);
@@ -594,8 +640,9 @@ function slot(c: Ctx, g: SlotSpin) {
 	c.lineWidth = 3.6;
 	c.stroke();
 	c.lineCap = 'butt';
-	c.fillStyle = rg(c, ex - br * 0.3, ey - br * 0.35, br * 1.3, [[0, '#ffd0c0'], [0.3, '#d8281a'], [1, '#3a0604']]);
-	c.strokeStyle = '#2a0004';
+	c.fillStyle = rg(c, ex - br * 0.3, ey - br * 0.35, br * 1.3, [[0, '#f2c0a8'], [0.3, '#b02a1a'], [1, '#2e0a06']]);
+	c.strokeStyle = 'rgba(10,14,14,0.5)';
+	c.lineWidth = 0.5;
 	c.beginPath();
 	c.arc(ex, ey, br, 0, Math.PI * 2);
 	c.fill();
@@ -606,8 +653,8 @@ function slot(c: Ctx, g: SlotSpin) {
 	c.fill();
 	if (g.phase === 'ready') {
 		const b = Math.sin(t * 8) * 3;
-		outlined(c, 'PULL!', 380, 72 + b, 9, '#ffd23a', '#2a0808', 2.5);
-		c.fillStyle = '#ffd23a';
+		fireText(c, 'PULL!', 380, 72 + b, 9.5, 'center', false);
+		c.fillStyle = WF.hotEdge;
 		c.beginPath();
 		c.moveTo(374, 80 + b);
 		c.lineTo(386, 80 + b);
@@ -629,7 +676,7 @@ function slot(c: Ctx, g: SlotSpin) {
 		c.save();
 		c.translate(240, CY);
 		c.rotate(t * 0.8);
-		c.fillStyle = 'rgba(255,214,58,0.16)';
+		c.fillStyle = 'rgba(255,160,60,0.12)';
 		for (let i = 0; i < 12; i++) {
 			c.rotate(Math.PI / 6);
 			c.beginPath();
@@ -643,15 +690,15 @@ function slot(c: Ctx, g: SlotSpin) {
 		c.save();
 		c.translate(240, CY);
 		c.scale(k, k);
-		outlined(c, PRIZE_TEXT[g.prize.sym][0], 0, 8, 22, lg(c, 0, -10, 0, 8, [[0, '#fff6c0'], [0.5, '#ffc928'], [1, '#e0700a']]), '#2a0404', 5);
+		outlined(c, PRIZE_TEXT[g.prize.sym][0], 0, 8, 22, lg(c, 0, -10, 0, 8, [[0, WF.scoreTop], [0.5, WF.scoreMid], [1, WF.scoreBot]]), '#2a0404', 5);
 		c.restore();
 		for (let i = 0; i < 28; i++) {
 			const x = 130 + hash(i) * 220;
 			const y = -10 + ((g.hold * 170 + hash(i + 9) * 280) % 290);
 			const w = 4.5 * Math.abs(Math.cos(g.hold * 9 + i)) + 0.6;
-			c.fillStyle = lg(c, x - w, 0, x + w, 0, [[0, '#c48a10'], [0.5, '#fff0a0'], [1, '#c48a10']]);
-			c.strokeStyle = '#7a4a08';
-			c.lineWidth = 0.6;
+			c.fillStyle = lg(c, x - w, 0, x + w, 0, [[0, '#f6d888'], [0.45, WF.gold], [1, WF.goldDark]]);
+			c.strokeStyle = 'rgba(60,36,8,0.5)';
+			c.lineWidth = 0.5;
 			c.beginPath();
 			c.ellipse(x, y, w, 4.5, 0, 0, Math.PI * 2);
 			c.fill();
@@ -673,37 +720,59 @@ const STAGE_LABEL = ['GRIND', 'FILL', 'ROLL', 'SEAL'];
 const rollMem = new WeakMap<RollRace, { spots: number[]; t: number; flecks: { x: number; y: number; vy: number; c: string }[] }>();
 
 function keycap(c: Ctx, x: number, y: number, s: number, glyph: string, state: 'idle' | 'next' | 'done' | 'wrong', t: number) {
-	const FACE: Record<typeof state, [string, string, string]> = {
-		idle: ['#5a584e', '#36352e', '#1c1c18'],
-		next: ['#fff0a0', '#f0b020', '#8a5a08'],
-		done: ['#a8e0a0', '#4e9a4a', '#1e4a1e'],
-		wrong: ['#ff9a9a', '#d42020', '#6a0808']
+	// War-film keys (fix 2026-11-30, QA: they were lemon yellow on a black plate): the style guide's button colours.
+	// Idle = war grey, next = the amber alt button with the thin yellow glow edge, done = olive, wrong = brick red.
+	// Lit from the upper left (warm), teal on the right; a soft drop shadow instead of the black backing.
+	const FACE: Record<typeof state, [string, string]> = {
+		idle: ['#57564a', '#33332b'],
+		next: [WF.btnAltTop, WF.btnAltBot],
+		done: ['#6e7a4c', '#3c4628'],
+		wrong: ['#b04a34', '#6a2214']
 	};
-	const [a, b, side] = FACE[state];
+	const [a, b] = FACE[state];
+	const side = shadeCol(b);
 	const press = state === 'done' ? 1.5 : 0;
+	const x0 = x - s / 2, y0 = y - s / 2;
 	if (state === 'next') {
-		c.fillStyle = rg(c, x, y, s * 1.2, [[0, `rgba(255,214,58,${0.35 + 0.2 * Math.sin(t * 10)})`], [1, 'rgba(255,214,58,0)']]);
-		c.fillRect(x - s * 1.2, y - s * 1.2, s * 2.4, s * 2.4);
+		c.fillStyle = rg(c, x, y, s * 1.15, [[0, `rgba(255,150,40,${0.26 + 0.14 * Math.sin(t * 10)})`], [1, 'rgba(255,120,24,0)']]);
+		c.fillRect(x - s * 1.15, y - s * 1.15, s * 2.3, s * 2.3);
 	}
-	c.fillStyle = '#0a080c';
+	// soft contact shadow, down and right (away from the light)
+	c.fillStyle = 'rgba(8,6,4,0.32)';
 	c.beginPath();
-	c.roundRect(x - s / 2 - 1.5, y - s / 2 - 1, s + 3, s + 4.5, 5);
+	c.roundRect(x0 + 1.5, y0 + 3, s + 1.5, s + 1.5, 5);
 	c.fill();
+	c.fillStyle = 'rgba(8,6,4,0.3)';
+	c.beginPath();
+	c.roundRect(x0 + 0.5, y0 + 2.2, s, s, 4.5);
+	c.fill();
+	// the key's side (its depth), then the face
 	c.fillStyle = side;
 	c.beginPath();
-	c.roundRect(x - s / 2, y - s / 2 + 2, s, s, 4);
+	c.roundRect(x0, y0 + 2, s, s, 4);
 	c.fill();
-	c.fillStyle = lg(c, 0, y - s / 2, 0, y + s / 2, [[0, a], [1, b]]);
+	c.fillStyle = lg(c, x0, y0, x0 + s * 0.6, y0 + s, [[0, litCol(a)], [0.45, a], [1, b]]);
 	c.beginPath();
-	c.roundRect(x - s / 2, y - s / 2 + press, s, s - 3, 4);
+	c.roundRect(x0, y0 + press, s, s - 3, 4);
 	c.fill();
-	c.fillStyle = 'rgba(255,255,255,0.25)';
+	c.fillStyle = memoGrad(c, `kc-side-${x0}-${s}`, () => lg(c, x0, 0, x0 + s, 0, [[0, 'rgba(255,207,150,0.1)'], [0.5, 'rgba(255,207,150,0)'], [1, 'rgba(29,58,66,0.28)']]));
+	c.fill();
+	c.strokeStyle = state === 'next' ? 'rgba(255,196,60,0.85)' : 'rgba(10,14,14,0.5)';
+	c.lineWidth = state === 'next' ? 0.8 : 0.5;
+	c.stroke();
+	// the light inner lip along the top
+	c.fillStyle = 'rgba(255,225,180,0.2)';
 	c.beginPath();
-	c.roundRect(x - s / 2 + 2.5, y - s / 2 + press + 2, s - 5, (s - 3) * 0.35, 3);
+	c.roundRect(x0 + 2.5, y0 + press + 1.2, s - 5, 1.4, 0.7);
 	c.fill();
-	c.fillStyle = state === 'idle' ? WF.hudText : '#1a0e04';
-	c.font = `900 ${Math.round(s * 0.5)}px ${FONT}`;
+	const ink = state === 'idle' ? WF.hudText : state === 'next' ? '#2a1606' : '#f0e6cc';
+	c.font = `800 ${Math.round(s * 0.5)}px ${FONT}`;
 	c.textAlign = 'center';
+	if (state !== 'next') {
+		c.fillStyle = 'rgba(8,6,4,0.45)';
+		c.fillText(state === 'done' ? '✓' : glyph, x + 0.5, y + s * 0.16 + press + 0.8);
+	}
+	c.fillStyle = ink;
 	c.fillText(state === 'done' ? '✓' : glyph, x, y + s * 0.16 + press);
 }
 
@@ -861,7 +930,7 @@ function rollTray(c: Ctx) {
 
 function herbFleck(c: Ctx, x: number, y: number, i: number) {
 	const h = hash(i);
-	c.fillStyle = h < 0.45 ? '#5aa83a' : h < 0.8 ? '#3e7e26' : h < 0.93 ? '#8acc5a' : '#d0802a';
+	c.fillStyle = h < 0.45 ? '#6a8040' : h < 0.8 ? '#4a5e2c' : h < 0.93 ? '#8a9a5a' : '#a8743a';
 	c.beginPath();
 	c.ellipse(x, y, 1.3 + hash(i + 1) * 1.2, 0.9 + hash(i + 2) * 0.8, hash(i + 3) * 3, 0, Math.PI * 2);
 	c.fill();
@@ -901,10 +970,10 @@ function grinder(c: Ctx, x: number, y: number, R: number, turn: number) {
 	c.save();
 	c.scale(R / 22, R / 22);
 	c.translate(-12, -15);
-	c.fillStyle = lg(c, 12, 2, 12, 22, [[0, '#fff0a0'], [1, '#c48a10']]);
+	c.fillStyle = lg(c, 2, 2, 22, 20, [[0, '#f6d888'], [0.5, WF.gold], [1, WF.goldDark]]);
 	for (const p of leafPaths) c.fill(p);
-	c.strokeStyle = '#6a4a08';
-	c.lineWidth = 0.6;
+	c.strokeStyle = 'rgba(60,36,8,0.5)';
+	c.lineWidth = 0.4;
 	for (const p of leafPaths) c.stroke(p);
 	c.restore();
 	c.restore();
@@ -948,13 +1017,13 @@ function roll(c: Ctx, g: RollRace) {
 	STAGE_LABEL.forEach((label, i) => {
 		const x = 240 + (i - 1.5) * 56, y = 48;
 		const done = i < g.stage || g.finished, now = i === g.stage && !g.finished;
-		c.fillStyle = done ? '#4e8a44' : now ? '#e0a034' : 'rgba(20,20,16,0.82)';
+		c.fillStyle = done ? '#5a6a3c' : now ? WF.btnAltTop : 'rgba(20,20,16,0.82)';
 		c.strokeStyle = now ? WF.hotEdge : 'rgba(216,210,196,0.16)';
 		c.beginPath();
 		c.roundRect(x - 24, y - 6, 48, 12, 6);
 		c.fill();
 		c.stroke();
-		c.fillStyle = done || now ? '#1a0e04' : WF.hudText;
+		c.fillStyle = now ? '#1a0e04' : done ? '#e8dcc0' : WF.hudText;
 		c.font = `900 6px ${FONT}`;
 		c.textAlign = 'center';
 		c.fillText(`${done ? '✓' : i + 1} ${label}`, x, y + 2.2);
@@ -990,7 +1059,7 @@ function roll(c: Ctx, g: RollRace) {
 		mem.t = t;
 		g.spots.forEach((v, k) => {
 			if (v > mem.spots[k] + 0.001 && mem.flecks.length < 80)
-				for (let i = 0; i < 2; i++) mem.flecks.push({ x: px + (k + 0.5) * sw + (Math.random() - 0.5) * sw * 0.5, y: py - 30, vy: 60 + Math.random() * 60, c: Math.random() < 0.6 ? '#5aa83a' : '#3e7e26' });
+				for (let i = 0; i < 2; i++) mem.flecks.push({ x: px + (k + 0.5) * sw + (Math.random() - 0.5) * sw * 0.5, y: py - 30, vy: 60 + Math.random() * 60, c: Math.random() < 0.6 ? '#6a8040' : '#4a5e2c' });
 			mem.spots[k] = v;
 		});
 		// the paper
@@ -1023,7 +1092,7 @@ function roll(c: Ctx, g: RollRace) {
 			const h = Math.min(1.35, v) * 24;
 			if (h < 0.5) return;
 			const over = v > 1.04;
-			c.fillStyle = lg(c, 0, base - h, 0, base, over ? [[0, '#ffb04a'], [1, '#a8501a']] : [[0, '#7cc84e'], [1, '#2e6a1a']]);
+			c.fillStyle = lg(c, 0, base - h, 0, base, over ? [[0, '#e0a050'], [1, '#8a4a1e']] : [[0, '#8a9e52'], [1, '#3e5224']]);
 			c.beginPath();
 			c.moveTo(cx - sw * 0.44, base);
 			c.quadraticCurveTo(cx - sw * 0.2, base - h * 1.2, cx, base - h);
@@ -1032,11 +1101,11 @@ function roll(c: Ctx, g: RollRace) {
 			c.fill();
 			for (let i = 0; i < Math.floor(h * 1.4); i++) herbFleck(c, cx + (hash(k * 97 + i) - 0.5) * sw * 0.7, base - hash(k * 97 + i + 5) * h * 0.9, k * 97 + i);
 			if (v >= 1) {
-				c.fillStyle = over ? '#ff6a2a' : '#2fae4a';
+				c.fillStyle = over ? '#d8622a' : '#5e7e3a';
 				c.beginPath();
 				c.arc(cx, py - 6, 5, 0, Math.PI * 2);
 				c.fill();
-				c.fillStyle = '#fff';
+				c.fillStyle = '#f0e6cc';
 				c.font = `900 7px ${FONT}`;
 				c.textAlign = 'center';
 				c.fillText(over ? '!' : '✓', cx, py - 3.5);
@@ -1052,9 +1121,9 @@ function roll(c: Ctx, g: RollRace) {
 		// the pinch: a gold chevron over the spot you're on
 		const cx = px + (g.cursor + 0.5) * sw;
 		const bob = Math.sin(t * 8) * 2;
-		c.fillStyle = g.spillT > 0 ? '#ff3b3b' : '#ffd23a';
-		c.strokeStyle = '#2a1a04';
-		c.lineWidth = 1.2;
+		c.fillStyle = g.spillT > 0 ? WF.red : WF.gold;
+		c.strokeStyle = 'rgba(10,14,14,0.5)';
+		c.lineWidth = 0.5;
 		c.beginPath();
 		c.moveTo(cx - 9, py - 34 + bob);
 		c.lineTo(cx + 9, py - 34 + bob);
@@ -1065,7 +1134,7 @@ function roll(c: Ctx, g: RollRace) {
 		if (g.spillT > 0) {
 			c.fillStyle = `rgba(255,40,40,${0.25 * (g.spillT / 0.6)})`;
 			c.fillRect(px, py, pw, ph);
-			outlined(c, 'SPILLED!', 240, 96, 16, '#ff5a5a', '#2a0404', 4);
+			outlined(c, 'SPILLED!', 240, 96, 16, '#ff6a3a', '#2a0404', 4);
 		}
 		hint = '◀ ▶ MOVE · HOLD CLICK TO SPRINKLE · DON’T OVERFILL';
 	} else if (st === 'roll') {
@@ -1088,7 +1157,7 @@ function roll(c: Ctx, g: RollRace) {
 		// herb still showing along the top edge
 		const hh = (1 - q) * 14;
 		if (hh > 0.5) {
-			c.fillStyle = lg(c, 0, -h / 2, 0, -h / 2 + hh, [[0, '#7cc84e'], [1, '#2e6a1a']]);
+			c.fillStyle = lg(c, 0, -h / 2, 0, -h / 2 + hh, [[0, '#8a9e52'], [1, '#3e5224']]);
 			c.fillRect(-w / 2 + 6, -h / 2 + 2, w - 12, hh);
 			for (let i = 0; i < 40 * (1 - q); i++) herbFleck(c, -w / 2 + 8 + hash(i + 400) * (w - 16), -h / 2 + 2 + hash(i + 500) * hh, i + 400);
 		}

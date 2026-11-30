@@ -17,7 +17,7 @@ import { drawArrivingCar, drawBigBurger } from './carRunArt.ts';
 import { drawSedanSide, SEDAN_HALF } from './sedanArt.ts';
 import { cardWords, type CardStyle } from './madnessCard.ts';
 import { drawRevolver } from './showdownArt.ts';
-import { fireGlow, flame, sideGrad, smokeBall, WF, WF_FONT } from './warfilm.ts';
+import { fireGlow, flame, memoGrad, sideGrad, smokeBall, WF, WF_FONT } from './warfilm.ts';
 import { dustPuff, fireFill, heliSilhouette, wfPanel, wfText } from './specialFilm.ts';
 
 type Ctx = CanvasRenderingContext2D;
@@ -58,14 +58,24 @@ export function drawMadnessCard(c: Ctx, t: number, vw: number, vh: number, total
 	c.fillStyle = P.tint;
 	c.fillRect(0, 0, vw, vh);
 	behind(c, style, t, vw, vh, shake);
-	// film bars slam in from top and bottom, with the thin warm line where they meet the picture
-	const bar = Math.min(1, t / 0.18) * vh * 0.17;
-	c.fillStyle = WF.bar;
-	c.fillRect(0, 0, vw, bar);
-	c.fillRect(0, vh - bar, vw, bar);
-	c.fillStyle = 'rgba(255,170,60,0.35)';
-	c.fillRect(0, bar, vw, 0.5);
-	c.fillRect(0, vh - bar - 0.5, vw, 0.5);
+	// No film bars of our own any more (QA 2026-11-30: the page's letterbox HUD stays on during the card, so ours
+	// stacked under it and blacked out a quarter of the screen). A soft dark shade closes in from the top and the
+	// bottom instead, which reads as a frame with or without the page's bars. `bar` stays as the ground line the
+	// crossing things run along (the old bar's edge, 17 % up from the bottom).
+	const bar = vh * 0.17;
+	const close = Math.min(1, t / 0.18);
+	c.save();
+	c.globalAlpha *= close;
+	c.fillStyle = memoGrad(c, `card-edge-${vh}`, () => {
+		const e = c.createLinearGradient(0, 0, 0, vh);
+		e.addColorStop(0, 'rgba(5,6,6,0.72)');
+		e.addColorStop(0.2, 'rgba(5,6,6,0)');
+		e.addColorStop(0.8, 'rgba(5,6,6,0)');
+		e.addColorStop(1, 'rgba(5,6,6,0.72)');
+		return e;
+	});
+	c.fillRect(0, 0, vw, vh);
+	c.restore();
 	// the tilted band: a dark war-film panel with depth, faint moving stripes, the thin yellow glow edge
 	c.save();
 	c.translate(vw / 2 + sx, vh / 2 + sy);
