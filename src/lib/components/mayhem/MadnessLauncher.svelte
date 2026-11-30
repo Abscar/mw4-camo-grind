@@ -116,49 +116,14 @@
 	];
 	const SPARKS = Array.from({ length: 18 }, (_, i) => ({ x: (i * 37 + 11) % 100, d: (i * 0.53) % 3.2, t: 1.8 + ((i * 7) % 10) / 6, s: 2 + (i % 3) }));
 	const SMOKE = Array.from({ length: 7 }, (_, i) => ({ x: (i * 17 + 4) % 100, d: i * 1.1, s: 60 + ((i * 29) % 70) }));
-	/* the war-film skyline (2026-11-30, "Krigsfilm + Abscar"): two rows of broken ruins on a 1000 × 200 strip, the far
-	   row hazy, the near row with dark windows (a few flicker orange); fire on two roofs, distant blasts behind */
-	const rnd = (i: number) => {
-		const v = Math.sin(i * 127.1 + 311.7) * 43758.5453;
-		return v - Math.floor(v);
-	};
-	type Ruin = { x: number; w: number; top: number };
-	function ruins(seed: number, base: number, hMin: number, hVar: number, wMin: number, wVar: number): Ruin[] {
-		const out: Ruin[] = [];
-		for (let x = -20, i = 0; x < 1020; i++) {
-			const w = wMin + rnd(seed + i * 3) * wVar;
-			out.push({ x, w, top: base - hMin - rnd(seed + i * 3 + 1) * hVar });
-			x += w + rnd(seed + i * 3 + 2) * 10;
-		}
-		return out;
-	}
-	// a broken roof line: a notch and a jagged bite out of each block
-	const ruinPath = (bs: Ruin[], base: number) =>
-		bs
-			.map((b) => {
-				const a = b.x;
-				const j1 = b.top + 3 + rnd(b.x) * 9;
-				const j2 = b.top + 8 + rnd(b.x + 1) * 16;
-				return `M${a.toFixed(1)} ${base}V${b.top.toFixed(1)}H${(a + b.w * 0.34).toFixed(1)}L${(a + b.w * 0.48).toFixed(1)} ${j2.toFixed(1)}L${(a + b.w * 0.66).toFixed(1)} ${j1.toFixed(1)}L${(a + b.w * 0.74).toFixed(1)} ${(b.top + 2).toFixed(1)}H${(a + b.w).toFixed(1)}V${base}Z`;
-			})
-			.join('');
-	const FAR = ruins(11, 176, 34, 46, 46, 60);
-	const NEAR = ruins(57, 190, 18, 50, 54, 70);
-	const FAR_D = ruinPath(FAR, 176);
-	const NEAR_D = ruinPath(NEAR, 190);
-	// window holes on the near ruins; every 7th one burns
-	const WINDOWS = NEAR.flatMap((b, i) => {
-		const cols = Math.max(1, Math.floor((b.w - 14) / 16));
-		const rows = Math.max(0, Math.floor((190 - b.top - 22) / 18));
-		const out: { x: number; y: number; lit: boolean }[] = [];
-		for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) if (rnd(i * 31 + r * 7 + c) > 0.3) out.push({ x: b.x + 9 + c * 16, y: b.top + 16 + r * 18, lit: rnd(i * 13 + r * 5 + c * 3) > 0.9 });
-		return out;
-	});
-	// two roofs on fire (left and right, away from the title's middle)
-	const FIRES = [0.17, 0.86].map((k, i) => {
-		const b = NEAR.reduce((best, r) => (Math.abs(r.x + r.w / 2 - k * 1000) < Math.abs(best.x + best.w / 2 - k * 1000) ? r : best));
-		return { x: b.x + b.w * 0.55, y: b.top + 3, s: 0.9 + i * 0.25 };
-	});
+	const spikes = (n: number, r1: number, r2: number) =>
+		Array.from({ length: n * 2 }, (_, i) => {
+			const a = (i / (n * 2)) * Math.PI * 2;
+			const r = i % 2 ? r2 * (0.8 + ((i * 13) % 5) / 12) : r1;
+			return `${(50 + Math.cos(a) * r).toFixed(1)},${(50 + Math.sin(a) * r).toFixed(1)}`;
+		}).join(' ');
+	const STAR = spikes(11, 46, 22);
+	const STAR2 = spikes(9, 34, 16);
 </script>
 
 <button
@@ -173,68 +138,49 @@
 >
 	<span class="mx-bg" aria-hidden="true"></span>
 	<span class="mx-fx" aria-hidden="true">
-		<svg class="mx-city" viewBox="0 0 1000 200" preserveAspectRatio="xMidYMax slice">
-			<defs>
-				<!-- light from the left: the near ruins are warm on the left, teal-cool on the right -->
-				<linearGradient id="mx-near" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="1000" y2="0">
-					<stop offset="0" stop-color="#3b3530" />
-					<stop offset="0.5" stop-color="#272d2c" />
-					<stop offset="1" stop-color="#1c2a2c" />
-				</linearGradient>
-				<radialGradient id="mx-flash">
-					<stop offset="0" stop-color="#ffe2a0" stop-opacity="0.9" />
-					<stop offset="0.35" stop-color="#ff8a1a" stop-opacity="0.55" />
-					<stop offset="1" stop-color="#ff4418" stop-opacity="0" />
-				</radialGradient>
-				<radialGradient id="mx-fireglow">
-					<stop offset="0" stop-color="#ff8a2a" stop-opacity="0.6" />
-					<stop offset="1" stop-color="#ff5a14" stop-opacity="0" />
-				</radialGradient>
-			</defs>
-			<path d={FAR_D} fill="#5c605a" opacity="0.5" />
-			{#each BLASTS.slice(0, 4) as b, i (i)}<circle class="mx-boom" cx={b.x * 10} cy={150 + (i % 2) * 14} r={70 * b.s} fill="url(#mx-flash)" style:--d="{b.d}s" />{/each}
-			{#each FIRES as fl, i (i)}<circle cx={fl.x} cy={fl.y} r={60 * fl.s} fill="url(#mx-fireglow)" />{/each}
-			<path d={NEAR_D} fill="url(#mx-near)" />
-			<g class="mx-wins">
-				{#each WINDOWS as w, i (i)}<rect class:lit={w.lit} x={w.x} y={w.y} width="7" height="9" style:--d="{(i % 5) * 0.37}s" />{/each}
-			</g>
-			{#each FIRES as fl, i (i)}
-				<g class="mx-flame" transform="translate({fl.x} {fl.y}) scale({fl.s})" style:--d="{i * 0.31}s">
-					<path d="M-15 0C-16-14-6-18-3-34C0-22 6-26 6-40C12-24 17-14 15 0Z" fill="#ff3a12" />
-					<path d="M-10 0C-11-10-4-13-1-25C2-15 6-18 6-28C10-16 12-9 10 0Z" fill="#ff8a1a" />
-					<path d="M-5 0C-6-6-2-8 0-15C2-8 5-7 5 0Z" fill="#ffd85a" />
-				</g>
-			{/each}
-			<rect x="0" y="189" width="1000" height="11" fill="#1c1d19" />
-			<rect class="mx-hotline" x="0" y="188.6" width="1000" height="0.9" fill="rgb(255 196 60 / 0.75)" />
-		</svg>
 		{#each SMOKE as p, i (i)}<i class="mx-smoke" style:left="{p.x}%" style:--d="{p.d}s" style:width="{p.s}px" style:height="{p.s}px"></i>{/each}
+		{#each BLASTS as b, i (i)}
+			<svg class="mx-blast" viewBox="0 0 100 100" style:left="{b.x}%" style:top="{b.y}%" style:--s={b.s} style:--d="{b.d}s">
+				<polygon points={STAR} fill="url(#mx-fire)" />
+				<polygon points={STAR2} fill="#fff3b0" />
+				<circle cx="50" cy="50" r="10" fill="#fff" />
+			</svg>
+		{/each}
 		{#each SPARKS as p, i (i)}<i class="mx-spark" style:left="{p.x}%" style:--d="{p.d}s" style:--t="{p.t}s" style:width="{p.s}px" style:height="{p.s}px"></i>{/each}
-		<i class="mx-grade"></i>
 		<svg class="mx-defs" width="0" height="0">
 			<defs>
+				<radialGradient id="mx-fire">
+					<stop offset="0" stop-color="#fff6c8" />
+					<stop offset="0.35" stop-color="#ffc23a" />
+					<stop offset="0.7" stop-color="#ff5a14" />
+					<stop offset="1" stop-color="#b3120a" />
+				</radialGradient>
 				<linearGradient id="mx-hot" x1="0" y1="0" x2="0" y2="1">
-					<stop offset="0.08" stop-color="#fff0a0" />
-					<stop offset="0.5" stop-color="#ffb43a" />
-					<stop offset="0.95" stop-color="#ff4418" />
+					<stop offset="0" stop-color="#fffbe6" />
+					<stop offset="0.3" stop-color="#ffd23a" />
+					<stop offset="0.62" stop-color="#ff6a14" />
+					<stop offset="1" stop-color="#9c0e08" />
 				</linearGradient>
 				<linearGradient id="mx-steel" x1="0" y1="0" x2="0" y2="1">
-					<stop offset="0" stop-color="#f6f8fa" />
-					<stop offset="0.36" stop-color="#a9b2bc" />
-					<stop offset="0.52" stop-color="#3a3f47" />
-					<stop offset="0.8" stop-color="#6e625a" />
-					<stop offset="1" stop-color="#ff9a4a" />
+					<stop offset="0" stop-color="#ffffff" />
+					<stop offset="0.5" stop-color="#b9c2c8" />
+					<stop offset="0.52" stop-color="#5d666c" />
+					<stop offset="1" stop-color="#d4dadd" />
 				</linearGradient>
 			</defs>
 		</svg>
 	</span>
 	<span class="mx-title" aria-hidden="true">
 		<svg viewBox="0 0 640 150" preserveAspectRatio="xMidYMid meet">
+			<!-- bullet holes in the steel -->
+			<g fill="#0b0b0b" stroke="#6d757a" stroke-width="1.5">
+				<circle cx="34" cy="40" r="5" /><circle cx="604" cy="118" r="4" /><circle cx="580" cy="26" r="3.5" />
+			</g>
 			<text class="mx-t1" x="320" y="44" text-anchor="middle">ABSCARS</text>
-			<g>
-				<text class="mx-t2 mx-t2-back" x="320" y="126" text-anchor="middle">MADNESS</text>
-				<text class="mx-t2" x="320" y="126" text-anchor="middle">MADNESS</text>
-				<text class="mx-t2 mx-t2-glint" x="320" y="126" text-anchor="middle">MADNESS</text>
+			<g class="mx-shake">
+				<text class="mx-t2 mx-t2-back" x="320" y="128" text-anchor="middle">MADNESS</text>
+				<text class="mx-t2" x="320" y="128" text-anchor="middle">MADNESS</text>
+				<text class="mx-t2 mx-t2-glint" x="320" y="128" text-anchor="middle">MADNESS</text>
 			</g>
 		</svg>
 	</span>
@@ -287,11 +233,7 @@
 {/if}
 
 <style>
-	/* 2026-11-30, the war-film look ("Krigsfilm + Abscar", ritningar/art-style/STILGUIDE.md): a ruined city at dusk,
-	   the sun low on the left, two roofs burning, black film bars top and bottom, a chrome ABSCARS and a burning
-	   MADNESS; the frame has the thin hot-yellow edge. Looks the same in every site theme (it is the game's poster). */
 	.mx-launch {
-		--mx-font: Bahnschrift, 'DIN Alternate', 'Roboto Condensed', 'Segoe UI', sans-serif;
 		position: relative;
 		display: flex;
 		align-items: center;
@@ -299,46 +241,50 @@
 		width: 100%;
 		height: clamp(118px, 15vw, 176px);
 		padding: 0 clamp(10px, 3vw, 28px);
-		border-radius: 6px;
+		border-radius: 14px;
 		overflow: hidden;
 		isolation: isolate;
-		border: 0;
+		border: 2px solid #ff6a1a;
 		box-shadow:
-			0 0 0 1.5px rgb(255 196 60 / 0.75),
-			0 0 20px rgb(255 120 24 / 0.32),
-			0 8px 22px -6px rgb(0 0 0 / 0.6);
-		background: #0d0e0c;
-		color: #ece4d0;
-		font-family: var(--mx-font);
+			0 0 0 1px #000 inset,
+			0 0 24px rgba(255, 90, 20, 0.45),
+			0 6px 18px rgba(0, 0, 0, 0.5);
+		background: #0d0705;
+		color: #fff;
 		cursor: pointer;
-		transition:
-			transform 0.12s,
-			box-shadow 0.2s,
-			filter 0.2s;
+		transition: transform 0.15s, box-shadow 0.2s;
 		text-shadow: none !important;
 	}
 	.mx-launch:hover {
-		filter: brightness(1.08);
+		transform: translateY(-2px) scale(1.005);
 		box-shadow:
-			0 0 0 1.5px rgb(255 206 90 / 1),
-			0 0 32px rgb(255 120 24 / 0.55),
-			0 10px 26px -6px rgb(0 0 0 / 0.65);
+			0 0 0 1px #000 inset,
+			0 0 40px rgba(255, 110, 30, 0.75),
+			0 10px 24px rgba(0, 0, 0, 0.55);
 	}
 	.mx-launch:active {
-		transform: translateY(2px);
+		transform: translateY(1px) scale(0.995);
 	}
 	.mx-launch:focus-visible {
-		outline: 3px solid #ffe2a0;
+		outline: 3px solid #ffd23a;
 		outline-offset: 3px;
 	}
-	/* the dusk sky: dark teal at the top, warm haze at the horizon, the low sun on the left */
 	.mx-bg {
 		position: absolute;
 		inset: 0;
 		z-index: -2;
 		background:
-			radial-gradient(38% 120% at 10% 92%, rgb(255 220 160 / 0.7), rgb(255 190 120 / 0.18) 45%, transparent 75%),
-			linear-gradient(180deg, #1c262b 0%, #33403f 35%, #4c5450 55%, #a07a52 86%, #cf8e50 100%);
+			radial-gradient(60% 90% at 50% 120%, rgba(255, 90, 20, 0.85), rgba(160, 20, 8, 0.4) 45%, transparent 70%),
+			radial-gradient(40% 70% at 8% 110%, rgba(255, 140, 30, 0.6), transparent 70%),
+			radial-gradient(40% 70% at 92% 110%, rgba(255, 140, 30, 0.6), transparent 70%),
+			repeating-linear-gradient(115deg, rgba(255, 255, 255, 0.025) 0 10px, transparent 10px 22px),
+			linear-gradient(180deg, #1a0d08, #0b0604 55%, #2a0a04);
+		animation: mx-heat 2.6s ease-in-out infinite alternate;
+	}
+	@keyframes mx-heat {
+		to {
+			filter: brightness(1.18) saturate(1.15);
+		}
 	}
 	.mx-fx {
 		position: absolute;
@@ -349,76 +295,39 @@
 	.mx-defs {
 		position: absolute;
 	}
-	.mx-city {
+	.mx-blast {
 		position: absolute;
-		left: 0;
-		bottom: 0;
-		width: 100%;
-		height: 100%;
-	}
-	/* far-off blasts light the haze behind the near ruins now and then */
-	.mx-boom {
+		width: calc(120px * var(--s));
+		height: calc(120px * var(--s));
+		margin: calc(-60px * var(--s)) 0 0 calc(-60px * var(--s));
+		mix-blend-mode: screen;
 		opacity: 0;
-		transform-box: fill-box;
-		transform-origin: center;
-		animation: mx-boom 5.2s ease-out var(--d) infinite;
+		animation: mx-boom 3.4s ease-out var(--d) infinite;
 	}
 	@keyframes mx-boom {
 		0% {
 			opacity: 0;
-			transform: scale(0.4);
+			transform: scale(0.15) rotate(0deg);
 		}
-		5% {
-			opacity: 0.9;
+		6% {
+			opacity: 1;
 		}
-		40%,
+		22% {
+			opacity: 0.85;
+			transform: scale(1.15) rotate(18deg);
+		}
+		38%,
 		100% {
 			opacity: 0;
-			transform: scale(1.25);
+			transform: scale(1.5) rotate(26deg);
 		}
 	}
-	.mx-wins rect {
-		fill: #121616;
-	}
-	.mx-wins rect.lit {
-		fill: #ff8a2a;
-		animation: mx-flicker 1.7s steps(3) var(--d) infinite;
-	}
-	@keyframes mx-flicker {
-		50% {
-			fill: #ffc45a;
-		}
-	}
-	/* the roof fires: three tongues (red, orange, yellow) that flicker, with a soft orange glow */
-	.mx-flame {
-		filter: drop-shadow(0 0 6px rgb(255 106 26 / 0.8));
-	}
-	.mx-flame path {
-		transform-box: fill-box;
-		transform-origin: 50% 100%;
-		animation: mx-lick 0.9s ease-in-out var(--d) infinite alternate;
-	}
-	.mx-flame path:nth-child(2) {
-		animation-duration: 0.7s;
-	}
-	.mx-flame path:nth-child(3) {
-		animation-duration: 0.55s;
-	}
-	@keyframes mx-lick {
-		to {
-			transform: scale(1.06, 0.84) skewX(-4deg);
-		}
-	}
-	.mx-hotline {
-		filter: drop-shadow(0 0 3px rgb(255 120 24 / 0.9));
-	}
-	/* small square sparks rising from the fires */
 	.mx-spark {
 		position: absolute;
-		bottom: 8px;
-		border-radius: 0;
-		background: #ffd25a;
-		box-shadow: 0 0 5px #ff7a1a;
+		bottom: -6px;
+		border-radius: 50%;
+		background: #ffd76a;
+		box-shadow: 0 0 6px #ff8a1a;
 		opacity: 0;
 		animation: mx-rise var(--t) linear var(--d) infinite;
 	}
@@ -426,25 +335,21 @@
 		0% {
 			opacity: 0;
 			transform: translate(0, 0);
-			background: #ffd25a;
 		}
 		10% {
-			opacity: 0.9;
+			opacity: 1;
 		}
 		100% {
 			opacity: 0;
-			transform: translate(22px, -150px);
-			background: #ff6a1a;
+			transform: translate(18px, -170px);
 		}
 	}
-	/* soft, dark, blurry smoke (never sharp-edged) */
 	.mx-smoke {
 		position: absolute;
-		bottom: -30px;
+		bottom: -40px;
 		border-radius: 50%;
-		background: radial-gradient(circle, rgb(28 26 24 / 0.6), rgb(28 26 24 / 0) 70%);
-		filter: blur(4px);
-		animation: mx-puff 9s linear var(--d) infinite;
+		background: radial-gradient(circle, rgba(70, 60, 55, 0.55), rgba(40, 30, 28, 0) 70%);
+		animation: mx-puff 7.5s linear var(--d) infinite;
 	}
 	@keyframes mx-puff {
 		0% {
@@ -455,19 +360,9 @@
 			opacity: 1;
 		}
 		100% {
-			transform: translate(26px, -190px) scale(1.9);
+			transform: translate(-30px, -200px) scale(1.8);
 			opacity: 0;
 		}
-	}
-	/* the film grade over the picture (teal shadows, warm light from the left, dark corners) + the letterbox bars
-	   with the thin warm line where they meet the picture */
-	.mx-grade {
-		position: absolute;
-		inset: 0;
-		background:
-			linear-gradient(180deg, #050606 0 9px, rgb(255 170 60 / 0.35) 9px 10px, transparent 10px calc(100% - 10px), rgb(255 170 60 / 0.35) calc(100% - 10px) calc(100% - 9px), #050606 calc(100% - 9px)),
-			radial-gradient(75% 110% at 50% 50%, transparent 55%, rgb(10 4 2 / 0.55)),
-			linear-gradient(90deg, rgb(255 170 90 / 0.12), transparent 60%);
 	}
 	.mx-title {
 		position: relative;
@@ -481,56 +376,74 @@
 		height: 100%;
 		overflow: visible;
 	}
-	/* ABSCARS: chrome, wide-spaced, the only thing with a thin dark contour */
 	.mx-t1 {
 		font:
-			700 38px Bahnschrift,
-			'DIN Alternate',
-			'Roboto Condensed',
-			'Arial Narrow',
+			900 40px Bahnschrift,
+			'Arial Black',
+			Impact,
 			sans-serif;
-		letter-spacing: 0.5em;
+		letter-spacing: 0.42em;
 		fill: url(#mx-steel);
-		stroke: #0e0805;
-		stroke-width: 2.4px;
+		stroke: #000;
+		stroke-width: 5px;
 		paint-order: stroke;
-		filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.6));
 	}
-	/* MADNESS: the score's fire gradient, upright and condensed like a film title, a soft orange glow */
 	.mx-t2 {
 		font:
-			700 92px Bahnschrift,
-			'DIN Alternate',
-			'Roboto Condensed',
-			'Arial Narrow',
+			900 italic 100px Impact,
+			'Arial Black',
+			Bahnschrift,
 			sans-serif;
-		font-stretch: condensed;
-		letter-spacing: 0.08em;
+		letter-spacing: 0.03em;
 		fill: url(#mx-hot);
-		stroke: #2a0c04;
-		stroke-width: 3px;
+		stroke: #1a0402;
+		stroke-width: 7px;
 		paint-order: stroke;
 	}
 	.mx-t2-back {
-		fill: #2a0c04;
-		stroke: #0a0503;
-		stroke-width: 6px;
-		transform: translate(0, 4px);
-		filter: drop-shadow(0 0 16px rgb(255 90 26 / 0.65));
+		fill: #3a0704;
+		stroke: #000;
+		stroke-width: 12px;
+		transform: translate(5px, 6px);
+		filter: drop-shadow(0 0 14px rgba(255, 80, 20, 0.9));
 	}
 	.mx-t2-glint {
 		fill: none;
-		stroke: rgb(255 244 220 / 0.85);
-		stroke-width: 1.4px;
-		stroke-dasharray: 50 1100;
-		animation: mx-glint 4.6s linear infinite;
+		stroke: rgba(255, 255, 255, 0.95);
+		stroke-width: 2px;
+		stroke-dasharray: 60 900;
+		animation: mx-glint 3.2s linear infinite;
 	}
 	@keyframes mx-glint {
 		from {
-			stroke-dashoffset: 1150;
+			stroke-dashoffset: 960;
 		}
 		to {
 			stroke-dashoffset: 0;
+		}
+	}
+	.mx-shake {
+		transform-origin: 320px 100px;
+		transform-box: view-box;
+		animation: mx-shake 3.4s steps(1) infinite;
+	}
+	@keyframes mx-shake {
+		0%,
+		20%,
+		100% {
+			transform: none;
+		}
+		2% {
+			transform: translate(-3px, 2px) rotate(-0.6deg);
+		}
+		4% {
+			transform: translate(3px, -2px) rotate(0.5deg);
+		}
+		6% {
+			transform: translate(-2px, -1px);
+		}
+		8% {
+			transform: translate(2px, 1px);
 		}
 	}
 	.mx-side {
@@ -538,51 +451,43 @@
 		flex: none;
 		display: grid;
 		justify-items: center;
-		gap: 8px;
+		gap: 6px;
 	}
-	/* Play: the amber war-film button (the sample's second button), a slow glow instead of a bounce */
 	.mx-play {
 		display: inline-flex;
 		align-items: center;
-		gap: 10px;
-		min-height: 44px;
-		padding: 0 24px;
-		border-radius: 3px;
-		background: linear-gradient(180deg, #eab060 0%, #e2a24c 40%, #a85f1e 100%);
-		color: #241405;
-		font-family: var(--mx-font);
-		font-weight: 700;
-		font-size: clamp(15px, 2vw, 21px);
-		letter-spacing: 0.22em;
-		text-shadow: 0 1px 0 rgb(255 230 180 / 0.35);
+		gap: 8px;
+		padding: 10px 20px;
+		border-radius: 12px;
+		background: linear-gradient(180deg, #ffe066, #ff8a1a 55%, #e0300f);
+		color: #2a0800;
+		font-weight: 900;
+		font-size: clamp(16px, 2.2vw, 24px);
+		letter-spacing: 0.12em;
+		border: 2px solid #fff3c4;
 		box-shadow:
-			0 0 0 1.5px rgb(255 206 90 / 0.9),
-			0 0 16px rgb(255 120 24 / 0.5),
-			inset 0 1px 0 rgb(255 240 200 / 0.5),
-			inset 0 -2px 0 rgb(90 40 8 / 0.35),
-			0 6px 14px -4px rgb(0 0 0 / 0.7);
-		animation: mx-pulse 2.2s ease-in-out infinite;
+			0 0 0 2px #000,
+			0 0 22px rgba(255, 150, 30, 0.85);
+		animation: mx-pulse 1.4s ease-in-out infinite;
 	}
 	.mx-play b {
-		font-size: 0.8em;
+		font-size: 0.9em;
 	}
 	@keyframes mx-pulse {
 		50% {
+			transform: scale(1.06);
 			box-shadow:
-				0 0 0 1.5px rgb(255 220 120 / 1),
-				0 0 28px rgb(255 120 24 / 0.75),
-				inset 0 1px 0 rgb(255 240 200 / 0.55),
-				inset 0 -2px 0 rgb(90 40 8 / 0.35),
-				0 6px 14px -4px rgb(0 0 0 / 0.7);
+				0 0 0 2px #000,
+				0 0 36px rgba(255, 170, 40, 1);
 		}
 	}
 	.mx-sub {
 		font-size: 11px;
 		font-weight: 700;
-		letter-spacing: 0.16em;
+		letter-spacing: 0.08em;
 		text-transform: uppercase;
-		color: #ece4d0;
-		text-shadow: 0 1px 3px rgb(0 0 0 / 0.9);
+		color: #ffd9a8;
+		text-shadow: 0 1px 2px #000;
 		white-space: nowrap;
 	}
 	@media (max-width: 639px) {
@@ -590,7 +495,7 @@
 			flex-direction: column;
 			gap: 0;
 			height: 150px;
-			padding: 12px 10px 14px;
+			padding: 6px 10px 10px;
 		}
 		.mx-title {
 			width: 100%;
@@ -603,30 +508,25 @@
 			gap: 10px;
 		}
 		.mx-play {
-			padding: 0 16px;
-			min-height: 36px;
-		}
-		.mx-sub {
-			letter-spacing: 0.08em;
+			padding: 6px 14px;
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
-		.mx-boom,
-		.mx-wins rect.lit,
-		.mx-flame path,
+		.mx-bg,
+		.mx-blast,
 		.mx-spark,
 		.mx-smoke,
 		.mx-t2-glint,
+		.mx-shake,
 		.mx-play {
 			animation: none;
 		}
-		.mx-spark,
-		.mx-boom {
-			display: none;
+		.mx-blast:nth-child(-n + 10) {
+			opacity: 0.55;
 		}
 	}
 
-	/* download strip under the title button: a dark war-grey bar with the hot edge, a step quieter */
+	/* download strip under the title button: the same fire-and-steel skin, a step quieter */
 	.mx-dl {
 		display: flex;
 		flex-wrap: wrap;
@@ -634,14 +534,12 @@
 		gap: 8px 12px;
 		margin-top: 8px;
 		padding: 6px 8px 6px 6px;
-		border-radius: 6px;
-		background: linear-gradient(180deg, #2b2a22, #15150f);
-		border: 0;
-		font-family: Bahnschrift, 'DIN Alternate', 'Roboto Condensed', 'Segoe UI', sans-serif;
+		border-radius: 12px;
+		background: linear-gradient(180deg, #1c110c, #0e0806);
+		border: 1px solid rgba(255, 106, 26, 0.45);
 		box-shadow:
-			0 0 0 1px rgb(255 196 60 / 0.4),
-			inset 0 1px 0 rgb(255 236 204 / 0.08),
-			0 4px 12px rgb(0 0 0 / 0.35);
+			0 1px 0 rgba(255, 210, 160, 0.08) inset,
+			0 4px 12px rgba(0, 0, 0, 0.35);
 	}
 	.mx-dl-btn {
 		display: inline-flex;
@@ -649,45 +547,44 @@
 		gap: 8px;
 		min-height: 44px;
 		padding: 0 16px 0 12px;
-		border-radius: 3px;
-		background: linear-gradient(180deg, #53563f 0%, #3c3e2f 52%, #2a2c22 100%);
-		color: #ece4d0;
-		font-weight: 700;
-		font-size: 13px;
-		letter-spacing: 0.12em;
+		border-radius: 10px;
+		background: linear-gradient(180deg, #fbfcfd, #c3cbd0 48%, #7b858b 52%, #dfe4e7);
+		color: #1a0d08;
+		font-weight: 900;
+		font-size: 14px;
+		letter-spacing: 0.06em;
 		text-transform: uppercase;
 		text-decoration: none;
-		border: 0;
+		border: 1px solid #000;
 		box-shadow:
-			0 0 0 1.5px rgb(255 196 60 / 0.75),
-			0 0 12px rgb(255 120 24 / 0.3),
-			inset 0 1px 0 rgb(255 255 255 / 0.13),
-			0 4px 10px rgb(0 0 0 / 0.5);
-		transition:
-			transform 0.1s,
-			box-shadow 0.2s,
-			filter 0.2s;
+			0 0 0 1px rgba(255, 140, 40, 0.7),
+			0 1px 0 #fff inset,
+			0 4px 10px rgba(0, 0, 0, 0.5);
+		transition: transform 0.12s, box-shadow 0.2s, filter 0.2s;
 	}
 	.mx-dl-btn:hover {
-		filter: brightness(1.14);
+		transform: translateY(-1px);
+		filter: brightness(1.06);
 		box-shadow:
-			0 0 0 1.5px rgb(255 196 60 / 0.95),
-			0 0 18px rgb(255 120 24 / 0.55),
-			inset 0 1px 0 rgb(255 255 255 / 0.15),
-			0 4px 10px rgb(0 0 0 / 0.5);
+			0 0 0 1px #ff8a1a,
+			0 1px 0 #fff inset,
+			0 0 18px rgba(255, 120, 30, 0.55),
+			0 6px 14px rgba(0, 0, 0, 0.55);
 	}
 	.mx-dl-btn:active {
-		transform: translateY(2px);
+		transform: translateY(1px);
+		filter: brightness(0.95);
 	}
 	.mx-dl-btn:focus-visible,
 	.mx-dl-q:focus-visible {
-		outline: 3px solid #ffe2a0;
+		outline: 3px solid #ffd23a;
 		outline-offset: 2px;
 	}
 	.mx-dl-ico {
 		width: 20px;
 		height: 20px;
-		color: #e8a24c;
+		color: #c2380c;
+		filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.6));
 	}
 	.mx-dl-lock {
 		display: grid;
@@ -695,13 +592,13 @@
 		width: 44px;
 		height: 44px;
 		flex: none;
-		border-radius: 3px;
-		background: linear-gradient(180deg, #3a3b30, #1e1f19);
-		border: 0;
+		border-radius: 10px;
+		background: linear-gradient(180deg, #3a3f43, #1b1e20);
+		border: 1px solid #000;
 		box-shadow:
-			0 0 0 1px rgb(255 196 60 / 0.35),
-			inset 0 1px 0 rgb(255 255 255 / 0.12);
-		color: #b8b2a2;
+			0 0 0 1px rgba(255, 140, 40, 0.35),
+			0 1px 0 rgba(255, 255, 255, 0.15) inset;
+		color: #c9d0d4;
 	}
 	.mx-dl-lock svg {
 		width: 22px;
@@ -711,9 +608,9 @@
 		flex: 1 1 160px;
 		min-width: 0;
 		font-size: 12px;
-		font-weight: 600;
-		letter-spacing: 0.05em;
-		color: #d8d2c4;
+		font-weight: 700;
+		letter-spacing: 0.04em;
+		color: #ffd9a8;
 	}
 	.mx-dl-q {
 		display: grid;
@@ -721,26 +618,21 @@
 		width: 44px;
 		height: 44px;
 		flex: none;
-		border-radius: 3px;
-		background: linear-gradient(180deg, #3a3b30, #1e1f19);
-		border: 0;
-		box-shadow:
-			0 0 0 1px rgb(255 196 60 / 0.45),
-			inset 0 1px 0 rgb(255 255 255 / 0.12);
-		color: #e8b84a;
-		font-family: inherit;
-		font-weight: 700;
+		border-radius: 50%;
+		background: radial-gradient(circle at 35% 30%, #3a2216, #140a06 70%);
+		border: 1px solid rgba(255, 106, 26, 0.6);
+		color: #ffd23a;
+		font-weight: 900;
 		font-size: 16px;
 		cursor: pointer;
-		transition:
-			filter 0.2s,
-			transform 0.1s;
+		box-shadow: 0 1px 0 rgba(255, 210, 160, 0.12) inset;
+		transition: background 0.2s, transform 0.12s;
 	}
 	.mx-dl-q:hover {
-		filter: brightness(1.2);
+		background: radial-gradient(circle at 35% 30%, #5a3420, #1c0e08 70%);
 	}
 	.mx-dl-q:active {
-		transform: translateY(2px);
+		transform: scale(0.95);
 	}
 	.mx-dl-help {
 		flex-basis: 100%;
@@ -748,7 +640,7 @@
 		padding: 2px 6px 4px;
 		font-size: 13px;
 		line-height: 1.45;
-		color: #e2dccb;
+		color: #f3dcc4;
 	}
 	/* a phone can't really run a downloaded game file, so the strip is for computers */
 	@media (hover: none) and (pointer: coarse) {
@@ -763,24 +655,19 @@
 		justify-items: center;
 		gap: 12px;
 		min-height: 100%;
-		color: #d8d2c4;
-		font-family: Bahnschrift, 'DIN Alternate', 'Roboto Condensed', sans-serif;
-		font-weight: 700;
-		letter-spacing: 0.16em;
+		color: #ffd9a8;
+		font-weight: 800;
+		letter-spacing: 0.12em;
 		text-transform: uppercase;
 	}
 	.mx-wait button {
 		min-height: 44px;
 		padding: 0 18px;
-		border-radius: 3px;
-		border: 0;
-		background: linear-gradient(180deg, #53563f, #2a2c22);
-		box-shadow:
-			0 0 0 1.5px rgb(255 196 60 / 0.75),
-			0 0 12px rgb(255 120 24 / 0.35),
-			inset 0 1px 0 rgb(255 255 255 / 0.12);
-		color: #ece4d0;
-		font: inherit;
+		border-radius: 10px;
+		border: 2px solid #ff6a1a;
+		background: #1a0d08;
+		color: #fff;
+		font-weight: 800;
 		cursor: pointer;
 	}
 
