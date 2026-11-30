@@ -1856,8 +1856,8 @@ function doorSigns(c: Ctx, names: Partial<Record<RoomId, string>>) {
 			const right = ROOMS.find((r) => r.floor === f && r.x0 === wx);
 			const sy = doorTop - 22;
 			if (left && right) {
-				doorSign(c, wx - 16, sy, (names[right.id] ?? '').toUpperCase() + ' ▶', 'right', f);
-				doorSign(c, wx + 16, sy, '◀ ' + (names[left.id] ?? '').toUpperCase(), 'left', f);
+				doorSign(c, wx - 16, sy, (names[right.id] ?? '').toUpperCase(), 'right', f);
+				doorSign(c, wx + 16, sy, (names[left.id] ?? '').toUpperCase(), 'left', f);
 			}
 			c.fillStyle = WF.steelDark;
 			c.fillRect(wx - 4, doorTop - 13, 8, 2);
@@ -1871,12 +1871,24 @@ function doorSigns(c: Ctx, names: Partial<Record<RoomId, string>>) {
 function doorSign(c: Ctx, x: number, y: number, text: string, align: 'left' | 'right', f: 0 | 1) {
 	if (!text.trim()) return;
 	c.font = `700 8px ${WF_FONT}`;
-	const w = c.measureText(text).width + 10;
+	// the arrow is drawn as a little triangle: Bahnschrift has no ◀ ▶, and the fallback font's glyph ran into the
+	// first letter ("◀ V/AR ROOM")
+	const AR = 9;
+	const w = c.measureText(text).width + 10 + AR;
 	// in the basement the ladders run past the signs: step round them
 	const lad = f === 1 ? LADDERS.find((lx) => (align === 'left' ? lx + 22 > x && lx - 22 < x + w : lx - 22 < x && lx + 22 > x - w)) : undefined;
 	if (lad !== undefined) x = align === 'left' ? lad + 24 : lad - 24;
 	const bx = align === 'left' ? x : x - w;
-	warSign(c, bx, y, w, text, align === 'left' ? x + 5 : x - 5, align);
+	warSign(c, bx, y, w, text, align === 'left' ? x + 5 + AR : x - 5 - AR, align);
+	const ax = align === 'left' ? x + 5 : x - 5;
+	const d = align === 'left' ? 1 : -1;
+	c.fillStyle = '#ffc43c';
+	c.beginPath();
+	c.moveTo(ax, y - 2.6);
+	c.lineTo(ax + d * 5.5, y - 5.6);
+	c.lineTo(ax + d * 5.5, y + 0.4);
+	c.closePath();
+	c.fill();
 }
 function valve(c: Ctx, x: number, y: number) {
 	c.strokeStyle = '#8a3020';
