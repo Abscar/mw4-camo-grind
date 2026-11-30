@@ -651,7 +651,8 @@ export function drawGadgetHud(c: Ctx, kit: Gadgets, vw: number, vh: number, key:
 	if (!slot && !boots) return;
 	const w = (slot ? 118 : 0) + (boots ? 62 : 0) + (slot && boots ? 6 : 0);
 	let x = vw / 2 - w / 2;
-	const y = vh - 30;
+	// sits just above the bottom film bar (MayhemPage letterbox HUD, ~6.6 % of the height)
+	const y = vh - 48;
 	c.save();
 	c.textBaseline = 'middle';
 	if (slot) {
