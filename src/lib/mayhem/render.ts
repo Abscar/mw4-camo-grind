@@ -467,6 +467,8 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	if (up)
 		for (let ty = 40 - UH; ty + UH > Math.max(cy, g.top - UH); ty -= UH)
 			for (let tx = Math.floor(cx / W) * W; tx < cx + VW; tx += W) c.drawImage(up, tx, ty, W, UH);
+	// the arena's live bits over the baked picture: flames, smoke, sparks, dust, the searchlight chopper
+	if (!g.cave && !g.home) drawArenaFx(c, g.arena.id, cx, cy, VW, VH, g.t, v.shake !== false);
 	const L = g.level;
 	const inView = (x0: number, x1: number) => x1 > cx - 40 && x0 < cx + VW + 40;
 	if (g.cave) drawCaveRock(c, g, cx, cy, VW, VH, s);
