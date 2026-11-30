@@ -9,13 +9,19 @@
  * War-film look (2026-11-30): dusty tyre smoke, a warm headlight beam, a short fire tongue from the exhaust, dark
  * soft crash smoke with real fire, a soft contact shadow. The car itself is drawn by carModelsArt / carViewsArt.
  */
-import { drawCarModel } from './carModelsArt.ts';
+import { CAR_MODELS, drawCarModel, STOCK_TUNE } from './carModelsArt.ts';
 import { fireGlow, flame, groundShadow, smokeBall } from './warfilm.ts';
 import { dustPuff } from './specialFilm.ts';
 import { drawCarModelBack, drawCarModelTop } from './carViewsArt.ts';
 import type { RideDraw } from './garage.ts';
 
 type Ctx = CanvasRenderingContext2D;
+
+/**
+ * The car special (arrival + the road dash) always uses Abscar's own V70 as it is, his rear picture included
+ * (2026-11-30, the user: "använd bara denna i minigamet"). The drift run still uses your garage car.
+ */
+export const CAR_RIDE: RideDraw = { model: CAR_MODELS.find((m) => m.id === 'v70p2')!, tune: { ...STOCK_TUNE } };
 
 /** world units per cm at size 1: a 1.43 m tall saloon beside the 91 unit (≈ 1.8 m) operator */
 export const RIDE_SCALE = 0.46;

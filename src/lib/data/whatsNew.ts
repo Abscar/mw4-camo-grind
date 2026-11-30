@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-car-run-v70',
+		date: '2026-11-30',
+		kind: 'update',
+		title: 'Madness: the car run is a V70',
+		text: 'The car special now always picks you up in Abscar’s own V70, and you drive it in the road dash too.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-quick-restart',
 		date: '2026-11-30',
 		kind: 'update',

@@ -22,11 +22,10 @@
  */
 import { drawArrivingCar, drawCarRun, drawMunchHud } from './carRunArt.ts';
 import { drawArenaFx, fireSpots, isTall, paintArena, paintUpper, UH } from './levelBackArt.ts';
-import { drawSedanSide } from './sedanArt.ts';
 import { drawMadnessCard } from './madnessCardArt.ts';
 import { drawShowdownScreen, drawShowdownWorld } from './showdownArt.ts';
 import { drawDrift } from './driftArt.ts';
-import { drawRideArriving } from './rideArt.ts';
+import { CAR_RIDE, drawRideArriving } from './rideArt.ts';
 import { drawBag, drawHomeBack, drawHomeHud, drawHomeProps, homeBlock, homeTable } from './homeArt.ts';
 import { bodyOf, SPIN_T, BREACH_ARRIVE, PEE_T, CAR_ARRIVE, CEIL, CRUMBLE_T, CRUSHER_HEAD, FLOOR, H, PAD_W, SMOKE_ARRIVE, SPECIAL_DELAY, SPIKE_H, VH, VW, W, type Arena, type Corpse, type Fighter, type Mayhem, type Crumble, type Crusher, type Platform } from './engine.ts';
 import { gunOf, type GunKind } from './guns.ts';
@@ -490,7 +489,7 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	meleeKit = g.melee;
 	// a Madness special: the car run fills the screen
 	if (g.special?.run) {
-		drawCarRun(c, g.special.run, v.pw, v.ph, v.shake !== false, g.ride);
+		drawCarRun(c, g.special.run, v.pw, v.ph, v.shake !== false, CAR_RIDE);
 		return;
 	}
 	// the drift run fills the screen too
@@ -717,11 +716,12 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 			}
 			c.stroke();
 		}
-	// your own car from the garage first; otherwise the car run's boxy sedan (drawn to your size) / the drift run's coupé
-	if (g.ride && (g.special?.kind === 'car' || g.special?.kind === 'drift') && g.special.phase === 'arrive')
-		drawRideArriving(c, g.ride, g.special.carX, g.player.y, g.special.t, g.special.t < CAR_ARRIVE, g.special.kind === 'car' ? g.carSize : undefined);
+	// the car run: always Abscar's V70 (drawn to your size); the drift run: your garage car, otherwise its coupé
+	if (g.special?.kind === 'car' && g.special.phase === 'arrive')
+		drawRideArriving(c, CAR_RIDE, g.special.carX, g.player.y, g.special.t, g.special.t < CAR_ARRIVE, g.carSize);
+	else if (g.ride && g.special?.kind === 'drift' && g.special.phase === 'arrive')
+		drawRideArriving(c, g.ride, g.special.carX, g.player.y, g.special.t, g.special.t < CAR_ARRIVE);
 	else {
-		if (g.special?.kind === 'car' && g.special.phase === 'arrive') drawSedanSide(c, g.special.carX, g.player.y, g.special.t, g.special.t < CAR_ARRIVE, g.carSize);
 		if (g.special?.kind === 'drift' && g.special.phase === 'arrive') drawArrivingCar(c, g.special.carX, g.player.y, g.special.t, g.special.t < CAR_ARRIVE);
 	}
 	if (g.special?.kind === 'breach' && g.special.phase === 'arrive') drawBreachDoor(c, g.special.carX, g.player.y, g.special.t, BREACH_ARRIVE);
