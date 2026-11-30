@@ -43,6 +43,7 @@ import { contactShadow, gunPaint, LOOKS, paintFigure, paintRagdoll, RIG, type Gu
 import { myLook } from './myLook.ts';
 import { meleePose, type MeleeKit } from './melee.ts';
 import { drawMeleeFx, meleePic } from './meleeArt.ts';
+import { barricade, belt, burger, cashBundle, crate, cracked, door, exitDoor, flag, glow, keyCard, laser, moverDeco, onFire, pad, pit, plank, platform, portalDoor, press, roomBack, roomExit, secretVent, sludge, spikes, switchBox, twinkle, wallBlock, wallDoor, barrel, drawAirDust, drawEnemyArrow, drawPart, drawRocket, drawSplat, drawTracer, popupFont } from './levelPropsArt.ts';
 
 /** this frame's melee kit (the player's swing / guard pose) */
 let meleeKit: MeleeKit | null = null;
@@ -84,108 +85,6 @@ function background(a: Arena, scale: number): HTMLCanvasElement {
 	bgCache.set(key, cv);
 	if (bgCache.size > 8) bgCache.delete(bgCache.keys().next().value!);
 	return cv;
-}
-
-function platform(c: Ctx, theme: Arena['id'], p: Platform) {
-	if (theme === 'office') {
-		// a mezzanine walkway with a railing
-		c.fillStyle = '#5a646a';
-		c.fillRect(p.x, p.y, p.w, 8);
-		c.fillStyle = '#20262a';
-		c.fillRect(p.x, p.y + 8, p.w, 14);
-		c.strokeStyle = '#8a959c';
-		c.lineWidth = 2;
-		c.beginPath();
-		c.moveTo(p.x, p.y - 22);
-		c.lineTo(p.x + p.w, p.y - 22);
-		for (let x = p.x + 4; x < p.x + p.w; x += 22) {
-			c.moveTo(x, p.y - 22);
-			c.lineTo(x, p.y);
-		}
-		c.stroke();
-	} else if (theme === 'diner') {
-		c.fillStyle = '#d4202c';
-		c.fillRect(p.x, p.y, p.w, 9);
-		c.fillStyle = '#c9ccd2';
-		c.fillRect(p.x, p.y + 9, p.w, 3);
-		c.fillStyle = '#7a1218';
-		c.fillRect(p.x + 8, p.y + 12, p.w - 16, 20);
-	} else if (theme === 'tower') {
-		// a steel I-beam with rivets
-		c.fillStyle = '#7a838c';
-		c.fillRect(p.x, p.y, p.w, 6);
-		c.fillStyle = '#3a4048';
-		c.fillRect(p.x + 4, p.y + 6, p.w - 8, 12);
-		c.fillStyle = '#5a636c';
-		c.fillRect(p.x, p.y + 18, p.w, 5);
-		c.fillStyle = 'rgba(0,0,0,0.45)';
-		for (let x = p.x + 8; x < p.x + p.w - 4; x += 18) c.fillRect(x, p.y + 10, 3, 3);
-	} else if (theme === 'sim') {
-		// a hard-light platform
-		const g = c.createLinearGradient(0, p.y, 0, p.y + 46);
-		g.addColorStop(0, 'rgba(60,220,255,0.22)');
-		g.addColorStop(1, 'rgba(60,220,255,0)');
-		c.fillStyle = g;
-		c.fillRect(p.x, p.y + 8, p.w, 38);
-		c.fillStyle = 'rgba(20,60,80,0.85)';
-		c.fillRect(p.x, p.y, p.w, 8);
-		c.fillStyle = '#9ef0ff';
-		c.fillRect(p.x, p.y, p.w, 2);
-		c.fillStyle = 'rgba(158,240,255,0.5)';
-		for (let x = p.x + 10; x < p.x + p.w - 6; x += 20) c.fillRect(x, p.y + 4, 8, 1.5);
-	} else if (theme === 'factory') {
-		// a steel catwalk with a yellow kick plate
-		c.fillStyle = '#ffcc22';
-		c.fillRect(p.x, p.y, p.w, 4);
-		c.fillStyle = '#4a5058';
-		c.fillRect(p.x, p.y + 4, p.w, 8);
-		c.fillStyle = 'rgba(0,0,0,0.5)';
-		for (let x = p.x + 4; x < p.x + p.w - 4; x += 8) c.fillRect(x, p.y + 6, 4, 4);
-		c.strokeStyle = 'rgba(160,170,180,0.6)';
-		c.lineWidth = 2;
-		c.beginPath();
-		c.moveTo(p.x + 6, p.y + 12);
-		c.lineTo(p.x + 6, p.y + 30);
-		c.moveTo(p.x + p.w - 6, p.y + 12);
-		c.lineTo(p.x + p.w - 6, p.y + 30);
-		c.stroke();
-	} else if (theme === 'docks') {
-		// a wooden walkway with rope posts
-		c.fillStyle = '#7a5838';
-		c.fillRect(p.x, p.y, p.w, 9);
-		c.fillStyle = '#4a3220';
-		c.fillRect(p.x, p.y + 9, p.w, 6);
-		c.fillStyle = 'rgba(0,0,0,0.3)';
-		for (let x = p.x + 18; x < p.x + p.w; x += 20) c.fillRect(x, p.y, 2, 9);
-		c.fillStyle = '#3a2618';
-		c.fillRect(p.x + 4, p.y + 15, 6, 18);
-		c.fillRect(p.x + p.w - 10, p.y + 15, 6, 18);
-	} else if (theme === 'depths') {
-		// a rusty grate with a green glow under it
-		const g = c.createLinearGradient(0, p.y, 0, p.y + 40);
-		g.addColorStop(0, 'rgba(90,255,90,0.18)');
-		g.addColorStop(1, 'rgba(90,255,90,0)');
-		c.fillStyle = g;
-		c.fillRect(p.x, p.y + 10, p.w, 30);
-		c.fillStyle = '#6a5038';
-		c.fillRect(p.x, p.y, p.w, 10);
-		c.fillStyle = '#2a1e14';
-		for (let x = p.x + 5; x < p.x + p.w - 6; x += 12) c.fillRect(x, p.y + 3, 6, 4);
-		c.fillStyle = '#8a6a48';
-		c.fillRect(p.x, p.y, p.w, 2);
-	} else {
-		c.fillStyle = '#8a6438';
-		c.fillRect(p.x, p.y, p.w, 30);
-		c.strokeStyle = '#5a3f20';
-		c.lineWidth = 3;
-		c.strokeRect(p.x + 1.5, p.y + 1.5, p.w - 3, 27);
-		c.beginPath();
-		c.moveTo(p.x, p.y);
-		c.lineTo(p.x + p.w, p.y + 30);
-		c.stroke();
-		c.fillStyle = '#a57a48';
-		c.fillRect(p.x, p.y, p.w, 4);
-	}
 }
 
 // ---------- characters (painter.ts) ----------
@@ -274,7 +173,7 @@ function drawMate(c: Ctx, m: Fighter, op: string, t: number, chute: boolean) {
 	}
 	paintFigure(c, LOOKS[look] ?? LOOKS.random, m.x, m.y, 1, poseOf(m, t), 11 + +m.tag, null);
 	c.save();
-	c.font = '800 8px Bahnschrift, Arial Black, sans-serif';
+	c.font = popupFont(8);
 	c.textAlign = 'center';
 	c.fillStyle = '#5fd06a';
 	c.shadowColor = '#000';
@@ -405,34 +304,8 @@ function drawCorpse(c: Ctx, k: Corpse, op: string) {
 	c.restore();
 }
 
-/** a bundle of loot cash: a green banknote stack with a paper band, a soft gold glow, blinking before it fades */
-function cashBundle(c: Ctx, x: number, y: number, t: number, spin: number, onGround: boolean, life: number) {
-	if (life < 3 && Math.floor(life * 6) % 2) return;
-	c.save();
-	c.translate(x, y - 3 + (onGround ? Math.sin(t * 4 + x) * 1.2 : 0));
-	c.rotate(onGround ? -0.08 : t * spin);
-	c.shadowColor = 'rgba(255,220,90,0.75)';
-	c.shadowBlur = 6 + Math.sin(t * 6 + x) * 3;
-	c.fillStyle = '#1d5a2a';
-	c.fillRect(-10, -3, 20, 8);
-	c.shadowBlur = 0;
-	c.fillStyle = '#4fa85a';
-	c.fillRect(-10, -5, 20, 7);
-	c.strokeStyle = '#173f20';
-	c.lineWidth = 1;
-	c.strokeRect(-9.5, -4.5, 19, 6);
-	c.fillStyle = '#9fe0a0';
-	c.beginPath();
-	c.ellipse(0, -1.5, 3, 2.2, 0, 0, Math.PI * 2);
-	c.fill();
-	c.fillStyle = '#f2e6b8';
-	c.fillRect(-2.2, -5.5, 4.4, 8.5);
-	c.fillStyle = '#1d5a2a';
-	c.font = 'bold 6px system-ui, sans-serif';
-	c.textAlign = 'center';
-	c.fillText('$', 0, 0.6);
-	c.restore();
-}
+/** the barricade moved to levelPropsArt.ts; still exported here (scripts/madness-barricades.test.js draws it) */
+export { barricade };
 
 /** tracer colours for the secret gun effects (perks.ts) */
 const TRACER: Record<string, { head: string; tail: string; glow: string; w: number }> = {
@@ -442,958 +315,6 @@ const TRACER: Record<string, { head: string; tail: string; glow: string; w: numb
 	cannon: { head: 'rgba(255,255,255,1)', tail: 'rgba(200,210,255,0)', glow: '#c8d4ff', w: 3 },
 	bounce: { head: 'rgba(210,240,255,1)', tail: 'rgba(140,190,255,0)', glow: '#9cc8ff', w: 1.6 }
 };
-
-/** flames licking up a burning enemy (.50 GS) and the orange light around them */
-function onFire(c: Ctx, f: Fighter, t: number) {
-	const s = f.scale;
-	c.save();
-	c.globalCompositeOperation = 'lighter';
-	const lg = c.createRadialGradient(f.x, f.y - 46 * s, 0, f.x, f.y - 46 * s, 70 * s);
-	lg.addColorStop(0, 'rgba(255,140,40,0.32)');
-	lg.addColorStop(1, 'rgba(255,60,10,0)');
-	c.fillStyle = lg;
-	c.fillRect(f.x - 70 * s, f.y - 116 * s, 140 * s, 140 * s);
-	for (let i = 0; i < 5; i++) {
-		const x = f.x + (i - 2) * 6 * s + Math.sin(t * 9 + i * 2.1) * 2 * s;
-		const base = f.y - (18 + ((i * 17) % 50)) * s;
-		const h = (16 + Math.sin(t * 13 + i * 1.7) * 6) * s;
-		const fg = c.createLinearGradient(x, base, x, base - h);
-		fg.addColorStop(0, 'rgba(255,90,20,0.85)');
-		fg.addColorStop(0.6, 'rgba(255,190,60,0.7)');
-		fg.addColorStop(1, 'rgba(255,240,170,0)');
-		c.fillStyle = fg;
-		c.beginPath();
-		c.moveTo(x - 5 * s, base);
-		c.quadraticCurveTo(x - 4 * s, base - h * 0.6, x + Math.sin(t * 11 + i) * 3 * s, base - h);
-		c.quadraticCurveTo(x + 4 * s, base - h * 0.6, x + 5 * s, base);
-		c.closePath();
-		c.fill();
-	}
-	c.restore();
-}
-
-/** a four-point star that flashes now and then (secret guns on the floor, the Mosin's golden round) */
-function twinkle(c: Ctx, x: number, y: number, t: number, col = '#fff6c8') {
-	const k = Math.max(0, Math.sin(t * 2.4)) ** 6;
-	if (k < 0.04) return;
-	const r = 2 + k * 5;
-	c.save();
-	c.globalCompositeOperation = 'lighter';
-	c.globalAlpha = k;
-	c.fillStyle = col;
-	c.shadowColor = col;
-	c.shadowBlur = 8;
-	c.beginPath();
-	c.moveTo(x, y - r);
-	c.lineTo(x + r * 0.22, y - r * 0.22);
-	c.lineTo(x + r, y);
-	c.lineTo(x + r * 0.22, y + r * 0.22);
-	c.lineTo(x, y + r);
-	c.lineTo(x - r * 0.22, y + r * 0.22);
-	c.lineTo(x - r, y);
-	c.lineTo(x - r * 0.22, y - r * 0.22);
-	c.closePath();
-	c.fill();
-	c.restore();
-}
-
-function burger(c: Ctx, x: number, y: number, t: number) {
-	c.save();
-	c.translate(x, y - 4 + Math.sin(t * 4) * 2);
-	c.fillStyle = '#d98a2b';
-	c.beginPath();
-	c.ellipse(0, -5, 11, 7, 0, Math.PI, 0);
-	c.fill();
-	c.fillStyle = '#5bbd3a';
-	c.fillRect(-11, -5, 22, 2.5);
-	c.fillStyle = '#ffcc33';
-	c.fillRect(-10, -2.5, 20, 2);
-	c.fillStyle = '#6b3a1f';
-	c.fillRect(-11, -0.5, 22, 4);
-	c.fillStyle = '#d98a2b';
-	c.fillRect(-10, 3.5, 20, 4);
-	c.restore();
-}
-
-// ---------- level pieces ----------
-
-const KEY_COL = { red: '#ff3b3b', blue: '#3b8bff', yellow: '#ffd23b' } as const;
-
-function pit(c: Ctx, x0: number, x1: number, theme?: Arena['id'], t = 0) {
-	if (theme === 'docks') {
-		const w = c.createLinearGradient(0, FLOOR, 0, H);
-		w.addColorStop(0, '#0a1a30');
-		w.addColorStop(1, '#02060e');
-		c.fillStyle = w;
-		c.fillRect(x0, FLOOR - 1, x1 - x0, H - FLOOR + 2);
-		c.fillStyle = 'rgba(160,200,255,0.35)';
-		for (let x = x0 + 4; x < x1 - 8; x += 26) c.fillRect(x + Math.sin(t * 2 + x) * 6, FLOOR + 30 + ((x * 7) % 18), 12, 1.5);
-		c.fillStyle = '#3a2618';
-		for (const x of [x0 - 2, x1 - 8]) c.fillRect(x, FLOOR - 4, 10, H - FLOOR + 4);
-		return;
-	}
-	const g = c.createLinearGradient(0, FLOOR, 0, H);
-	g.addColorStop(0, '#07080a');
-	g.addColorStop(1, '#000');
-	c.fillStyle = g;
-	c.fillRect(x0, FLOOR - 1, x1 - x0, H - FLOOR + 2);
-	// hazard edges
-	for (const x of [x0, x1 - 6]) {
-		for (let y = FLOOR; y < FLOOR + 22; y += 8) {
-			c.fillStyle = (y / 8) % 2 ? '#ffcc22' : '#1a1a1a';
-			c.fillRect(x, y, 6, 8);
-		}
-	}
-	c.fillStyle = 'rgba(255,60,30,0.10)';
-	c.fillRect(x0 + 6, H - 40, x1 - x0 - 12, 40);
-}
-
-function wallBlock(c: Ctx, theme: Arena['id'], b: { x: number; y: number; w: number; h: number; kind: string }) {
-	if (theme === 'docks' && b.kind === 'wall' && b.w >= 60) {
-		// a shipping container: its colour from where it stands
-		const cols = ['#8a2a22', '#22508a', '#2e6a2e', '#a07a1e', '#6a2e6a'];
-		c.fillStyle = cols[Math.abs(Math.round(b.x / 37 + b.y / 53)) % cols.length];
-		c.fillRect(b.x, b.y, b.w, b.h);
-		c.fillStyle = 'rgba(0,0,0,0.28)';
-		for (let x = b.x + 6; x < b.x + b.w - 4; x += 9) c.fillRect(x, b.y + 5, 3, b.h - 10);
-		c.fillStyle = 'rgba(255,255,255,0.14)';
-		c.fillRect(b.x, b.y, b.w, 3);
-		c.strokeStyle = 'rgba(0,0,0,0.6)';
-		c.lineWidth = 2;
-		c.strokeRect(b.x + 1, b.y + 1, b.w - 2, b.h - 2);
-		return;
-	}
-	const base = theme === 'office' ? '#4a5358' : theme === 'diner' ? '#5a2a26' : theme === 'tower' ? '#3a4048' : theme === 'depths' ? '#24302a' : theme === 'factory' ? '#3e444c' : theme === 'docks' ? '#3a3026' : '#5a4a34';
-	const g = c.createLinearGradient(b.x, 0, b.x + b.w, 0);
-	g.addColorStop(0, base);
-	g.addColorStop(0.5, '#6d777c');
-	g.addColorStop(1, base);
-	c.fillStyle = b.kind === 'shelf' ? '#3a3f44' : g;
-	c.fillRect(b.x, b.y, b.w, b.h);
-	c.fillStyle = 'rgba(255,255,255,0.18)';
-	c.fillRect(b.x, b.y, b.w, 3);
-	c.fillStyle = 'rgba(0,0,0,0.35)';
-	for (let y = b.y + 14; y < b.y + b.h; y += 18) c.fillRect(b.x, y, b.w, 1.5);
-	c.strokeStyle = 'rgba(0,0,0,0.6)';
-	c.lineWidth = 1.5;
-	c.strokeRect(b.x + 0.75, b.y + 0.75, b.w - 1.5, b.h - 1.5);
-}
-
-function cracked(c: Ctx, b: { x: number; y: number; w: number; h: number }) {
-	c.fillStyle = '#7a6e62';
-	c.fillRect(b.x, b.y, b.w, b.h);
-	for (let y = b.y; y < b.y + b.h; y += 14)
-		for (let x = b.x + ((y / 14) % 2 ? -8 : 0); x < b.x + b.w; x += 17) {
-			c.fillStyle = (x + y) % 3 ? '#8f8173' : '#83766a';
-			c.fillRect(Math.max(b.x, x + 1), y + 1, Math.min(15, b.x + b.w - x - 1), 12);
-		}
-	c.strokeStyle = '#1b1612';
-	c.lineWidth = 2;
-	c.beginPath();
-	const cx = b.x + b.w / 2;
-	c.moveTo(cx - 6, b.y + 40);
-	c.lineTo(cx + 5, b.y + 130);
-	c.lineTo(cx - 4, b.y + 220);
-	c.lineTo(cx + 7, b.y + 300);
-	c.lineTo(cx - 3, b.y + 400);
-	c.moveTo(cx + 5, b.y + 130);
-	c.lineTo(b.x + b.w, b.y + 170);
-	c.moveTo(cx - 4, b.y + 300);
-	c.lineTo(b.x, b.y + 340);
-	c.stroke();
-	c.save();
-	c.font = '800 9px Bahnschrift, Arial Black, sans-serif';
-	c.fillStyle = '#ffcc22';
-	c.translate(cx + 3, FLOOR - 90);
-	c.rotate(-Math.PI / 2);
-	c.textAlign = 'center';
-	c.fillText('WEAK', 0, 0);
-	c.restore();
-}
-
-/** what each lock looks like: the light's colour, the sign over the doorway */
-function lockLook(lock: unknown, open: boolean) {
-	const L = lock as { key?: keyof typeof KEY_COL; kill?: string; sw?: string } | undefined;
-	if (open) return { col: '#3bff6a', sign: 'OPEN', L };
-	if (L?.key) return { col: KEY_COL[L.key], sign: `${L.key.toUpperCase()} KEY`, L };
-	if (L?.sw) return { col: '#3be8ff', sign: 'SWITCH', L };
-	return { col: '#ff3b3b', sign: 'CLEAR AREA', L };
-}
-
-/** the shimmer in an open doorway / a portal: swirling rings in the door's colour */
-function portalField(c: Ctx, x: number, y: number, w: number, h: number, col: string, t: number, a = 1) {
-	c.save();
-	c.beginPath();
-	c.rect(x, y, w, h);
-	c.clip();
-	const g = c.createRadialGradient(x + w / 2, y + h * 0.55, 2, x + w / 2, y + h * 0.55, h * 0.7);
-	g.addColorStop(0, `rgba(255,255,255,${0.5 * a})`);
-	g.addColorStop(0.35, col);
-	g.addColorStop(1, 'rgba(0,0,0,0.85)');
-	c.globalAlpha = 0.85 * a;
-	c.fillStyle = g;
-	c.fillRect(x, y, w, h);
-	c.strokeStyle = 'rgba(255,255,255,0.55)';
-	c.lineWidth = 1.2;
-	for (let i = 0; i < 4; i++) {
-		const k = (t * 0.7 + i / 4) % 1;
-		c.globalAlpha = (1 - k) * 0.8 * a;
-		c.beginPath();
-		c.ellipse(x + w / 2, y + h * 0.55, w * 0.6 * k + 1, h * 0.55 * k + 1, Math.sin(t + i) * 0.2, 0, Math.PI * 2);
-		c.stroke();
-	}
-	c.restore();
-}
-
-/**
- * A door in a solid wall (2026-11-29): a thick wall from the ceiling to the floor in the arena's colours, with a
- * doorway at the bottom. The door's look tells the lock: a steel blast door (clear the area), a key-coloured
- * security door with a card slot, a cyan roll-up shutter (a switch). Open = the panel slides up into the wall and
- * the doorway shimmers like a portal.
- */
-function wallDoor(c: Ctx, theme: Arena['id'], b: { x: number; y: number; w: number; h: number; openT: number; lock?: unknown }, t: number, over?: { col: string; sign: string; field: string }) {
-	const wx = b.x - 10, ww = b.w + 20;
-	const dTop = b.y + b.h - DOOR_H;
-	const base = theme === 'office' ? '#3e464b' : theme === 'diner' ? '#4d2622' : theme === 'tower' ? '#323840' : theme === 'depths' ? '#1f2a25' : '#4d402e';
-	// the wall: blocks with mortar lines, light on the left edge
-	const g = c.createLinearGradient(wx, 0, wx + ww, 0);
-	g.addColorStop(0, base);
-	g.addColorStop(0.45, '#616a70');
-	g.addColorStop(1, base);
-	c.fillStyle = g;
-	c.fillRect(wx, b.y, ww, b.h);
-	c.fillStyle = 'rgba(0,0,0,0.3)';
-	for (let y = b.y + 16, i = 0; y < dTop - 4; y += 16, i++) {
-		c.fillRect(wx, y, ww, 1.5);
-		c.fillRect(wx + (i % 2 ? ww / 2 : ww / 4), y - 16, 1.5, 16);
-	}
-	c.fillStyle = 'rgba(255,255,255,0.12)';
-	c.fillRect(wx, b.y, 2, b.h);
-	c.fillStyle = 'rgba(0,0,0,0.4)';
-	c.fillRect(wx + ww - 2, b.y, 2, b.h);
-	// the doorway: a dark opening with a steel frame
-	const look = lockLook(b.lock, b.openT > 0);
-	const { L } = look;
-	const col = over?.col ?? look.col, sign = over?.sign ?? look.sign;
-	c.fillStyle = '#07080a';
-	c.fillRect(b.x - 4, dTop, b.w + 8, DOOR_H);
-	if (b.openT > 0.05) portalField(c, b.x - 4, dTop, b.w + 8, DOOR_H, over?.field ?? (L?.key ? KEY_COL[L.key] : L?.sw ? '#3be8ff' : '#ff4a8a'), t, Math.min(1, b.openT * 1.5));
-	// the panel, sliding up into the wall
-	const ph = DOOR_H * (1 - b.openT);
-	if (ph > 1) {
-		const px = b.x - 3, pw = b.w + 6;
-		c.save();
-		c.beginPath();
-		c.rect(px, dTop, pw, ph);
-		c.clip();
-		const y0 = dTop - (DOOR_H - ph);
-		if (L?.sw) {
-			// roll-up shutter
-			c.fillStyle = '#6d7880';
-			c.fillRect(px, y0, pw, DOOR_H);
-			c.fillStyle = 'rgba(0,0,0,0.35)';
-			for (let y = y0 + 6; y < y0 + DOOR_H; y += 7) c.fillRect(px, y, pw, 2);
-			c.fillStyle = '#3be8ff';
-			c.fillRect(px, y0 + DOOR_H - 6, pw, 3);
-		} else if (L?.key) {
-			// security door in the key's colour with a card slot
-			const kc = KEY_COL[L.key];
-			c.fillStyle = '#41484e';
-			c.fillRect(px, y0, pw, DOOR_H);
-			c.fillStyle = kc;
-			c.fillRect(px, y0 + 20, pw, 6);
-			c.fillRect(px, y0 + DOOR_H - 34, pw, 6);
-			c.fillStyle = '#16181a';
-			c.fillRect(px + pw / 2 - 3, y0 + 54, 6, 14);
-			c.fillStyle = kc;
-			c.fillRect(px + pw / 2 - 1, y0 + 57, 2, 8);
-		} else {
-			// steel blast door, hazard foot
-			const sg = c.createLinearGradient(px, 0, px + pw, 0);
-			sg.addColorStop(0, '#5d666d');
-			sg.addColorStop(0.5, '#9aa3a9');
-			sg.addColorStop(1, '#4e565c');
-			c.fillStyle = sg;
-			c.fillRect(px, y0, pw, DOOR_H);
-			c.fillStyle = 'rgba(0,0,0,0.3)';
-			for (let y = y0 + 24; y < y0 + DOOR_H; y += 30) c.fillRect(px, y, pw, 3);
-			for (let x = px; x < px + pw; x += 7) {
-				c.fillStyle = (x - px) % 14 ? '#1a1a1a' : '#ffcc22';
-				c.fillRect(x, y0 + DOOR_H - 10, 7, 10);
-			}
-		}
-		c.restore();
-	}
-	// frame + lintel
-	c.fillStyle = '#1c2024';
-	c.fillRect(b.x - 7, dTop - 6, b.w + 14, 6);
-	c.fillRect(b.x - 7, dTop, 3, DOOR_H);
-	c.fillRect(b.x + b.w + 4, dTop, 3, DOOR_H);
-	// the light + sign over the doorway
-	c.save();
-	c.shadowColor = col;
-	c.shadowBlur = 10 + Math.sin(t * 5) * 3;
-	c.fillStyle = col;
-	c.fillRect(wx + 2, dTop - 22, ww - 4, 12);
-	c.restore();
-	c.save();
-	c.font = '800 6px Bahnschrift, Arial Black, sans-serif';
-	c.textAlign = 'center';
-	c.fillStyle = '#000';
-	c.fillText(sign, b.x + b.w / 2, dTop - 13.5);
-	c.restore();
-}
-
-const PORTAL_COL: Record<PortalStyle, string> = { stash: '#3bff6a', vault: '#ffcf3b', back: '#b46bff' };
-const PORTAL_SIGN: Record<PortalStyle, string> = { stash: 'STASH', vault: 'VAULT', back: 'BACK' };
-/** a portal door (levels.ts `portals`): a stone arch standing on the floor with a swirling field inside */
-function portalDoor(c: Ctx, o: { x: number; y: number; style: PortalStyle }, t: number, near: string | null) {
-	const w = 34, h = 96, x0 = o.x - w / 2, y0 = o.y - h;
-	const col = PORTAL_COL[o.style];
-	c.fillStyle = '#2a2d32';
-	c.fillRect(x0 - 6, y0 - 8, w + 12, h + 8);
-	c.fillStyle = '#3d4248';
-	c.fillRect(x0 - 6, y0 - 8, w + 12, 5);
-	portalField(c, x0, y0, w, h, col, t + o.x * 0.01);
-	c.save();
-	c.shadowColor = col;
-	c.shadowBlur = 12;
-	c.strokeStyle = col;
-	c.lineWidth = 1.5;
-	c.strokeRect(x0 - 1, y0 - 1, w + 2, h + 2);
-	c.font = '800 8px Bahnschrift, Arial Black, sans-serif';
-	c.textAlign = 'center';
-	c.fillStyle = col;
-	c.fillText(PORTAL_SIGN[o.style], o.x, y0 - 13);
-	if (near) {
-		c.fillStyle = '#fff';
-		c.font = '800 9px Bahnschrift, Arial Black, sans-serif';
-		c.fillText(`${near}: ENTER`, o.x, y0 - 25);
-	}
-	c.restore();
-}
-
-/** a room's EXIT: a door frame at the room's way out; red and shut until the room is clear, then a green portal */
-function roomExit(c: Ctx, x: number, y: number, open: boolean, t: number, near: boolean) {
-	const w = 34, h = 96, x0 = x - w / 2, y0 = y - h;
-	const col = open ? '#3bff6a' : '#ff3b3b';
-	c.fillStyle = '#1c2024';
-	c.fillRect(x0 - 6, y0 - 8, w + 12, h + 8);
-	if (open) portalField(c, x0, y0, w, h, col, t);
-	else {
-		c.fillStyle = '#4a2226';
-		c.fillRect(x0, y0, w, h);
-		c.fillStyle = 'rgba(0,0,0,0.35)';
-		for (let yy = y0 + 12; yy < y; yy += 14) c.fillRect(x0, yy, w, 2);
-	}
-	c.save();
-	c.shadowColor = col;
-	c.shadowBlur = 12;
-	c.fillStyle = col;
-	c.fillRect(x0 - 4, y0 - 22, w + 8, 12);
-	c.shadowBlur = 0;
-	c.font = '800 7px Bahnschrift, Arial Black, sans-serif';
-	c.textAlign = 'center';
-	c.fillStyle = '#000';
-	c.fillText(open ? 'EXIT' : 'CLEAR ROOM', x, y0 - 13.5);
-	if (near && !open) {
-		c.fillStyle = '#fff';
-		c.font = '800 9px Bahnschrift, Arial Black, sans-serif';
-		c.fillText('CLEAR THE ROOM FIRST', x, y0 - 30);
-	}
-	c.restore();
-}
-
-/** a room's back wall: darker than the level, its name painted big up top, a light strip along the ceiling */
-function roomBack(c: Ctx, r: { x0: number; x1: number; top: number; name: string }, n: number) {
-	// a tall room: above the arena's picture (which ends at the ceiling) its own wall of panels, pipes and lamps
-	if (r.top < 40) {
-		const top = r.top - 200;
-		const g = c.createLinearGradient(0, top, 0, 40);
-		g.addColorStop(0, '#15181d');
-		g.addColorStop(1, '#262b32');
-		c.fillStyle = g;
-		c.fillRect(r.x0, top, r.x1 - r.x0, 40 - top);
-		c.fillStyle = 'rgba(0,0,0,0.25)';
-		for (let x = r.x0 + 60; x < r.x1; x += 120) c.fillRect(x, top, 3, 40 - top);
-		for (let y = 40 - 90; y > top; y -= 90) c.fillRect(r.x0, y, r.x1 - r.x0, 2);
-		c.fillStyle = '#3a4048';
-		c.fillRect(r.x0, r.top + 14, r.x1 - r.x0, 6);
-		for (let x = r.x0 + 140; x < r.x1 - 60; x += 260) {
-			c.fillStyle = '#111';
-			c.fillRect(x - 1, r.top + 20, 2, 18);
-			c.fillStyle = '#ffe6a8';
-			c.fillRect(x - 10, r.top + 38, 20, 4);
-			const lg = c.createRadialGradient(x, r.top + 44, 2, x, r.top + 90, 120);
-			lg.addColorStop(0, 'rgba(255,230,170,0.18)');
-			lg.addColorStop(1, 'rgba(255,230,170,0)');
-			c.fillStyle = lg;
-			c.fillRect(x - 130, r.top + 40, 260, 200);
-		}
-	}
-	c.fillStyle = 'rgba(8,10,14,0.3)';
-	c.fillRect(r.x0, 40, r.x1 - r.x0, FLOOR - 40);
-	c.save();
-	c.font = '800 34px Bahnschrift, Arial Black, sans-serif';
-	c.textAlign = 'center';
-	c.fillStyle = 'rgba(255,255,255,0.06)';
-	const midY = Math.max(r.top + 80, 120);
-	c.fillText(`ROOM ${n} · ${r.name.toUpperCase()}`, (r.x0 + r.x1) / 2, midY);
-	c.restore();
-}
-
-function door(c: Ctx, b: { x: number; y: number; w: number; h: number; openT: number; lock?: unknown }, t: number) {
-	const hh = b.h * (1 - b.openT);
-	// the frame
-	c.fillStyle = '#1c2024';
-	c.fillRect(b.x - 4, b.y, b.w + 8, 8);
-	if (hh > 1) {
-		const g = c.createLinearGradient(b.x, 0, b.x + b.w, 0);
-		g.addColorStop(0, '#5d666d');
-		g.addColorStop(0.5, '#9aa3a9');
-		g.addColorStop(1, '#4e565c');
-		c.fillStyle = g;
-		c.fillRect(b.x, b.y, b.w, hh);
-		c.fillStyle = 'rgba(0,0,0,0.3)';
-		for (let y = b.y + 30; y < b.y + hh; y += 40) c.fillRect(b.x, y, b.w, 3);
-		// hazard foot
-		for (let x = b.x; x < b.x + b.w; x += 8) {
-			c.fillStyle = (x - b.x) % 16 ? '#1a1a1a' : '#ffcc22';
-			c.fillRect(x, b.y + hh - 10, 8, 10);
-		}
-	}
-	// the lock light: key colour, red = clear the area, cyan = a switch, green = open
-	const L = b.lock as { key?: keyof typeof KEY_COL; kill?: string; sw?: string } | undefined;
-	const col = b.openT > 0 ? '#3bff6a' : L?.key ? KEY_COL[L.key] : L?.sw ? '#3be8ff' : '#ff3b3b';
-	const ly = b.w > b.h ? b.y - 12 : b.y + b.h - 120;
-	c.save();
-	c.shadowColor = col;
-	c.shadowBlur = 10 + Math.sin(t * 5) * 3;
-	c.fillStyle = col;
-	c.fillRect(b.x - 2, ly, b.w + 4, 10);
-	c.restore();
-	if (b.openT === 0 && L) {
-		c.save();
-		c.font = '800 7px Bahnschrift, Arial Black, sans-serif';
-		c.textAlign = 'center';
-		c.fillStyle = '#000';
-		c.fillText(L.key ? 'KEY' : L.sw ? 'SW' : 'CLEAR', b.x + b.w / 2, ly + 7.5);
-		c.restore();
-	}
-}
-
-/** a barricade (2026-11-29): sandbags at the foot, bolted scrap plates and planks up to the ceiling, razor wire
- * along it; holes and bent plates show as it takes damage, a white flash when hit */
-export function barricade(c: Ctx, b: { x: number; y: number; w: number; h: number; hp?: number; hitT?: number }, max: number, t: number) {
-	const dmg = 1 - Math.max(0, b.hp ?? max) / max;
-	let seed = Math.round(b.x * 7.31) | 0;
-	const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
-	const x0 = b.x, x1 = b.x + b.w, top = b.y, foot = b.y + b.h;
-	// back frame: two posts
-	c.fillStyle = '#23272b';
-	c.fillRect(x0 + 2, top, 5, b.h);
-	c.fillRect(x1 - 7, top, 5, b.h);
-	// plates and planks stacked up from the sandbags
-	let y = foot - 62;
-	let i = 0;
-	while (y > top + 2) {
-		const ph = 46 + rnd() * 40;
-		const yy = Math.max(top, y - ph);
-		const metal = i % 3 !== 1;
-		const tilt = (rnd() - 0.5) * 0.08 + (dmg > 0.5 ? (rnd() - 0.5) * 0.12 : 0);
-		c.save();
-		c.translate((x0 + x1) / 2, (yy + y) / 2);
-		c.rotate(tilt);
-		const w = b.w + 10, h = y - yy;
-		if (metal) {
-			const g = c.createLinearGradient(-w / 2, 0, w / 2, 0);
-			g.addColorStop(0, '#4b5257');
-			g.addColorStop(0.45, '#7d868b');
-			g.addColorStop(1, '#41474b');
-			c.fillStyle = g;
-		} else c.fillStyle = '#8a6236';
-		c.fillRect(-w / 2, -h / 2, w, h);
-		c.fillStyle = metal ? 'rgba(120,60,30,0.35)' : 'rgba(0,0,0,0.25)';
-		c.fillRect(-w / 2, h / 2 - 6, w, 6);
-		if (!metal) for (let k = -h / 2 + 10; k < h / 2; k += 11) c.fillRect(-w / 2, k, w, 1.2);
-		// bolts / nails
-		c.fillStyle = metal ? '#c9ced1' : '#2a1d10';
-		for (const bx of [-w / 2 + 4, w / 2 - 6]) for (const by of [-h / 2 + 4, h / 2 - 9]) c.fillRect(bx, by, 2.5, 2.5);
-		if (i === 1) {
-			// a hazard band
-			for (let k = -w / 2; k < w / 2; k += 8) {
-				c.fillStyle = Math.round((k + w / 2) / 8) % 2 ? '#1a1a1a' : '#ffcc22';
-				c.fillRect(k, -5, 8, 10);
-			}
-		}
-		c.strokeStyle = 'rgba(0,0,0,0.55)';
-		c.lineWidth = 1.2;
-		c.strokeRect(-w / 2 + 0.6, -h / 2 + 0.6, w - 1.2, h - 1.2);
-		c.restore();
-		if (yy <= top) break; // the top plate reached the ceiling (without this it looped forever and froze the game)
-		y = yy + 4;
-		i++;
-	}
-	// bullet holes as it takes damage
-	const holes = Math.round(dmg * 26);
-	for (let k = 0; k < holes; k++) {
-		const hx = x0 + 3 + rnd() * (b.w - 6), hy = top + 20 + rnd() * (b.h - 90);
-		c.fillStyle = '#0b0c0d';
-		c.beginPath();
-		c.arc(hx, hy, 1.6 + rnd() * 1.6, 0, Math.PI * 2);
-		c.fill();
-		c.fillStyle = 'rgba(255,255,255,0.25)';
-		c.fillRect(hx - 2, hy - 2.5, 2, 1);
-	}
-	// razor wire coils down the face
-	c.strokeStyle = '#b8c0c4';
-	c.lineWidth = 1.1;
-	for (let wy = top + 30; wy < foot - 80; wy += 120) {
-		c.beginPath();
-		for (let a = 0; a <= Math.PI * 8; a += 0.35) {
-			const px = x0 - 6 + (a / (Math.PI * 8)) * (b.w + 12);
-			const py = wy + Math.sin(a) * 7;
-			if (a === 0) c.moveTo(px, py);
-			else c.lineTo(px, py);
-		}
-		c.stroke();
-		c.fillStyle = '#dfe4e6';
-		for (let a = 0; a <= Math.PI * 8; a += Math.PI) c.fillRect(x0 - 6 + (a / (Math.PI * 8)) * (b.w + 12) - 1.5, wy - 1.5, 3, 3);
-	}
-	// sandbags at the foot
-	const bw = 22, bh = 13;
-	for (let r = 0; r < 4; r++) {
-		const yy = foot - (r + 1) * (bh + 1.5);
-		const off = r % 2 ? bw / 2 : 0;
-		for (let bx = x0 - 12 - off; bx < x1 + 12; bx += bw) {
-			c.fillStyle = r % 2 ? '#8c7d5a' : '#9b8b65';
-			c.beginPath();
-			c.roundRect(bx, yy, bw - 1.5, bh, 5);
-			c.fill();
-			c.fillStyle = 'rgba(0,0,0,0.25)';
-			c.fillRect(bx + 2, yy + bh - 3, bw - 5, 2);
-			c.fillStyle = 'rgba(255,255,255,0.15)';
-			c.fillRect(bx + 3, yy + 2, bw - 8, 2);
-		}
-	}
-	// hit flash
-	if (b.hitT) {
-		c.fillStyle = `rgba(255,255,255,${Math.min(0.45, b.hitT * 4)})`;
-		c.fillRect(x0 - 6, top, b.w + 12, b.h);
-	}
-	// a little health strip once it's been hit
-	if (dmg > 0) {
-		c.fillStyle = 'rgba(0,0,0,0.6)';
-		c.fillRect(x0 - 8, foot - 84, b.w + 16, 5);
-		c.fillStyle = dmg > 0.66 ? '#ff4a2a' : '#ffcc22';
-		c.fillRect(x0 - 8, foot - 84, (b.w + 16) * (1 - dmg), 5);
-	}
-	void t;
-}
-
-function crate(c: Ctx, k: { x: number; y: number; w: number; h: number }) {
-	c.fillStyle = '#9a6a36';
-	c.fillRect(k.x, k.y, k.w, k.h);
-	c.strokeStyle = '#5a3a18';
-	c.lineWidth = 4;
-	c.strokeRect(k.x + 2, k.y + 2, k.w - 4, k.h - 4);
-	c.lineWidth = 3;
-	c.beginPath();
-	c.moveTo(k.x + 4, k.y + 4);
-	c.lineTo(k.x + k.w - 4, k.y + k.h - 4);
-	c.moveTo(k.x + k.w - 4, k.y + 4);
-	c.lineTo(k.x + 4, k.y + k.h - 4);
-	c.stroke();
-	c.fillStyle = 'rgba(255,230,180,0.25)';
-	c.fillRect(k.x, k.y, k.w, 3);
-}
-
-function barrel(c: Ctx, x: number, y: number, t: number, fuse: number) {
-	const g = c.createLinearGradient(x - 12, 0, x + 12, 0);
-	g.addColorStop(0, '#7a0f0f');
-	g.addColorStop(0.45, '#e0302a');
-	g.addColorStop(1, '#6a0c0c');
-	c.fillStyle = g;
-	c.fillRect(x - 12, y - 36, 24, 36);
-	c.fillStyle = '#3a0808';
-	c.fillRect(x - 13, y - 26, 26, 3);
-	c.fillRect(x - 13, y - 12, 26, 3);
-	c.fillStyle = '#ffcc22';
-	c.beginPath();
-	c.moveTo(x, y - 23);
-	c.lineTo(x + 6, y - 14);
-	c.lineTo(x - 6, y - 14);
-	c.closePath();
-	c.fill();
-	c.fillStyle = '#000';
-	c.fillRect(x - 0.8, y - 21, 1.6, 4);
-	if (fuse > 0 && Math.sin(t * 60) > 0) {
-		c.fillStyle = 'rgba(255,240,180,0.6)';
-		c.fillRect(x - 12, y - 36, 24, 36);
-	}
-}
-
-function laser(c: Ctx, l: { x: number; top: number; bottom: number; on: boolean; warn?: number; cycle?: unknown; cut?: boolean }, t: number) {
-	// emitters top and bottom
-	c.fillStyle = '#2a2f35';
-	c.fillRect(l.x - 7, l.top, 14, 10);
-	c.fillRect(l.x - 7, l.bottom - 8, 14, 8);
-	if (!l.on) {
-		// a blinking one: a dim dotted line, flickering just before it comes back
-		const warn = l.warn ?? 0;
-		const blinking = !!l.cycle && !l.cut;
-		c.fillStyle = blinking ? (warn > 0 && Math.sin(t * 50) > 0 ? '#ff4040' : '#7a2a2a') : '#444';
-		c.fillRect(l.x - 2, l.top + 10, 4, 3);
-		if (blinking) {
-			c.fillStyle = 'rgba(255,60,60,' + (0.12 + warn * 0.4) + ')';
-			for (let y = l.top + 16; y < l.bottom - 10; y += 14) c.fillRect(l.x - 1, y, 2, 6);
-		}
-		return;
-	}
-	c.save();
-	c.globalCompositeOperation = 'lighter';
-	const w = 3 + Math.sin(t * 30) * 0.8;
-	const g = c.createLinearGradient(l.x - 10, 0, l.x + 10, 0);
-	g.addColorStop(0, 'rgba(255,30,30,0)');
-	g.addColorStop(0.5, 'rgba(255,40,40,0.55)');
-	g.addColorStop(1, 'rgba(255,30,30,0)');
-	c.fillStyle = g;
-	c.fillRect(l.x - 10, l.top + 10, 20, l.bottom - l.top - 18);
-	c.fillStyle = 'rgba(255,220,220,0.95)';
-	c.fillRect(l.x - w / 2, l.top + 10, w, l.bottom - l.top - 18);
-	c.restore();
-}
-
-function switchBox(c: Ctx, sw: { x: number; y: number; on: boolean }, t: number) {
-	c.fillStyle = '#20252a';
-	c.fillRect(sw.x - 10, sw.y - 14, 20, 28);
-	c.strokeStyle = '#8a959c';
-	c.lineWidth = 1.5;
-	c.strokeRect(sw.x - 10, sw.y - 14, 20, 28);
-	const col = sw.on ? '#3bff6a' : '#3be8ff';
-	c.save();
-	c.shadowColor = col;
-	c.shadowBlur = sw.on ? 6 : 8 + Math.sin(t * 6) * 4;
-	c.fillStyle = col;
-	c.fillRect(sw.x - 5, sw.y - 9, 10, 5);
-	c.restore();
-	c.strokeStyle = '#d0d6da';
-	c.lineWidth = 3;
-	c.beginPath();
-	c.moveTo(sw.x, sw.y + 6);
-	c.lineTo(sw.x + (sw.on ? 7 : -7), sw.y - 2);
-	c.stroke();
-	if (!sw.on) {
-		c.save();
-		c.font = '800 8px Bahnschrift, Arial Black, sans-serif';
-		c.textAlign = 'center';
-		c.fillStyle = 'rgba(59,232,255,' + (0.6 + Math.sin(t * 4) * 0.3) + ')';
-		c.fillText('E / SHOOT', sw.x, sw.y - 20);
-		c.restore();
-	}
-}
-
-function keyCard(c: Ctx, k: { colour: keyof typeof KEY_COL; x: number; y: number }, t: number) {
-	const y = k.y - 10 + Math.sin(t * 3 + k.x) * 3;
-	c.save();
-	c.shadowColor = KEY_COL[k.colour];
-	c.shadowBlur = 14;
-	c.fillStyle = KEY_COL[k.colour];
-	c.translate(k.x, y);
-	c.rotate(Math.sin(t * 2) * 0.2);
-	c.fillRect(-10, -7, 20, 14);
-	c.restore();
-	c.fillStyle = 'rgba(0,0,0,0.5)';
-	c.fillRect(k.x - 7, y - 3, 8, 3);
-	c.fillStyle = 'rgba(255,255,255,0.8)';
-	c.fillRect(k.x + 3, y - 4, 4, 5);
-}
-
-function flag(c: Ctx, x: number, got: boolean, t: number, fy = FLOOR) {
-	c.save();
-	c.translate(0, fy - FLOOR);
-	c.fillStyle = '#9aa3a9';
-	c.fillRect(x - 1.5, FLOOR - 80, 3, 80);
-	c.fillStyle = got ? '#3bff6a' : '#6a7378';
-	c.beginPath();
-	const wave = Math.sin(t * 4) * 3;
-	c.moveTo(x + 1.5, FLOOR - 80);
-	c.quadraticCurveTo(x + 14, FLOOR - 76 + wave, x + 28, FLOOR - 72);
-	c.lineTo(x + 1.5, FLOOR - 62);
-	c.fill();
-	c.restore();
-}
-
-function exitDoor(c: Ctx, x: number, t: number, ey = FLOOR) {
-	c.save();
-	c.translate(0, ey - FLOOR);
-	c.fillStyle = '#0c1a10';
-	c.fillRect(x - 6, FLOOR - 120, 60, 120);
-	const g = c.createLinearGradient(x, FLOOR - 120, x, FLOOR);
-	g.addColorStop(0, 'rgba(80,255,120,0.15)');
-	g.addColorStop(1, 'rgba(80,255,120,0.55)');
-	c.fillStyle = g;
-	c.fillRect(x, FLOOR - 112, 48, 112);
-	c.save();
-	c.shadowColor = '#3bff6a';
-	c.shadowBlur = 12 + Math.sin(t * 4) * 5;
-	c.fillStyle = '#3bff6a';
-	c.font = '800 16px Bahnschrift, Arial Black, sans-serif';
-	c.textAlign = 'center';
-	c.fillText('EXIT', x + 24, FLOOR - 128);
-	c.restore();
-	c.strokeStyle = '#3bff6a';
-	c.lineWidth = 2;
-	c.strokeRect(x - 6, FLOOR - 120, 60, 120);
-	// a big arrow
-	c.fillStyle = 'rgba(59,255,106,' + (0.5 + Math.sin(t * 5) * 0.4) + ')';
-	const ax = x - 40 + Math.sin(t * 5) * 4;
-	c.beginPath();
-	c.moveTo(ax + 18, FLOOR - 60);
-	c.lineTo(ax, FLOOR - 72);
-	c.lineTo(ax, FLOOR - 48);
-	c.closePath();
-	c.fill();
-	c.restore();
-}
-
-/** a secret entrance (levels.ts `secret`): an open vent in the wall over a high ledge, a faint gold glow inside */
-function secretVent(c: Ctx, x: number, y: number, t: number) {
-	c.save();
-	const g = c.createRadialGradient(x, y - 22, 2, x, y - 22, 46);
-	g.addColorStop(0, `rgba(255,207,64,${0.3 + Math.sin(t * 2.4) * 0.12})`);
-	g.addColorStop(1, 'rgba(255,207,64,0)');
-	c.fillStyle = g;
-	c.fillRect(x - 48, y - 70, 96, 70);
-	// the hole and its frame
-	c.fillStyle = '#07080a';
-	c.fillRect(x - 20, y - 40, 40, 40);
-	c.strokeStyle = '#5a5f66';
-	c.lineWidth = 3;
-	c.strokeRect(x - 20, y - 40, 40, 40);
-	// the grille, kicked loose and hanging off one screw
-	c.translate(x - 20, y - 40);
-	c.rotate(0.5);
-	c.fillStyle = '#4a4f56';
-	c.fillRect(0, 0, 38, 6);
-	c.fillStyle = '#2a2d32';
-	for (let i = 4; i < 36; i += 6) c.fillRect(i, 1, 3, 4);
-	c.restore();
-	// something shiny deep inside
-	c.fillStyle = `rgba(255,226,138,${0.55 + Math.sin(t * 5) * 0.35})`;
-	c.fillRect(x - 2, y - 22, 4, 4);
-}
-
-// ---------- chapter 2 pieces ----------
-
-function moverDeco(c: Ctx, m: Platform, t: number) {
-	// hazard stripes on its edge + lights so you can tell it moves
-	c.save();
-	c.beginPath();
-	c.rect(m.x, m.y - 3, m.w, 4);
-	c.clip();
-	for (let x = m.x - 10; x < m.x + m.w; x += 10) {
-		c.fillStyle = (x / 10) % 2 ? '#ffcc22' : '#1a1a1a';
-		c.fillRect(x, m.y - 3, 10, 4);
-	}
-	c.restore();
-	const on = Math.sin(t * 6) > 0;
-	c.fillStyle = on ? '#3bff6a' : '#1a5a2a';
-	c.fillRect(m.x + 3, m.y + 6, 4, 4);
-	c.fillRect(m.x + m.w - 7, m.y + 6, 4, 4);
-}
-
-function pad(c: Ctx, x: number, y: number, t: number) {
-	c.fillStyle = '#20262c';
-	c.fillRect(x, y - 8, PAD_W, 8);
-	c.strokeStyle = '#9aa3a9';
-	c.lineWidth = 2;
-	c.beginPath();
-	for (let i = 0; i < 4; i++) {
-		c.moveTo(x + 8 + i * 9, y - 8);
-		c.lineTo(x + 12 + i * 9, y - 12);
-	}
-	c.stroke();
-	c.save();
-	c.shadowColor = '#3be8ff';
-	c.shadowBlur = 10 + Math.sin(t * 6) * 4;
-	c.fillStyle = '#3be8ff';
-	c.fillRect(x - 2, y - 15, PAD_W + 4, 4);
-	c.restore();
-	// chevrons pulsing upwards
-	for (let i = 0; i < 3; i++) {
-		const k = (t * 1.6 + i / 3) % 1;
-		c.strokeStyle = `rgba(59,232,255,${0.7 * (1 - k)})`;
-		c.lineWidth = 2;
-		const cy = y - 22 - k * 40;
-		c.beginPath();
-		c.moveTo(x + PAD_W / 2 - 9, cy + 6);
-		c.lineTo(x + PAD_W / 2, cy);
-		c.lineTo(x + PAD_W / 2 + 9, cy + 6);
-		c.stroke();
-	}
-}
-
-function spikes(c: Ctx, x: number, w: number, y: number) {
-	const n = Math.max(1, Math.round(w / 12));
-	const sw = w / n;
-	for (let i = 0; i < n; i++) {
-		const x0 = x + i * sw;
-		const g = c.createLinearGradient(x0, 0, x0 + sw, 0);
-		g.addColorStop(0, '#5a6066');
-		g.addColorStop(0.5, '#c8ced4');
-		g.addColorStop(1, '#4a5056');
-		c.fillStyle = g;
-		c.beginPath();
-		c.moveTo(x0, y);
-		c.lineTo(x0 + sw / 2, y - SPIKE_H);
-		c.lineTo(x0 + sw, y);
-		c.fill();
-		c.fillStyle = '#c8161e';
-		c.beginPath();
-		c.moveTo(x0 + sw / 2 - 2, y - SPIKE_H + 4);
-		c.lineTo(x0 + sw / 2, y - SPIKE_H);
-		c.lineTo(x0 + sw / 2 + 2, y - SPIKE_H + 4);
-		c.fill();
-	}
-	c.fillStyle = '#2a2e32';
-	c.fillRect(x, y - 2, w, 2);
-}
-
-function sludge(c: Ctx, y: number, x0: number, x1: number, t: number, oil = false) {
-	const g = c.createLinearGradient(0, y - 30, 0, y + 260);
-	g.addColorStop(0, oil ? 'rgba(255,170,40,0)' : 'rgba(120,255,80,0)');
-	g.addColorStop(0.12, oil ? 'rgba(255,170,40,0.4)' : 'rgba(120,255,80,0.35)');
-	g.addColorStop(0.2, oil ? '#e8901a' : '#4ad62a');
-	g.addColorStop(1, oil ? '#3a1a04' : '#0c3a08');
-	c.fillStyle = g;
-	c.beginPath();
-	c.moveTo(x0, y + 400);
-	for (let x = x0; x <= x1 + 20; x += 20) c.lineTo(x, y + Math.sin(x * 0.03 + t * 3) * 5 + Math.sin(x * 0.011 - t * 2) * 4);
-	c.lineTo(x1 + 20, y + 400);
-	c.closePath();
-	c.fill();
-	c.fillStyle = oil ? 'rgba(255,240,180,0.75)' : 'rgba(200,255,160,0.7)';
-	for (let i = 0; i < 14; i++) {
-		const bx = x0 + ((i * 97.3 + t * 20 * (1 + (i % 3))) % (x1 - x0 + 40));
-		const by = y + 14 + ((i * 37 + t * 30) % 60);
-		c.beginPath();
-		c.arc(bx, by, 1.5 + (i % 3), 0, Math.PI * 2);
-		c.fill();
-	}
-}
-
-// ---------- chapter 3 pieces ----------
-/** a conveyor belt: rubber with chevrons that run the way it carries you, rollers at the ends */
-function belt(c: Ctx, x: number, y: number, w: number, speed: number, t: number) {
-	const raised = y < FLOOR - 1;
-	c.fillStyle = '#3a3f46';
-	c.fillRect(x, y, w, raised ? 16 : 10);
-	c.fillStyle = '#16181b';
-	c.fillRect(x + 2, y, w - 4, 6);
-	c.save();
-	c.beginPath();
-	c.rect(x + 2, y, w - 4, 6);
-	c.clip();
-	const dir = Math.sign(speed) || 1;
-	const off = (((t * speed) % 24) + 24) % 24;
-	c.fillStyle = 'rgba(255,204,34,0.75)';
-	for (let cx = x - 24 + off; cx < x + w + 24; cx += 24) {
-		c.beginPath();
-		c.moveTo(cx, y + 1);
-		c.lineTo(cx + 6 * dir, y + 3);
-		c.lineTo(cx, y + 5);
-		c.lineTo(cx + 3 * dir, y + 3);
-		c.fill();
-	}
-	c.restore();
-	c.fillStyle = '#6a737c';
-	for (const rx of [x + 6, x + w - 6]) {
-		c.beginPath();
-		c.arc(rx, y + 6, 6, 0, Math.PI * 2);
-		c.fill();
-	}
-	if (raised) {
-		c.fillStyle = '#2a2e33';
-		c.fillRect(x + 14, y + 16, 8, 16);
-		c.fillRect(x + w - 22, y + 16, 8, 16);
-	}
-}
-
-/** a rotten plank: shakes once you stand on it, gone (a dotted outline) while it's down */
-function plank(c: Ctx, k: Crumble, t: number) {
-	if (k.down > 0) {
-		c.strokeStyle = k.down < 0.6 && Math.sin(t * 30) > 0 ? 'rgba(255,220,160,0.5)' : 'rgba(255,220,160,0.12)';
-		c.setLineDash([4, 5]);
-		c.lineWidth = 1;
-		c.strokeRect(k.x, k.y, k.w, 9);
-		c.setLineDash([]);
-		return;
-	}
-	const sh = k.t > 0 ? Math.sin(t * 70) * 1.6 * (k.t / CRUMBLE_T + 0.3) : 0;
-	c.save();
-	c.translate(sh, k.t > 0 ? k.t * 3 : 0);
-	c.fillStyle = '#6a4a2a';
-	c.fillRect(k.x, k.y, k.w, 9);
-	c.fillStyle = '#4a3018';
-	c.fillRect(k.x, k.y + 9, k.w, 4);
-	c.strokeStyle = 'rgba(20,10,4,0.75)';
-	c.lineWidth = 1.2;
-	c.beginPath();
-	for (let x = k.x + 14; x < k.x + k.w - 6; x += 28) {
-		c.moveTo(x, k.y);
-		c.lineTo(x + 5, k.y + 5);
-		c.lineTo(x + 1, k.y + 9);
-	}
-	c.stroke();
-	c.fillStyle = 'rgba(255,255,255,0.12)';
-	c.fillRect(k.x, k.y, k.w, 2);
-	c.restore();
-}
-
-/** a hydraulic press: a piston down from above to a heavy striped head; a red light blinks before it drops */
-function press(c: Ctx, k: Crusher, t: number) {
-	const mid = k.x + k.w / 2;
-	const headTop = k.y - CRUSHER_HEAD;
-	const from = k.top - CRUSHER_HEAD - 600;
-	c.fillStyle = '#7a838c';
-	c.fillRect(mid - 9, from, 18, headTop - from);
-	c.fillStyle = 'rgba(255,255,255,0.18)';
-	c.fillRect(mid - 6, from, 4, headTop - from);
-	c.fillStyle = '#2a2e33';
-	c.fillRect(mid - 16, headTop - 10, 32, 10);
-	const g = c.createLinearGradient(0, headTop, 0, k.y);
-	g.addColorStop(0, '#5a626c');
-	g.addColorStop(1, '#30353b');
-	c.fillStyle = g;
-	c.fillRect(k.x, headTop, k.w, CRUSHER_HEAD);
-	c.save();
-	c.beginPath();
-	c.rect(k.x, k.y - 14, k.w, 10);
-	c.clip();
-	for (let x = k.x - 20; x < k.x + k.w + 20; x += 16) {
-		c.fillStyle = '#ffcc22';
-		c.beginPath();
-		c.moveTo(x, k.y - 4);
-		c.lineTo(x + 8, k.y - 4);
-		c.lineTo(x + 18, k.y - 14);
-		c.lineTo(x + 10, k.y - 14);
-		c.fill();
-	}
-	c.restore();
-	c.fillStyle = '#1a1c1f';
-	c.fillRect(k.x, k.y - 4, k.w, 4);
-	const lit = k.phase === 'warn' ? Math.sin(t * 40) > 0 : k.phase === 'slam' || k.phase === 'down';
-	c.fillStyle = lit ? '#ff3030' : '#5a1a1a';
-	c.beginPath();
-	c.arc(mid, headTop + 12, 4, 0, Math.PI * 2);
-	c.fill();
-	if (k.phase === 'warn') {
-		// a red strip on the floor where it lands
-		c.fillStyle = 'rgba(255,40,40,' + (0.15 + 0.15 * Math.sin(t * 40)) + ')';
-		c.fillRect(k.x, k.bottom - 3, k.w, 3);
-	}
-}
 
 /** a throwing knife, pointing along +x, centred on its balance point */
 function knife(c: Ctx) {
@@ -1602,12 +523,7 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	if (g.home) drawHomeProps(c, g, inView);
 	void CEIL;
 
-	for (const sp of g.splats) {
-		c.fillStyle = `rgba(200,22,30,${sp.a})`;
-		c.beginPath();
-		c.ellipse(sp.x, sp.y - 0.5, sp.r, sp.r * 0.35, 0, 0, Math.PI * 2);
-		c.fill();
-	}
+	for (const sp of g.splats) drawSplat(c, sp);
 	peePuddle(c, g);
 	for (const k of g.corpses) drawCorpse(c, k, v.op);
 	for (const k of g.pickups) if (k.heal > 0) burger(c, k.x, k.y, g.t);
@@ -1645,8 +561,7 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 		// stuck in a wall / the floor at the angle it hit; loose ones spin, then lie flat
 		c.rotate(k.onGround ? (k.ang ?? 0) : g.t * k.spin);
 		if (k.onGround && k.ang) c.translate(-6, 0);
-		c.shadowColor = 'rgba(255,255,255,0.7)';
-		c.shadowBlur = 4 + Math.sin(g.t * 5) * 3;
+		glow(c, 1, 0, 14, 6, '#ffe6c0', 0.35 + Math.sin(g.t * 5) * 0.15);
 		knife(c);
 		c.restore();
 	}
@@ -1686,7 +601,7 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 		paintFigure(c, LOOKS[a.ally] ?? LOOKS.abscar, a.x, a.y, a.scale, poseOf(a, g.t), a.uid);
 		const ty = a.y - (RIG.top + 12) * a.scale;
 		c.save();
-		c.font = '800 8px Bahnschrift, Arial Black, sans-serif';
+		c.font = popupFont(8);
 		c.textAlign = 'center';
 		c.lineWidth = 3;
 		c.strokeStyle = 'rgba(0,0,0,0.8)';
@@ -1705,7 +620,7 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	c.textAlign = 'center';
 	for (const e of g.enemies) {
 		if (!e.hacked || e.hacked <= 0 || e.hp <= 0 || !inView(e.x - 30, e.x + 30)) continue;
-		c.font = '800 9px Bahnschrift, Arial Black, sans-serif';
+		c.font = popupFont(9);
 		c.lineWidth = 3;
 		c.strokeStyle = 'rgba(0,0,0,0.8)';
 		c.fillStyle = `rgba(0,255,110,${0.75 + Math.sin(g.t * 8) * 0.25})`;
@@ -1785,7 +700,7 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 		if (!e.asleep || !inView(e.x - 20, e.x + 20)) continue;
 		const hx = e.x, hy = e.y - 120 * e.scale;
 		if (e === td) {
-			c.font = '800 9px Bahnschrift, Arial Black, sans-serif';
+			c.font = popupFont(9);
 			c.fillStyle = `rgba(190,140,255,${0.75 + Math.sin(g.t * 8) * 0.25})`;
 			c.strokeStyle = 'rgba(0,0,0,0.75)';
 			c.lineWidth = 3;
@@ -1794,7 +709,7 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 			continue;
 		}
 		if (e.spot <= 0.02) continue;
-		c.font = '800 15px Bahnschrift, Arial Black, sans-serif';
+		c.font = popupFont(15);
 		c.lineWidth = 3;
 		c.strokeStyle = 'rgba(0,0,0,0.8)';
 		c.strokeText('?', hx, hy);
@@ -1812,7 +727,7 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 
 	// a body you can grab, or the one you carry
 	const hint = (text: string, x: number, y: number, a: number) => {
-		c.font = '800 9px Bahnschrift, Arial Black, sans-serif';
+		c.font = popupFont(9);
 		c.lineWidth = 3;
 		c.strokeStyle = 'rgba(0,0,0,0.75)';
 		c.fillStyle = `rgba(255,214,120,${a})`;
@@ -1871,9 +786,8 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 		} else if (b.perk === 'mini') {
 			c.save();
 			c.globalCompositeOperation = 'lighter';
+			glow(c, b.x, b.y, 8, 8, b.colour ?? '#ffe14a', 0.7);
 			c.fillStyle = b.colour ?? '#ffe14a';
-			c.shadowColor = b.colour ?? '#ffe14a';
-			c.shadowBlur = 8;
 			c.beginPath();
 			c.arc(b.x, b.y, 2.6, 0, Math.PI * 2);
 			c.fill();
@@ -1901,16 +815,7 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 			c.fill();
 			c.restore();
 		} else if (b.kind === 'rocket') {
-			c.fillStyle = '#2a2d33';
-			c.save();
-			c.translate(b.x, b.y);
-			c.rotate(Math.atan2(b.vy, b.vx));
-			c.fillRect(-10, -3, 20, 6);
-			c.fillStyle = '#ff8a1a';
-			c.beginPath();
-			c.arc(-12, 0, 4, 0, Math.PI * 2);
-			c.fill();
-			c.restore();
+			drawRocket(c, b.x, b.y, Math.atan2(b.vy, b.vx), g.t);
 		} else if (b.kind === 'knife') {
 			c.save();
 			c.translate(b.x, b.y);
@@ -1937,20 +842,10 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 			const tint = b.perk ? TRACER[b.perk] : null;
 			const len = b.perk === 'gold' ? 46 : b.perk === 'cannon' ? 34 : 22;
 			const tx = b.x - (b.vx / sp) * len, ty = b.y - (b.vy / sp) * len;
-			const tg = c.createLinearGradient(tx, ty, b.x, b.y);
-			tg.addColorStop(0, tint ? tint.tail : 'rgba(255,200,120,0)');
-			tg.addColorStop(1, tint ? tint.head : b.mine ? 'rgba(255,240,170,1)' : 'rgba(255,140,100,1)');
-			c.save();
-			c.globalCompositeOperation = 'lighter';
-			c.strokeStyle = tg;
-			c.lineWidth = tint ? tint.w : 1.4;
-			c.shadowColor = tint ? tint.glow : b.mine ? '#ffd27a' : '#ff6a4a';
-			c.shadowBlur = tint ? 10 : 6;
-			c.beginPath();
-			c.moveTo(tx, ty);
-			c.lineTo(b.x, b.y);
-			c.stroke();
-			c.restore();
+			// war-film tracers: warm yellow-white for yours, hot orange-red for theirs (secret guns keep their tints)
+			if (tint) drawTracer(c, tx, ty, b.x, b.y, tint.head, tint.tail, tint.glow + '40', tint.w);
+			else if (b.mine) drawTracer(c, tx, ty, b.x, b.y, 'rgba(255,244,190,1)', 'rgba(255,180,58,0)', 'rgba(255,170,60,0.22)', 1.4);
+			else drawTracer(c, tx, ty, b.x, b.y, 'rgba(255,150,90,1)', 'rgba(255,58,24,0)', 'rgba(255,80,30,0.22)', 1.4);
 		}
 	}
 
@@ -1958,90 +853,13 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 
 	for (const q of g.parts) {
 		const k = Math.max(0, q.life / q.max);
-		if (q.kind === 'ketchup') {
-			c.fillStyle = '#c8161e';
-			c.beginPath();
-			c.arc(q.x, q.y, q.r, 0, Math.PI * 2);
-			c.fill();
-		} else if (q.kind === 'spark') {
-			c.fillStyle = `rgba(255,220,120,${k})`;
-			c.fillRect(q.x - q.r, q.y - q.r, q.r * 2, q.r * 2);
-		} else if (q.kind === 'shell') {
-			c.fillStyle = '#d9a84a';
-			c.fillRect(q.x - 2, q.y - 1, 4, 2);
-		} else if (q.kind === 'flash') {
-			// a muzzle flash that lights up its surroundings
-			c.save();
-			c.globalCompositeOperation = 'lighter';
-			const lg = c.createRadialGradient(q.x, q.y, 0, q.x, q.y, q.r * 5);
-			lg.addColorStop(0, `rgba(255,220,140,${0.45 * k})`);
-			lg.addColorStop(1, 'rgba(255,160,60,0)');
-			c.fillStyle = lg;
-			c.fillRect(q.x - q.r * 5, q.y - q.r * 5, q.r * 10, q.r * 10);
-			c.fillStyle = `rgba(255,245,200,${k})`;
-			c.beginPath();
-			c.ellipse(q.x, q.y, q.r * 0.9, q.r * 0.45, 0, 0, Math.PI * 2);
-			c.fill();
-			c.restore();
-		} else if (q.kind === 'ring') {
-			// a double jump / slam shockwave ring
-			const r = q.r + (1 - k) * q.r * 2.2;
-			c.strokeStyle = `rgba(220,240,255,${0.7 * k})`;
-			c.lineWidth = 2.5 * k + 0.5;
-			c.beginPath();
-			c.ellipse(q.x, q.y, r, r * 0.28, 0, 0, Math.PI * 2);
-			c.stroke();
-		} else if (q.kind === 'ghost') {
+		if (q.kind === 'ghost') {
 			// a dash afterimage: the player's own figure, faded and tinted
 			c.save();
 			c.globalAlpha = 0.35 * k;
 			paintFigure(c, myLook(v.op), q.x, q.y, 1, poseOf(g.player, g.t), 7, null);
 			c.restore();
-		} else if (q.kind === 'flame') {
-			c.save();
-			c.globalCompositeOperation = 'lighter';
-			const fg = c.createRadialGradient(q.x, q.y, 0, q.x, q.y, q.r * 1.6);
-			fg.addColorStop(0, `rgba(255,240,160,${0.9 * k})`);
-			fg.addColorStop(0.45, `rgba(255,130,30,${0.75 * k})`);
-			fg.addColorStop(1, 'rgba(200,30,10,0)');
-			c.fillStyle = fg;
-			c.beginPath();
-			c.arc(q.x, q.y, q.r * 1.6, 0, Math.PI * 2);
-			c.fill();
-			c.restore();
-		} else if (q.kind === 'pee') {
-			// a splash drop off the secret pee
-			c.fillStyle = `rgba(246,214,64,${0.85 * k})`;
-			c.beginPath();
-			c.arc(q.x, q.y, q.r, 0, Math.PI * 2);
-			c.fill();
-		} else if (q.kind === 'glitter') {
-			// a coloured spark that twinkles as it falls
-			const tw = 0.55 + 0.45 * Math.sin(q.life * 40 + q.x);
-			c.save();
-			c.globalCompositeOperation = 'lighter';
-			c.globalAlpha = Math.min(1, k * 1.4) * tw;
-			c.fillStyle = q.c ?? '#ffe14a';
-			c.fillRect(q.x - q.r, q.y - q.r, q.r * 2, q.r * 2);
-			c.restore();
-		} else if (q.kind === 'boom') {
-			c.save();
-			c.globalCompositeOperation = 'lighter';
-			const bg2 = c.createRadialGradient(q.x, q.y, 0, q.x, q.y, q.r);
-			bg2.addColorStop(0, `rgba(255,240,180,${k})`);
-			bg2.addColorStop(0.4, `rgba(255,140,40,${k * 0.8})`);
-			bg2.addColorStop(1, 'rgba(200,40,10,0)');
-			c.fillStyle = bg2;
-			c.beginPath();
-			c.arc(q.x, q.y, q.r, 0, Math.PI * 2);
-			c.fill();
-			c.restore();
-		} else {
-			c.fillStyle = `rgba(120,120,120,${k * 0.45})`;
-			c.beginPath();
-			c.arc(q.x, q.y, q.r, 0, Math.PI * 2);
-			c.fill();
-		}
+		} else drawPart(c, q, k);
 	}
 
 	for (const bo of g.bolts) {
@@ -2054,13 +872,10 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 		c.moveTo(bo.pts[0], bo.pts[1]);
 		for (let i = 2; i < bo.pts.length; i += 2) c.lineTo(bo.pts[i], bo.pts[i + 1]);
 		c.strokeStyle = `rgba(90,200,255,${0.45 * k * flick})`;
-		c.lineWidth = 6;
-		c.shadowColor = '#7fdcff';
-		c.shadowBlur = 14;
+		c.lineWidth = 7;
 		c.stroke();
 		c.strokeStyle = `rgba(255,255,255,${k * flick})`;
 		c.lineWidth = 1.6;
-		c.shadowBlur = 0;
 		c.stroke();
 		c.restore();
 	}
@@ -2071,10 +886,11 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	const text = (u: (typeof g.popups)[number], x: number, y: number) => {
 		const a = Math.max(0, 1 - u.t / 1.3);
 		const big = u.tone === 'wave';
-		c.font = big ? '800 44px Bahnschrift, Arial Black, sans-serif' : `800 ${u.tone === 'madness' ? 30 : u.screen ? 18 : u.tone === 'alert' ? 20 : u.tone === 'head' || u.tone === 'stealth' ? 13 : 11}px Bahnschrift, Arial Black, sans-serif`;
+		c.font = popupFont(big ? 44 : u.tone === 'madness' ? 30 : u.screen ? 18 : u.tone === 'alert' ? 20 : u.tone === 'head' || u.tone === 'stealth' ? 13 : 11);
+		c.lineJoin = 'round';
 		c.fillStyle =
 			u.tone === 'head' || u.tone === 'alert' ? `rgba(255,70,50,${a})` : u.tone === 'stealth' ? `rgba(190,140,255,${a})` : u.tone === 'madness' ? `rgba(255,60,200,${a})` : u.tone === 'combo' ? `rgba(255,214,60,${a})` : u.tone === 'heal' ? `rgba(110,255,120,${a})` : u.tone === 'cash' ? `rgba(255,214,80,${a})` : u.tone === 'gun' ? `rgba(160,220,255,${a})` : `rgba(255,255,255,${a})`;
-		c.strokeStyle = `rgba(0,0,0,${a * 0.7})`;
+		c.strokeStyle = `rgba(8,10,10,${a * 0.72})`;
 		c.lineWidth = big ? 6 : 3;
 		const yy = y - u.t * (big ? 8 : 24);
 		c.strokeText(u.text, x, yy);
@@ -2083,18 +899,8 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	c.textAlign = 'center';
 	for (const u of g.popups) if (!u.screen) text(u, u.x, u.y);
 
-	// dust drifting in the lamp light
-	c.save();
-	c.globalCompositeOperation = 'lighter';
-	for (let i = 0; i < (g.cave ? 0 : 46); i++) {
-		const dx2 = cx + ((((i * 137.5 + g.t * (6 + (i % 5))) % VW) + VW) % VW);
-		const dy2 = g.top < 0 ? cy + 10 + ((i * 89.3 + Math.sin(g.t * 0.6 + i) * 14) % (VH - 20)) : 60 + ((i * 89.3 + Math.sin(g.t * 0.6 + i) * 14) % (FLOOR - 80));
-		c.fillStyle = `rgba(255,240,210,${0.05 + (i % 4) * 0.025})`;
-		c.beginPath();
-		c.arc(dx2, dy2, 0.6 + (i % 3) * 0.35, 0, Math.PI * 2);
-		c.fill();
-	}
-	c.restore();
+	// dust drifting in the light (still in reduced motion)
+	if (!g.cave) drawAirDust(c, cx, cy, VW, VH, g.t, g.top < 0, FLOOR, v.shake !== false);
 
 	// screen space: colour grade, vignette (green in Holk Time), arrows to enemies off camera, banners
 	// Holk Haze: the picture sways in slow waves (strips of the canvas shifted sideways), then a green fog
@@ -2124,7 +930,7 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 			c.fillStyle = fg;
 			c.fillRect(fx - 60, fy - 60, 120, 120);
 		}
-		c.font = '900 13px Bahnschrift, Arial Black, sans-serif';
+		c.font = popupFont(13);
 		c.textAlign = 'center';
 		c.lineWidth = 4;
 		c.strokeStyle = 'rgba(0,0,0,0.8)';
@@ -2144,17 +950,7 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 		if (g.cave && (e.asleep || Math.hypot(e.x - g.player.x, e.y - g.player.y) > 700)) continue;
 		const ax = Math.max(12, Math.min(VW - 12, ex));
 		const ay = Math.max(48, Math.min(VH - 20, ey));
-		c.save();
-		c.translate(ax, ay);
-		c.rotate(Math.atan2(ey - ay, ex - ax));
-		c.fillStyle = e.kind === 'jugg' ? 'rgba(255,60,40,0.95)' : 'rgba(255,90,70,0.75)';
-		c.beginPath();
-		c.moveTo(9, 0);
-		c.lineTo(-5, -6);
-		c.lineTo(-5, 6);
-		c.closePath();
-		c.fill();
-		c.restore();
+		drawEnemyArrow(c, ax, ay, Math.atan2(ey - ay, ex - ax), e.kind === 'jugg');
 	}
 	for (const u of g.popups) if (u.screen) text(u, VW / 2, u.tone === 'wave' ? 120 : 160);
 	drawGadgetHud(c, g.kit, VW, VH, v.gadgetKey ?? 'T', g.t);

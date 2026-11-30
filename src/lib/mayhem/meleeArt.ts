@@ -253,8 +253,7 @@ function trails(c: Ctx, kit: MeleeKit) {
 		c.save();
 		c.globalCompositeOperation = 'lighter';
 		c.strokeStyle = t.col;
-		c.shadowColor = t.col;
-		c.shadowBlur = 10;
+		c.lineCap = 'round';
 		if (t.kind === 'arc') {
 			const full = Math.abs(t.a1 - t.a0) >= Math.PI * 1.9;
 			// the trail grows along the swing, then fades
@@ -361,11 +360,11 @@ function fx(c: Ctx, kit: MeleeKit) {
 			c.fill();
 		} else if (f.kind === 'spark') {
 			c.globalCompositeOperation = 'lighter';
+			// a small square ember (war-film sparks)
 			c.globalAlpha = k;
 			c.fillStyle = f.col;
-			c.beginPath();
-			c.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-			c.fill();
+			const sz = Math.min(2.6, f.r * 1.2);
+			c.fillRect(f.x - sz / 2, f.y - sz / 2, sz, sz);
 		} else {
 			c.globalAlpha = Math.min(1, k * 2);
 			c.fillStyle = f.col;
@@ -409,9 +408,7 @@ export function drawMeleeFx(c: Ctx, g: Mayhem, t: number) {
 	for (const e of g.enemies) {
 		if ((e.dizzy ?? 0) > 0) {
 			c.save();
-			c.fillStyle = '#ffe14a';
-			c.shadowColor = '#ffb020';
-			c.shadowBlur = 4;
+			c.fillStyle = '#ffd25a';
 			const hy = e.y - 98 * e.scale;
 			for (let i = 0; i < 3; i++) {
 				const a = t * 5 + (i * Math.PI * 2) / 3;

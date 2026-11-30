@@ -7,6 +7,8 @@
 import type { Fighter, Mayhem, Pickup } from './engine.ts';
 import { GADGET_BY_ID, type Field, type GadgetId, type Gadgets, type Shot } from './gadgets.ts';
 import { drawSprite } from './sprites.ts';
+import { WF, WF_FONT, memoGrad } from './warfilm.ts';
+import { box, glow, lamp } from './levelPropsArt.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -295,52 +297,54 @@ export function gadgetIcon(c: Ctx, id: GadgetId, t = 0) {
 	c.restore();
 }
 
-/** a gadget crate lying in the level: a glowing box with the icon floating over it, its name when you're close */
+/** a gadget crate lying in the level: an olive supply case lit from the upper left, a lamp in the gadget's colour,
+ * the icon floating over it in a soft glow, its name when you're close (war-film look, 2026-11-30) */
 export function drawCrate(c: Ctx, k: Pickup, t: number, near: boolean, swapKey: string | null) {
 	const info = GADGET_BY_ID.get(k.gadget!)!;
 	const bob = Math.sin(t * 3 + k.uid) * 2;
 	c.save();
 	c.translate(k.x, k.y + 6);
-	// the glow on the floor
-	c.save();
-	c.globalCompositeOperation = 'lighter';
-	const gl = c.createRadialGradient(0, -4, 1, 0, -4, 34);
-	gl.addColorStop(0, info.col + '88');
-	gl.addColorStop(1, info.col + '00');
-	c.fillStyle = gl;
-	c.fillRect(-34, -38, 68, 46);
-	c.restore();
-	// the box (black and hazard yellow, a question mark on the side)
-	c.fillStyle = '#1a1c22';
-	c.strokeStyle = info.col;
-	c.lineWidth = 1.2;
+	// its colour pooling on the floor
+	glow(c, 0, -2, 30, 7, info.col, 0.4);
+	// the case: olive steel, a darker lid band, two latches, a stencilled "?"
+	c.fillStyle = 'rgba(10,12,10,0.4)';
 	c.beginPath();
-	c.roundRect(-9, -14, 18, 14, 2);
+	c.ellipse(2, 0, 11, 1.8, 0, 0, Math.PI * 2);
 	c.fill();
-	c.stroke();
-	c.fillStyle = info.col;
-	c.font = '800 10px Bahnschrift, Arial Black, sans-serif';
+	box(c, -9, -14, 18, 14, 2, '#565a40');
+	c.fillStyle = 'rgba(10,14,14,0.35)';
+	c.fillRect(-9, -10, 18, 1);
+	c.fillStyle = 'rgba(255,215,160,0.18)';
+	c.fillRect(-9, -9, 18, 0.6);
+	c.fillStyle = '#2a2c22';
+	c.fillRect(-7, -11.5, 2.4, 3);
+	c.fillRect(4.6, -11.5, 2.4, 3);
+	c.globalAlpha = 0.8;
+	c.font = `800 7px ${WF_FONT}`;
 	c.textAlign = 'center';
-	c.fillText('?', 0, -3.5);
+	c.fillStyle = '#d8ccaa';
+	c.fillText('?', -1, -2.5);
+	c.globalAlpha = 1;
+	lamp(c, 5, -4.5, info.col, 0.75 + 0.25 * Math.sin(t * 5 + k.uid), 1.2);
 	// the icon above it
 	c.translate(0, -28 + bob);
-	c.shadowColor = info.col;
-	c.shadowBlur = 8;
+	glow(c, 0, 0, 16, 16, info.col, 0.45);
 	c.scale(0.8, 0.8);
 	gadgetIcon(c, info.id, t);
 	c.restore();
 	if (near) {
 		c.save();
-		c.font = '800 8px Bahnschrift, Arial Black, sans-serif';
+		c.font = `800 8px ${WF_FONT}`;
 		c.textAlign = 'center';
 		c.lineWidth = 3;
-		c.strokeStyle = 'rgba(0,0,0,0.8)';
+		c.lineJoin = 'round';
+		c.strokeStyle = 'rgba(8,10,10,0.78)';
 		c.fillStyle = info.col;
 		const line = swapKey ? `${swapKey}: SWAP FOR ${info.name.toUpperCase()}` : info.name.toUpperCase();
 		c.strokeText(line, k.x, k.y - 40);
 		c.fillText(line, k.x, k.y - 40);
-		c.font = '600 7px Segoe UI, sans-serif';
-		c.fillStyle = 'rgba(255,255,255,0.85)';
+		c.font = `600 7px ${WF_FONT}`;
+		c.fillStyle = WF.hudText;
 		c.strokeText(info.blurb, k.x, k.y - 31);
 		c.fillText(info.blurb, k.x, k.y - 31);
 		c.restore();
@@ -454,9 +458,7 @@ export function drawGadgetsFront(c: Ctx, g: Mayhem, t: number) {
 		c.lineJoin = 'round';
 		for (const [w, col] of [[5, `rgba(80,180,255,${0.35 * a})`], [1.6, `rgba(230,250,255,${a})`]] as const) {
 			c.strokeStyle = col;
-			c.lineWidth = w;
-			c.shadowColor = '#7ad8ff';
-			c.shadowBlur = 10;
+			c.lineWidth = w === 5 ? 7 : w;
 			c.beginPath();
 			for (let i = 0; i < z.pts.length - 1; i++) {
 				const p0 = z.pts[i], p1 = z.pts[i + 1];
@@ -598,11 +600,8 @@ export function drawClouds(c: Ctx, kit: Gadgets, t: number) {
 			const rr = f.r * (0.25 + ((i * 37) % 10) / 14);
 			const x = f.x + Math.cos(ang) * rr, y = f.y + Math.sin(ang) * rr * 0.5;
 			const r = 34 + ((i * 13) % 20) + Math.sin(t + i) * 4;
-			const gr = c.createRadialGradient(x, y, 2, x, y, r);
-			gr.addColorStop(0, `rgba(140,255,160,${0.32 * a})`);
-			gr.addColorStop(1, 'rgba(90,220,120,0)');
-			c.fillStyle = gr;
-			c.fillRect(x - r, y - r, r * 2, r * 2);
+			// one cached gradient scaled per puff (16 per cloud every frame); the Holk green, a little smokier
+			glow(c, x, y, r, r, '#96e09e', 0.38 * a);
 		}
 	}
 }
@@ -622,6 +621,29 @@ export function danceAround(c: Ctx, e: Fighter, t: number, draw: () => void) {
 	c.restore();
 }
 
+/** a HUD panel (STILGUIDE §7): dark war-grey with depth, a soft shadow, a light inner edge on top, the thin hot edge */
+function hudPanel(c: Ctx, x: number, y: number, w: number, h: number) {
+	c.fillStyle = 'rgba(0,0,0,0.35)';
+	c.beginPath();
+	c.roundRect(x + 1, y + 2, w, h, 4);
+	c.fill();
+	const g = memoGrad(c, `gh-panel|${w}|${h}|${x}|${y}`, () => {
+		const gr = c.createLinearGradient(0, y, 0, y + h);
+		gr.addColorStop(0, 'rgba(46,48,40,0.92)');
+		gr.addColorStop(1, 'rgba(18,19,16,0.92)');
+		return gr;
+	});
+	c.beginPath();
+	c.roundRect(x, y, w, h, 4);
+	c.fillStyle = g;
+	c.fill();
+	c.strokeStyle = 'rgba(255,196,60,0.6)';
+	c.lineWidth = 0.7;
+	c.stroke();
+	c.fillStyle = 'rgba(255,220,170,0.14)';
+	c.fillRect(x + 3, y + 1, w - 6, 0.8);
+}
+
 /** the gadget readout at the bottom middle of the screen (screen space: VW × VH) */
 export function drawGadgetHud(c: Ctx, kit: Gadgets, vw: number, vh: number, key: string, t: number) {
 	const slot = kit.slot;
@@ -631,51 +653,68 @@ export function drawGadgetHud(c: Ctx, kit: Gadgets, vw: number, vh: number, key:
 	let x = vw / 2 - w / 2;
 	const y = vh - 30;
 	c.save();
-	c.font = '800 8px Bahnschrift, Arial Black, sans-serif';
 	c.textBaseline = 'middle';
 	if (slot) {
 		const info = GADGET_BY_ID.get(slot.id)!;
-		c.fillStyle = 'rgba(10,10,14,0.72)';
-		c.strokeStyle = info.col;
-		c.lineWidth = 1;
+		hudPanel(c, x, y, 118, 24);
+		// the icon in a dark well with the gadget's colour glowing faintly behind it
+		c.fillStyle = 'rgba(6,8,8,0.55)';
 		c.beginPath();
-		c.roundRect(x, y, 118, 24, 5);
+		c.roundRect(x + 3, y + 3, 20, 18, 3);
 		c.fill();
-		c.stroke();
+		glow(c, x + 13, y + 12, 11, 10, info.col, 0.3);
 		c.save();
 		c.translate(x + 13, y + 12);
 		c.scale(0.8, 0.8);
 		gadgetIcon(c, slot.id, t);
 		c.restore();
 		c.textAlign = 'left';
+		c.font = `700 8px ${WF_FONT}`;
 		c.fillStyle = info.col;
-		c.fillText(info.name.toUpperCase(), x + 26, y + 8.5);
-		c.fillStyle = 'rgba(255,255,255,0.8)';
-		c.font = '700 7px Bahnschrift, Arial Black, sans-serif';
-		c.fillText(slot.id === 'boomerang' ? `[${key}] THROW · COMES BACK` : `[${key}] USE · ×${slot.uses}`, x + 26, y + 17);
+		c.fillText(info.name.toUpperCase(), x + 27, y + 8.5);
+		c.fillStyle = WF.hudText;
+		c.font = `600 7px ${WF_FONT}`;
+		c.fillText(slot.id === 'boomerang' ? `[${key}] THROW · COMES BACK` : `[${key}] USE · ×${slot.uses}`, x + 27, y + 17);
 		x += 124;
 	}
 	if (boots) {
-		c.fillStyle = 'rgba(10,10,14,0.72)';
-		c.strokeStyle = '#ff7a2a';
-		c.lineWidth = 1;
-		c.beginPath();
-		c.roundRect(x, y, 62, 24, 5);
-		c.fill();
-		c.stroke();
+		hudPanel(c, x, y, 62, 24);
 		c.save();
 		c.translate(x + 11, y + 11);
 		c.scale(0.6, 0.6);
 		gadgetIcon(c, 'boots', t);
 		c.restore();
 		const info = GADGET_BY_ID.get('boots')!;
-		c.fillStyle = 'rgba(255,255,255,0.15)';
-		c.fillRect(x + 22, y + 13, 34, 4);
-		c.fillStyle = kit.thrust ? '#ffd23a' : '#ff7a2a';
-		c.fillRect(x + 22, y + 13, (34 * kit.fuel) / info.max, 4);
+		// the fuel meter: slanted like the health meter, red → orange with a thin yellow edge
+		const mx = x + 22, my = y + 13, mw = 34;
+		c.beginPath();
+		c.moveTo(mx + 1.5, my);
+		c.lineTo(mx + mw + 1.5, my);
+		c.lineTo(mx + mw, my + 4);
+		c.lineTo(mx, my + 4);
+		c.closePath();
+		c.fillStyle = 'rgba(255,255,255,0.08)';
+		c.fill();
+		c.strokeStyle = 'rgba(255,196,60,0.7)';
+		c.lineWidth = 0.5;
+		c.stroke();
+		const f = Math.max(0, Math.min(1, kit.fuel / info.max));
+		c.fillStyle = memoGrad(c, `gh-fuel|${mx}|${kit.thrust}`, () => {
+			const g = c.createLinearGradient(mx, 0, mx + mw, 0);
+			g.addColorStop(0, kit.thrust ? WF.fire2 : WF.red);
+			g.addColorStop(1, kit.thrust ? WF.fire3 : WF.redHot);
+			return g;
+		});
+		c.beginPath();
+		c.moveTo(mx + 1.8, my + 0.6);
+		c.lineTo(mx + 1.8 + (mw - 0.6) * f, my + 0.6);
+		c.lineTo(mx + 0.6 + (mw - 0.6) * f, my + 3.4);
+		c.lineTo(mx + 0.6, my + 3.4);
+		c.closePath();
+		c.fill();
 		c.textAlign = 'left';
-		c.font = '800 7px Bahnschrift, Arial Black, sans-serif';
-		c.fillStyle = '#ff7a2a';
+		c.font = `700 7px ${WF_FONT}`;
+		c.fillStyle = WF.hudText;
 		c.fillText('BOOTS', x + 22, y + 7.5);
 	}
 	c.restore();
