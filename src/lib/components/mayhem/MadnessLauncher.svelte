@@ -12,9 +12,11 @@
 	import { mayhemText as M } from '#lib/i18n/mayhem.ts';
 	import { LEVELS } from '#lib/mayhem/levels.ts';
 	import { setGameMode } from '#lib/gameMode.svelte.ts';
-	import type { Component } from 'svelte';
+	import { untrack, type Component } from 'svelte';
 
 	type GameProps = { active: boolean; onclose: () => void };
+	/** the desktop game file starts the game at once (GameOnly.svelte) */
+	let { autostart = false }: { autostart?: boolean } = $props();
 	let Game = $state<Component<GameProps> | null>(null);
 	let failed = $state(false);
 	let loading: Promise<void> | null = null;
@@ -54,6 +56,9 @@
 				.catch(() => {});
 		}
 	}
+	$effect(() => {
+		if (autostart) untrack(start);
+	});
 	function close() {
 		open = false;
 		if (document.fullscreenElement) document.exitFullscreen().catch(() => {});

@@ -32,8 +32,11 @@ const fixMetaUrl: Plugin = {
 export default defineConfig(({ mode }) => {
 	// `vite build --mode file` makes the single, self-contained offline copy
 	// (everything inlined, hash routing so it works when opened via file://).
-	// Every other mode is the normal static website.
-	const offlineFile = mode === 'file';
+	// `vite build --mode game` makes the same kind of file with only Abscars Madness in it (the game on its own, a
+	// desktop game for the user, 2026-11-30). Every other mode is the normal static website.
+	const gameOnly = mode === 'game';
+	const offlineFile = mode === 'file' || gameOnly;
+	const outDir = gameOnly ? 'build-game' : 'build-file';
 
 	return {
 		// The offline file must be a single file, so pictures are baked into it as data URLs.
@@ -51,7 +54,7 @@ export default defineConfig(({ mode }) => {
 				adapter: offlineFile
 					? // Hash routing renders nothing ahead of time; the "fallback" page is the whole app.
 						// (Not called index.html, so it can't collide with the website's prerendered page.)
-						adapter({ pages: 'build-file', assets: 'build-file', fallback: 'offline.html' })
+						adapter({ pages: outDir, assets: outDir, fallback: 'offline.html' })
 					: adapter({ pages: 'build', assets: 'build' }),
 				paths: {
 					// GitHub Pages project sites live under /<repo>/; the deploy workflow sets BASE_PATH.

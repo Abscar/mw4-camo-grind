@@ -4,7 +4,9 @@ import { encodeLink, linkCodeFromHash, type ProgressData } from './progress-code
 import { SITE_URL } from './site.ts';
 
 /** True in the self-contained offline file (built with `--mode file`, hash routing). */
-export const OFFLINE_FILE = import.meta.env.MODE === 'file';
+export const OFFLINE_FILE = import.meta.env.MODE === 'file' || import.meta.env.MODE === 'game';
+/** the desktop game file: only Abscars Madness, no site around it (vite.config.ts `--mode game`) */
+export const GAME_ONLY = import.meta.env.MODE === 'game';
 
 export function downloadText(filename: string, text: string, type = 'application/json'): void {
 	const url = URL.createObjectURL(new Blob([text], { type }));

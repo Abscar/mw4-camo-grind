@@ -9,8 +9,15 @@
 	// BurgiDrip's moving parts (2026-11-22)
 	import '../drip.css';
 	import type { LayoutProps } from './$types';
+	import { GAME_ONLY } from '#lib/browser.ts';
+	import GameOnly from '#lib/components/mayhem/GameOnly.svelte';
 
 	let { children }: LayoutProps = $props();
 </script>
 
-{@render children()}
+<!-- the desktop game file shows only the game; the site's page never starts there -->
+{#if GAME_ONLY}
+	<GameOnly />
+{:else}
+	{@render children()}
+{/if}
