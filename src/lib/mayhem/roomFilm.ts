@@ -41,10 +41,8 @@ export function roomGrade(c: Ctx, x0: number, x1: number, top: number, bot: numb
 	c.fillStyle = '#808080';
 	c.fillRect(x0, top, w, h);
 	c.globalAlpha = 1;
-	// a light teal tone in the shadows
+	// (the teal tone and the warm sweep from the left come from drawHq's full-screen filmGrade: not doubled here)
 	c.globalCompositeOperation = 'soft-light';
-	c.fillStyle = 'rgba(30,90,105,0.22)';
-	c.fillRect(x0, top, w, h);
 	// warm light pooling round each source
 	for (const L of g.lights) {
 		const a = L.a ?? 1;
@@ -56,12 +54,6 @@ export function roomGrade(c: Ctx, x0: number, x1: number, top: number, bot: numb
 		c.fillStyle = wg;
 		c.fillRect(x0, top, w, h);
 	}
-	c.globalCompositeOperation = 'screen';
-	const sg = c.createLinearGradient(s0, 0, s1, 0);
-	sg.addColorStop(0, 'rgba(255,170,90,0.1)');
-	sg.addColorStop(0.6, 'rgba(255,170,90,0)');
-	c.fillStyle = sg;
-	c.fillRect(x0, top, w, h);
 	// the far side falls into a cool teal shadow
 	c.globalCompositeOperation = 'source-over';
 	const cg = c.createLinearGradient(s0 + sw * 0.35, 0, s1, 0);
