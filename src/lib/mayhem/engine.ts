@@ -491,6 +491,8 @@ export interface Bullet {
 	/** melee.ts: a blinded enemy's wild shot (hits anyone), a thrown Pitchfork, a bullet sent back by a katana / bat */
 	ff?: boolean;
 	spear?: boolean;
+	/** a long gun thrown hard enough (SWING.impale): flies point first and skewers the first one it hits */
+	skewer?: boolean;
 	deflected?: boolean;
 	/** a Holk Cannon smoke ball (Munchies) */
 	holk?: true;
@@ -535,6 +537,8 @@ export interface Corpse {
 	/** thrown by the player: seconds it can still knock someone over, and who it already hit */
 	fly?: number;
 	hits?: number[];
+	/** a thrown long gun stuck through the body: the gun, and its angle against the torso (shoulders → hips) */
+	stuck?: { id: string; rel: number };
 }
 
 /** how far from your hand a body can be grabbed, how fast you walk carrying one, how hard you throw it */
@@ -552,6 +556,42 @@ export const WIND_MAX = 1.2;
 export const WIND_WALK = 0.72;
 /** throw power after winding up for `t` seconds */
 export const windPower = (t: number) => WIND_MIN + (WIND_MAX - WIND_MIN) * Math.min(1, Math.max(0, t) / WIND_FULL);
+
+/**
+ * Swing throw (2026-11-30, the user: "ta sats med musen … drar den från höger till vänstersidan och så släpper du …
+ * som i verkligheten … man måste tajma när man släpper"). While the throw key / mouse button is held the throwing hand
+ * follows the mouse round the shoulder, but with an arm's weight: it can only speed up so fast (`acc`) and swing so
+ * fast (`wMax`), so a real throw needs a long arc (pull it back behind / over your head, then whip it forward). On
+ * letting go the thing leaves the hand along the arc at the hand's speed × the lever (`lever`): let go at the top of an
+ * overhead swing = a flat rocket, early = a lob, late = into the floor, with no swing = it just drops. Your running
+ * speed is added. `chase` is how hard the hand pulls towards the mouse.
+ */
+export const SWING = {
+	gun: { wMax: 19, acc: 100, lever: 66, chase: 16 },
+	body: { wMax: 13.5, acc: 58, lever: 72, chase: 12 },
+	/** Quick Throw: a faster arm */
+	quickW: 1.15,
+	quickAcc: 1.4,
+	/** how far the throw's direction leans from the arc towards the mouse (0 = pure arc, 1 = straight at the mouse) */
+	aimPull: 0.4,
+	/** slower than this (px/s) it isn't a throw, it's a drop */
+	drop: 220,
+	/** a long gun (AR / LMG / sniper / marksman / Pitchfork) flying at least this fast skewers whoever it hits: a kill */
+	impale: 800,
+	/** thrown gun damage: this much per 100 px/s */
+	dmgPer100: 6.5
+} as const;
+/** long guns that skewer someone when thrown hard enough */
+export const SPEAR_KINDS: readonly GunKind[] = ['ar', 'lmg', 'sniper', 'marksman'];
+/** the hand's next angle and angular speed when it chases `target` (all radians); pure, tested */
+export function swingStep(a: number, w: number, target: number, dt: number, arm: { wMax: number; acc: number; chase: number }) {
+	let d = target - a;
+	d = Math.atan2(Math.sin(d), Math.cos(d));
+	const want = Math.max(-arm.wMax, Math.min(arm.wMax, d * arm.chase));
+	const dw = Math.max(-arm.acc * dt, Math.min(arm.acc * dt, want - w));
+	const nw = w + dw;
+	return { a: a + nw * dt, w: nw };
+}
 
 export interface Particle {
 	x: number;
@@ -747,6 +787,8 @@ export interface Input {
 	dive: boolean;
 	/** call the squad (one mate fights with you for a while) */
 	call?: boolean;
+	/** touch screens: no mouse to swing with, so holding THROW winds up by itself (the old timed wind-up) */
+	autoSwing?: boolean;
 	aimX: number;
 	aimY: number;
 }
@@ -830,6 +872,15 @@ export class Mayhem {
 	windup = -1;
 	windFor: 'gun' | 'body' | null = null;
 	#windKey: 'throw' | 'fire' = 'throw';
+	/** the swing throw: the throwing hand's angle round the shoulder (world radians), its angular speed, the facing kept while swinging */
+	swingA = 0;
+	swingW = 0;
+	#swingFace: 1 | -1 = 1;
+	/** the hand's speed right now (px/s, what a throw would get) and the best of this swing: the HUD's timing meter */
+	swingSpeed = 0;
+	swingPeak = 0;
+	/** this wind-up is the touch kind (Input.autoSwing) */
+	autoSwing = false;
 	parts: Particle[] = [];
 	splats: Splat[] = [];
 	popups: Popup[] = [];
@@ -1887,7 +1938,8 @@ export class Mayhem {
 		}
 		const s = this.#shoulder(p);
 		p.aim = Math.atan2(inp.aimY - s.y, inp.aimX - s.x);
-		p.facing = inp.aimX < p.x ? -1 : 1;
+		// mid-swing you keep facing the way you started: pulling the mouse behind you pulls the arm back
+		p.facing = this.windup >= 0 ? this.#swingFace : inp.aimX < p.x ? -1 : 1;
 		const g = p.held ? this.statsOf(p.held) : null;
 		const want = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
 		this.#held = inp.jump;
@@ -2228,7 +2280,19 @@ export class Mayhem {
 			const lost = this.windFor === 'body' ? !this.carry : !p.held;
 			if (lost || p.hp <= 0 || p.stance === 'dive' || p.stance === 'prone' || p.sprint) this.#cancelWind();
 			else if (!inp[this.#windKey]) this.#releaseWind(p);
-			else this.windup += dt * (this.skills.has('quickthrow') ? 1.6 : 1);
+			else {
+				this.autoSwing = !!inp.autoSwing;
+				this.windup += dt * (this.autoSwing && this.skills.has('quickthrow') ? 1.6 : 1);
+				// the hand chases the mouse round the shoulder, with an arm's weight (touch: it pulls back behind the head by itself)
+				const sh = this.#shoulder(p);
+				const arm = this.#arm();
+				const target = this.autoSwing ? Math.atan2(-0.9, -0.45 * p.facing) : Math.atan2(inp.aimY - sh.y, inp.aimX - sh.x);
+				const st = swingStep(this.swingA, this.swingW, target, dt, this.autoSwing ? { ...arm, wMax: 6 } : arm);
+				this.swingA = st.a;
+				this.swingW = st.w;
+				this.swingSpeed = Math.abs(st.w) * arm.lever * p.scale;
+				this.swingPeak = Math.max(this.swingPeak, this.swingSpeed);
+			}
 		}
 
 		// walk up behind someone who hasn't seen you and click: a takedown, gun in hand or not
@@ -2260,28 +2324,89 @@ export class Mayhem {
 
 	/** how far the wind-up has come, 0..1 (the arm and the power meter) */
 	windK() {
-		return this.windup < 0 ? 0 : Math.min(1, this.windup / WIND_FULL);
+		if (this.windup < 0) return 0;
+		if (this.autoSwing) return Math.min(1, this.windup / WIND_FULL);
+		return Math.min(1, this.swingSpeed / this.swingTop());
+	}
+
+	/** the fastest the hand can go in this swing (px/s): the meter's full mark */
+	swingTop() {
+		const arm = this.#arm();
+		return arm.wMax * arm.lever * this.player.scale;
+	}
+
+	/** the throwing arm for what you're swinging (Quick Throw: faster) */
+	#arm() {
+		const a = this.windFor === 'body' ? SWING.body : SWING.gun;
+		const q = this.skills.has('quickthrow');
+		return { wMax: a.wMax * (q ? SWING.quickW : 1), acc: a.acc * (q ? SWING.quickAcc : 1), lever: a.lever, chase: a.chase };
+	}
+
+	/** the shoulder the swing turns round (world): the HUD's swoosh */
+	swingPivot() {
+		return this.#shoulder(this.player);
+	}
+
+	/** where the throwing hand is mid-swing (world) */
+	swingHand(p: Fighter = this.player) {
+		const sh = this.#shoulder(p);
+		const r = (this.windFor === 'body' ? 24 : 20) * p.scale;
+		return { x: sh.x + Math.cos(this.swingA) * r, y: sh.y + Math.sin(this.swingA) * r };
 	}
 
 	#startWind(what: 'gun' | 'body', key: 'throw' | 'fire') {
+		const p = this.player;
 		this.windup = 0;
 		this.windFor = what;
 		this.#windKey = key;
+		this.#swingFace = p.facing;
+		// the hand starts where it is: on the gun pointing at the mouse, or down by your side with a body
+		this.swingA = what === 'gun' ? p.aim : Math.atan2(0.9, 0.45 * p.facing);
+		this.swingW = 0;
+		this.swingSpeed = 0;
+		this.swingPeak = 0;
 		this.events.push({ t: 'wind' });
 	}
 
 	#cancelWind() {
 		this.windup = -1;
 		this.windFor = null;
+		this.swingW = 0;
+		this.swingSpeed = 0;
 	}
 
 	#releaseWind(p: Fighter) {
-		const k = windPower(this.windup);
 		const what = this.windFor;
+		if (this.autoSwing) {
+			// touch: the old timed wind-up, thrown at where you aim
+			const k = windPower(this.windup);
+			this.#cancelWind();
+			if (what === 'body') this.#dropBody(true, k);
+			else this.#throw(p, k);
+			if (k >= WIND_MAX - 0.01) this.shake = Math.max(this.shake, 4);
+			return;
+		}
+		const arm = this.#arm();
+		// the thing leaves along the arc (the tangent) at the hand's speed × the lever, plus your own speed
+		const sp = Math.abs(this.swingW) * arm.lever * p.scale;
+		const dir = Math.sign(this.swingW) || 1;
+		let tx = -Math.sin(this.swingA) * dir, ty = Math.cos(this.swingA) * dir;
+		// a real thrower aims a bit too: the arc's direction is pulled part way towards the mouse (if it's ahead of the
+		// arc at all), so the timing matters but a human-sized slip isn't the floor vs the moon
+		const ax = Math.cos(p.aim), ay = Math.sin(p.aim);
+		if (tx * ax + ty * ay > 0) {
+			const mx = tx * (1 - SWING.aimPull) + ax * SWING.aimPull, my = ty * (1 - SWING.aimPull) + ay * SWING.aimPull;
+			const ml = Math.hypot(mx, my) || 1;
+			tx = mx / ml;
+			ty = my / ml;
+		}
+		const vx = tx * sp + p.vx * 0.8, vy = ty * sp + p.vy * 0.4;
+		const hand = this.swingHand(p);
+		const top = arm.wMax * arm.lever * p.scale;
 		this.#cancelWind();
-		if (what === 'body') this.#dropBody(true, k);
-		else this.#throw(p, k);
-		if (k >= WIND_MAX - 0.01) this.shake = Math.max(this.shake, 4);
+		if (what === 'body') this.#dropBody(true, 1, { vx, vy, x: hand.x, y: hand.y });
+		else this.#throw(p, 1, { vx, vy, x: hand.x, y: hand.y });
+		if (sp >= top * 0.9) this.shake = Math.max(this.shake, 4);
 	}
 
 	/** the Holk Cannon fires a fat smoke ball from the burning end */
@@ -2301,10 +2426,7 @@ export class Mayhem {
 	/** where the player's free hand holds a body */
 	#hand(p: Fighter) {
 		// winding up: the hand (and the body it holds) swings back behind you and up
-		if (this.windup >= 0 && this.windFor === 'body') {
-			const w = this.windK();
-			return { x: p.x - p.facing * (8 + 16 * w) * p.scale, y: p.y - (62 + 12 * w) * p.scale };
-		}
+		if (this.windup >= 0 && this.windFor === 'body') return this.swingHand(p);
 		return { x: p.x + p.facing * 17 * p.scale, y: p.y - 58 * p.scale };
 	}
 
@@ -2352,7 +2474,7 @@ export class Mayhem {
 	}
 
 	/** let go of the body: dropped (keeps your speed) or thrown at where you aim */
-	#dropBody(thrown: boolean, power = 1) {
+	#dropBody(thrown: boolean, power = 1, swing?: { vx: number; vy: number; x: number; y: number }) {
 		const c = this.carry;
 		if (!c) return;
 		const p = this.player;
@@ -2371,6 +2493,24 @@ export class Mayhem {
 		const ax = Math.cos(p.aim), ay = Math.sin(p.aim);
 		const held = c.rag.p[this.#carryPt];
 		const hx = held.x, hy = held.y;
+		if (swing) {
+			// the swing throw: the held end goes at the hand's speed, the far end lags (so it turns over in the air)
+			const sp = Math.hypot(swing.vx, swing.vy);
+			for (const q of c.rag.p) {
+				const near = 1 - Math.min(1, Math.hypot(q.x - hx, q.y - hy) / 90);
+				const k = 0.78 + near * 0.3;
+				q.vx = swing.vx * k;
+				q.vy = swing.vy * k;
+			}
+			if (sp < SWING.drop) return;
+			c.fly = 1.4;
+			c.hits = [];
+			p.cool = Math.max(p.cool, 0.3);
+			p.punch = 0.2;
+			this.shake = Math.max(this.shake, 3);
+			this.events.push({ t: 'throw' });
+			return;
+		}
 		for (const q of c.rag.p) {
 			// the end you hold flies a bit faster: the body turns over in the air
 			const near = 1 - Math.min(1, Math.hypot(q.x - hx, q.y - hy) / 90);
@@ -2775,12 +2915,25 @@ export class Mayhem {
 		this.pickups.push({ uid: this.uid++, x: f.x, y: f.y - 50, vx: vx + f.facing * 60, vy: -260, gun, heal: 0, life: 30, spin: (this.r() - 0.5) * 8, onGround: false });
 	}
 
-	#throw(f: Fighter, power = 1) {
+	#throw(f: Fighter, power = 1, swing?: { vx: number; vy: number; x: number; y: number }) {
 		if (!f.held) return;
 		const m = this.muzzle(f);
 		const quick = f.player && this.skills.has('quickthrow');
 		// a thrown Pitchfork flies like a spear (melee.ts)
 		const spear = this.melee.spear(f);
+		if (swing) {
+			// the swing throw: it goes where the arc sent it, as hard as the hand went; a long gun fast enough skewers
+			const sp = Math.hypot(swing.vx, swing.vy);
+			const kind = this.statsOf(f.held).kind;
+			const skewer = !spear && SPEAR_KINDS.includes(kind) && sp >= SWING.impale;
+			const dmg = sp < SWING.drop ? 0 : Math.round((sp / 100) * SWING.dmgPer100 * (spear ? 2 : 1) * (quick ? 1.2 : 1));
+			this.bullets.push({ x: swing.x, y: swing.y, vx: swing.vx, vy: swing.vy, dmg, mine: f.player, life: 1.8, pierce: spear ? 3 : 0, hit: [], kind: 'thrown', gun: f.held, spin: spear || skewer ? 0 : Math.sign(swing.vx || f.facing) * Math.min(24, 4 + sp / 60), from: f.uid, spear: spear || undefined, skewer: skewer || undefined });
+			f.held = null;
+			f.cool = 0.25;
+			f.punch = 0.16;
+			this.events.push({ t: 'throw' });
+			return;
+		}
 		const sp = (spear ? 1350 : quick ? 1350 : 980) * power;
 		this.bullets.push({ x: m.x, y: m.y, vx: Math.cos(f.aim) * sp + f.vx * 0.3, vy: Math.sin(f.aim) * sp - (spear ? 40 : quick ? 80 : 120), dmg: Math.round((spear ? 150 : quick ? 70 : 45) * Math.max(0.6, power)), mine: f.player, life: 1.6, pierce: spear ? 3 : 0, hit: [], kind: 'thrown', gun: f.held, spin: spear ? 0 : 18 * f.facing, from: f.uid, spear: spear || undefined });
 		f.held = null;
@@ -4643,14 +4796,39 @@ export class Mayhem {
 					b.life = 0;
 					break;
 				}
+				if (b.skewer && b.mine && !f.player) {
+					// a long gun thrown that hard goes right through them: a kill (a juggernaut just takes a big hit)
+					const sp = Math.hypot(b.vx, b.vy) || 1;
+					const dx = b.vx / sp, dy = b.vy / sp;
+					const jugg = f.kind === 'jugg';
+					this.#damage(f, jugg ? 260 : 9999, false, this.player, dx * 520, dy * 260 - 200);
+					if (f.hp <= 0) {
+						this.#label = 'SKEWERED!';
+						this.slowT = Math.max(this.slowT, 0.5);
+						this.shake = Math.max(this.shake, 6);
+						const c = this.corpses.find((k) => k.f === f);
+						if (c && b.gun) {
+							const r = c.rag.p;
+							const torso = Math.atan2((r[0].y + r[1].y) / 2 - (r[2].y + r[3].y) / 2, (r[0].x + r[1].x) / 2 - (r[2].x + r[3].x) / 2);
+							c.stuck = { id: b.gun.id, rel: Math.atan2(dy, dx) - torso };
+							b.gun = undefined;
+						}
+						for (let i = 0; i < 22; i++) this.parts.push({ x: b.x, y: b.y, vx: dx * 300 + (this.r() - 0.5) * 360, vy: dy * 200 - this.r() * 300, life: 1.2, max: 1.2, kind: 'ketchup', r: 2 + this.r() * 3 });
+						this.events.push({ t: 'tackle' });
+					} else f.stun = 1.4;
+					b.life = 0;
+					break;
+				}
 				const head = where === 'head' && b.kind !== 'thrown';
 				const sp = Math.hypot(b.vx, b.vy) || 1;
-				let kx = (b.vx / sp) * (b.kind === 'thrown' ? 360 : Math.min(260, b.dmg * 3));
+				// a swing-thrown gun knocks harder the faster it flies
+				const hard = b.kind === 'thrown' ? Math.min(1.4, Math.max(0.35, sp / 900)) : 1;
+				let kx = (b.vx / sp) * (b.kind === 'thrown' ? 360 * hard : Math.min(260, b.dmg * 3));
 				let ky = -200;
 				if (b.kind === 'thrown') {
-					f.stun = b.mine && this.skills.has('quickthrow') ? 1.4 : 0.9;
+					f.stun = (b.mine && this.skills.has('quickthrow') ? 1.4 : 0.9) * Math.min(1.2, hard);
 					f.vx += kx;
-					f.vy = -300;
+					f.vy = -300 * hard;
 				}
 				if (b.perk && b.mine) [kx, ky] = this.#perkHit(b, f, kx, ky);
 				const tag = this.melee.flairOf(b);

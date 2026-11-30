@@ -92,9 +92,10 @@ function background(a: Arena, scale: number): HTMLCanvasElement {
 
 const gunShape = gunPaint;
 
-function poseOf(f: Fighter, t: number, wind = 0): Pose {
+function poseOf(f: Fighter, t: number, wind = 0, swing?: number): Pose {
 	const pose: Pose = { facing: f.facing, aim: f.aim, walk: f.walk, onGround: f.onGround, vx: f.vx, recoil: f.recoil, gun: f.held ? gunOf(f.held.id).kind : null, punch: f.punch, t };
 	if (wind > 0) pose.wind = wind;
+	if (wind > 0 && swing !== undefined) pose.swing = swing;
 	if (f.player) {
 		// crouch / slide / dive / lying flat / sprint: the engine says how the body sits, the painter draws it the same way
 		const b = bodyOf(f);
@@ -234,9 +235,9 @@ function holkCannon(c: Ctx, f: Fighter, t: number) {
 }
 
 
-function drawPlayer(c: Ctx, f: Fighter, op: string, t: number, pic: GunPic | null, wind = 0, grow = 0) {
+function drawPlayer(c: Ctx, f: Fighter, op: string, t: number, pic: GunPic | null, wind = 0, grow = 0, swing?: number) {
 	// the player's own scale (Munchies makes you bigger); your own look (myLook); the HQ gym (gym.ts) builds you up: bulkier and a bit taller, drawn only
-	paintBuilt(c, myLook(op), f.x, f.y, f.scale, poseOf(f, t, wind), 7, meleePic(f.held?.id) ?? pic, grow);
+	paintBuilt(c, myLook(op), f.x, f.y, f.scale, poseOf(f, t, wind, swing), 7, meleePic(f.held?.id) ?? pic, grow);
 }
 
 /** the secret pee (engine startPee): a golden stream arcing from the hips to the floor in front of you, wobbling a little,
@@ -302,6 +303,17 @@ function drawCorpse(c: Ctx, k: Corpse, op: string) {
 	c.save();
 	c.globalAlpha = k.t > 9 ? Math.max(0, 1 - (k.t - 9) / 2) : 1;
 	paintRagdoll(c, L, k.rag.p, k.rag.s, k.rag.facing, k.t, f.uid);
+	if (k.stuck) {
+		// a skewering long gun stuck right through the chest, poking out on both sides
+		const r = k.rag.p;
+		const sx = (r[0].x + r[1].x) / 2, sy = (r[0].y + r[1].y) / 2, hx = (r[2].x + r[3].x) / 2, hy = (r[2].y + r[3].y) / 2;
+		const ang = Math.atan2(sy - hy, sx - hx) + k.stuck.rel;
+		c.translate(hx + (sx - hx) * 0.6, hy + (sy - hy) * 0.6);
+		c.rotate(ang);
+		c.scale(k.rag.s, k.rag.s);
+		c.translate(-18, 0);
+		gunShape(c, gunOf(k.stuck.id).kind);
+	}
 	c.restore();
 }
 
@@ -677,7 +689,7 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 			c.rotate(flip * pv.facing);
 			c.translate(-pv.x, -(pv.y - 45));
 		}
-		drawPlayer(c, pv, v.op, g.t, v.gun ?? null, g.windup >= 0 ? Math.max(0.05, g.windK()) : 0, g.gymGrow);
+		drawPlayer(c, pv, v.op, g.t, v.gun ?? null, g.windup >= 0 ? Math.max(0.05, g.windK()) : 0, g.gymGrow, g.windup >= 0 && !g.autoSwing ? g.swingA : undefined);
 		if (g.pee > 0) peeStream(c, g);
 		if (g.munchT > 0 && pv.hp > 0) holkCannon(c, pv, g.t);
 		if (g.home?.bag) drawBag(c, pv.x - pv.facing * 10, pv.y - 34 + Math.sin(pv.walk * 3) * 2);
@@ -750,11 +762,25 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	const grabKey = v.grabKey ?? 'E', throwKey = v.throwKey ?? 'Q';
 	const grab = g.player.hp > 0 ? g.canGrab() : null;
 	if (grab) hint(`${grabKey}: GRAB`, grab.x, grab.y - 34, 0.7 + Math.sin(g.t * 7) * 0.25);
-	if (g.carry && g.carryT < 4 && g.windup < 0) hint(`HOLD ${throwKey}: THROW · ${grabKey}: DROP`, g.player.x, g.player.y - 112 * g.player.scale, Math.min(1, (4 - g.carryT) / 1.5));
+	if (g.carry && g.carryT < 4 && g.windup < 0) hint(g.autoSwing ? `HOLD ${throwKey}: THROW · ${grabKey}: DROP` : `HOLD ${throwKey} + SWING THE MOUSE: THROW · ${grabKey}: DROP`, g.player.x, g.player.y - 112 * g.player.scale, Math.min(1, (4 - g.carryT) / 1.5));
 	// winding up: a small power arc over the head that fills, white-hot when it's full
 	if (g.windup >= 0 && g.player.hp > 0) {
 		const k = g.windK(), px = g.player.x, py = g.player.y - 128 * g.player.scale;
 		c.save();
+		if (!g.autoSwing && Math.abs(g.swingW) > 2) {
+			// the swoosh: a fading arc behind the swinging hand, brighter and longer the faster it goes
+			const pv = g.swingPivot(), rr = (g.windFor === 'body' ? 40 : 46) * g.player.scale;
+			const back = Math.min(2.4, Math.abs(g.swingW) * 0.11) * Math.sign(g.swingW);
+			c.lineCap = 'round';
+			for (let i = 0; i < 4; i++) {
+				const a0 = g.swingA - back * (1 - i / 4), a1 = g.swingA - back * (1 - (i + 1) / 4);
+				c.strokeStyle = `rgba(255,${Math.round(200 + 50 * k)},${Math.round(140 + 90 * k)},${(0.08 + 0.14 * i) * (0.4 + k)})`;
+				c.lineWidth = 2 + i * 1.6 * (0.5 + k);
+				c.beginPath();
+				c.arc(pv.x, pv.y, rr, Math.min(a0, a1), Math.max(a0, a1));
+				c.stroke();
+			}
+		}
 		c.lineCap = 'round';
 		c.lineWidth = 4;
 		c.strokeStyle = 'rgba(0,0,0,0.55)';
@@ -845,7 +871,22 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 				c.rotate(b.spear ? Math.atan2(b.vy, b.vx) : g.t * (b.spin ?? 10));
 				c.drawImage(mp.img, -mp.w / 2, -mp.h / 2, mp.w, mp.h);
 			} else {
-				c.rotate(g.t * (b.spin ?? 10));
+				const sp = Math.hypot(b.vx, b.vy);
+				if (b.skewer || sp > 700) {
+					// a hard swing throw: a hot streak behind it (a skewering long gun flies muzzle first)
+					const ux = b.vx / (sp || 1), uy = b.vy / (sp || 1), len = Math.min(60, sp / 22);
+					const tg = c.createLinearGradient(-ux * len, -uy * len, 0, 0);
+					tg.addColorStop(0, 'rgba(255,220,150,0)');
+					tg.addColorStop(1, b.skewer ? 'rgba(255,236,190,0.75)' : 'rgba(255,220,160,0.4)');
+					c.strokeStyle = tg;
+					c.lineWidth = b.skewer ? 5 : 3;
+					c.lineCap = 'round';
+					c.beginPath();
+					c.moveTo(-ux * len, -uy * len);
+					c.lineTo(0, 0);
+					c.stroke();
+				}
+				c.rotate(b.skewer ? Math.atan2(b.vy, b.vx) : g.t * (b.spin ?? 10));
 				gunShape(c, gunOf(b.gun!.id).kind);
 			}
 			c.restore();

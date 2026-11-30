@@ -92,6 +92,8 @@ export interface CarModel {
 	/** factory wing / bonnet scoop, drawn only while that part is 'stock' */
 	stockWing?: (k: Kit) => void;
 	stockHood?: (k: Kit) => void;
+	/** cm the car sits lower than factory before any garage lowering (Abscar's V70 is on coilovers) */
+	lower?: number;
 }
 
 // ---------- colour helpers ----------
@@ -952,7 +954,7 @@ export function drawCarModel(c: Ctx, base: CarModel, x: number, y: number, o: Dr
 	const H = topOf(m);
 	const R = m.wheelR;
 	const A = R + ARCH_GAP;
-	const drop = Math.max(0, Math.min(3, tune.drop)) * 1.6;
+	const drop = Math.max(0, Math.min(3, tune.drop)) * 1.6 + (m.lower ?? 0);
 	const path = pathOf(base);
 	c.save();
 	c.translate(x, y);
@@ -982,6 +984,16 @@ export function drawCarModel(c: Ctx, base: CarModel, x: number, y: number, o: Dr
 		c.lineTo(ax + A - 0.5, m.sill - 2);
 		c.closePath();
 		c.fill();
+	}
+	// a lowered car tucks its wheels up into the arches: the wheels go behind the body, so the wing lips cover them
+	const wm: CarModel =
+		tune.rim === 'stock' ? m : { ...m, wheel: tune.rim, rim: tune.rimColor, rimK: Math.max(m.rimK, 0.7) };
+	const tucked = drop > ARCH_GAP - 1;
+	if (tucked) {
+		c.save();
+		c.translate(0, drop);
+		for (const ax of m.axles) wheel(c, wm, ax, o.spin ?? 0);
+		c.restore();
 	}
 
 	c.fillStyle = paintGradient(c, m.paint, tune.finish, m.sill, m.belt, H);
@@ -1054,9 +1066,7 @@ export function drawCarModel(c: Ctx, base: CarModel, x: number, y: number, o: Dr
 	else if (tune.wing !== 'none') wing(k, tune.wing);
 	c.restore();
 
-	const wm: CarModel =
-		tune.rim === 'stock' ? m : { ...m, wheel: tune.rim, rim: tune.rimColor, rimK: Math.max(m.rimK, 0.7) };
-	for (const ax of m.axles) wheel(c, wm, ax, o.spin ?? 0);
+	if (!tucked) for (const ax of m.axles) wheel(c, wm, ax, o.spin ?? 0);
 	c.restore();
 }
 
@@ -1609,12 +1619,14 @@ export const CAR_MODELS: CarModel[] = [
 				[42, 97, 6]
 			]
 		],
-		paint: '#76757a',
+		paint: '#7f766b',
 		wheel: 'split7',
 		rim: '#d9dce0',
 		frame: '#d0d5da',
 		deck: [24, 130],
 		wagon: true,
+		// on coilovers: low enough to scrape under the rear tyre in hard turns (rideArt.ts sparks)
+		lower: 6,
 		hood: [350, 92, 467, 75],
 		details: (k) => {
 			// black B and C pillars between the glasses

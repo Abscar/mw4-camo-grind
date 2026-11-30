@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { FLOOR, Mayhem, NO_INPUT } from '../src/lib/mayhem/engine.ts';
 import { STARTER } from '../src/lib/mayhem/guns.ts';
 import { makeRag, pushRag, R, ragCenter, stepRag } from '../src/lib/mayhem/ragdoll.ts';
+import { swingThrow } from './swing-throw.js';
 
 const seeded = (seed = 7) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 const world = (over = {}) => ({ floor: FLOOR, onGround: () => true, plats: [], solids: [], gravity: 1700, ...over });
@@ -182,12 +183,10 @@ test('in the game: grab a body with E, carry it, throw it into an enemy; a carri
 	b.x = p.x + 200;
 	b.home = b.x;
 	const aimB = { ...NO_INPUT, aimX: b.x, aimY: FLOOR - 50 };
-	step(0.05, aimB);
-	// hold THROW to wind up (the body swings back behind you), let go to throw
-	step(0.6, { ...aimB, throw: true });
-	assert.notEqual(g.carry, null, 'still holding while winding up');
-	assert.ok(g.windK() >= 1, 'full wind-up');
-	step(0.02, aimB);
+	// (stand still a moment: the walk ended in a sprint, which keeps the arm down)
+	step(0.5, aimB);
+	// hold THROW and swing the mouse over your head (the body swings with your hand), let go to throw
+	swingThrow(g, NO_INPUT, 'throw', 0);
 	assert.equal(g.carry, null, 'let go');
 	step(1, aimB);
 	assert.ok(b.hp <= 0, 'the thrown body bowled the enemy over');

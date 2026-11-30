@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { WEAPONS } from '../src/lib/data/weapons.ts';
 import { FLOOR, Mayhem, NO_INPUT } from '../src/lib/mayhem/engine.ts';
 import { gunOf, OUT_WEAPONS, STARTER } from '../src/lib/mayhem/guns.ts';
+import { stillThrow, swingThrow } from './swing-throw.js';
 import { ALL_LEVELS, LEVELS } from '../src/lib/mayhem/levels.ts';
 import { canPick, chapterMissing, CHAPTER_NEEDS, cleanPicks, effectsOf, MAX_BUILD_COST, MAX_PICKS, MOVE_TECH, NODES, pick, SKILLS, unpick } from '../src/lib/mayhem/skills.ts';
 
@@ -183,21 +184,22 @@ test('shooting uses ammo, an empty gun gets thrown, then fists', () => {
 	assert.ok(g.bullets.some((b) => b.kind === 'thrown'));
 });
 
-test('ta sats: a quick tap tosses the gun weakly, holding THROW longer throws it much harder', () => {
-	const speedAfter = (hold) => {
+test('ta sats: holding THROW without swinging just drops the gun, swinging the mouse over your head throws it hard', () => {
+	const speedAfter = (swing) => {
 		const g = empty('o2');
 		run(g, 0.2);
-		run(g, hold, { ...idle, throw: true });
+		g.step(1 / 60, { ...idle, throw: true });
 		assert.ok(g.player.held, 'nothing flies while you hold');
 		assert.ok(g.windup >= 0);
-		run(g, 0.02);
+		if (swing) swingThrow(g, idle, 'throw', 0.1);
+		else stillThrow(g, idle, 'throw', 0.7);
 		assert.equal(g.player.held, null);
 		assert.equal(g.windup, -1);
 		const b = g.bullets.find((q) => q.kind === 'thrown');
 		return Math.hypot(b.vx, b.vy);
 	};
-	const tap = speedAfter(0.02), full = speedAfter(0.7);
-	assert.ok(full > tap * 2.2, `full ${full} vs tap ${tap}`);
+	const still = speedAfter(false), full = speedAfter(true);
+	assert.ok(full > still * 4, `swing ${full} vs still ${still}`);
 });
 
 test('killing an enemy scores, drops its gun, and the gun can be picked up', () => {

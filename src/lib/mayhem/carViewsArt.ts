@@ -87,6 +87,7 @@ export interface BackOpts {
  */
 export function drawCarModelBack(c: Ctx, m: CarModel, w: number, o: BackOpts = {}): number {
 	const tune: CarTune = { ...STOCK_TUNE, ...o.tune };
+	if (m.id === 'v70p2') return drawV70BackSprite(c, m, w, o, tune) ?? drawV70Back(c, m, w, o, tune);
 	const sh = shapeOf(m);
 	const W = sh.w;
 	const H = topOf(m);
@@ -318,6 +319,409 @@ export function drawCarModelBack(c: Ctx, m: CarModel, w: number, o: BackOpts = {
 	}
 	c.restore();
 	return (H + drop) * s;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Abscar's own V70 from behind (2026-11-30, the user: "rita baken exakt som den riktiga", from his photos)
+
+/** a closed path with optional rounded corners (cm, y up) */
+function rp(c: Ctx, pts: [number, number, number?][]) {
+	const n = pts.length;
+	const a = pts[n - 1];
+	const b = pts[0];
+	c.beginPath();
+	c.moveTo((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+	for (let i = 0; i < n; i++) {
+		const v = pts[i];
+		const nx = pts[(i + 1) % n];
+		if (v[2]) c.arcTo(v[0], v[1], nx[0], nx[1], v[2]);
+		else c.lineTo(v[0], v[1]);
+	}
+	c.closePath();
+}
+const mirrorX = (pts: [number, number, number?][]) => pts.map(([x, y, r]) => [-x, y, r] as [number, number, number?]).reverse();
+
+/**
+ * Pictures the page hands over (the game runs in Node tests too, so this module never imports images itself):
+ * 'v70p2-back' = the user's own rear picture of his V70, cut out (src/lib/assets/v70-back.webp, 2026-11-30: "kan du inte
+ * kopiera exakt min bild"). Its car is 690 px wide (186 cm), centred at x 357, wheels on y 453.
+ */
+const SPRITES = new Map<string, HTMLImageElement>();
+export function setCarSprite(id: string, img: HTMLImageElement) {
+	SPRITES.set(id, img);
+}
+
+/** the V70 from behind as the user's own picture, while its look is untouched (paint, vinyls, tint, big wings need the drawing) */
+function drawV70BackSprite(c: Ctx, m: CarModel, w: number, o: BackOpts, tune: CarTune): number | null {
+	const img = SPRITES.get('v70p2-back');
+	if (!img || !img.complete || !img.naturalWidth) return null;
+	if (tune.paint || tune.finish !== 'gloss' || tune.vinyl !== 'none' || tune.tint !== 1 || tune.wing === 'gt' || tune.wing === 'tall') return null;
+	const k = w / 690;
+	const drop = Math.max(0, Math.min(3, tune.drop)) * 1.6 * (w / 186);
+	if (tune.neon) {
+		const pulse = 0.8 + Math.sin((o.t ?? 0) * 3) * 0.2;
+		const g = c.createRadialGradient(0, 0, 4, 0, 0, w * 0.75);
+		g.addColorStop(0, `rgba(${rgbOf(tune.neon)},${0.7 * pulse})`);
+		g.addColorStop(1, `rgba(${rgbOf(tune.neon)},0)`);
+		c.save();
+		c.scale(1, 0.18);
+		c.fillStyle = g;
+		c.beginPath();
+		c.arc(0, 0, w * 0.75, 0, Math.PI * 2);
+		c.fill();
+		c.restore();
+	}
+	c.save();
+	c.translate(0, drop);
+	// wide tyres under the bumper corners, over the picture (its own are thin slivers: "ser ut som ett cykeldäck")
+	const tyres = () => {
+		for (const [x0, x1] of [
+			[16, 112],
+			[600, 696]
+		]) {
+			const g = c.createLinearGradient((x0 - 357) * k, 0, (x1 - 357) * k, 0);
+			g.addColorStop(0, '#070708');
+			g.addColorStop(0.5, '#1e2024');
+			g.addColorStop(1, '#070708');
+			c.fillStyle = g;
+			c.beginPath();
+			c.roundRect((x0 - 357) * k, (440 - 453) * k, (x1 - x0) * k, 18 * k, [2 * k, 2 * k, 7 * k, 7 * k]);
+			c.fill();
+			c.fillStyle = 'rgba(255,255,255,0.07)';
+			for (let x = x0 + 8; x < x1 - 6; x += 11) c.fillRect((x - 357) * k, (442 - 453) * k, 3 * k, 14 * k);
+		}
+	};
+	c.drawImage(img, -357 * k, -453 * k, 712 * k, 474 * k);
+	tyres();
+	if (o.eyes) {
+		// Abscar at the wheel, seen through the rear glass
+		const ex = -14 * k;
+		const ey = -330 * k;
+		c.fillStyle = 'rgba(5,5,7,0.92)';
+		c.beginPath();
+		c.ellipse(ex, ey, 34 * k, 42 * k, 0, 0, Math.PI * 2);
+		c.fill();
+		c.save();
+		c.shadowColor = '#ff1a1a';
+		c.shadowBlur = w * 0.04;
+		c.fillStyle = '#ff2020';
+		c.fillRect(ex - 24 * k, ey - 6 * k, 16 * k, 7 * k);
+		c.fillRect(ex + 8 * k, ey - 6 * k, 16 * k, 7 * k);
+		c.restore();
+	}
+	if (o.glow) {
+		// braking / crashed: the lamps flare
+		c.save();
+		c.globalCompositeOperation = 'lighter';
+		for (const lx of [-292, 283]) {
+			const g = c.createRadialGradient(lx * k, -225 * k, 0, lx * k, -225 * k, 70 * k);
+			g.addColorStop(0, 'rgba(255,60,40,0.6)');
+			g.addColorStop(1, 'rgba(255,30,20,0)');
+			c.fillStyle = g;
+			c.fillRect((lx - 70) * k, -295 * k, 140 * k, 140 * k);
+		}
+		c.restore();
+	}
+	c.restore();
+	return (474 - 21) * k - drop;
+}
+
+function drawV70Back(c: Ctx, m: CarModel, w: number, o: BackOpts, tune: CarTune): number {
+	// (2026-11-30, round 3): traced 1:1 from the rear view the user made for his car. Wide and low (it already sits on
+	// its coilovers, so only the garage's lowering moves it further), a big rear glass under a roof spoiler with the
+	// high brake light, tail lamps that climb the pillars and step out into a block with a smoked band, a plate with a
+	// chevron crease above it, a black step pad, a lower bumper line, the tow bar.
+	const W = 186;
+	const s = w / W;
+	const p = tune.paint ?? m.paint;
+	const drop = Math.max(0, Math.min(3, tune.drop)) * 1.6;
+	const ink = '#0a0b0d';
+	c.save();
+	c.scale(s, -s);
+	c.lineJoin = 'round';
+	if (tune.neon) {
+		const pulse = 0.8 + Math.sin((o.t ?? 0) * 3) * 0.2;
+		const g = c.createRadialGradient(0, 0, 4, 0, 0, W * 0.75);
+		g.addColorStop(0, `rgba(${rgbOf(tune.neon)},${0.7 * pulse})`);
+		g.addColorStop(1, `rgba(${rgbOf(tune.neon)},0)`);
+		c.save();
+		c.scale(1, 0.18);
+		c.fillStyle = g;
+		c.beginPath();
+		c.arc(0, 0, W * 0.75, 0, Math.PI * 2);
+		c.fill();
+		c.restore();
+	}
+	// the tyres, all but hidden under the low bumper corners
+	for (const sd of [-1, 1]) {
+		c.fillStyle = '#060607';
+		c.beginPath();
+		c.roundRect(sd > 0 ? 70 : -92, -1, 22, 18, 5);
+		c.fill();
+	}
+	c.translate(0, -drop);
+	// the body
+	const right: [number, number, number?][] = [
+		[76, 1, 6],
+		[90, 8, 8],
+		[93, 24, 8],
+		[93, 62, 3],
+		[88, 74, 3],
+		[66, 113, 4],
+		[60, 116, 3]
+	];
+	const full: [number, number, number?][] = [...right, ...mirrorX(right)];
+	c.fillStyle = bodyFill(c, p, tune.finish, 1, 116);
+	rp(c, full);
+	c.fill();
+	c.strokeStyle = ink;
+	c.lineWidth = 1.3;
+	c.stroke();
+	c.save();
+	rp(c, full);
+	c.clip();
+	// light on the rounded bumper corners and along the tailgate's lower edge
+	for (const sd of [-1, 1]) {
+		const g = c.createRadialGradient(sd * 82, 36, 2, sd * 82, 36, 18);
+		g.addColorStop(0, 'rgba(255,255,255,0.3)');
+		g.addColorStop(1, 'rgba(255,255,255,0)');
+		c.fillStyle = g;
+		c.fillRect(sd * 82 - 20, 16, 40, 40);
+	}
+	if (tune.vinyl === 'stripes') {
+		c.fillStyle = tune.vinylColor;
+		c.fillRect(-15, 0, 10, 117);
+		c.fillRect(5, 0, 10, 117);
+	} else if (tune.vinyl === 'twotone') {
+		c.fillStyle = tune.vinylColor;
+		c.fillRect(-100, -4, 200, 28);
+	}
+	c.restore();
+	const crease = (pts: [number, number][], k = 0.4) => {
+		for (const [col, dy, lw] of [
+			['rgba(0,0,0,0.35)', -0.7, 1],
+			[`rgba(255,255,255,${k})`, 0, 0.8]
+		] as [string, number, number][]) {
+			c.strokeStyle = col;
+			c.lineWidth = lw;
+			c.beginPath();
+			c.moveTo(pts[0][0], pts[0][1] + dy);
+			for (let i = 1; i < pts.length - 1; i++) c.quadraticCurveTo(pts[i][0], pts[i][1] + dy, (pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2 + dy);
+			c.lineTo(pts[pts.length - 1][0], pts[pts.length - 1][1] + dy);
+			c.stroke();
+		}
+	};
+	// the tailgate's edges: down from the glass, curving in along the bottom above the step pad
+	c.strokeStyle = 'rgba(0,0,0,0.55)';
+	c.lineWidth = 0.8;
+	c.beginPath();
+	c.moveTo(-67, 71);
+	c.lineTo(-63, 34);
+	c.quadraticCurveTo(-62, 30, -56, 30);
+	c.lineTo(56, 30);
+	c.quadraticCurveTo(62, 30, 63, 34);
+	c.lineTo(67, 71);
+	c.stroke();
+	// a chevron crease from the lamps down toward the plate, the line under the glass
+	crease([
+		[-64, 66],
+		[-34, 59],
+		[0, 57],
+		[34, 59],
+		[64, 66]
+	], 0.35);
+	crease([
+		[-66, 69],
+		[0, 69],
+		[66, 69]
+	], 0.25);
+	// the black step pad on top of the bumper, the lower bumper line, the dark lip
+	c.fillStyle = lg(c, 0, 24.5, 0, 29, [
+		[0, '#111214'],
+		[1, '#2e3034']
+	]);
+	c.beginPath();
+	c.roundRect(-63, 24.5, 126, 4.5, 2);
+	c.fill();
+	crease([
+		[-90, 20],
+		[-84, 14],
+		[0, 14],
+		[84, 14],
+		[90, 20]
+	], 0.35);
+	c.fillStyle = '#1a1b1e';
+	c.beginPath();
+	c.roundRect(-78, 0.5, 156, 4, 2);
+	c.fill();
+	// the plate in a dark frame (no text)
+	c.fillStyle = '#1c1d20';
+	c.beginPath();
+	c.roundRect(-31, 41, 62, 14, 2);
+	c.fill();
+	c.fillStyle = '#f4f4f0';
+	c.fillRect(-29.5, 42.5, 59, 11);
+	c.fillStyle = '#1d4fb8';
+	c.fillRect(-29.5, 42.5, 5, 11);
+	// the tow bar
+	c.fillStyle = '#4a4440';
+	c.fillRect(-1.6, 2, 3.2, 8);
+	c.beginPath();
+	c.arc(0, 10.5, 3.2, 0, Math.PI * 2);
+	c.fill();
+	c.fillStyle = 'rgba(255,255,255,0.25)';
+	c.beginPath();
+	c.arc(-1, 11.5, 1.2, 0, Math.PI * 2);
+	c.fill();
+	// the big rear glass: wider at the bottom, rounded corners
+	const tint = Math.max(0, Math.min(3, tune.tint));
+	rp(c, [
+		[-66, 71.5, 5],
+		[66, 71.5, 5],
+		[59, 108, 8],
+		[-59, 108, 8]
+	]);
+	c.fillStyle = lg(c, 0, 71.5, 0, 108, [
+		[0, GLASS[tint][1]],
+		[1, GLASS[tint][0]]
+	]);
+	c.fill();
+	c.strokeStyle = '#121316';
+	c.lineWidth = 1.6;
+	c.stroke();
+	c.save();
+	c.clip();
+	c.fillStyle = 'rgba(255,255,255,0.08)';
+	c.beginPath();
+	c.moveTo(-50, 71.5);
+	c.lineTo(-30, 71.5);
+	c.lineTo(-10, 108);
+	c.lineTo(-30, 108);
+	c.closePath();
+	c.fill();
+	c.restore();
+	if (o.eyes) {
+		c.fillStyle = 'rgba(5,5,7,0.92)';
+		c.beginPath();
+		c.ellipse(-6, 86, 10, 12, 0, 0, Math.PI * 2);
+		c.fill();
+		c.save();
+		c.shadowColor = '#ff1a1a';
+		c.shadowBlur = w * 0.04;
+		c.fillStyle = '#ff2020';
+		c.fillRect(-12.5, 89, 4.6, 2.2);
+		c.fillRect(-3.5, 89, 4.6, 2.2);
+		c.restore();
+	}
+	// the wiper along the bottom of the glass
+	c.strokeStyle = '#08090a';
+	c.lineWidth = 1.6;
+	c.lineCap = 'round';
+	c.beginPath();
+	c.moveTo(1, 73);
+	c.lineTo(-49, 73.6);
+	c.stroke();
+	c.fillStyle = '#08090a';
+	c.beginPath();
+	c.arc(1, 72.6, 2.2, 0, Math.PI * 2);
+	c.fill();
+	// the tail lamps: up the pillar beside the glass, stepping out at the shoulder into a block with a smoked band
+	const lampCol = o.glow ? '#ff4040' : '#c81d1d';
+	const lamp: [number, number, number?][] = [
+		[58, 110, 2],
+		[66, 112.5, 2],
+		[88, 74, 2],
+		[92, 69, 2],
+		[92.5, 51, 2],
+		[90, 49, 2],
+		[62, 49, 2],
+		[70, 69, 2],
+		[67, 78, 2]
+	];
+	for (const sd of [1, -1]) {
+		const pts = sd > 0 ? lamp : mirrorX(lamp);
+		c.save();
+		c.shadowColor = '#ff2020';
+		c.shadowBlur = w * (o.glow ? 0.08 : 0.008);
+		rp(c, pts);
+		c.fillStyle = lg(c, 0, 49, 0, 112, [
+			[0, shade(lampCol, -0.3)],
+			[0.35, lampCol],
+			[1, shade(lampCol, 0.2)]
+		]);
+		c.fill();
+		c.restore();
+		c.save();
+		rp(c, pts);
+		c.clip();
+		// the smoked band across the block (its outer part), a thin divider under it
+		c.fillStyle = lg(c, 0, 59, 0, 69, [
+			[0, '#3a3234'],
+			[1, '#6a5c5c']
+		]);
+		c.fillRect(sd > 0 ? 71 : -93, 59, 22, 10);
+		c.fillStyle = 'rgba(0,0,0,0.35)';
+		c.fillRect(sd > 0 ? 60 : -93, 58.5, 33, 0.8);
+		// gloss up the pillar part
+		c.fillStyle = 'rgba(255,255,255,0.35)';
+		c.beginPath();
+		c.moveTo(sd * 61, 109);
+		c.lineTo(sd * 62.6, 109);
+		c.lineTo(sd * 76, 78);
+		c.lineTo(sd * 74.4, 78);
+		c.closePath();
+		c.fill();
+		c.restore();
+		c.strokeStyle = ink;
+		c.lineWidth = 0.9;
+		rp(c, pts);
+		c.stroke();
+	}
+	// the roof spoiler over the glass, dark underneath, the high brake light
+	rp(c, [
+		[-62, 108.5, 2],
+		[62, 108.5, 2],
+		[60, 115.5, 4],
+		[-60, 115.5, 4]
+	]);
+	c.fillStyle = bodyFill(c, p, tune.finish, 108, 116);
+	c.fill();
+	c.strokeStyle = ink;
+	c.lineWidth = 1;
+	c.stroke();
+	c.fillStyle = '#121316';
+	c.fillRect(-58, 108.5, 116, 1.8);
+	c.fillStyle = o.glow ? '#ff4040' : '#b81c1e';
+	c.fillRect(-20, 109.2, 40, 1.6);
+	// silver roof rails curling down at the back, the fin antenna
+	c.strokeStyle = lg(c, 0, 112, 0, 120, [
+		[0, '#8a9098'],
+		[1, '#eef1f4']
+	]);
+	c.lineWidth = 3;
+	c.lineCap = 'round';
+	for (const sd of [-1, 1]) {
+		c.beginPath();
+		c.moveTo(sd * 60, 113);
+		c.quadraticCurveTo(sd * 58, 119.5, sd * 51, 118.5);
+		c.stroke();
+	}
+	c.fillStyle = '#4a4440';
+	c.beginPath();
+	c.moveTo(-3, 115.5);
+	c.quadraticCurveTo(0, 121, 3, 115.5);
+	c.closePath();
+	c.fill();
+	if (tune.wing === 'gt' || tune.wing === 'tall') {
+		const tall = tune.wing === 'tall';
+		c.fillStyle = '#151618';
+		c.fillRect(-44, 116, 4, tall ? 12 : 7);
+		c.fillRect(40, 116, 4, tall ? 12 : 7);
+		c.fillStyle = bodyFill(c, p, tune.finish, 116, 130);
+		c.fillRect(-66, 116 + (tall ? 12 : 7), 132, 5);
+	}
+	c.restore();
+	return (120 + drop) * s;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

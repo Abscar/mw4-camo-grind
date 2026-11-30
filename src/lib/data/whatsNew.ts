@@ -31,6 +31,30 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
 		tab: 'madness'
 	},
 	{
+		id: 'madness-swing-throw',
+		date: '2026-11-30',
+		kind: 'update',
+		title: 'Madness: throw with a real swing',
+		text: 'Hold Q, swing the mouse back over your head and let go. Time the release. Thrown hard enough, a rifle skewers them.',
+		tab: 'madness'
+	},
+	{
+		id: 'madness-radar',
+		date: '2026-11-30',
+		kind: 'new',
+		title: 'Madness: a radar in the corner',
+		text: 'A small radar top left: enemies close by show as red dots that slide toward the middle as you get nearer. Squad mates are green.',
+		tab: 'madness'
+	},
+	{
+		id: 'madness-v70-rear',
+		date: '2026-11-30',
+		kind: 'update',
+		title: 'Madness: the estate’s real tail',
+		text: 'Familjeraketen got its real tail and sits low on coilovers: in the car run it scrapes sparks under the rear tyre in hard turns.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-v70-facelift',
 		date: '2026-11-30',
 		kind: 'update',

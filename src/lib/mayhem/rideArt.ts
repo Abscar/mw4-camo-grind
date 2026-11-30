@@ -51,7 +51,7 @@ export function drawRideArriving(c: Ctx, ride: RideDraw, x: number, y: number, t
 }
 
 /**
- * From behind for the road dash: smoke when sliding, a lean when steering, the shadow, the car, the exhaust flame (or
+ * From behind for the road dash: smoke when sliding, a lean when steering, the shadow, the car (no driver in the rear glass: the user, 2026-11-30), the exhaust flame (or
  * crash smoke and fire). (x, y) = where its wheels touch the road, `w` = its width in canvas pixels.
  */
 export function drawRideBack(c: Ctx, ride: RideDraw, x: number, y: number, w: number, run: { t: number; vx: number; crashed: boolean; hold: number }) {
@@ -68,10 +68,41 @@ export function drawRideBack(c: Ctx, ride: RideDraw, x: number, y: number, w: nu
 		}
 	c.rotate(tilt);
 	groundShadow(c, 0, 0, w * 0.6, 0.6);
-	const h = drawCarModelBack(c, ride.model, w, { tune: ride.tune, glow: run.crashed, eyes: true, t: run.t });
+	const h = drawCarModelBack(c, ride.model, w, { tune: ride.tune, glow: run.crashed, t: run.t });
+	// a slammed car (coilovers, the garage's lowering) scrapes under the rear tyre on the side it leans to in a hard turn
+	const low = (ride.model.lower ?? 0) + Math.max(0, Math.min(3, ride.tune.drop)) * 1.6;
+	if (!run.crashed && low >= 4 && Math.abs(run.vx) > 0.8) {
+		const side = run.vx > 0 ? 1 : -1;
+		const k = Math.min(1, (Math.abs(run.vx) - 0.8) / 2.5);
+		const sx = side * w * 0.36;
+		for (let i = 0; i < 14 + Math.round(k * 14); i++) {
+			const a = -Math.PI / 2 + side * (0.5 + Math.random() * 0.9) + (Math.random() - 0.5) * 0.5;
+			const len = w * (0.07 + Math.random() * 0.2) * (0.7 + k);
+			const x0 = sx + (Math.random() - 0.5) * w * 0.06;
+			const y0 = -w * 0.01;
+			const g = c.createLinearGradient(x0, y0, x0 + Math.cos(a) * len, y0 - Math.abs(Math.sin(a)) * len * 0.6);
+			g.addColorStop(0, 'rgba(255,250,210,1)');
+			g.addColorStop(0.4, 'rgba(255,190,60,0.95)');
+			g.addColorStop(1, 'rgba(255,90,0,0)');
+			c.strokeStyle = g;
+			c.lineWidth = Math.max(1.2, w * 0.008);
+			c.lineCap = 'round';
+			c.beginPath();
+			c.moveTo(x0, y0);
+			c.lineTo(x0 + Math.cos(a) * len, y0 - Math.abs(Math.sin(a)) * len * 0.6);
+			c.stroke();
+		}
+		const glow = c.createRadialGradient(sx, 0, 0, sx, 0, w * 0.12);
+		glow.addColorStop(0, `rgba(255,200,90,${0.5 + k * 0.3})`);
+		glow.addColorStop(1, 'rgba(255,120,0,0)');
+		c.fillStyle = glow;
+		c.beginPath();
+		c.arc(sx, 0, w * 0.12, 0, Math.PI * 2);
+		c.fill();
+	}
 	// exhaust: flames while driving, smoke + fire after a crash
 	const ex = w * 0.275;
-	const ey = -w * 0.1;
+	const ey = low >= 4 ? -w * 0.07 : -w * 0.1;
 	if (!run.crashed) {
 		const f = 0.6 + Math.random() * 0.7;
 		fireGlow(c, ex, ey, w * 0.09 * f, 0.5);

@@ -275,6 +275,8 @@ export interface Pose {
 	strike?: { hf?: P; hb?: P; ff?: P; fb?: P };
 	/** winding up to throw, 0..1: the front hand (and the gun in it) swings back over the shoulder, the other arm points ahead */
 	wind?: number;
+	/** the swing throw (engine SWING): the throwing hand's world angle round the shoulder; the arm reaches out along it */
+	swing?: number;
 	/**
 	 * climbing a ladder (2026-11-29, the user: "gör en separata animation för när man klättrar på stegar"): px climbed,
 	 * lined up so that a multiple of CLIMB_RUNG is a rung (see climbStrike). The gun goes on the back, hands and feet
@@ -1449,8 +1451,8 @@ export function paintFigure(c: Ctx, L: Look, x: number, y: number, s: number, p0
 	if (wind > 0) {
 		// from where the hand is now towards up-and-behind the head
 		const from = p.gun ? la : 1.05;
-		const a = from + (-2.7 - from) * Math.min(1, wind * 1.15);
-		const r = p.gun ? 15 : 17;
+		const a = p.swing !== undefined ? Math.atan2(Math.sin(p.swing), Math.cos(p.swing) * p.facing) - lean : from + (-2.7 - from) * Math.min(1, wind * 1.15);
+		const r = p.swing !== undefined ? 18 : p.gun ? 15 : 17;
 		handF = [shF[0] + Math.cos(a) * r, shF[1] + Math.sin(a) * r];
 		handB = [shB[0] + 16 + 4 * wind, shB[1] + 6 - 6 * wind];
 		gunAng = a;

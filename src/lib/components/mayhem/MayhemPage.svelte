@@ -43,6 +43,7 @@
 	import { BASIC_FROM, chapterMissing, cleanPicks, effectsOf, KILLS_PER_POINT, killsToNext, MADNESS_RESET, pointsFromKills, SKILL_BY_ID, skillCost, TREE_VERSION, type SkillId } from '#lib/mayhem/skills.ts';
 	import MadnessSkillTree from './MadnessSkillTree.svelte';
 	import { render } from '#lib/mayhem/render.ts';
+	import { drawRadar } from '#lib/mayhem/radar.ts';
 	import { ACTIONS, bind, cleanSettings, DEFAULT_KEYS, DEFAULT_SETTINGS, inputOf, keyLabel, keyMap, PACE, SPEEDS, unbind, type Action, type Settings } from '#lib/mayhem/controls.ts';
 	import { LOOKS, type GunPic } from '#lib/mayhem/painter.ts';
 	import MadnessCustomize from './MadnessCustomize.svelte';
@@ -50,6 +51,8 @@
 	import MadnessGarage from './MadnessGarage.svelte';
 	import { buyCar, buyPart as buyGaragePart, cleanGarage, OFFER_BY_ID, rideOf, setActive, type Garage } from '#lib/mayhem/garage.ts';
 	import { GARAGE_TEXT } from '#lib/i18n/garage.ts';
+	import { setCarSprite } from '#lib/mayhem/carViewsArt.ts';
+	import v70BackPic from '#lib/assets/v70-back.webp';
 	import { applyOutfit, buyGear, cleanBarber, cleanSave, emptyOutfit, isPlain, OUTFIT_KEY, type Outfit, type OutfitSave } from '#lib/mayhem/outfit.ts';
 	import { baseLook, setOutfits } from '#lib/mayhem/myLook.ts';
 	import { outfitText } from '#lib/i18n/outfit.ts';
@@ -226,6 +229,12 @@
 	}
 	// the HQ Barbershop (outfit.ts): pieces bought with looted cash come off the wallet too
 	const barber = $derived(cleanBarber(camp.barber));
+	// the user's own rear picture of his V70 for the car run (carViewsArt.ts draws it while the car is unstyled)
+	if (typeof Image !== 'undefined') {
+		const pic = new Image();
+		pic.src = v70BackPic;
+		setCarSprite('v70p2-back', pic);
+	}
 	// the car hall (garage.ts): cars and parts come off the wallet too
 	const garage = $derived(cleanGarage(camp.garage));
 	const ride = $derived(rideOf(garage));
@@ -568,6 +577,9 @@
 	let dpr = 1;
 	const layerScale = $derived(cssW / VW);
 	let layerEl: HTMLDivElement | undefined = $state();
+	/** the radar in the HUD's top-left corner (radar.ts), drawn every frame */
+	let radarEl: HTMLCanvasElement | undefined = $state();
+	let radarCtx: CanvasRenderingContext2D | null = null;
 	/** where the mouse is on the stage (0–1), so the aim follows the camera even when the mouse stands still */
 	let mfx = 0.75;
 	let mfy = 0.6;
@@ -788,6 +800,8 @@
 		if (!paused && !brawl && !caveScreen) {
 			input.aimX = game.cam.x + mfx * VW;
 			input.aimY = game.cam.y + mfy * VH;
+			// touch screens have no mouse to swing a throw with: THROW winds up by itself there
+			input.autoSwing = touchy;
 			extraApi.tick?.(game, dt);
 			game.step(dt, input);
 			for (const e of game.events) onEvent(e);
@@ -994,6 +1008,16 @@
 			layerEl.style.transform = `scale(${layerScale}) translate(${-g.cam.x}px, ${-g.cam.y}px)`;
 			// a full-screen special (car run, breach, loot rush): no guns on the floor over it
 			layerEl.style.visibility = g.takeover ? 'hidden' : '';
+		}
+		// the radar: sized to its box (sharp on high-DPI screens), hidden at home (the HQ run has no enemies)
+		if (radarEl && !g.takeover) {
+			const px = Math.round((radarEl.clientWidth || 96) * dpr);
+			if (radarEl.width !== px) {
+				radarEl.width = radarEl.height = px;
+				radarCtx = null;
+			}
+			radarCtx ??= radarEl.getContext('2d');
+			if (radarCtx && px > 0) drawRadar(radarCtx, g, px, reduce);
 		}
 		const p = g.player;
 
@@ -1534,6 +1558,10 @@
 						</g>
 					</svg>
 				{/key}
+			{/if}
+			{#if screen === 'play' && !playing.home}
+				<!-- the radar (radar.ts): its own element, top left, just under the HUD's top bar -->
+				<canvas bind:this={radarEl} class="mh-radar" class:driving={hud.driving} class:compact={hudCompact} aria-hidden="true"></canvas>
 			{/if}
 			{#if screen === 'play'}
 				<!-- HUD: the war film's letterbox (STILGUIDE §7). Two thin film bars, the meters live in them; on touch / narrow
@@ -2539,6 +2567,29 @@
 	.mh-minis > * {
 		flex: 1 1 0;
 		min-width: 0;
+	}
+	/* the radar (radar.ts): top left, just under the film's top bar (same height formula as .mh-hud --bar).
+	   On a compact HUD the meters take that corner, so the radar moves to the right, under the pause / sound buttons (44 px). */
+	.mh-radar {
+		position: absolute;
+		z-index: 2;
+		top: calc(clamp(20px, 3.7cqw, 50px) + 8px);
+		left: 2.2cqw;
+		width: clamp(56px, 8cqw, 96px);
+		height: clamp(56px, 8cqw, 96px);
+		border-radius: 50%;
+		pointer-events: none;
+		box-shadow:
+			0 4px 12px rgba(0, 0, 0, 0.65),
+			0 0 10px rgba(255, 150, 40, 0.22);
+	}
+	.mh-radar.compact {
+		top: 52px;
+		left: auto;
+		right: 8px;
+	}
+	.mh-radar.driving {
+		visibility: hidden;
 	}
 	.mh-hp,
 	.mh-holk,
