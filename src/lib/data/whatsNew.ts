@@ -23,6 +23,30 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-sprint-hop-fix',
+		date: '2026-11-30',
+		kind: 'fix',
+		title: 'Madness: sprint hop never skips',
+		text: 'Double-tap to sprint now always gives the little hop first, even when you flip left, right, left fast or tap mid-air.',
+		tab: 'madness'
+	},
+	{
+		id: 'madness-clean-header',
+		date: '2026-11-30',
+		kind: 'update',
+		title: 'Madness: cleaner title bar',
+		text: 'The small line of text above the ABSCARS MADNESS logo in the game is gone, so the logo stands on its own.',
+		tab: 'madness'
+	},
+	{
+		id: 'madness-title-screen',
+		date: '2026-11-30',
+		kind: 'new',
+		title: 'Desktop game: a real title screen',
+		text: 'The downloaded Abscars Madness file opens on a title screen: Abscar with a smoking holk in front of a nuke, then PLAY.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-brawl-crowd',
 		date: '2026-11-30',
 		kind: 'update',

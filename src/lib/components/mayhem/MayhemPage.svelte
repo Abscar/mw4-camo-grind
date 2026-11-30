@@ -1385,7 +1385,7 @@
 <section class="mh" class:immersive={screen !== 'menu'} aria-labelledby="mh-h">
 	<header class="mh-head">
 		<div>
-			<p class="mh-kicker font-head">{M.kicker(LEVELS.length)}</p>
+			<!-- no line above the logo any more (the user, 2026-11-30: "den texten ska BORT", first the desktop game, then the site too) -->
 			<h2 id="mh-h" class="mh-logo font-head" aria-label={M.title}><span>ABSCARS</span><b>MADNESS</b></h2>
 		</div>
 		<p class="mh-best num">{M.progress(cleared, LEVELS.length, kills, earned)} · <span class="mh-wallet" title={M.cash.label}>{M.cash.amount(wallet)}</span></p>
@@ -2108,12 +2108,6 @@
 		gap: 12px;
 		flex-wrap: wrap;
 		margin-bottom: 10px;
-	}
-	.mh-kicker {
-		font-size: 11px;
-		letter-spacing: 0.18em;
-		text-transform: uppercase;
-		color: rgba(233, 251, 216, 0.6);
 	}
 	.mh-logo {
 		display: flex;

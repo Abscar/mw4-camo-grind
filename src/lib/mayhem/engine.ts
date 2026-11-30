@@ -975,6 +975,9 @@ export class Mayhem {
 	#tapDir = 0;
 	#tapT = 0;
 	#tapRun = 0;
+	/** a fresh double-tap still owes its kick-off hop (2026-11-30, the user: "alltid hoppa till åt det hållet … innan han
+	 *  börjar springa"): it always kicks, however fast you switch sides, even if it has to wait until you land */
+	#tapKick = false;
 	/** seconds since the player last sprinted (a new kick-off needs KICK_GAP) */
 	#sinceSprint = 99;
 	/** the enemy you're in a Madness Brawl with (the page shows the fight; the level waits) */
@@ -1851,17 +1854,21 @@ export class Mayhem {
 		// double-tap a direction and keep holding it = sprint (the user, 2026-11-29); jumps, dashes and slides
 		// don't end it, letting go / turning / running out of stamina does (then it takes a new double-tap)
 		this.#tapT -= dt;
-		const tap = press('right') && !inp.left ? 1 : press('left') && !inp.right ? -1 : 0;
+		// a tap counts even while the other direction is still held (fast players roll from one key to the other)
+		const tap = press('right') && !press('left') ? 1 : press('left') && !press('right') ? -1 : 0;
 		if (tap) {
 			if (tap === this.#tapDir && this.#tapT > 0) {
 				this.#tapRun = tap;
+				this.#tapKick = true;
 				this.#tapT = 0;
 			} else {
 				this.#tapDir = tap;
 				this.#tapT = TAP_SPRINT;
 			}
 		}
-		if (want !== this.#tapRun || this.winded) this.#tapRun = 0;
+		// the run lasts while its key is held (the other key may still be down for a moment) and you have breath
+		if (!(this.#tapRun === 1 ? inp.right : this.#tapRun === -1 ? inp.left : false) || this.winded) this.#tapRun = 0;
+		if (!this.#tapRun) this.#tapKick = false;
 		p.dashCool -= dt;
 		p.safeT -= dt;
 		p.quiet += dt;
@@ -1938,7 +1945,8 @@ export class Mayhem {
 		// the kick-off: a small forward hop, a burst of speed and a dust puff; then dust at the feet while it lasts
 		p.kick = Math.max(0, (p.kick ?? 0) - dt);
 		if (p.sprint) {
-			if (!wasSprint && p.onGround && this.#sinceSprint >= KICK_GAP) {
+			if (p.onGround && ((!wasSprint && this.#sinceSprint >= KICK_GAP) || this.#tapKick)) {
+				this.#tapKick = false;
 				p.kick = KICK_T;
 				p.vx = want * Math.max(Math.abs(p.vx), speed * SPRINT * 1.12);
 				p.vy = -KICK_VY;

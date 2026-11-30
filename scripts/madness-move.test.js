@@ -98,6 +98,42 @@ test('double-tap sprint: tap a direction twice and hold it; jumps keep it, letti
 	assert.ok(w.winded);
 });
 
+test('double-tap kick-off always hops, however fast you switch sides (left, right, left)', () => {
+	const g = empty();
+	put(g, 600);
+	const left = { ...idle, left: true, aimX: 0 };
+	const dbl = (dir, hold, overlap = false) => {
+		// overlap: the old direction (still held from the last run) is let go only after the first new tap comes down
+		if (overlap) g.step(1 / 60, { ...dir, left: true, right: true });
+		else g.step(1 / 60, dir);
+		run(g, 0.08, idle);
+		const vy = [];
+		for (let i = 0; i < Math.round(hold * 60); i++) {
+			g.step(1 / 60, dir);
+			vy.push(g.player.vy);
+		}
+		return Math.min(...vy);
+	};
+	for (const [dir, name] of [[left, 'left'], [right, 'right'], [left, 'left again'], [right, 'right again']]) {
+		const top = dbl(dir, 0.15);
+		assert.ok(top < -100, `${name}: hops (vy ${top})`);
+		assert.equal(Math.sign(g.player.vx), dir === left ? -1 : 1, `${name}: towards the tapped side`);
+	}
+	// rolling from one key to the other (the old one still down for a frame) still counts
+	const top = dbl(left, 0.15, true);
+	assert.ok(top < -100, `overlapping keys: hops (vy ${top})`);
+	// a double-tap while still in the air from the last hop kicks on landing
+	g.step(1 / 60, right);
+	g.step(1 / 60, idle);
+	g.step(1 / 60, right);
+	let hopped = false;
+	for (let i = 0; i < 60; i++) {
+		g.step(1 / 60, right);
+		if (g.player.kick > 0 && g.player.vx > 0) hopped = true;
+	}
+	assert.ok(hopped, 'mid-air double-tap kicks once you land');
+});
+
 test('sprint kick-off: a small forward hop, extra lean and dust; a dash mid-sprint does not kick again', () => {
 	const g = empty();
 	put(g, 100);
