@@ -6,8 +6,12 @@
  * - the car run's road dash (from behind), `drawRideBack`;
  * - the drift oval (from above), `drawRideTop`.
  * The page sets `game.ride` (engine.ts) when a level starts; render.ts / carRunArt.ts / driftArt.ts call these.
+ * War-film look (2026-11-30): dusty tyre smoke, a warm headlight beam, a short fire tongue from the exhaust, dark
+ * soft crash smoke with real fire, a soft contact shadow. The car itself is drawn by carModelsArt / carViewsArt.
  */
 import { drawCarModel } from './carModelsArt.ts';
+import { fireGlow, flame, groundShadow, smokeBall } from './warfilm.ts';
+import { dustPuff } from './specialFilm.ts';
 import { drawCarModelBack, drawCarModelTop } from './carViewsArt.ts';
 import type { RideDraw } from './garage.ts';
 
@@ -27,16 +31,13 @@ export function drawRideArriving(c: Ctx, ride: RideDraw, x: number, y: number, t
 	if (moving)
 		for (let i = 0; i < 6; i++) {
 			const k = (t * 2.2 + i / 6) % 1;
-			c.fillStyle = `rgba(235,235,240,${0.35 * (1 - k)})`;
-			c.beginPath();
-			c.arc(x - half * 0.8 - k * half * 1.4, y - 8 - k * 26, (8 + k * 22) * (half / 50), 0, Math.PI * 2);
-			c.fill();
+			dustPuff(c, x - half * 0.8 - k * half * 1.4, y - 8 - k * 26, (10 + k * 26) * (half / 50), 0.42 * (1 - k));
 		}
 	const bounce = moving ? Math.sin(t * 40) * 0.5 : 0;
 	if (moving) {
 		const beam = c.createLinearGradient(x + half, 0, x + half * 2.5, 0);
-		beam.addColorStop(0, 'rgba(255,245,200,0.45)');
-		beam.addColorStop(1, 'rgba(255,245,200,0)');
+		beam.addColorStop(0, 'rgba(255,222,165,0.42)');
+		beam.addColorStop(1, 'rgba(255,222,165,0)');
 		c.fillStyle = beam;
 		c.beginPath();
 		c.moveTo(x + half, y - half * 0.32);
@@ -63,45 +64,29 @@ export function drawRideBack(c: Ctx, ride: RideDraw, x: number, y: number, w: nu
 		for (let i = 0; i < 8; i++) {
 			const k = (run.t * 2.5 + i / 8) % 1;
 			const side = i % 2 ? 1 : -1;
-			c.fillStyle = `rgba(230,230,236,${0.4 * slide * (1 - k)})`;
-			c.beginPath();
-			c.arc(side * w * (0.45 + k * 0.25) - run.vx * w * 0.05 * k, -h0 * (0.05 + k * 0.4), w * (0.08 + k * 0.22), 0, Math.PI * 2);
-			c.fill();
+			dustPuff(c, side * w * (0.45 + k * 0.25) - run.vx * w * 0.05 * k, -h0 * (0.05 + k * 0.4), w * (0.1 + k * 0.26), 0.5 * slide * (1 - k));
 		}
 	c.rotate(tilt);
-	c.fillStyle = 'rgba(0,0,0,0.45)';
-	c.beginPath();
-	c.ellipse(0, 0, w * 0.58, w * 0.06, 0, 0, Math.PI * 2);
-	c.fill();
+	groundShadow(c, 0, 0, w * 0.6, 0.6);
 	const h = drawCarModelBack(c, ride.model, w, { tune: ride.tune, glow: run.crashed, eyes: true, t: run.t });
 	// exhaust: flames while driving, smoke + fire after a crash
 	const ex = w * 0.275;
 	const ey = -w * 0.1;
 	if (!run.crashed) {
 		const f = 0.6 + Math.random() * 0.7;
-		const fl = c.createRadialGradient(ex, ey, 0, ex, ey, w * 0.08 * f);
-		fl.addColorStop(0, 'rgba(200,230,255,0.95)');
-		fl.addColorStop(0.45, 'rgba(90,140,255,0.8)');
-		fl.addColorStop(1, 'rgba(255,60,0,0)');
-		c.fillStyle = fl;
-		c.beginPath();
-		c.arc(ex, ey, w * 0.08 * f, 0, Math.PI * 2);
-		c.fill();
+		fireGlow(c, ex, ey, w * 0.09 * f, 0.5);
+		c.save();
+		c.translate(ex, ey);
+		c.rotate(Math.PI / 2);
+		flame(c, 0, 0, w * 0.035, w * 0.07 * f, run.t, 3);
+		c.restore();
 	} else {
 		for (let i = 0; i < 6; i++) {
 			const sy = -h - ((run.hold * 60 + i * 18) % 90) * (w / 200);
-			c.fillStyle = `rgba(40,40,44,${0.55 - i * 0.07})`;
-			c.beginPath();
-			c.arc(Math.sin(i * 2 + run.hold * 3) * w * 0.12, sy, w * (0.08 + i * 0.02), 0, Math.PI * 2);
-			c.fill();
+			smokeBall(c, Math.sin(i * 2 + run.hold * 3) * w * 0.14, sy, w * (0.16 + i * 0.05), 0.7 - i * 0.08);
 		}
-		c.fillStyle = `rgba(255,${120 + Math.floor(Math.random() * 80)},20,0.85)`;
-		c.beginPath();
-		c.moveTo(-w * 0.2, -h * 0.75);
-		c.quadraticCurveTo(-w * 0.1, -h * (1.15 + Math.random() * 0.2), 0, -h * 0.75);
-		c.quadraticCurveTo(w * 0.1, -h * (1.2 + Math.random() * 0.2), w * 0.2, -h * 0.75);
-		c.closePath();
-		c.fill();
+		fireGlow(c, 0, -h * 0.85, w * 0.45, 0.45);
+		flame(c, 0, -h * 0.72, w * 0.4, h * 0.5, run.t, 2);
 	}
 	c.restore();
 }

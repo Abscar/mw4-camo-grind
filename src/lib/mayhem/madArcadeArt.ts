@@ -13,8 +13,15 @@
  * - trip: a flowing psychedelic sky, puffy red smoke columns, gold leaves, a smoke cloud with Abscar's red eyes and a
  *   trail.
  * - hack: green code rain behind a terminal window with keycaps, layer segments, a log, scanlines.
+ * War-film frame (2026-11-30, STILGUIDE.md): the four games stay retro arcade screens inside, but they sit behind a
+ * dark cabinet bezel lit from the left (rounded screen corners, a glass sheen), the farmland and the western street
+ * are re-lit at dusk (muted fields, a burning farmhouse with smoke; a dusty dusk sky), the trip's colours are calmer,
+ * the whole frame gets the film grade + grain, and the title card, HUD and result screen are war-film panels with
+ * the thin yellow glow edge, Bahnschrift, fire-gradient titles and a slanted red → orange meter.
  */
 import { LEAF_PATHS } from '../leaf.ts';
+import { chromeGrad, fireGlow, flame, sideGrad, smokeColumn, WF, WF_FONT } from './warfilm.ts';
+import { fireFill, gradeScreen, letterbox, slantBar, wfPanel, wfText } from './specialFilm.ts';
 import {
 	COL_W,
 	DUEL_ROUNDS,
@@ -34,7 +41,7 @@ import {
 } from './madArcade.ts';
 
 type Ctx = CanvasRenderingContext2D;
-const FONT = 'Bahnschrift, "Arial Black", sans-serif';
+const FONT = WF_FONT;
 
 const INFO: Record<ArcGame['kind'], { title: string; how: string; prize: string; col: string; col2: string }> = {
 	heli: { title: 'CHOPPER GUNNER', how: `Aim with the mouse, hold to shoot · ${HELI_TARGET} soldiers`, prize: 'Full health + 3 grenades', col: '#ff5a3a', col2: '#ffd23a' },
@@ -85,13 +92,16 @@ function text(c: Ctx, s: string, x: number, y: number, size: number, fill: strin
 	c.font = `${o.weight ?? 900} ${size * u}px ${FONT}`;
 	c.lineJoin = 'round';
 	if (o.stroke !== 0) {
-		c.lineWidth = (o.stroke ?? Math.max(2, size * 0.18)) * u;
-		c.strokeStyle = 'rgba(0,0,0,0.88)';
+		// a soft dark drop shadow and a faint edge (war film: no thick cartoon outline)
+		c.fillStyle = 'rgba(8,6,4,0.62)';
+		c.fillText(s, x + size * 0.04 * u, y + size * 0.07 * u);
+		c.lineWidth = Math.max(1, size * 0.07 * u);
+		c.strokeStyle = 'rgba(10,8,6,0.55)';
 		c.strokeText(s, x, y);
 	}
 	if (o.glow) {
 		c.shadowColor = o.glow;
-		c.shadowBlur = size * 0.6 * u;
+		c.shadowBlur = size * 0.45 * u;
 	}
 	c.fillStyle = fill;
 	c.fillText(s, x, y);
@@ -112,34 +122,89 @@ function vignette(c: Ctx, pw: number, ph: number, a = 0.55, col = '0,0,0') {
 	c.fillRect(0, 0, pw, ph);
 }
 
-/** the HUD pill at the top: label · bar · value */
-function hud(c: Ctx, pw: number, u: number, label: string, value: string, k: number, colA: string, colB: string) {
+/** the HUD the game asked for this frame (drawn after the film grade, on top of everything) */
+let pendingHud: { label: string; value: string; k: number } | null = null;
+/** the HUD at the top (same box as before: it clears the page's pause buttons): a war-film panel, label · slanted meter · value */
+function hud(_c: Ctx, _pw: number, _u: number, label: string, value: string, k: number, _colA: string, _colB: string) {
+	pendingHud = { label, value, k };
+}
+function drawHud(c: Ctx, pw: number, u: number) {
+	if (!pendingHud) return;
+	const { label, value, k } = pendingHud;
+	pendingHud = null;
 	const w = Math.min(pw * 0.5, 300 * u), h = 22 * u, x = Math.max(8 * u, pw * 0.44 - w / 2), y = 8 * u;
+	wfPanel(c, x, y, w, h, 4 * u, { alpha: 0.88 });
+	const bx = x + 70 * u, bw = w - 140 * u;
+	slantBar(c, bx, y + 7.5 * u, bw, 7 * u, k);
+	wfText(c, label, x + 10 * u, y + h / 2 + 0.5 * u, 8.5 * u, WF.hudText, { align: 'left', weight: 600, shadow: false, spacing: 0.5 * u });
+	wfText(c, value, x + w - 10 * u, y + h / 2 + 0.5 * u, 9 * u, 'fire', { align: 'right', weight: 700, shadow: false });
+}
+
+/** reduced motion asked for: the grain stands still (render.ts doesn't pass the shake flag to the arcade) */
+let still: boolean | undefined;
+function moving() {
+	if (still === undefined) {
+		try {
+			still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+		} catch {
+			still = false;
+		}
+	}
+	return !still;
+}
+
+/**
+ * The arcade cabinet's bezel round the screen (drawn over the game's edge only, so nothing in the game moves): dark
+ * metal lit from the left, rounded screen corners, a soft inner shadow and a faint glass sheen from the upper left.
+ */
+function bezel(c: Ctx, pw: number, ph: number, u: number) {
+	const b = 5 * u, r = 14 * u;
 	c.save();
-	rr(c, x, y, w, h, h / 2);
-	c.fillStyle = 'rgba(8,10,14,0.72)';
-	c.fill();
-	c.strokeStyle = 'rgba(255,255,255,0.22)';
+	c.beginPath();
+	c.rect(0, 0, pw, ph);
+	c.roundRect(b, b, pw - b * 2, ph - b * 2, r);
+	c.fillStyle = grad(c, 0, 0, pw, 0, [
+		[0, '#4a4a40'],
+		[0.12, '#2a2b25'],
+		[0.88, '#1c1e1c'],
+		[1, '#12191b']
+	]);
+	c.fill('evenodd');
+	c.restore();
+	c.save();
+	c.beginPath();
+	c.roundRect(b, b, pw - b * 2, ph - b * 2, r);
+	c.clip();
+	// the inner shadow the bezel throws on the glass
+	c.shadowColor = 'rgba(0,0,0,0.75)';
+	c.shadowBlur = 10 * u;
+	c.lineWidth = 6 * u;
+	c.strokeStyle = 'rgba(0,0,0,0.6)';
+	c.beginPath();
+	c.roundRect(b - 3 * u, b - 3 * u, pw - b * 2 + 6 * u, ph - b * 2 + 6 * u, r);
+	c.stroke();
+	c.shadowBlur = 0;
+	// a faint glass sheen from the upper left
+	c.fillStyle = grad(c, 0, 0, pw * 0.5, ph * 0.6, [
+		[0, 'rgba(255,230,190,0.07)'],
+		[0.5, 'rgba(255,230,190,0.02)'],
+		[0.51, 'rgba(255,230,190,0)'],
+		[1, 'rgba(255,230,190,0)']
+	]);
+	c.fillRect(0, 0, pw, ph);
+	c.restore();
+	// the bezel's lit inner lip (left and top warm, a thin yellow hot edge at the top)
+	c.save();
+	c.beginPath();
+	c.roundRect(b + 0.5, b + 0.5, pw - b * 2 - 1, ph - b * 2 - 1, r);
+	c.strokeStyle = grad(c, 0, 0, pw, 0, [
+		[0, 'rgba(255,200,140,0.4)'],
+		[0.5, 'rgba(255,196,60,0.25)'],
+		[1, 'rgba(29,58,66,0.4)']
+	]);
 	c.lineWidth = 1 * u;
 	c.stroke();
-	const bx = x + 70 * u, bw = w - 140 * u, by = y + 8 * u, bh = 6 * u;
-	rr(c, bx, by, bw, bh, bh / 2);
-	c.fillStyle = 'rgba(255,255,255,0.1)';
-	c.fill();
-	const kk = Math.max(0, Math.min(1, k));
-	if (kk > 0) {
-		rr(c, bx, by, Math.max(bh, bw * kk), bh, bh / 2);
-		c.fillStyle = grad(c, bx, 0, bx + bw, 0, [
-			[0, colA],
-			[1, colB]
-		]);
-		c.shadowColor = colB;
-		c.shadowBlur = 6 * u;
-		c.fill();
-	}
 	c.restore();
-	text(c, label, x + 12 * u, y + 15 * u, 9, '#fff', u, { align: 'left', weight: 800, stroke: 0 });
-	text(c, value, x + w - 12 * u, y + 15 * u, 9, colB, u, { align: 'right', weight: 800, stroke: 0 });
 }
 
 /** the "+1" pops a game leaves (madArcade.ts `fx`) */
@@ -148,7 +213,8 @@ function pops(c: Ctx, m: ArcGame, pw: number, ph: number, u: number) {
 		const a = 1 - f.a / 0.9;
 		c.save();
 		c.globalAlpha = Math.max(0, a);
-		text(c, f.text, f.x * pw, f.y * ph - f.a * 40 * u, 13 + (1 - a) * 4, f.good ? '#7dff8a' : '#ff4a30', u, { glow: f.good ? '#3aff6a' : '#ff2a1a' });
+		const y = f.y * ph - f.a * 40 * u, size = 13 + (1 - a) * 4;
+		text(c, f.text, f.x * pw, y, size, f.good ? fireFill(c, y - size * 0.35 * u + size * 0.3 * u, size * u) : WF.red, u, { glow: f.good ? 'rgba(255,120,24,0.8)' : 'rgba(255,42,20,0.8)' });
 		c.restore();
 	}
 }
@@ -180,10 +246,15 @@ export function drawArc(c: Ctx, m: ArcGame, pw: number, ph: number) {
 	else hack(c, m, pw, ph, u);
 	c.restore();
 	pops(c, m, pw, ph, u);
+	// the bezel doesn't move: drawn once per canvas size
+	c.drawImage(cached('bezel', pw, ph, (b) => bezel(b, pw, ph, u)), 0, 0);
+	gradeScreen(c, pw, ph, moving());
+	drawHud(c, pw, u);
 	const I = INFO[m.kind];
 	if (m.t < READY) titleCard(c, m, pw, ph, u, I);
 	else if (m.over) result(c, m, pw, ph, u, I);
 	c.textAlign = 'start';
+	c.textBaseline = 'alphabetic';
 }
 
 function titleCard(c: Ctx, m: ArcGame, pw: number, ph: number, u: number, I: (typeof INFO)['heli']) {
@@ -192,51 +263,44 @@ function titleCard(c: Ctx, m: ArcGame, pw: number, ph: number, u: number, I: (ty
 	const inn = Math.min(1, m.t / 0.25);
 	c.save();
 	c.globalAlpha = inn * (1 - out);
-	c.fillStyle = 'rgba(0,0,0,0.55)';
+	c.fillStyle = 'rgba(6,5,4,0.55)';
 	c.fillRect(0, 0, pw, ph);
 	const w = Math.min(pw * 0.86, 420 * u), h = 132 * u, x = (pw - w) / 2, y = (ph - h) / 2 + (1 - inn) * 20 * u;
-	rr(c, x, y, w, h, 12 * u);
-	c.fillStyle = 'rgba(12,10,18,0.92)';
-	c.fill();
-	c.lineWidth = 1.5 * u;
-	c.strokeStyle = I.col;
-	c.shadowColor = I.col;
-	c.shadowBlur = 16 * u;
-	c.stroke();
-	c.shadowBlur = 0;
+	wfPanel(c, x, y, w, h, 6 * u);
+	// the game's own colour as a thin accent under the top edge (so each game keeps its identity)
 	c.fillStyle = grad(c, x, 0, x + w, 0, [
-		[0, I.col],
-		[1, I.col2]
+		[0, 'rgba(0,0,0,0)'],
+		[0.5, I.col],
+		[1, 'rgba(0,0,0,0)']
 	]);
-	c.fillRect(x + 12 * u, y, w - 24 * u, 3 * u);
-	text(c, 'MADNESS SPECIAL', pw / 2, y + 22 * u, 9, I.col2, u, { weight: 800, stroke: 0 });
-	text(
-		c,
-		I.title,
-		pw / 2,
-		y + 58 * u,
-		32,
-		grad(c, 0, y + 30 * u, 0, y + 60 * u, [
-			[0, '#fff'],
-			[1, I.col2]
-		]),
-		u,
-		{ glow: I.col }
-	);
-	text(c, I.how, pw / 2, y + 82 * u, 10.5, '#e8e8f0', u, { weight: 700, stroke: 0 });
-	text(c, `WIN: ${I.prize.toUpperCase()}`, pw / 2, y + 104 * u, 9.5, I.col, u, { weight: 800, stroke: 0 });
-	// the countdown ring
+	c.globalAlpha *= 0.6;
+	c.fillRect(x + 12 * u, y + 3 * u, w - 24 * u, 1.2 * u);
+	c.globalAlpha = inn * (1 - out);
+	text(c, 'MADNESS SPECIAL', pw / 2, y + 22 * u, 8.5, WF.hudText, u, { weight: 600, stroke: 0 });
+	text(c, I.title, pw / 2, y + 58 * u, 32, fireFill(c, y + 58 * u - 32 * 0.35 * u + 9.6 * u, 32 * u), u, { weight: 800, glow: 'rgba(255,90,26,0.8)' });
+	text(c, I.how, pw / 2, y + 82 * u, 10.5, WF.hudText, u, { weight: 600, stroke: 0 });
+	text(c, `WIN: ${I.prize.toUpperCase()}`, pw / 2, y + 104 * u, 9.5, WF.scoreMid, u, { weight: 700, stroke: 0 });
+	// the countdown ring: a dark track with a thin yellow edge, burning down in the fire colours
 	const rx = x + w - 26 * u, ry = y + 24 * u, r = 11 * u;
-	c.lineWidth = 3 * u;
-	c.strokeStyle = 'rgba(255,255,255,0.15)';
+	c.lineWidth = 3.4 * u;
+	c.strokeStyle = 'rgba(255,255,255,0.08)';
 	c.beginPath();
 	c.arc(rx, ry, r, 0, Math.PI * 2);
 	c.stroke();
-	c.strokeStyle = I.col2;
+	c.lineWidth = 0.8 * u;
+	c.strokeStyle = 'rgba(255,196,60,0.7)';
+	c.beginPath();
+	c.arc(rx, ry, r + 2.2 * u, 0, Math.PI * 2);
+	c.stroke();
+	c.lineWidth = 3 * u;
+	c.strokeStyle = grad(c, rx - r, 0, rx + r, 0, [
+		[0, WF.red],
+		[1, WF.redHot]
+	]);
 	c.beginPath();
 	c.arc(rx, ry, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - k));
 	c.stroke();
-	text(c, String(Math.max(1, Math.ceil(READY - m.t))), rx, ry + 4 * u, 10, '#fff', u, { stroke: 0 });
+	text(c, String(Math.max(1, Math.ceil(READY - m.t))), rx, ry + 3.6 * u, 10, WF.hudText, u, { stroke: 0 });
 	c.restore();
 }
 
@@ -245,37 +309,34 @@ function result(c: Ctx, m: ArcGame, pw: number, ph: number, u: number, I: (typeo
 	const pop = 1 + Math.max(0, 0.25 - m.hold) * 2;
 	c.save();
 	c.globalAlpha = a;
-	c.fillStyle = m.won ? 'rgba(0,30,10,0.45)' : 'rgba(40,0,0,0.5)';
+	c.fillStyle = m.won ? 'rgba(20,12,4,0.5)' : 'rgba(26,6,4,0.58)';
 	c.fillRect(0, 0, pw, ph);
-	rays(c, pw / 2, ph * 0.44, Math.max(pw, ph) * 0.8, m.hold, m.won ? 'rgba(125,255,138,0.08)' : 'rgba(255,74,48,0.07)');
+	rays(c, pw / 2, ph * 0.44, Math.max(pw, ph) * 0.8, m.hold, m.won ? 'rgba(255,170,60,0.07)' : 'rgba(255,58,20,0.06)');
 	c.translate(pw / 2, ph * 0.44);
 	c.scale(pop, pop);
-	const col = m.won ? '#7dff8a' : '#ff4a30';
 	text(
 		c,
 		m.won ? 'SUCCESS!' : 'FAILED!',
 		0,
 		0,
 		44,
-		grad(c, 0, -40 * u, 0, 0, [
-			[0, '#fff'],
-			[1, col]
-		]),
+		m.won
+			? fireFill(c, -44 * 0.35 * u + 13.2 * u, 44 * u)
+			: grad(c, 0, -40 * u, 0, 0, [
+					[0, '#ffb09a'],
+					[0.5, WF.red],
+					[1, '#8a1408']
+				]),
 		u,
-		{ glow: col }
+		{ weight: 800, glow: m.won ? 'rgba(255,90,26,0.8)' : 'rgba(255,42,20,0.7)' }
 	);
 	c.restore();
 	c.save();
 	c.globalAlpha = a;
-	const sub = m.won ? I.prize.toUpperCase() : `${WHY[m.why] ?? ''} · no reward`;
+	const sub = m.won ? I.prize.toUpperCase() : `${WHY[m.why] ?? ''} · no reward`.toUpperCase();
 	const w = Math.min(pw * 0.8, 320 * u), h = 24 * u, x = (pw - w) / 2, y = ph * 0.52;
-	rr(c, x, y, w, h, h / 2);
-	c.fillStyle = 'rgba(0,0,0,0.7)';
-	c.fill();
-	c.strokeStyle = m.won ? I.col : '#ff4a30';
-	c.lineWidth = 1.2 * u;
-	c.stroke();
-	text(c, sub, pw / 2, y + 16 * u, 10.5, m.won ? I.col2 : '#fff', u, { weight: 800, stroke: 0 });
+	wfPanel(c, x, y, w, h, 4 * u, { edge: m.won });
+	text(c, sub, pw / 2, y + 15.5 * u, 10, m.won ? WF.scoreMid : WF.hudText, u, { weight: 600, stroke: 0 });
 	c.restore();
 }
 
@@ -283,11 +344,11 @@ function result(c: Ctx, m: ArcGame, pw: number, ph: number, u: number, I: (typeo
 
 function terrainTile(c: Ctx, w: number, h: number, u: number) {
 	const r = seeded(42);
-	c.fillStyle = '#566f30';
+	c.fillStyle = '#4e5236';
 	c.fillRect(0, 0, w, h);
 	// fields with crop rows
 	const cols = 4, rows = 2;
-	const tints = ['#5f7d33', '#4c6628', '#6e8a3a', '#7a7a3e', '#58743a', '#465f26', '#6b8636', '#807a44'];
+	const tints = ['#5a6038', '#4a5030', '#6a6a40', '#7a6e48', '#56603a', '#44492c', '#62683c', '#806e4a'];
 	for (let j = 0; j < rows; j++)
 		for (let i = 0; i < cols; i++) {
 			const x = (i * w) / cols, y = (j * h) / rows, fw = w / cols, fh = h / rows;
@@ -313,16 +374,16 @@ function terrainTile(c: Ctx, w: number, h: number, u: number) {
 			}
 			c.restore();
 			// hedge line
-			c.strokeStyle = '#33461c';
+			c.strokeStyle = '#2e3420';
 			c.lineWidth = 3 * u;
 			c.strokeRect(x + 2 * u, y + 2 * u, fw - 4 * u, fh - 4 * u);
 		}
 	// the winding road (repeats every tile height)
 	const roadX = (y: number) => w * 0.56 + Math.sin((y / h) * Math.PI * 2) * w * 0.08;
 	for (const [wid, col] of [
-		[30 * u, '#6b5638'],
-		[24 * u, '#9c8256'],
-		[2 * u, 'rgba(255,240,200,0.25)']
+		[30 * u, '#4e4232'],
+		[24 * u, '#7e6c4e'],
+		[2 * u, 'rgba(255,220,170,0.18)']
 	] as const) {
 		c.strokeStyle = col;
 		c.lineWidth = wid;
@@ -338,11 +399,12 @@ function terrainTile(c: Ctx, w: number, h: number, u: number) {
 		const x = fx * w, y = fy * h, bw = 34 * u, bh = 24 * u;
 		c.fillStyle = 'rgba(0,0,0,0.3)';
 		c.fillRect(x - bw / 2 + 5 * u, y - bh / 2 + 5 * u, bw, bh);
-		c.fillStyle = '#8a3a2a';
+		// the roof's two slopes: the left one catches the low sun
+		c.fillStyle = '#8a5a44';
 		c.fillRect(x - bw / 2, y - bh / 2, bw / 2, bh);
-		c.fillStyle = '#a8503a';
+		c.fillStyle = '#5a3a30';
 		c.fillRect(x, y - bh / 2, bw / 2, bh);
-		c.fillStyle = '#5a241a';
+		c.fillStyle = '#3a2420';
 		c.fillRect(x - 1 * u, y - bh / 2, 2 * u, bh);
 	}
 	// a crater
@@ -364,26 +426,54 @@ function terrainTile(c: Ctx, w: number, h: number, u: number) {
 		c.beginPath();
 		c.arc(x + s * 0.5, y + s * 0.5, s, 0, Math.PI * 2);
 		c.fill();
-		c.fillStyle = '#2a4418';
+		c.fillStyle = '#2c3820';
 		c.beginPath();
 		c.arc(x, y, s, 0, Math.PI * 2);
 		c.fill();
-		c.fillStyle = '#3e6424';
+		c.fillStyle = '#44522c';
 		c.beginPath();
 		c.arc(x - s * 0.25, y - s * 0.25, s * 0.62, 0, Math.PI * 2);
 		c.fill();
-		c.fillStyle = 'rgba(160,210,90,0.35)';
+		c.fillStyle = 'rgba(255,210,140,0.22)';
 		c.beginPath();
 		c.arc(x - s * 0.4, y - s * 0.4, s * 0.25, 0, Math.PI * 2);
 		c.fill();
 	}
 }
 
+/** where the burning farmhouse sits on the tile (fractions of the tile) */
+const FARM_FIRE = [0.8, 0.72] as const;
+function heliLight(c: Ctx, w: number, h: number) {
+	c.fillStyle = grad(c, 0, 0, w, 0, [
+		[0, 'rgba(255,190,120,0.14)'],
+		[0.5, 'rgba(255,190,120,0)'],
+		[1, 'rgba(29,58,66,0.24)']
+	]);
+	c.fillRect(0, 0, w, h);
+	// scorched ground round the burning farmhouse
+	const g = c.createRadialGradient(FARM_FIRE[0] * w, FARM_FIRE[1] * h, 0, FARM_FIRE[0] * w, FARM_FIRE[1] * h, w * 0.08);
+	g.addColorStop(0, 'rgba(20,14,10,0.5)');
+	g.addColorStop(1, 'rgba(20,14,10,0)');
+	c.fillStyle = g;
+	c.fillRect(0, 0, w, h);
+}
+
 function heli(c: Ctx, m: HeliRun, pw: number, ph: number, u: number) {
 	const th = ph * 1.2;
-	const tile = cached('heli', pw, th, (t) => terrainTile(t, pw, th, u));
+	const tile = cached('heli-wf', pw, th, (t) => {
+		terrainTile(t, pw, th, u);
+		heliLight(t, pw, th);
+	});
 	const off = (m.scroll * ph) % th;
 	for (let y = off - th; y < ph; y += th) c.drawImage(tile, 0, y);
+	// the burning farmhouse (one fire on screen), its smoke drifting with the chopper's wash
+	for (let y = off - th; y < ph; y += th) {
+		const fx = FARM_FIRE[0] * pw, fy = y + FARM_FIRE[1] * th;
+		if (fy < -60 * u || fy > ph + 40 * u) continue;
+		fireGlow(c, fx, fy, 60 * u, 0.4 + 0.06 * Math.sin(m.t * 11));
+		flame(c, fx - 4 * u, fy + 6 * u, 16 * u, 18 * u, m.t, 2);
+		smokeColumn(c, fx, fy - 6 * u, 120 * u, m.t, 3, moving(), 4);
+	}
 	// soldiers from above
 	for (const s of m.soldiers) {
 		const x = s.x * pw, y = s.y * ph, r = 9 * u;
@@ -510,19 +600,21 @@ function heli(c: Ctx, m: HeliRun, pw: number, ph: number, u: number) {
 	c.restore();
 	// the cabin: frame, a strap, the door gun
 	c.fillStyle = grad(c, 0, 0, 28 * u, 0, [
-		[0, '#0e1114'],
-		[1, '#262c32']
+		[0, '#14130f'],
+		[1, '#34352c']
 	]);
 	c.fillRect(0, 0, 28 * u, ph);
 	c.fillStyle = grad(c, pw - 22 * u, 0, pw, 0, [
-		[0, '#262c32'],
-		[1, '#0e1114']
+		[0, '#22282a'],
+		[1, '#0c1214']
 	]);
 	c.fillRect(pw - 22 * u, 0, 22 * u, ph);
-	c.fillStyle = '#1a1f24';
+	c.fillStyle = '#1c1d18';
 	c.fillRect(0, 0, pw, 6 * u);
 	c.fillRect(0, ph - 16 * u, pw, 16 * u);
-	c.fillStyle = '#7a8088';
+	c.fillStyle = 'rgba(255,196,60,0.3)';
+	c.fillRect(0, ph - 16 * u, pw, 0.8 * u);
+	c.fillStyle = '#8a8478';
 	for (let y = 16 * u; y < ph; y += 26 * u) {
 		c.beginPath();
 		c.arc(18 * u, y, 1.6 * u, 0, Math.PI * 2);
@@ -532,9 +624,16 @@ function heli(c: Ctx, m: HeliRun, pw: number, ph: number, u: number) {
 	c.save();
 	c.translate(gx, gy);
 	c.rotate(target);
-	c.fillStyle = '#20252a';
+	c.fillStyle = grad(c, 0, -9 * u, 0, 9 * u, [
+		[0, '#4a4f53'],
+		[0.4, '#2a2e31'],
+		[1, '#14171a']
+	]);
 	c.fillRect(-14 * u, -9 * u, 46 * u, 18 * u);
-	c.fillStyle = '#353c44';
+	c.fillStyle = grad(c, 0, -4 * u, 0, 4 * u, [
+		[0, '#5a6064'],
+		[1, '#22262a']
+	]);
 	c.fillRect(30 * u, -4 * u, 60 * u, 8 * u);
 	c.fillStyle = '#111';
 	c.fillRect(84 * u, -2.5 * u, 18 * u, 5 * u);
@@ -552,7 +651,7 @@ function heli(c: Ctx, m: HeliRun, pw: number, ph: number, u: number) {
 		c.fill();
 	}
 	c.restore();
-	vignette(c, pw, ph, 0.45);
+	vignette(c, pw, ph, 0.3);
 	hud(c, pw, u, `${Math.ceil(m.left)} s LEFT`, `${m.kills} / ${HELI_TARGET} DOWN`, m.kills / HELI_TARGET, '#ff3a2a', '#ffd23a');
 }
 
@@ -561,25 +660,25 @@ function heli(c: Ctx, m: HeliRun, pw: number, ph: number, u: number) {
 function westernStreet(c: Ctx, w: number, h: number, u: number) {
 	const hor = h * 0.56;
 	c.fillStyle = grad(c, 0, 0, 0, hor, [
-		[0, '#241338'],
-		[0.45, '#7a2a4a'],
-		[0.8, '#e0602a'],
-		[1, '#ffb050']
+		[0, WF.skyTop],
+		[0.5, WF.skyMid],
+		[0.82, WF.skyLow],
+		[1, WF.skyHorizon]
 	]);
 	c.fillRect(0, 0, w, hor);
 	// sun glow
 	const sg = c.createRadialGradient(w / 2, hor, 0, w / 2, hor, h * 0.5);
-	sg.addColorStop(0, 'rgba(255,230,150,0.9)');
-	sg.addColorStop(0.2, 'rgba(255,170,80,0.45)');
-	sg.addColorStop(1, 'rgba(255,120,60,0)');
+	sg.addColorStop(0, 'rgba(255,220,160,0.85)');
+	sg.addColorStop(0.2, 'rgba(255,190,120,0.35)');
+	sg.addColorStop(1, 'rgba(255,170,100,0)');
 	c.fillStyle = sg;
 	c.fillRect(0, 0, w, hor);
-	c.fillStyle = '#fff0b0';
+	c.fillStyle = '#ffe2b0';
 	c.beginPath();
 	c.arc(w / 2, hor, 34 * u, Math.PI, 0);
 	c.fill();
 	// cloud streaks
-	c.fillStyle = 'rgba(255,170,120,0.35)';
+	c.fillStyle = 'rgba(255,190,140,0.18)';
 	for (const [x, y, l] of [
 		[0.15, 0.18, 0.3],
 		[0.6, 0.12, 0.35],
@@ -590,7 +689,7 @@ function westernStreet(c: Ctx, w: number, h: number, u: number) {
 		c.fill();
 	}
 	// mesas
-	c.fillStyle = '#5a2430';
+	c.fillStyle = '#4a4440';
 	c.beginPath();
 	c.moveTo(0, hor);
 	c.lineTo(w * 0.04, hor - 40 * u);
@@ -606,8 +705,9 @@ function westernStreet(c: Ctx, w: number, h: number, u: number) {
 	c.fill();
 	// the street in perspective
 	c.fillStyle = grad(c, 0, hor, 0, h, [
-		[0, '#d8a060'],
-		[1, '#a06a38']
+		[0, '#c09a6a'],
+		[0.4, '#a08458'],
+		[1, '#54422e']
 	]);
 	c.fillRect(0, hor, w, h - hor);
 	c.strokeStyle = 'rgba(80,40,10,0.18)';
@@ -620,10 +720,10 @@ function westernStreet(c: Ctx, w: number, h: number, u: number) {
 	}
 	// buildings on both sides (perspective boxes)
 	const fronts: [string, string][] = [
-		['SALOON', '#7a4a28'],
-		['BANK', '#6a5a48'],
-		['SHERIFF', '#6a3a22'],
-		['HOTEL', '#7a5030']
+		['SALOON', '#5e4630'],
+		['BANK', '#585044'],
+		['SHERIFF', '#56402c'],
+		['HOTEL', '#604a34']
 	];
 	for (const side of [-1, 1]) {
 		for (let i = 0; i < 2; i++) {
@@ -633,7 +733,11 @@ function westernStreet(c: Ctx, w: number, h: number, u: number) {
 			const x1 = w / 2 + side * (near ? w * 0.3 : w * 0.16);
 			const top0 = near ? h * 0.06 : h * 0.26, top1 = near ? h * 0.26 : h * 0.38;
 			const bot0 = near ? h * 1.0 : h * 0.78, bot1 = near ? h * 0.78 : h * 0.66;
-			c.fillStyle = col;
+			// the left side of the street faces the sun a little (warmer), the right side sits in teal shade
+			c.fillStyle = side < 0 ? sideGrad(c, Math.min(x0, x1), Math.max(x0, x1), col) : grad(c, Math.min(x0, x1), 0, Math.max(x0, x1), 0, [
+				[0, col],
+				[1, '#2a3034']
+			]);
 			c.beginPath();
 			c.moveTo(x0, top0);
 			c.lineTo(x1, top1);
@@ -655,7 +759,7 @@ function westernStreet(c: Ctx, w: number, h: number, u: number) {
 			for (const f of [0.3, 0.65]) {
 				const wx = x0 + (x1 - x0) * f, wtop = top0 + (top1 - top0) * f, wbot = bot0 + (bot1 - bot0) * f;
 				const wh = (wbot - wtop) * 0.18, wy = wtop + (wbot - wtop) * 0.32;
-				c.fillStyle = '#ffcf6a';
+				c.fillStyle = '#e8a456';
 				c.fillRect(wx - side * 2 * u, wy, side * -Math.abs(x1 - x0) * 0.12, wh);
 			}
 			// porch roof + posts
@@ -672,17 +776,19 @@ function westernStreet(c: Ctx, w: number, h: number, u: number) {
 			c.save();
 			c.font = `900 ${(near ? 11 : 7) * u}px ${FONT}`;
 			c.textAlign = 'center';
-			c.fillStyle = '#2a1608';
+			c.fillStyle = '#221a12';
 			const tw = c.measureText(name).width + 10 * u;
 			c.fillRect(sx - tw / 2, sy - (near ? 11 : 7) * u, tw, (near ? 14 : 9) * u);
-			c.fillStyle = '#ffd890';
+			c.fillStyle = 'rgba(255,196,60,0.5)';
+			c.fillRect(sx - tw / 2, sy - (near ? 11 : 7) * u, tw, 0.7 * u);
+			c.fillStyle = WF.hudText;
 			c.fillText(name, sx, sy);
 			c.restore();
 		}
 	}
 	// a water tower far away
 	const wx = w * 0.62, wy = hor - 30 * u;
-	c.fillStyle = '#3a1a20';
+	c.fillStyle = '#2e2c2a';
 	c.fillRect(wx - 10 * u, wy - 10 * u, 20 * u, 12 * u);
 	c.fillRect(wx - 9 * u, wy + 2 * u, 2 * u, 28 * u);
 	c.fillRect(wx + 7 * u, wy + 2 * u, 2 * u, 28 * u);
@@ -765,33 +871,34 @@ function revolver(c: Ctx, pw: number, ph: number, u: number, kick: number, flash
 	c.translate(pw * 0.7, ph + 8 * u);
 	c.rotate(-0.15 - kick * 0.5);
 	// glove + sleeve
-	c.fillStyle = '#4a2a14';
+	c.fillStyle = sideGrad(c, -22 * u, 22 * u, WF.clothDark);
 	rr(c, -22 * u, -40 * u, 44 * u, 60 * u, 8 * u);
 	c.fill();
-	c.fillStyle = '#6a3a1a';
+	c.fillStyle = sideGrad(c, -16 * u, 14 * u, WF.glove);
 	rr(c, -16 * u, -52 * u, 30 * u, 26 * u, 6 * u);
 	c.fill();
 	// grip + frame
-	c.fillStyle = '#7a4a24';
+	c.fillStyle = sideGrad(c, -8 * u, 8 * u, WF.wood);
 	rr(c, -8 * u, -70 * u, 16 * u, 28 * u, 4 * u);
 	c.fill();
 	c.fillStyle = grad(c, -8 * u, 0, 8 * u, 0, [
-		[0, '#5a6068'],
-		[0.5, '#b8c0c8'],
-		[1, '#4a5058']
+		[0, '#f6f8fa'],
+		[0.4, '#a9b2bc'],
+		[0.6, '#3a3f47'],
+		[1, '#6e625a']
 	]);
 	c.fillRect(-7 * u, -96 * u, 14 * u, 30 * u);
 	// cylinder with flutes
-	c.fillStyle = '#8a929a';
+	c.fillStyle = chromeGrad(c, -94 * u, -76 * u);
 	rr(c, -10 * u, -94 * u, 20 * u, 18 * u, 5 * u);
 	c.fill();
 	c.fillStyle = 'rgba(0,0,0,0.3)';
 	for (let i = -1; i <= 1; i++) c.fillRect(i * 6 * u - 1 * u, -92 * u, 2 * u, 14 * u);
 	// barrel
 	c.fillStyle = grad(c, -4 * u, 0, 4 * u, 0, [
-		[0, '#3a4048'],
-		[0.5, '#9aa2aa'],
-		[1, '#3a4048']
+		[0, '#e8ecf0'],
+		[0.45, '#8a929a'],
+		[1, '#2a2e34']
 	]);
 	c.fillRect(-4 * u, -138 * u, 8 * u, 46 * u);
 	c.fillStyle = '#222';
@@ -799,9 +906,9 @@ function revolver(c: Ctx, pw: number, ph: number, u: number, kick: number, flash
 	if (flash) {
 		c.globalCompositeOperation = 'lighter';
 		const g = c.createRadialGradient(0, -150 * u, 0, 0, -150 * u, 30 * u);
-		g.addColorStop(0, 'rgba(255,255,220,1)');
-		g.addColorStop(0.4, 'rgba(255,190,80,0.8)');
-		g.addColorStop(1, 'rgba(255,90,20,0)');
+		g.addColorStop(0, 'rgba(255,240,170,1)');
+		g.addColorStop(0.4, 'rgba(255,138,26,0.8)');
+		g.addColorStop(1, 'rgba(255,58,18,0)');
 		c.fillStyle = g;
 		c.beginPath();
 		c.arc(0, -150 * u, 30 * u, 0, Math.PI * 2);
@@ -821,7 +928,7 @@ function duel(c: Ctx, m: Duel, pw: number, ph: number, u: number) {
 	c.save();
 	c.translate(tx, ty);
 	c.rotate(m.t * 6);
-	c.strokeStyle = '#8a6a3a';
+	c.strokeStyle = '#6a5434';
 	c.lineWidth = 1.5 * u;
 	for (let i = 0; i < 6; i++) {
 		c.beginPath();
@@ -829,7 +936,7 @@ function duel(c: Ctx, m: Duel, pw: number, ph: number, u: number) {
 		c.stroke();
 	}
 	c.restore();
-	c.fillStyle = 'rgba(255,220,170,0.35)';
+	c.fillStyle = 'rgba(255,220,170,0.28)';
 	for (let i = 0; i < 16; i++) {
 		const x = ((i * 0.137 + m.t * 0.03 * (1 + (i % 3))) % 1) * pw, y = ph * (0.45 + ((i * 37) % 50) / 100);
 		c.fillRect(x, y, 1.5 * u, 1.5 * u);
@@ -849,31 +956,30 @@ function duel(c: Ctx, m: Duel, pw: number, ph: number, u: number) {
 		c.fillRect(0, 0, pw, ph);
 	}
 	if (m.lost && m.why === 'slow') {
-		c.fillStyle = 'rgba(200,0,0,0.25)';
+		c.fillStyle = 'rgba(180,20,10,0.25)';
 		c.fillRect(0, 0, pw, ph);
 	}
-	vignette(c, pw, ph, 0.5, '40,10,0');
-	// letterbox bars
-	c.fillStyle = '#000';
-	c.fillRect(0, 0, pw, 18 * u);
-	c.fillRect(0, ph - 14 * u, pw, 14 * u);
+	vignette(c, pw, ph, 0.4, '20,8,2');
+	// letterbox bars with the thin warm line
+	letterbox(c, pw, ph, 18 * u, 14 * u);
 	// the call-outs
 	if (m.playing) {
 		if (m.phase === 'wait') {
 			const dots = '.'.repeat(1 + (Math.floor(m.t * 3) % 3));
-			text(c, `WAIT FOR IT${dots}`, pw / 2, ph * 0.3, 24, '#fff2d8', u);
+			text(c, `WAIT FOR IT${dots}`, pw / 2, ph * 0.3, 24, WF.hudText, u, { weight: 700 });
 		} else if (m.phase === 'draw') {
 			const sx = (Math.random() - 0.5) * 6 * u;
 			text(c, 'DRAW!', pw / 2 + sx, ph * 0.33, 64, grad(c, 0, ph * 0.2, 0, ph * 0.34, [
-				[0, '#fff3a0'],
-				[1, '#ff3a1a']
-			]), u, { glow: '#ff2a00' });
-		} else text(c, `${(m.times[m.times.length - 1] ?? 0).toFixed(2)} s`, pw / 2, ph * 0.3, 22, '#7dff8a', u, { glow: '#2aff5a' });
+				[0, WF.scoreTop],
+				[0.5, WF.scoreMid],
+				[1, WF.scoreBot]
+			]), u, { weight: 800, glow: 'rgba(255,90,26,0.85)' });
+		} else text(c, `${(m.times[m.times.length - 1] ?? 0).toFixed(2)} s`, pw / 2, ph * 0.3, 22, fireFill(c, ph * 0.3 - 22 * 0.35 * u + 6.6 * u, 22 * u), u, { weight: 700, glow: 'rgba(255,120,24,0.7)' });
 	}
 	// a bullet per outlaw: gold = down
 	for (let i = 0; i < DUEL_ROUNDS; i++) {
 		const x = pw / 2 - 20 * u + i * 20 * u, y = 13 * u;
-		c.fillStyle = i < m.times.length ? '#ffd23a' : 'rgba(255,255,255,0.25)';
+		c.fillStyle = i < m.times.length ? sideGrad(c, x - 3 * u, x + 3 * u, WF.gold) : 'rgba(216,210,196,0.22)';
 		rr(c, x - 3 * u, y - 8 * u, 6 * u, 12 * u, 3 * u);
 		c.fill();
 	}
@@ -904,10 +1010,10 @@ function trip(c: Ctx, m: HolkTrip, pw: number, ph: number, u: number) {
 	// a flowing psychedelic sky
 	const h0 = (m.t * 40) % 360;
 	c.fillStyle = grad(c, 0, 0, pw * 0.3, ph, [
-		[0, `hsl(${h0},80%,55%)`],
-		[0.35, `hsl(${(h0 + 70) % 360},85%,58%)`],
-		[0.7, `hsl(${(h0 + 150) % 360},80%,55%)`],
-		[1, `hsl(${(h0 + 220) % 360},80%,50%)`]
+		[0, `hsl(${h0},45%,44%)`],
+		[0.35, `hsl(${(h0 + 70) % 360},48%,46%)`],
+		[0.7, `hsl(${(h0 + 150) % 360},45%,42%)`],
+		[1, `hsl(${(h0 + 220) % 360},45%,36%)`]
 	]);
 	c.fillRect(0, 0, pw, ph);
 	// a slow spiral of soft rings
@@ -915,7 +1021,7 @@ function trip(c: Ctx, m: HolkTrip, pw: number, ph: number, u: number) {
 	c.translate(pw * 0.62, ph * 0.5);
 	c.rotate(m.t * 0.3);
 	for (let i = 9; i > 0; i--) {
-		c.strokeStyle = `hsla(${(h0 + i * 40) % 360},90%,75%,0.18)`;
+		c.strokeStyle = `hsla(${(h0 + i * 40) % 360},55%,70%,0.14)`;
 		c.lineWidth = 10 * u;
 		c.beginPath();
 		c.ellipse(0, 0, i * 30 * u + Math.sin(m.t * 2 + i) * 6 * u, i * 20 * u, 0, 0, Math.PI * 2);
@@ -935,9 +1041,9 @@ function trip(c: Ctx, m: HolkTrip, pw: number, ph: number, u: number) {
 	for (const col of m.cols) {
 		const x = col.x * pw, w = COL_W * pw;
 		const g = grad(c, x - w, 0, x + w, 0, [
-			[0, '#ff5a4a'],
-			[0.5, '#a8101e'],
-			[1, '#ff5a4a']
+			[0, '#c45a46'],
+			[0.5, '#6a1c18'],
+			[1, '#c45a46']
 		]);
 		for (const [y0, y1, dir] of [
 			[-20 * u, (col.gap - col.half) * ph, 1],
@@ -954,13 +1060,13 @@ function trip(c: Ctx, m: HolkTrip, pw: number, ph: number, u: number) {
 			}
 			// the puffy end facing the gap
 			const ey = dir > 0 ? y1 : y0;
-			c.fillStyle = '#ff6a5a';
+			c.fillStyle = '#c86a54';
 			for (const ox of [-0.35, 0.05, 0.4]) {
 				c.beginPath();
 				c.arc(x + ox * w, ey, w * 0.42, 0, Math.PI * 2);
 				c.fill();
 			}
-			c.fillStyle = 'rgba(255,220,210,0.45)';
+			c.fillStyle = 'rgba(255,215,180,0.32)';
 			c.beginPath();
 			c.arc(x - w * 0.15, ey - dir * w * 0.12, w * 0.18, 0, Math.PI * 2);
 			c.fill();
@@ -1012,7 +1118,7 @@ function trip(c: Ctx, m: HolkTrip, pw: number, ph: number, u: number) {
 		]);
 		c.fillRect(0, Math.min(y0, y1), pw, Math.abs(y1 - y0));
 	}
-	vignette(c, pw, ph, 0.35, '40,0,60');
+	vignette(c, pw, ph, 0.35, '20,6,24');
 	hud(c, pw, u, `${Math.ceil(m.left)} s LEFT`, m.leaves === 1 ? '1 LEAF' : `${m.leaves} LEAVES`, 1 - m.left / TRIP_T, '#7dff8a', '#ffd23a');
 }
 

@@ -1,19 +1,25 @@
 /**
- * The drift run's look (2026-11-29; drift.ts): our own top-down night track. A dark lot, a concrete wall, the
- * asphalt loop with red/white kerbs and a dashed middle line, floodlights, tyre marks, smoke, the black car with
- * flames (seen from above) and its headlights; on top the time, the score, the drift you're on and its multiplier.
- * Everything in canvas pixels (it fills the whole canvas), the camera follows the car.
+ * The drift run's look (2026-11-29; drift.ts): our own top-down track. A lot, a concrete wall, the asphalt loop with
+ * kerbs and a dashed middle line, floodlights, tyre marks, smoke, the car seen from above and its headlights; on top
+ * the time, the score, the drift you're on and its multiplier. Everything in canvas pixels (it fills the whole
+ * canvas), the camera follows the car.
  * 2026-11-29: the camera comes from Drift (look-ahead, pulls back with speed, shake), tyre marks are drawn as
  * unbroken rubber strokes (a dark core + a softer edge, darker the harder it slid, older ones a little lighter),
  * smoke puffs linger and roll, sparks fly off the wall.
  * 2026-11-29 (the user: "allt som ser platt och sketet ritat i Paint ut"): a bigger, detailed car (glass with
- * reflections, wheels, a spoiler, flame decals, headlight cones, a pink underglow), grass with mowing stripes, a
- * painted BURGI in the infield, tyre stacks along both walls, cones, floodlight towers, a start gantry, textured
- * asphalt, and the HUD in pills like the other specials.
+ * reflections, wheels, a spoiler, flame decals, headlight cones, an underglow), a painted BURGI in the infield, tyre
+ * stacks along both walls, cones, floodlight towers, a start gantry, textured asphalt.
+ * 2026-11-30 war-film look (ritningar/art-style/STILGUIDE.md): a dusty lot at dusk on the edge of a ruined town
+ * (rubble, sandbag walls, two burning oil drums with their smoke), worn concrete, muted kerbs and paint, every block lit
+ * from the left (warm) with teal shadows, dusty smoke, square ember sparks, the film grade + grain, and the HUD in
+ * letterbox bars (slanted meters, fire-gradient score). The still world (lot, track, props) is drawn once per canvas
+ * size into an offscreen picture; only marks, the car, smoke, fire and sparks are drawn every frame.
  */
 import { DRIFT_T, GOAL, HALF, TRACK, WALL, type Drift } from './drift.ts';
 import type { RideDraw } from './garage.ts';
 import { drawRideTop } from './rideArt.ts';
+import { fireGlow, flame, litBox, memoGrad, sideGrad, smokeColumn, WF, WF_FONT } from './warfilm.ts';
+import { dustPuff, gradeScreen, letterbox, slantBar, wfPanel, wfText } from './specialFilm.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -49,23 +55,33 @@ function along(i: number, off: number) {
 	return { x: p.x + nx * off, y: p.y + ny * off, a: Math.atan2(b.y - a.y, b.x - a.x) };
 }
 
-/** the car from above, about 52 × 28: underglow, headlight cones, body, glass, wheels, spoiler, flames */
+/** the still world's box (world units) */
+const WX = -960, WY = -640, WW = 1920, WH = 1280;
+/** the two burning oil drums out on the lot (world units), placed off the track and away from the gantry */
+const FIRES = [
+	{ x: -300, y: -372 },
+	{ x: 360, y: 372 }
+];
+
+/** the car from above, about 52 × 28: a warm underglow, headlight cones, gunmetal body, glass, wheels, spoiler, flames */
 function car(c: Ctx, d: Drift) {
 	c.save();
 	c.translate(d.x, d.y);
 	c.rotate(d.h);
 	c.scale(1.3, 1.3);
-	// the pink underglow + headlight cones (lit)
+	// the warm underglow + headlight cones (lit)
 	c.save();
 	c.globalCompositeOperation = 'lighter';
-	c.fillStyle = rg(c, 0, 0, 34, [[0, 'rgba(255,60,200,0.45)'], [1, 'rgba(255,60,200,0)']]);
+	c.fillStyle = memoGrad(c, 'drift-glow', () => rg(c, 0, 0, 34, [[0, 'rgba(255,120,40,0.28)'], [1, 'rgba(255,120,40,0)']]));
 	c.beginPath();
 	c.ellipse(0, 0, 34, 22, 0, 0, Math.PI * 2);
 	c.fill();
-	const hl = c.createLinearGradient(18, 0, 120, 0);
-	hl.addColorStop(0, 'rgba(255,245,200,0.4)');
-	hl.addColorStop(1, 'rgba(255,245,200,0)');
-	c.fillStyle = hl;
+	c.fillStyle = memoGrad(c, 'drift-beam', () => {
+		const hl = c.createLinearGradient(18, 0, 120, 0);
+		hl.addColorStop(0, 'rgba(255,224,170,0.38)');
+		hl.addColorStop(1, 'rgba(255,224,170,0)');
+		return hl;
+	});
 	for (const side of [-1, 1]) {
 		c.beginPath();
 		c.moveTo(20, side * 6);
@@ -74,16 +90,16 @@ function car(c: Ctx, d: Drift) {
 		c.closePath();
 		c.fill();
 	}
-	c.fillStyle = rg(c, -20, 0, 18, [[0, 'rgba(255,30,30,0.35)'], [1, 'rgba(255,30,30,0)']]);
+	c.fillStyle = memoGrad(c, 'drift-tail', () => rg(c, -20, 0, 18, [[0, 'rgba(255,40,20,0.3)'], [1, 'rgba(255,40,20,0)']]));
 	c.fillRect(-38, -18, 30, 36);
 	c.restore();
-	// shadow
-	c.fillStyle = 'rgba(0,0,0,0.5)';
+	// soft shadow, away from the sun
+	c.fillStyle = 'rgba(10,12,10,0.45)';
 	c.beginPath();
-	c.roundRect(-18, -10, 42, 23, 6);
+	c.roundRect(-17, -9, 42, 23, 7);
 	c.fill();
 	// wheels poking out at the corners (the front ones turn with the steering)
-	c.fillStyle = '#0a0a0c';
+	c.fillStyle = '#141513';
 	for (const [wx, wy, turn] of [[12, -11, 1], [12, 11, 1], [-11, -11, 0], [-11, 11, 0]]) {
 		c.save();
 		c.translate(wx, wy);
@@ -93,10 +109,10 @@ function car(c: Ctx, d: Drift) {
 		c.fill();
 		c.restore();
 	}
-	// body: dark with a lighter spine
-	c.fillStyle = lg(c, 0, -11, 0, 11, [[0, '#0c0c10'], [0.5, '#3a3a46'], [1, '#0c0c10']]);
-	c.strokeStyle = '#000';
-	c.lineWidth = 0.9;
+	// body: gunmetal with a lit spine (light from above-left), a soft dark edge
+	c.fillStyle = memoGrad(c, 'drift-body', () => lg(c, 0, -11, 0, 11, [[0, '#4e5356'], [0.42, '#6a7074'], [0.6, '#3a3f42'], [1, '#1c2124']]));
+	c.strokeStyle = 'rgba(10,14,14,0.6)';
+	c.lineWidth = 0.6;
 	c.beginPath();
 	c.moveTo(-19, -9);
 	c.quadraticCurveTo(-19, -11, -15, -11);
@@ -108,8 +124,9 @@ function car(c: Ctx, d: Drift) {
 	c.closePath();
 	c.fill();
 	c.stroke();
-	// flame decals on the bonnet
-	c.fillStyle = lg(c, 20, 0, 2, 0, [[0, '#ffe066'], [0.5, '#ff7a1a'], [1, '#d81a1a']]);
+	// flame decals on the bonnet (the Abscar spice)
+	c.fillStyle = memoGrad(c, 'drift-flames', () => lg(c, 20, 0, 2, 0, [[0, WF.fire3], [0.5, WF.fire2], [1, WF.fire1]]));
+	c.globalAlpha = 0.6;
 	c.beginPath();
 	c.moveTo(20, -5);
 	c.quadraticCurveTo(12, -9, 4, -7);
@@ -122,8 +139,9 @@ function car(c: Ctx, d: Drift) {
 	c.quadraticCurveTo(12, 9, 20, 5);
 	c.closePath();
 	c.fill();
-	// windscreen, roof, rear glass
-	c.fillStyle = lg(c, 0, -8, 0, 8, [[0, '#7ab0e0'], [0.5, '#2a4a7a'], [1, '#7ab0e0']]);
+	c.globalAlpha = 1;
+	// windscreen, roof, rear glass (smoky teal glass)
+	c.fillStyle = memoGrad(c, 'drift-glass', () => lg(c, 0, -8, 0, 8, [[0, '#6a8a94'], [0.5, '#22343c'], [1, '#3a525a']]));
 	c.beginPath();
 	c.moveTo(2, -7.5);
 	c.lineTo(7, -6);
@@ -131,11 +149,11 @@ function car(c: Ctx, d: Drift) {
 	c.lineTo(2, 7.5);
 	c.closePath();
 	c.fill();
-	c.fillStyle = lg(c, 0, -7, 0, 7, [[0, '#18181e'], [0.5, '#34343e'], [1, '#18181e']]);
+	c.fillStyle = memoGrad(c, 'drift-roof', () => lg(c, 0, -7, 0, 7, [[0, '#42474a'], [0.45, '#5a6064'], [1, '#22272a']]));
 	c.beginPath();
 	c.roundRect(-9, -7.5, 11, 15, 2);
 	c.fill();
-	c.fillStyle = lg(c, 0, -7, 0, 7, [[0, '#5a8ab8'], [0.5, '#1a3050'], [1, '#5a8ab8']]);
+	c.fillStyle = memoGrad(c, 'drift-rear', () => lg(c, 0, -7, 0, 7, [[0, '#5a7a84'], [0.5, '#1a2a30'], [1, '#34484e']]));
 	c.beginPath();
 	c.moveTo(-9, -7);
 	c.lineTo(-13, -6);
@@ -143,7 +161,7 @@ function car(c: Ctx, d: Drift) {
 	c.lineTo(-9, 7);
 	c.closePath();
 	c.fill();
-	c.fillStyle = 'rgba(255,255,255,0.45)';
+	c.fillStyle = 'rgba(255,230,200,0.35)';
 	c.beginPath();
 	c.moveTo(3, -6);
 	c.lineTo(5, -5.4);
@@ -152,67 +170,92 @@ function car(c: Ctx, d: Drift) {
 	c.closePath();
 	c.fill();
 	// mirrors
-	c.fillStyle = '#1a1a20';
+	c.fillStyle = '#26292b';
 	c.fillRect(3, -12.5, 3, 2);
 	c.fillRect(3, 10.5, 3, 2);
-	// spoiler
-	c.fillStyle = '#0a0a0c';
+	// spoiler with a thin hot edge
+	c.fillStyle = '#1a1c1d';
 	c.fillRect(-21, -10, 3, 20);
-	c.fillStyle = '#ff2aa8';
-	c.fillRect(-20.6, -9, 1, 18);
+	c.fillStyle = 'rgba(255,196,60,0.8)';
+	c.fillRect(-20.6, -9, 0.8, 18);
 	// lights
-	c.fillStyle = '#fff6c8';
+	c.fillStyle = '#ffe2a8';
 	c.beginPath();
 	c.roundRect(19.5, -8.5, 2.2, 4, 1);
 	c.roundRect(19.5, 4.5, 2.2, 4, 1);
 	c.fill();
-	c.fillStyle = '#ff2a2a';
+	c.fillStyle = '#d42a1a';
 	c.fillRect(-19.5, -9, 1.6, 4);
 	c.fillRect(-19.5, 5, 1.6, 4);
 	c.restore();
 }
 
-/** the grass around and inside the oval (mowing stripes), the painted infield logo */
+/** the dusty lot around and inside the oval: dirt, gravel, old tyre tracks, rubble, a faded painted BURGI */
 function grounds(c: Ctx) {
-	c.fillStyle = '#0f1a12';
-	c.fillRect(-900, -600, 1800, 1200);
-	for (let x = -900; x < 900; x += 60) {
-		c.fillStyle = (x / 60) % 2 ? 'rgba(255,255,255,0.025)' : 'rgba(0,0,0,0.08)';
-		c.fillRect(x, -600, 60, 1200);
+	c.fillStyle = lg(c, WX, WY, WX + WW, WY + WH, [[0, '#4e4838'], [0.5, '#403b2e'], [1, '#2e2c24']]);
+	c.fillRect(WX, WY, WW, WH);
+	// old tyre tracks across the lot (long faint arcs)
+	c.lineWidth = 7;
+	for (let i = 0; i < 9; i++) {
+		c.strokeStyle = `rgba(20,18,14,${0.08 + hash(i) * 0.08})`;
+		c.beginPath();
+		c.ellipse((hash(i + 3) - 0.5) * 900, (hash(i + 5) - 0.5) * 500, 200 + hash(i + 7) * 300, 80 + hash(i + 9) * 200, hash(i + 11) * 3, 0, Math.PI * 1.2);
+		c.stroke();
 	}
-	c.fillStyle = 'rgba(255,255,255,0.045)';
-	for (let i = 0; i < 400; i++) c.fillRect(((i * 137.7) % 1700) - 850, ((i * 91.3) % 1100) - 550, 2, 2);
+	// gravel: light and dark specks
+	for (let i = 0; i < 1800; i++) {
+		c.fillStyle = hash(i * 3.1) < 0.5 ? 'rgba(220,200,160,0.07)' : 'rgba(10,10,8,0.12)';
+		c.fillRect(WX + hash(i * 1.7) * WW, WY + hash(i * 2.9) * WH, 1.5 + hash(i) * 2, 1.5 + hash(i) * 2);
+	}
+	// rubble heaps: broken concrete lit from the left
+	for (let i = 0; i < 50; i++) {
+		const x = WX + 20 + hash(i * 5.3) * (WW - 40), y = WY + 20 + hash(i * 7.7) * (WH - 40);
+		// keep off the track band
+		const ex = x / 430, ey = y / 240, rr = Math.hypot(ex, ey);
+		if (rr > 0.55 && rr < 1.55) continue;
+		for (let k = 0; k < 5; k++) {
+			const s = 4 + hash(i * 13 + k) * 8, bx = x + (hash(i + k * 3) - 0.5) * 22, by = y + (hash(i * 2 + k) - 0.5) * 16;
+			c.fillStyle = 'rgba(10,12,10,0.35)';
+			c.fillRect(bx + 2, by + 3, s, s * 0.7);
+			c.fillStyle = sideGrad(c, bx, bx + s, hash(i + k) < 0.5 ? WF.concrete : '#6a6250');
+			c.fillRect(bx, by, s, s * 0.7);
+		}
+	}
 	c.save();
-	c.globalAlpha = 0.16;
-	c.font = '900 120px Bahnschrift, Arial Black, sans-serif';
+	c.globalAlpha = 0.12;
+	c.font = `700 120px ${WF_FONT}`;
 	c.textAlign = 'center';
 	c.textBaseline = 'middle';
-	c.fillStyle = '#ff4fd8';
+	c.fillStyle = '#d8c8a0';
 	c.fillText('BURGI', 0, 0);
 	c.restore();
 }
 
-/** tyre stacks along both walls, cones by the inside edge, the start gantry */
+/** tyre stacks along both walls, cones by the inside edge, sandbag walls, the start gantry */
 function decor(c: Ctx) {
 	const n = TRACK.length;
 	for (let i = 0; i < n; i += 5) {
 		for (const off of [WALL + 14, -(WALL + 12)]) {
 			if (off < 0 && i % 10) continue;
 			const p = along(i, off);
-			c.fillStyle = 'rgba(0,0,0,0.5)';
+			c.fillStyle = 'rgba(10,12,10,0.45)';
 			c.beginPath();
-			c.arc(p.x + 2, p.y + 3, 9, 0, Math.PI * 2);
+			c.arc(p.x + 3, p.y + 3, 9, 0, Math.PI * 2);
 			c.fill();
-			c.fillStyle = '#121214';
+			// one gradient made at the origin, moved to each stack (no new gradient per tyre per frame)
+			c.save();
+			c.translate(p.x, p.y);
+			c.fillStyle = memoGrad(c, 'drift-tyre', () => rg(c, -3, -3, 11, [[0, '#3a3b36'], [1, '#141513']]));
 			c.beginPath();
-			c.arc(p.x, p.y, 8.5, 0, Math.PI * 2);
+			c.arc(0, 0, 8.5, 0, Math.PI * 2);
 			c.fill();
-			c.strokeStyle = (i / 5) % 2 ? '#d8d8d8' : '#d02a2a';
+			c.restore();
+			c.strokeStyle = (i / 5) % 2 ? '#a8a08c' : '#8a3a2a';
 			c.lineWidth = 2;
 			c.beginPath();
 			c.arc(p.x, p.y, 6, 0, Math.PI * 2);
 			c.stroke();
-			c.fillStyle = '#2a2a2e';
+			c.fillStyle = '#1a1b18';
 			c.beginPath();
 			c.arc(p.x, p.y, 3, 0, Math.PI * 2);
 			c.fill();
@@ -220,55 +263,81 @@ function decor(c: Ctx) {
 	}
 	for (let i = 3; i < n; i += 20) {
 		const p = along(i, -(HALF + 16));
-		c.fillStyle = 'rgba(0,0,0,0.4)';
+		c.fillStyle = 'rgba(10,12,10,0.4)';
 		c.beginPath();
-		c.arc(p.x + 1.5, p.y + 2, 5, 0, Math.PI * 2);
+		c.arc(p.x + 2, p.y + 2, 5, 0, Math.PI * 2);
 		c.fill();
-		c.fillStyle = '#ff7a1a';
+		c.save();
+		c.translate(p.x, p.y);
+		c.fillStyle = memoGrad(c, 'drift-cone', () => rg(c, -2, -2, 6, [[0, '#e08a4a'], [1, '#8a3e1a']]));
 		c.beginPath();
-		c.arc(p.x, p.y, 5, 0, Math.PI * 2);
+		c.arc(0, 0, 5, 0, Math.PI * 2);
 		c.fill();
-		c.fillStyle = '#fff';
+		c.restore();
+		c.fillStyle = '#d8d2c4';
 		c.beginPath();
 		c.arc(p.x, p.y, 3, 0, Math.PI * 2);
 		c.fill();
-		c.fillStyle = '#ff7a1a';
+		c.fillStyle = '#b8642a';
 		c.beginPath();
 		c.arc(p.x, p.y, 1.6, 0, Math.PI * 2);
 		c.fill();
 	}
-	// the start gantry: two posts and a banner across
+	// the start gantry follows below
+	gantry(c);
+}
+
+/** sandbag walls round the two burning drums */
+function sandbags(c: Ctx) {
+	for (const f of FIRES)
+		for (let k = -3; k <= 3; k++) {
+			const a = Math.PI * (f.y < 0 ? 1.5 : 0.5) + k * 0.32 + Math.PI;
+			const x = f.x + Math.cos(a) * 30, y = f.y + Math.sin(a) * 30;
+			c.save();
+			c.translate(x, y);
+			c.rotate(a + Math.PI / 2);
+			c.fillStyle = 'rgba(10,12,10,0.4)';
+			c.beginPath();
+			c.roundRect(-6, -3, 14, 9, 3.5);
+			c.fill();
+			c.restore();
+			c.fillStyle = sideGrad(c, x - 7, x + 7, WF.sand);
+			c.beginPath();
+			c.roundRect(x - 7, y - 4, 14, 8, 3.5);
+			c.fill();
+		}
+}
+
+/** the start gantry: two steel posts and a dark banner with a hot edge */
+function gantry(c: Ctx) {
 	const a = along(0, -(WALL - 4)), b = along(0, WALL - 4);
-	c.strokeStyle = 'rgba(0,0,0,0.5)';
+	c.strokeStyle = 'rgba(10,12,10,0.45)';
 	c.lineWidth = 12;
 	c.beginPath();
-	c.moveTo(a.x + 4, a.y + 6);
-	c.lineTo(b.x + 4, b.y + 6);
+	c.moveTo(a.x + 5, a.y + 6);
+	c.lineTo(b.x + 5, b.y + 6);
 	c.stroke();
-	c.strokeStyle = lg(c, a.x, a.y, b.x, b.y, [[0, '#ff2aa8'], [0.5, '#ff7ad8'], [1, '#ff2aa8']]);
+	c.strokeStyle = lg(c, a.x, a.y, b.x, b.y, [[0, '#4a4c40'], [0.5, '#34362c'], [1, '#22241e']]);
 	c.lineWidth = 10;
 	c.beginPath();
 	c.moveTo(a.x, a.y);
 	c.lineTo(b.x, b.y);
 	c.stroke();
-	for (const p of [a, b]) {
-		c.fillStyle = '#2a2a30';
-		c.beginPath();
-		c.arc(p.x, p.y, 7, 0, Math.PI * 2);
-		c.fill();
-	}
+	for (const p of [a, b]) litBox(c, p.x - 7, p.y - 7, 14, 14, 3, WF.steel);
 	c.save();
 	c.translate((a.x + b.x) / 2, (a.y + b.y) / 2);
 	c.rotate(Math.atan2(b.y - a.y, b.x - a.x));
-	c.font = '900 8px Bahnschrift, Arial Black, sans-serif';
+	c.fillStyle = 'rgba(255,196,60,0.75)';
+	c.fillRect(-(Math.hypot(b.x - a.x, b.y - a.y) / 2), -5, Math.hypot(b.x - a.x, b.y - a.y), 0.8);
+	c.font = `600 8px ${WF_FONT}`;
 	c.textAlign = 'center';
 	c.textBaseline = 'middle';
-	c.fillStyle = '#fff';
+	c.fillStyle = WF.hudText;
 	c.fillText('MADNESS DRIFT · START', 0, 0.5);
 	c.restore();
 }
 
-/** floodlight towers outside the oval: a base, the lamp head, a pool of light */
+/** floodlight towers outside the oval: a base, the lamp head */
 const TOWERS = [
 	[-560, -330],
 	[560, -330],
@@ -279,18 +348,125 @@ const TOWERS = [
 ];
 function towers(c: Ctx) {
 	for (const [x, y] of TOWERS) {
-		c.fillStyle = 'rgba(0,0,0,0.5)';
-		c.fillRect(x - 6, y - 4, 16, 16);
-		c.fillStyle = '#3a3a42';
-		c.fillRect(x - 8, y - 8, 16, 16);
-		c.fillStyle = '#fff6d0';
+		c.fillStyle = 'rgba(10,12,10,0.45)';
+		c.fillRect(x - 5, y - 4, 17, 17);
+		litBox(c, x - 8, y - 8, 16, 16, 2, WF.steel);
+		c.save();
+		c.translate(x, y);
+		c.fillStyle = memoGrad(c, 'drift-tower-glow', () => rg(c, 0, 0, 16, [[0, 'rgba(255,214,150,0.5)'], [1, 'rgba(255,180,90,0)']]));
+		c.fillRect(-16, -16, 32, 32);
+		c.fillStyle = memoGrad(c, 'drift-tower-lamp', () => lg(c, -12, 0, 12, 0, [[0, '#fff0cc'], [1, '#e8b878']]));
 		c.beginPath();
-		c.roundRect(x - 12, y - 4, 24, 8, 2);
+		c.roundRect(-12, -4, 24, 8, 2);
+		c.fill();
+		c.restore();
+	}
+}
+
+/** the track: the wall (concrete, lit on its top), the gravel run-off, the kerbs, the asphalt and its paint */
+function track(c: Ctx) {
+	c.lineJoin = 'round';
+	loop(c);
+	c.strokeStyle = 'rgba(10,12,10,0.4)';
+	c.lineWidth = WALL * 2 + 14;
+	c.stroke();
+	loop(c);
+	c.strokeStyle = '#6e6c60';
+	c.lineWidth = WALL * 2 + 8;
+	c.stroke();
+	loop(c);
+	c.strokeStyle = 'rgba(255,215,160,0.18)';
+	c.lineWidth = WALL * 2 + 5;
+	c.stroke();
+	loop(c);
+	c.strokeStyle = '#38362c';
+	c.lineWidth = WALL * 2;
+	c.stroke();
+	// gravel in the run-off
+	c.save();
+	loop(c);
+	c.strokeStyle = 'rgba(200,180,140,0.07)';
+	c.lineWidth = WALL * 2 - 6;
+	c.setLineDash([2, 7]);
+	c.stroke();
+	c.setLineDash([]);
+	c.restore();
+	loop(c);
+	c.strokeStyle = '#b4ab96';
+	c.lineWidth = HALF * 2 + 8;
+	c.stroke();
+	loop(c);
+	c.strokeStyle = '#8a3a2a';
+	c.setLineDash([14, 14]);
+	c.stroke();
+	c.setLineDash([]);
+	loop(c);
+	c.strokeStyle = '#34352f';
+	c.lineWidth = HALF * 2;
+	c.stroke();
+	// asphalt grain and patches
+	c.save();
+	loop(c);
+	c.lineWidth = HALF * 2 - 4;
+	c.strokeStyle = 'rgba(220,200,170,0.035)';
+	c.setLineDash([2, 5]);
+	c.stroke();
+	loop(c);
+	c.lineWidth = HALF * 1.2;
+	c.strokeStyle = 'rgba(10,10,8,0.12)';
+	c.setLineDash([40, 90, 18, 140]);
+	c.stroke();
+	c.setLineDash([]);
+	c.restore();
+	loop(c);
+	c.strokeStyle = 'rgba(210,180,90,0.42)';
+	c.lineWidth = 2;
+	c.setLineDash([16, 18]);
+	c.stroke();
+	c.setLineDash([]);
+	// start / finish line
+	const a = TRACK[0], b = TRACK[1];
+	const ang = Math.atan2(b.y - a.y, b.x - a.x);
+	c.save();
+	c.translate(a.x, a.y);
+	c.rotate(ang);
+	for (let i = -HALF; i < HALF; i += 8)
+		for (let j = 0; j < 2; j++) {
+			c.fillStyle = (i / 8 + j) % 2 ? '#d0c8b2' : '#1e1f1b';
+			c.fillRect(j * 6 - 6, i, 6, 8);
+		}
+	c.restore();
+}
+
+/** the lot (ground, rubble, the drums, their sandbags): a soft texture, drawn into one picture at a modest scale */
+function world(c: Ctx) {
+	grounds(c);
+	sandbags(c);
+	// the floodlights' pools on the lot (soft: fine in the low-res picture)
+	c.save();
+	c.globalCompositeOperation = 'lighter';
+	for (const [lx, ly] of TOWERS) {
+		c.fillStyle = rg(c, lx * 0.75, ly * 0.75, 320, [[0, 'rgba(255,214,150,0.12)'], [1, 'rgba(255,214,150,0)']]);
+		c.fillRect(lx * 0.75 - 320, ly * 0.75 - 320, 640, 640);
+	}
+	c.restore();
+	// the burning drums themselves (the flames are drawn live)
+	for (const f of FIRES) {
+		c.fillStyle = 'rgba(10,12,10,0.45)';
+		c.beginPath();
+		c.arc(f.x + 3, f.y + 4, 11, 0, Math.PI * 2);
+		c.fill();
+		c.fillStyle = rg(c, f.x - 4, f.y - 4, 13, [[0, '#8a4a2a'], [1, '#3a1e12']]);
+		c.beginPath();
+		c.arc(f.x, f.y, 10, 0, Math.PI * 2);
+		c.fill();
+		c.fillStyle = '#1a0e08';
+		c.beginPath();
+		c.arc(f.x, f.y, 7, 0, Math.PI * 2);
 		c.fill();
 	}
 }
 
-/** the rubber: each back wheel's marks as strokes, in short runs so the darkness can follow how hard it slid */
 function tyreMarks(c: Ctx, d: Drift) {
 	const n = d.marks.length;
 	if (n < 2) return;
@@ -336,207 +512,153 @@ function tyreMarks(c: Ctx, d: Drift) {
 	}
 }
 
+/** the track's box (world units): the walls, tyre stacks, towers and gantry all sit inside it */
+const TX = -590, TY = -380, TW = 1180, TH = 760;
+let trackCv: HTMLCanvasElement | null = null;
+let trackScale = 0;
+/** the track + props in one transparent picture (stroking the wide 160-point loops every frame was the costly part) */
+function trackPic(scale: number): HTMLCanvasElement | null {
+	if (trackCv && trackScale === scale) return trackCv;
+	if (typeof document === "undefined") return null;
+	const cv = trackCv ?? document.createElement("canvas");
+	cv.width = Math.ceil(TW * scale);
+	cv.height = Math.ceil(TH * scale);
+	const b = cv.getContext("2d");
+	if (!b) return null;
+	b.setTransform(1, 0, 0, 1, 0, 0);
+	b.clearRect(0, 0, cv.width, cv.height);
+	b.setTransform(scale, 0, 0, scale, -TX * scale, -TY * scale);
+	towers(b);
+	track(b);
+	decor(b);
+	trackCv = cv;
+	trackScale = scale;
+	return cv;
+}
+
+/** the still world in one picture, one size at a time (a big canvas: never keep old sizes around) */
+let worldCv: HTMLCanvasElement | null = null;
+let worldScale = 0;
+function worldPic(scale: number): HTMLCanvasElement | null {
+	if (worldCv && worldScale === scale) return worldCv;
+	if (typeof document === "undefined") return null;
+	const cv = worldCv ?? document.createElement("canvas");
+	cv.width = Math.ceil(WW * scale);
+	cv.height = Math.ceil(WH * scale);
+	const b = cv.getContext("2d");
+	if (!b) return null;
+	b.setTransform(scale, 0, 0, scale, -WX * scale, -WY * scale);
+	world(b);
+	worldCv = cv;
+	worldScale = scale;
+	return cv;
+}
+
 export function drawDrift(c: Ctx, d: Drift, pw: number, ph: number, shake = true, ride: RideDraw | null = null) {
 	const u = ph / 270;
 	// at least 560 × 315 world units in view, pulled back as it speeds up
-	const z = Math.min(pw / 560, ph / 315) * d.zoom;
+	const zFit = Math.min(pw / 560, ph / 315);
+	const z = zFit * d.zoom;
 	c.setTransform(1, 0, 0, 1, 0, 0);
-	c.fillStyle = '#0d140f';
+	c.fillStyle = '#2e2c24';
 	c.fillRect(0, 0, pw, ph);
 	// the camera (Drift steps it), plus a shake when it hits the wall
 	const sh = shake ? d.shake * d.shake * 7 : 0;
 	const camX = d.camX + Math.sin(d.t * 71) * sh, camY = d.camY + Math.cos(d.t * 63) * sh;
 	c.setTransform(z, 0, 0, z, pw / 2 - camX * z, ph / 2 - camY * z);
-	grounds(c);
-	towers(c);
-	c.lineJoin = 'round';
-	// the wall (concrete), the run-off, the kerbs, the asphalt
-	loop(c);
-	c.strokeStyle = '#5a5a62';
-	c.lineWidth = WALL * 2 + 8;
-	c.stroke();
-	loop(c);
-	c.strokeStyle = '#1f2a1f';
-	c.lineWidth = WALL * 2;
-	c.stroke();
-	loop(c);
-	c.strokeStyle = '#d8d8d8';
-	c.lineWidth = HALF * 2 + 8;
-	c.stroke();
-	loop(c);
-	c.strokeStyle = '#d02a2a';
-	c.setLineDash([14, 14]);
-	c.stroke();
-	c.setLineDash([]);
-	loop(c);
-	c.strokeStyle = '#26262c';
-	c.lineWidth = HALF * 2;
-	c.stroke();
-	// asphalt grain
-	c.save();
-	loop(c);
-	c.lineWidth = HALF * 2 - 4;
-	c.strokeStyle = 'rgba(255,255,255,0.025)';
-	c.setLineDash([2, 5]);
-	c.stroke();
-	c.setLineDash([]);
-	c.restore();
-	loop(c);
-	c.strokeStyle = 'rgba(255,220,80,0.5)';
-	c.lineWidth = 2;
-	c.setLineDash([16, 18]);
-	c.stroke();
-	c.setLineDash([]);
-	// start / finish line
-	const a = TRACK[0], b = TRACK[1];
-	const ang = Math.atan2(b.y - a.y, b.x - a.x);
-	c.save();
-	c.translate(a.x, a.y);
-	c.rotate(ang);
-	for (let i = -HALF; i < HALF; i += 8) for (let j = 0; j < 2; j++) {
-		c.fillStyle = (i / 8 + j) % 2 ? '#fff' : '#111';
-		c.fillRect(j * 6 - 6, i, 6, 8);
+	// the still world: one picture per canvas size (sharp enough at the closest zoom, capped for memory)
+	const bs = Math.min(0.8, Math.max(0.4, zFit * 0.5));
+	const pic = worldPic(bs);
+	if (pic) c.drawImage(pic, WX, WY, WW, WH);
+	else world(c);
+	// the track, its props and the towers: sharp, in their own picture at the closest zoom
+	const tp = trackPic(Math.min(2.6, Math.max(0.5, zFit)));
+	if (tp) c.drawImage(tp, TX, TY, TW, TH);
+	else {
+		towers(c);
+		track(c);
+		decor(c);
 	}
-	c.restore();
-	decor(c);
+	// warm light from the left over the whole lot, teal shade on the right
+	c.fillStyle = memoGrad(c, "drift-sun", () => lg(c, WX, 0, WX + WW, 0, [[0, "rgba(255,190,120,0.12)"], [0.5, "rgba(255,190,120,0)"], [1, "rgba(29,58,66,0.22)"]]));
+	c.fillRect(WX, WY, WW, WH);
 	tyreMarks(c, d);
 	if (ride) drawRideTop(c, ride, d);
 	else car(c, d);
-	// smoke rolling off the back wheels, over the car
+	// dusty smoke rolling off the back wheels, over the car
 	for (const p of d.puffs) {
 		const k = p.life / p.max;
-		// soft at the edge, so it reads as smoke, not a disc
-		const al = 0.26 * k * (2 - k);
-		const gr = c.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r);
-		gr.addColorStop(0, `rgba(225,225,235,${al})`);
-		gr.addColorStop(0.55, `rgba(215,215,225,${al * 0.6})`);
-		gr.addColorStop(1, 'rgba(210,210,220,0)');
-		c.fillStyle = gr;
-		c.fillRect(p.x - p.r, p.y - p.r, p.r * 2, p.r * 2);
+		dustPuff(c, p.x, p.y, p.r, 0.3 * k * (2 - k));
 	}
-	// sparks off the wall
-	if (d.sparks.length) {
-		c.lineCap = 'round';
-		c.lineWidth = 1.6;
+	// the two burning drums: fire, its glow on the lot, smoke drifting off to the right
+	for (const [i, f] of FIRES.entries()) {
+		fireGlow(c, f.x, f.y, 120, 0.3 + 0.05 * Math.sin(d.t * 11 + i));
+		flame(c, f.x, f.y + 4, 18, 22, d.t, i * 3 + 1);
+		smokeColumn(c, f.x + 6, f.y - 14, 160, d.t, i + 2, shake, 6);
+	}
+	// sparks off the wall: small square embers
+	if (d.sparks.length)
 		for (const p of d.sparks) {
-			c.strokeStyle = p.life > 0.2 ? '#fff4b0' : '#ff9a3a';
-			c.beginPath();
-			c.moveTo(p.x, p.y);
-			c.lineTo(p.x - p.vx * 0.03, p.y - p.vy * 0.03);
-			c.stroke();
+			c.fillStyle = p.life > 0.2 ? WF.sparkNew : WF.sparkOld;
+			c.fillRect(p.x - 1, p.y - 1, 2.2, 2.2);
+			c.fillStyle = 'rgba(255,150,40,0.35)';
+			c.fillRect(p.x - p.vx * 0.02 - 0.8, p.y - p.vy * 0.02 - 0.8, 1.6, 1.6);
 		}
-	}
-	// floodlight pools
-	c.save();
-	c.globalCompositeOperation = 'lighter';
-	for (const [lx, ly] of TOWERS) {
-		const g = c.createRadialGradient(lx * 0.75, ly * 0.75, 0, lx * 0.75, ly * 0.75, 320);
-		g.addColorStop(0, 'rgba(255,230,170,0.12)');
-		g.addColorStop(1, 'rgba(255,230,170,0)');
-		c.fillStyle = g;
-		c.fillRect(lx * 0.75 - 320, ly * 0.75 - 320, 640, 640);
-	}
-	c.restore();
 
-	// ---------- on the screen ----------
-	c.setTransform(1, 0, 0, 1, 0, 0);
-	const txt = (s: string, x: number, y: number, size: number, fill: string, align: CanvasTextAlign = 'center') => {
-		c.font = `900 ${size * u}px Bahnschrift, Arial Black, sans-serif`;
-		c.textAlign = align;
-		c.textBaseline = 'middle';
-		c.lineWidth = 4 * u;
-		c.strokeStyle = 'rgba(0,0,0,0.85)';
-		c.strokeText(s, x, y);
-		c.fillStyle = fill;
-		c.fillText(s, x, y);
-	};
+	// ---------- the film look, then the HUD on the screen ----------
+	gradeScreen(c, pw, ph, shake);
+	const bar = Math.round(ph * 0.08);
+	letterbox(c, pw, ph, bar);
 	const left = Math.max(0, DRIFT_T - d.t);
-	const pill = (x: number, y: number, w: number, h: number, edge: string) => {
-		c.fillStyle = 'rgba(8,8,12,0.8)';
-		c.strokeStyle = edge;
-		c.lineWidth = 1 * u;
-		c.beginPath();
-		c.roundRect(x, y, w, h, h / 2);
-		c.fill();
-		c.stroke();
-	};
-	pill(8 * u, 7 * u, 74 * u, 34 * u, 'rgba(255,79,216,0.6)');
-	txt('DRIFT', 16 * u, 17 * u, 11, '#ff4fd8', 'left');
-	txt(`${Math.ceil(left)}s`, 16 * u, 32 * u, 12, left < 5 ? '#ff4a30' : '#fff', 'left');
-	// the time left as a ring
-	c.strokeStyle = 'rgba(255,255,255,0.15)';
-	c.lineWidth = 3 * u;
-	c.beginPath();
-	c.arc(66 * u, 24 * u, 9 * u, 0, Math.PI * 2);
-	c.stroke();
-	c.strokeStyle = left < 5 ? '#ff4a30' : '#ff4fd8';
-	c.beginPath();
-	c.arc(66 * u, 24 * u, 9 * u, -Math.PI / 2, -Math.PI / 2 + (left / DRIFT_T) * Math.PI * 2);
-	c.stroke();
-	// the score + the goal bar
-	const gw = 130 * u;
-	pill(pw / 2 - gw / 2 - 8 * u, 6 * u, gw + 16 * u, 38 * u, d.score >= GOAL ? 'rgba(157,255,46,0.7)' : 'rgba(255,214,58,0.45)');
-	txt(d.score.toLocaleString('en-US'), pw / 2, 17 * u, 13, '#ffd23a');
-	c.fillStyle = 'rgba(255,255,255,0.1)';
-	c.beginPath();
-	c.roundRect(pw / 2 - gw / 2, 26 * u, gw, 5 * u, 2.5 * u);
-	c.fill();
+	const mid = bar / 2;
+	// top left: DRIFT · the seconds · the time as a slanted meter
+	wfText(c, 'DRIFT', 12 * u, mid, 8 * u, WF.hudText, { align: 'left', weight: 600, shadow: false, spacing: 1 * u });
+	wfText(c, `${Math.ceil(left)}s`, 44 * u, mid, 10 * u, left < 5 ? WF.redHot : WF.hudText, { align: 'left', weight: 700, shadow: false });
+	slantBar(c, 64 * u, mid - bar * 0.18, 50 * u, bar * 0.36, left / DRIFT_T);
+	// top middle: the score in the fire colours
+	wfText(c, d.score.toLocaleString('en-US'), pw / 2, mid + 0.5 * u, 14 * u, 'fire', { weight: 700, glow: true, shadow: false });
+	// bottom: the goal meter
+	const gw = 130 * u, gy = ph - bar / 2;
 	const k = Math.min(1, d.score / GOAL);
-	if (k > 0) {
-		c.fillStyle = d.score >= GOAL ? lg(c, pw / 2 - gw / 2, 0, pw / 2 + gw / 2, 0, [[0, '#4ac81a'], [1, '#c8ff6a']]) : lg(c, pw / 2 - gw / 2, 0, pw / 2 + gw / 2, 0, [[0, '#a8106a'], [1, '#ff7ad8']]);
-		c.beginPath();
-		c.roundRect(pw / 2 - gw / 2, 26 * u, Math.max(5 * u, gw * k), 5 * u, 2.5 * u);
-		c.fill();
-	}
-	c.font = `800 ${6.5 * u}px Bahnschrift, Arial Black, sans-serif`;
-	c.fillStyle = '#fff';
-	c.textAlign = 'center';
-	c.textBaseline = 'middle';
-	c.fillText(d.score >= GOAL ? 'GOAL! SUPER SPEED WAITING' : `GOAL ${GOAL.toLocaleString('en-US')}`, pw / 2, 37.5 * u);
+	wfText(c, d.score >= GOAL ? 'GOAL! SUPER SPEED WAITING' : `GOAL ${GOAL.toLocaleString('en-US')}`, pw / 2 - gw / 2 - 8 * u, gy, 7 * u, d.score >= GOAL ? WF.scoreMid : WF.hudText, { align: 'right', weight: 600, shadow: false, spacing: 0.6 * u });
+	slantBar(c, pw / 2 - gw / 2, gy - bar * 0.17, gw, bar * 0.34, k, d.score >= GOAL ? WF.fire2 : WF.red, d.score >= GOAL ? WF.fire3 : WF.redHot);
 	// the drift you're on, with the multiplier in a badge
 	if (d.combo > 0) {
 		const pulse = 1 + (d.drifting ? Math.sin(d.t * 14) * 0.04 : 0);
-		const MC = ['#fff', '#fff', '#ffd23a', '#ff9a3a', '#ff4fd8', '#9dff2e'][d.mult];
+		const MC = [WF.hudText, WF.hudText, WF.fire3, WF.scoreMid, WF.fire2, WF.fire1][d.mult];
 		c.save();
 		c.translate(pw / 2, ph * 0.74);
 		c.scale(pulse, pulse);
-		txt(`+${Math.round(d.combo).toLocaleString('en-US')}`, -10 * u, 0, 22, d.drifting ? '#fff' : '#bbb');
-		c.font = `900 ${22 * u}px Bahnschrift, Arial Black, sans-serif`;
-		const w = c.measureText(`+${Math.round(d.combo).toLocaleString('en-US')}`).width;
+		const label = `+${Math.round(d.combo).toLocaleString('en-US')}`;
+		wfText(c, label, -10 * u, 0, 22 * u, d.drifting ? 'fire' : WF.hudText, { weight: 700, glow: d.drifting });
+		c.font = `700 ${22 * u}px ${WF_FONT}`;
+		const w = c.measureText(label).width;
 		const bx = -10 * u + w / 2 + 16 * u;
-		c.fillStyle = 'rgba(8,8,12,0.85)';
+		wfPanel(c, bx - 13 * u, -13 * u, 26 * u, 26 * u, 13 * u);
 		c.strokeStyle = MC;
-		c.lineWidth = 2 * u;
+		c.lineWidth = 1.2 * u;
 		c.beginPath();
-		c.arc(bx, 0, 13 * u, 0, Math.PI * 2);
-		c.fill();
+		c.arc(bx, 0, 10.5 * u, 0, Math.PI * 2);
 		c.stroke();
-		txt(`×${d.mult}`, bx, 0.5 * u, 11, MC);
+		wfText(c, `×${d.mult}`, bx, 0.5 * u, 10 * u, MC, { weight: 700, shadow: false });
 		c.restore();
 	}
 	if (d.t < 3.5 && !d.finished) {
 		const msg = '◀ ▶ STEER · JUMP = HANDBRAKE · SLIDE FOR POINTS';
-		c.font = `900 ${9 * u}px Bahnschrift, Arial Black, sans-serif`;
-		const tw = c.measureText(msg).width + 22 * u;
-		pill(pw / 2 - tw / 2, ph - 28 * u, tw, 18 * u, 'rgba(255,214,58,0.5)');
-		c.fillStyle = '#fff4d0';
-		c.textAlign = 'center';
-		c.textBaseline = 'middle';
-		c.fillText(msg, pw / 2, ph - 19 * u);
+		c.font = `600 ${8 * u}px ${WF_FONT}`;
+		const tw = c.measureText(msg).width + 26 * u;
+		wfPanel(c, pw / 2 - tw / 2, ph - bar - 26 * u, tw, 18 * u, 4 * u, { edge: false });
+		wfText(c, msg, pw / 2, ph - bar - 17 * u, 8 * u, WF.hudText, { weight: 600, shadow: false, spacing: 0.5 * u });
 	}
 	if (d.finished) {
 		c.save();
 		c.translate(pw / 2, ph * 0.42);
-		c.rotate(-0.04);
-		const bw = 300 * u, bh = 34 * u;
-		c.fillStyle = 'rgba(0,0,0,0.5)';
-		c.fillRect(-bw / 2 + 4 * u, -bh / 2 + 5 * u, bw, bh);
-		c.fillStyle = d.won ? lg(c, 0, -bh / 2, 0, bh / 2, [[0, '#c8ff6a'], [1, '#2a8a1a']]) : lg(c, 0, -bh / 2, 0, bh / 2, [[0, '#ff7ad8'], [1, '#a8106a']]);
-		c.fillRect(-bw / 2, -bh / 2, bw, bh);
-		c.strokeStyle = '#0a0508';
-		c.lineWidth = 2 * u;
-		c.strokeRect(-bw / 2, -bh / 2, bw, bh);
-		txt(d.won ? 'SUPER SPEED + FIRE BULLETS!' : 'TIME!', 0, 1 * u, 18, '#fff');
+		c.rotate(-0.03);
+		const bw = 300 * u, bh = 40 * u;
+		wfPanel(c, -bw / 2, -bh / 2, bw, bh, 5 * u);
+		wfText(c, d.won ? 'SUPER SPEED + FIRE BULLETS!' : 'TIME!', 0, 1 * u, 18 * u, d.won ? 'fire' : WF.hudText, { weight: 700, glow: d.won, spacing: 0.8 * u });
 		c.restore();
 	}
+	c.textBaseline = 'alphabetic';
+	c.textAlign = 'start';
 }

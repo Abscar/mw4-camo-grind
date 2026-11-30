@@ -6,14 +6,20 @@
  * - `drawSedanSide`: side view in world units, wheels on y, front to +x; `size` = the player's drawn size (gym bulk ×
  *   Munchies) so the car always stays in scale with you (a 1.8 m operator next to a 1.4 m tall, 4.8 m long car);
  * - `drawSedanBack`: the same car from behind for the road dash (carRunArt.ts), `w` = its width in canvas pixels.
+ * War-film look (2026-11-30, STILGUIDE.md): a muted oxblood paint, the low sun from the LEFT (warm left side, teal
+ * right side), soft dark edges instead of outlines, chrome trim (window line, rubbing strip, wheels, exhaust) that
+ * catches the fire at the bottom, dusty tyre smoke.
  */
+
+import { chromeGrad, groundShadow, memoGrad } from './warfilm.ts';
+import { dustPuff } from './specialFilm.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
 /** half the car's length at size 1 (world units, bumper to bumper); the operator is 91 tall */
 export const SEDAN_HALF = 111;
 
-const PAINT = { hi: '#d64a4c', top: '#b32a30', mid: '#8a1820', lo: '#560c14', edge: '#260508' };
+const PAINT = { hi: '#b25248', top: '#8e3430', mid: '#6a2224', lo: '#3e1416', edge: 'rgba(10,14,14,0.5)' };
 const TRIM = { hi: '#4a4d52', mid: '#24262a', lo: '#0f1012' };
 
 /** wheel centres (x) and radius at size 1 */
@@ -72,6 +78,17 @@ function glass(c: Ctx, pts: [number, number][], streak: number) {
 	c.stroke();
 }
 
+/** the low sun from the left over whatever path is clipped: warm on the left, teal on the right (x0..x1) */
+function sunSide(c: Ctx, x0: number, x1: number, y0: number, y1: number) {
+	const g = c.createLinearGradient(x0, 0, x1, 0);
+	g.addColorStop(0, 'rgba(255,207,150,0.24)');
+	g.addColorStop(0.45, 'rgba(255,207,150,0)');
+	g.addColorStop(0.6, 'rgba(29,58,66,0)');
+	g.addColorStop(1, 'rgba(29,58,66,0.42)');
+	c.fillStyle = g;
+	c.fillRect(x0, y0, x1 - x0, y1 - y0);
+}
+
 function wheel(c: Ctx, wx: number, spin: number) {
 	const cy = -WHEEL_R;
 	// tyre with a soft sidewall
@@ -89,18 +106,14 @@ function wheel(c: Ctx, wx: number, spin: number) {
 	c.arc(wx, cy, WHEEL_R - 1.2, Math.PI * 1.1, Math.PI * 1.6);
 	c.stroke();
 	// a flat-faced silver alloy: a dished ring, five rounded slots, a plain centre cap (no badge)
-	const rg = c.createRadialGradient(wx - 2.5, cy - 3, 1, wx, cy, 9.8);
-	rg.addColorStop(0, '#f4f6f8');
-	rg.addColorStop(0.6, '#b9bec6');
-	rg.addColorStop(1, '#7b828c');
-	c.fillStyle = rg;
+	c.fillStyle = chromeGrad(c, cy - 9.8, cy + 9.8);
 	c.beginPath();
 	c.arc(wx, cy, 9.8, 0, Math.PI * 2);
 	c.fill();
-	c.strokeStyle = '#5a6068';
-	c.lineWidth = 0.8;
+	c.strokeStyle = '#0e0805';
+	c.lineWidth = 0.7;
 	c.stroke();
-	c.fillStyle = '#2a2d33';
+	c.fillStyle = '#23262a';
 	for (let k = 0; k < 5; k++) {
 		const a = spin + (k * Math.PI * 2) / 5;
 		c.save();
@@ -144,19 +157,10 @@ export function drawSedanSide(c: Ctx, x: number, y: number, t: number, moving: b
 	if (moving)
 		for (let i = 0; i < 7; i++) {
 			const k = (t * 2.2 + i / 7) % 1;
-			c.fillStyle = `rgba(232,232,238,${0.32 * (1 - k)})`;
-			c.beginPath();
-			c.arc(-84 - k * 80, -9 - k * 30, 9 + k * 26, 0, Math.PI * 2);
-			c.fill();
+			dustPuff(c, -84 - k * 80, -9 - k * 30, 11 + k * 30, 0.4 * (1 - k));
 		}
 	// the shadow under it
-	const sh = c.createRadialGradient(0, -1, 10, 0, -1, 120);
-	sh.addColorStop(0, 'rgba(0,0,0,0.5)');
-	sh.addColorStop(1, 'rgba(0,0,0,0)');
-	c.fillStyle = sh;
-	c.beginPath();
-	c.ellipse(0, -1, 120, 6.5, 0, 0, Math.PI * 2);
-	c.fill();
+	groundShadow(c, 0, -1, 122, 0.55);
 	const bounce = moving ? Math.sin(t * 38) * 0.6 : 0;
 	const spin = moving ? t * 26 : 0.4;
 
@@ -165,7 +169,10 @@ export function drawSedanSide(c: Ctx, x: number, y: number, t: number, moving: b
 	// mud flaps behind both wheels, the exhaust pipe
 	box(c, -81, -17, 2.6, 14, 0.8, '#2a2b2e', '#141416', '#050506');
 	box(c, 46.5, -17, 2.6, 13, 0.8, '#2a2b2e', '#141416', '#050506');
-	box(c, -110, -13.5, 10, 3.2, 1.4, '#c9ced5', '#8a9098', '#4a4f56');
+	c.fillStyle = chromeGrad(c, -13.5, -10.3);
+	c.beginPath();
+	c.roundRect(-110, -13.5, 10, 3.2, 1.4);
+	c.fill();
 	c.fillStyle = '#121314';
 	c.beginPath();
 	c.ellipse(-110, -11.9, 0.9, 1.4, 0, 0, Math.PI * 2);
@@ -200,7 +207,7 @@ export function drawSedanSide(c: Ctx, x: number, y: number, t: number, moving: b
 	c.lineTo(104, -34.5);
 	c.stroke();
 	// roof and bonnet catch the light
-	c.strokeStyle = 'rgba(255,225,225,0.55)';
+	c.strokeStyle = 'rgba(255,215,165,0.55)';
 	c.lineWidth = 1.2;
 	c.beginPath();
 	c.moveTo(-53, -65.2);
@@ -230,6 +237,7 @@ export function drawSedanSide(c: Ctx, x: number, y: number, t: number, moving: b
 	c.beginPath();
 	c.roundRect(-96, -39, 7, 6, 1);
 	c.stroke();
+	sunSide(c, -110, 110, -70, -10);
 	c.restore();
 
 	// windows: rear door, front door, slivers of the raked windscreen and the upright rear window
@@ -239,8 +247,14 @@ export function drawSedanSide(c: Ctx, x: number, y: number, t: number, moving: b
 	glass(c, [[-68.2, -44.6], [-58.3, -62.6], [-57.2, -63.6], [-66.6, -44.8]], -60);
 	// the black B-pillar trim, the window frames' chrome line
 	box(c, -19.2, -62.4, 4.4, 17.2, 0.6, '#2c2e33', '#16171a', '#0b0b0d');
-	c.strokeStyle = 'rgba(220,225,232,0.65)';
-	c.lineWidth = 0.6;
+	c.strokeStyle = memoGrad(c, 'sedan-chrome-line', () => {
+		const g = c.createLinearGradient(-60, 0, 34, 0);
+		g.addColorStop(0, '#f6f8fa');
+		g.addColorStop(0.6, '#a9b2bc');
+		g.addColorStop(1, '#6e625a');
+		return g;
+	});
+	c.lineWidth = 0.7;
 	c.beginPath();
 	c.moveTo(-60, -45.4);
 	c.lineTo(34, -45.4);
@@ -264,8 +278,8 @@ export function drawSedanSide(c: Ctx, x: number, y: number, t: number, moving: b
 	}
 	// the rubbing strip along the doors with a thin chrome edge
 	box(c, -101, -28.5, 201, 4.2, 1.2, '#2e3034', '#16171a', '#060607');
-	c.fillStyle = 'rgba(225,230,236,0.7)';
-	c.fillRect(-100, -28.6, 199, 0.6);
+	c.fillStyle = chromeGrad(c, -28.8, -27.4);
+	c.fillRect(-100, -28.8, 199, 1.1);
 
 	// wheel arches: dark wells with a lit lip
 	for (const wx of WHEELS) {
@@ -279,7 +293,7 @@ export function drawSedanSide(c: Ctx, x: number, y: number, t: number, moving: b
 		c.lineTo(wx - 18, -12);
 		c.closePath();
 		c.fill();
-		c.strokeStyle = 'rgba(255,200,200,0.35)';
+		c.strokeStyle = 'rgba(255,205,160,0.32)';
 		c.lineWidth = 0.9;
 		c.beginPath();
 		c.arc(wx, -14.5, 18.4, Math.PI * 1.08, Math.PI * 1.92);
@@ -305,7 +319,7 @@ export function drawSedanSide(c: Ctx, x: number, y: number, t: number, moving: b
 	c.strokeStyle = '#d8dde4';
 	c.lineWidth = 0.7;
 	c.strokeRect(99, -38.4, 7.5, 7.5);
-	c.fillStyle = moving ? '#fffbe8' : '#e8eef4';
+	c.fillStyle = moving ? '#ffe8b8' : '#d8d4c8';
 	c.fillRect(105.6, -38.2, 1.4, 7.2);
 	// the whip aerial on the front wing
 	c.strokeStyle = 'rgba(30,30,34,0.9)';
@@ -317,14 +331,14 @@ export function drawSedanSide(c: Ctx, x: number, y: number, t: number, moving: b
 	// a thin dark edge round the whole body for definition
 	sidePath(c);
 	c.strokeStyle = PAINT.edge;
-	c.lineWidth = 1;
+	c.lineWidth = 0.6;
 	c.lineJoin = 'round';
 	c.stroke();
 	// the headlight beam while it rolls in
 	if (moving) {
 		const beam = c.createLinearGradient(107, 0, 200, 0);
-		beam.addColorStop(0, 'rgba(255,245,205,0.42)');
-		beam.addColorStop(1, 'rgba(255,245,205,0)');
+		beam.addColorStop(0, 'rgba(255,222,165,0.42)');
+		beam.addColorStop(1, 'rgba(255,222,165,0)');
 		c.fillStyle = beam;
 		c.beginPath();
 		c.moveTo(107, -37.5);
@@ -378,8 +392,22 @@ export function drawSedanBack(c: Ctx, w: number, glow: boolean) {
 	c.lineTo(w * 0.44, -h * 0.59);
 	c.closePath();
 	c.fill();
+	// the low sun from the left over body + cabin
+	c.save();
+	c.beginPath();
+	c.roundRect(-w * 0.5, -h * 0.6, w, h * 0.46, w * 0.025);
+	c.moveTo(-w * 0.44, -h * 0.59);
+	c.lineTo(-w * 0.38, -h * 0.97);
+	c.lineTo(-w * 0.35, -h);
+	c.lineTo(w * 0.35, -h);
+	c.lineTo(w * 0.38, -h * 0.97);
+	c.lineTo(w * 0.44, -h * 0.59);
+	c.closePath();
+	c.clip();
+	sunSide(c, -w * 0.5, w * 0.5, -h, 0);
+	c.restore();
 	// the roof edge and the boot's shoulder catch the light
-	c.fillStyle = 'rgba(255,225,225,0.45)';
+	c.fillStyle = 'rgba(255,215,165,0.45)';
 	c.fillRect(-w * 0.34, -h * 0.995, w * 0.68, h * 0.012);
 	c.fillRect(-w * 0.48, -h * 0.598, w * 0.96, h * 0.012);
 	// rear window: dark glass, a soft reflection
@@ -454,8 +482,8 @@ export function drawSedanBack(c: Ctx, w: number, glow: boolean) {
 	}
 	c.restore();
 	// the plate between the lamps
-	box(c, -w * 0.13, -h * 0.47, w * 0.26, h * 0.11, w * 0.01, '#ffffff', '#eef0f2', '#c9ccd0');
-	c.fillStyle = '#2a4aa8';
+	box(c, -w * 0.13, -h * 0.47, w * 0.26, h * 0.11, w * 0.01, '#e8e2d2', '#d8d2c2', '#a8a294');
+	c.fillStyle = '#34508a';
 	c.fillRect(-w * 0.13, -h * 0.47, w * 0.025, h * 0.11);
 	c.fillStyle = '#111';
 	c.font = `900 ${h * 0.075}px Bahnschrift, Arial Black, sans-serif`;
@@ -465,6 +493,6 @@ export function drawSedanBack(c: Ctx, w: number, glow: boolean) {
 	c.textBaseline = 'alphabetic';
 	// the thick black bumper right across
 	box(c, -w * 0.52, -h * 0.3, w * 1.04, h * 0.15, w * 0.03, TRIM.hi, TRIM.mid, TRIM.lo);
-	c.fillStyle = 'rgba(255,255,255,0.18)';
+	c.fillStyle = 'rgba(255,215,165,0.2)';
 	c.fillRect(-w * 0.5, -h * 0.292, w, h * 0.012);
 }

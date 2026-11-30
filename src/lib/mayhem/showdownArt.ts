@@ -3,9 +3,14 @@
  * every enemy you can see, filling (gold → red) as the shot on them grows, a skull once it's enough to kill; the
  * hammer-fanned tracers. On the screen: a dusty sepia tint, a low sun, letterbox bars, DRAW! and a fuse that burns down.
  * `drawRevolver` is also the giant gun that crosses the MADNESS BAR FULL card when the Showdown is next.
+ * War-film look (2026-11-30, STILGUIDE.md): a dusty amber grade instead of the strong sepia, the low sun on the LEFT,
+ * the film bars with the thin warm line, Bahnschrift call-outs in the fire colours, the fuse as a slanted red → orange
+ * meter with square embers, hot-yellow target rings, your sleeve and glove shaded from the left.
  */
 import { SHOWDOWN, type Mayhem } from './engine.ts';
 import { drawSprite } from './sprites.ts';
+import { sideGrad, WF } from './warfilm.ts';
+import { slantBar, wfText } from './specialFilm.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -72,11 +77,11 @@ export function drawShowdownWorld(c: Ctx, g: Mayhem) {
 		const r = 15 * e.scale;
 		c.save();
 		c.lineWidth = 2;
-		c.strokeStyle = 'rgba(0,0,0,0.6)';
+		c.strokeStyle = 'rgba(10,8,6,0.55)';
 		c.beginPath();
 		c.arc(x, y, r + 1.5, 0, Math.PI * 2);
 		c.stroke();
-		c.strokeStyle = dead ? '#ff3020' : '#ffd23a';
+		c.strokeStyle = dead ? WF.red : WF.hotEdge;
 		c.lineWidth = 3;
 		c.beginPath();
 		c.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + k * Math.PI * 2);
@@ -96,7 +101,7 @@ export function drawShowdownWorld(c: Ctx, g: Mayhem) {
 		c.stroke();
 		if (dead) {
 			// a little skull: enough to drop them
-			c.fillStyle = '#ff3020';
+			c.fillStyle = WF.red;
 			c.beginPath();
 			c.arc(x, y - 1, 4.5, 0, Math.PI * 2);
 			c.fill();
@@ -111,8 +116,8 @@ export function drawShowdownWorld(c: Ctx, g: Mayhem) {
 		const a = 1 - sh.t / 0.18;
 		c.save();
 		c.globalCompositeOperation = 'lighter';
-		c.strokeStyle = `rgba(255,230,140,${a})`;
-		c.shadowColor = '#ffb040';
+		c.strokeStyle = `rgba(255,210,90,${a})`;
+		c.shadowColor = WF.hotGlow;
 		c.shadowBlur = 10;
 		c.lineWidth = 2.5;
 		c.beginPath();
@@ -132,21 +137,24 @@ export function drawShowdownScreen(c: Ctx, g: Mayhem, vw: number, vh: number) {
 	c.save();
 	c.globalAlpha = fade;
 	c.globalCompositeOperation = 'multiply';
-	c.fillStyle = '#e8b878';
+	c.fillStyle = '#dcc4a0';
 	c.fillRect(0, 0, vw, vh);
 	c.globalCompositeOperation = 'source-over';
-	// a low sun
-	const sun = c.createRadialGradient(vw * 0.78, vh * 0.3, 4, vw * 0.78, vh * 0.3, 70);
-	sun.addColorStop(0, 'rgba(255,240,190,0.55)');
-	sun.addColorStop(0.3, 'rgba(255,190,90,0.25)');
-	sun.addColorStop(1, 'rgba(255,150,60,0)');
+	// the low sun on the left, dust hanging in it
+	const sun = c.createRadialGradient(vw * 0.16, vh * 0.42, 4, vw * 0.16, vh * 0.42, 150);
+	sun.addColorStop(0, 'rgba(255,220,160,0.5)');
+	sun.addColorStop(0.3, 'rgba(255,180,100,0.2)');
+	sun.addColorStop(1, 'rgba(255,150,70,0)');
 	c.fillStyle = sun;
 	c.fillRect(0, 0, vw, vh);
-	// bars
+	// bars with the thin warm line
 	const bar = vh * 0.1;
-	c.fillStyle = '#000';
+	c.fillStyle = WF.bar;
 	c.fillRect(0, 0, vw, bar);
 	c.fillRect(0, vh - bar, vw, bar);
+	c.fillStyle = 'rgba(255,170,60,0.35)';
+	c.fillRect(0, bar, vw, 0.5);
+	c.fillRect(0, vh - bar - 0.5, vw, 0.5);
 	drawFpGun(c, g, s, vw, vh);
 	if (aim) {
 		// the opening line (2026-11-29, the user: "skriv I'm high.... noon..?"), then DRAW!
@@ -154,39 +162,34 @@ export function drawShowdownScreen(c: Ctx, g: Mayhem, vw: number, vh: number) {
 			c.save();
 			c.translate(x, y);
 			c.scale(k, k);
-			c.font = `900 ${size}px Bahnschrift, Arial Black, sans-serif`;
-			c.textAlign = 'center';
-			c.textBaseline = 'middle';
-			c.lineWidth = 6;
-			c.strokeStyle = '#2a1404';
-			c.strokeText(txt, 0, 0);
-			c.fillStyle = fill;
-			c.fillText(txt, 0, 0);
+			wfText(c, txt, 0, 0, size, fill, { weight: 800, glow: fill === 'fire', spacing: size * 0.04 });
 			c.restore();
 		};
 		if (s.t < SHOWDOWN.line) {
 			const a = Math.min(1, s.t / 0.2);
 			c.save();
 			c.globalAlpha = fade * a * Math.min(1, (SHOWDOWN.line - s.t) / 0.2);
-			word("I'M HIGH…", vw / 2 - (s.t >= 0.85 ? 46 : 0), bar + 30, 28, '#fff3d8');
-			if (s.t >= 0.85) word('…NOON?', vw / 2 + 88, bar + 30, 28, '#ffd23a', 1 + Math.max(0, 0.25 - (s.t - 0.85)) * 2);
+			word("I'M HIGH…", vw / 2 - (s.t >= 0.85 ? 46 : 0), bar + 30, 28, WF.hudText);
+			if (s.t >= 0.85) word('…NOON?', vw / 2 + 88, bar + 30, 28, 'fire', 1 + Math.max(0, 0.25 - (s.t - 0.85)) * 2);
 			c.restore();
-		} else word('DRAW!', vw / 2, bar + 26, 30, '#ffd23a', 1 + Math.sin(s.t * 10) * 0.05);
+		} else word('DRAW!', vw / 2, bar + 26, 30, 'fire', 1 + Math.sin(s.t * 10) * 0.05);
 		const n = s.targets?.length ?? 0;
-		c.font = '800 10px Bahnschrift, Arial Black, sans-serif';
-		c.textAlign = 'center';
-		c.fillStyle = '#fff3d8';
-		c.fillText(n ? `${n} IN YOUR SIGHTS · CLICK TO FIRE` : 'NOBODY IN SIGHT…', vw / 2, bar + 52);
-		// the fuse: when it burns out you fire anyway
+		wfText(c, n ? `${n} IN YOUR SIGHTS · CLICK TO FIRE` : 'NOBODY IN SIGHT…', vw / 2, bar + 50, 9, WF.hudText, { weight: 600, spacing: 0.6 });
+		// the fuse: when it burns out you fire anyway (a slanted meter in the bottom bar, embers at the burning end)
 		const left = Math.max(0, 1 - s.t / SHOWDOWN.aim);
-		c.fillStyle = 'rgba(0,0,0,0.6)';
-		c.fillRect(vw / 2 - 80, vh - bar + 6, 160, 5);
-		c.fillStyle = left < 0.3 ? '#ff4a30' : '#ffb040';
-		c.fillRect(vw / 2 - 80, vh - bar + 6, 160 * left, 5);
-		c.fillStyle = '#fff3a8';
-		c.beginPath();
-		c.arc(vw / 2 - 80 + 160 * left, vh - bar + 8.5, 2.5 + Math.random() * 1.5, 0, Math.PI * 2);
-		c.fill();
+		const fy = vh - bar / 2 - 3;
+		wfText(c, 'FUSE', vw / 2 - 88, fy + 3, 7, WF.hudText, { align: 'right', weight: 600, shadow: false, spacing: 0.8 });
+		slantBar(c, vw / 2 - 80, fy, 160, 6, left, WF.red, left < 0.3 ? WF.red : WF.redHot);
+		const ex = vw / 2 - 80 + 160 * left + 2;
+		c.fillStyle = WF.sparkNew;
+		c.fillRect(ex - 1.2, fy + 1.8, 2.4, 2.4);
+		for (let i = 0; i < 4; i++) {
+			const k = (s.t * 3 + i / 4) % 1;
+			c.globalAlpha = (1 - k) * 0.8;
+			c.fillStyle = k < 0.45 ? WF.sparkNew : WF.sparkOld;
+			c.fillRect(ex + Math.sin(i * 7 + s.t * 5) * 5 * k, fy + 2 - k * 9, 1, 1);
+		}
+		c.globalAlpha = 1;
 	}
 	c.restore();
 }
@@ -213,11 +216,25 @@ function drawFpGun(c: Ctx, g: Mayhem, s: NonNullable<Mayhem['special']>, vw: num
 	c.rotate(ang);
 	if (left) c.scale(1, -1);
 	// the sleeve and the glove
-	c.fillStyle = '#26282c';
-	c.fillRect(-90, -16, 80, 32);
-	c.fillStyle = '#3a3d42';
-	c.fillRect(-90, -16, 80, 5);
-	c.fillStyle = '#1a1a1c';
+	// (the arm points along +x after the rotation: shade it across its width, lit side up)
+	const sleeve = c.createLinearGradient(0, -16, 0, 16);
+	sleeve.addColorStop(0, '#6c705a');
+	sleeve.addColorStop(0.45, WF.clothDark);
+	sleeve.addColorStop(1, '#232a26');
+	c.fillStyle = sleeve;
+	c.beginPath();
+	c.roundRect(-90, -16, 80, 32, 6);
+	c.fill();
+	c.fillStyle = 'rgba(255,215,160,0.18)';
+	c.fillRect(-88, -15, 76, 1.5);
+	// a cuff, then the glove
+	c.fillStyle = sideGrad(c, -22, -12, WF.pouch);
+	c.fillRect(-22, -15, 10, 30);
+	const glove = c.createRadialGradient(-8, -6, 2, -4, 0, 19);
+	glove.addColorStop(0, '#4a423a');
+	glove.addColorStop(0.6, WF.glove);
+	glove.addColorStop(1, '#141210');
+	c.fillStyle = glove;
 	c.beginPath();
 	c.ellipse(-4, 0, 18, 15, 0, 0, Math.PI * 2);
 	c.fill();
@@ -228,9 +245,13 @@ function drawFpGun(c: Ctx, g: Mayhem, s: NonNullable<Mayhem['special']>, vw: num
 	drawRevolver(c);
 	c.restore();
 	// thumb over the grip
-	c.fillStyle = '#1a1a1c';
+	c.fillStyle = '#2a2622';
 	c.beginPath();
 	c.ellipse(4, -8, 10, 6, -0.4, 0, Math.PI * 2);
+	c.fill();
+	c.fillStyle = 'rgba(255,215,160,0.14)';
+	c.beginPath();
+	c.ellipse(2, -10.5, 6, 1.6, -0.4, 0, Math.PI * 2);
 	c.fill();
 	// muzzle flash
 	if (kick > 0.4) {
@@ -238,9 +259,9 @@ function drawFpGun(c: Ctx, g: Mayhem, s: NonNullable<Mayhem['special']>, vw: num
 		c.globalCompositeOperation = 'lighter';
 		const mx = 4 + 46 * 1.5, my = 12 - 20.5 * 1.5;
 		const fl = c.createRadialGradient(mx, my, 0, mx, my, 34);
-		fl.addColorStop(0, 'rgba(255,250,210,0.95)');
-		fl.addColorStop(0.4, 'rgba(255,180,60,0.6)');
-		fl.addColorStop(1, 'rgba(255,120,30,0)');
+		fl.addColorStop(0, 'rgba(255,240,170,0.95)');
+		fl.addColorStop(0.4, 'rgba(255,138,26,0.6)');
+		fl.addColorStop(1, 'rgba(255,58,18,0)');
 		c.fillStyle = fl;
 		c.fillRect(mx - 34, my - 34, 68, 68);
 		c.restore();
