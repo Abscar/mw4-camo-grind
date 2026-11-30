@@ -73,11 +73,12 @@ export interface BrawlSettings {
 	atk: BrawlKeys;
 }
 /** p light punch · h heavy punch · k light kick · x heavy kick (fight.ts FBtn) */
-export type BrawlBtn = 'p' | 'h' | 'k' | 'x';
+/** p h k x = the four attacks, t = the taunt (2026-11-30: a quick drag on a holk) */
+export type BrawlBtn = 'p' | 'h' | 'k' | 'x' | 't';
 export type BrawlKeys = Record<BrawlBtn, string>;
-export const BRAWL_BTNS: readonly BrawlBtn[] = ['p', 'h', 'k', 'x'];
+export const BRAWL_BTNS: readonly BrawlBtn[] = ['p', 'h', 'k', 'x', 't'];
 /** the WASD shape moved over to the right hand: U on top, H J K below */
-export const DEFAULT_ATK: BrawlKeys = { p: 'KeyH', h: 'KeyU', k: 'KeyJ', x: 'KeyK' };
+export const DEFAULT_ATK: BrawlKeys = { p: 'KeyH', h: 'KeyU', k: 'KeyJ', x: 'KeyK', t: 'KeyT' };
 /** keys an attack can't take: Esc and P pause the brawl, the arrows move */
 export const ATK_RESERVED = new Set(['Escape', 'KeyP', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
 export const DEFAULT_BRAWL: BrawlSettings = { on: true, diff: 'normal', secs: 60, strip: true, atk: DEFAULT_ATK };

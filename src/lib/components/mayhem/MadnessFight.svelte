@@ -10,11 +10,12 @@
 	 */
 	import { onDestroy, onMount, untrack, type Snippet } from 'svelte';
 	import { FIGHT_TEXT as T } from '#lib/i18n/mayhem.ts';
-	import { DUMMY_MODES, FightAi, FLOOR_Y, FPS, MOVES, NO_FIN, STAGE_H, STAGE_W, dummyInput, fightStep, newFight, newPractice, withDiff, type DummyMode, type FFighter, type FIn, type FightState, type Spark } from '#lib/mayhem/fight.ts';
+	import { DUMMY_MODES, FightAi, FLOOR_Y, FPS, MOVES, NO_FIN, STAGE_H, STAGE_W, TAUNT_F, dummyInput, fightStep, newFight, newPractice, withDiff, type DummyMode, type FFighter, type FIn, type FightState, type Spark } from '#lib/mayhem/fight.ts';
 	import BrawlSettingsBox from './BrawlSettings.svelte';
 	import { rng } from '#lib/mayhem/engine.ts';
 	import { keyLabel, type BrawlSettings, type Keys } from '#lib/mayhem/controls.ts';
 	import { LOOKS, contactShadow, paintFigure, type Pose } from '#lib/mayhem/painter.ts';
+	import { paintPuff, paintTauntHolk, tauntEmber, tauntFrame, tauntMouth } from '#lib/mayhem/tauntArt.ts';
 	import { myLook as ownLook } from '#lib/mayhem/myLook.ts';
 	import type { MayhemSound } from '#lib/mayhem/sound.ts';
 	import { WF, WF_FONT, baked, dust, fireGlow, flame, hotEdge, memoGrad, sideGrad, sparks } from '#lib/mayhem/warfilm.ts';
@@ -148,6 +149,7 @@
 		for (const k of [A.h, 'Numpad5']) if (k) m.set(k, 'h');
 		for (const k of [A.k, 'Numpad1']) if (k) m.set(k, 'k');
 		for (const k of [A.x, 'Numpad2']) if (k) m.set(k, 'x');
+		if (A.t) m.set(A.t, 't');
 		return m;
 	});
 	function press(k: keyof FIn, on: boolean) {
@@ -200,14 +202,14 @@
 		last = 0;
 		wrap?.focus();
 	}
-	const atkL = $derived({ p: keyLabel(opts.atk.p), h: keyLabel(opts.atk.h), k: keyLabel(opts.atk.k), x: keyLabel(opts.atk.x) });
+	const atkL = $derived({ p: keyLabel(opts.atk.p), h: keyLabel(opts.atk.h), k: keyLabel(opts.atk.k), x: keyLabel(opts.atk.x), t: keyLabel(opts.atk.t) });
 	/** a key strip token → its key (back / down as arrows, short) */
 	const stripKey = (tok: string) => tok.split('+').map((t) => (t === 'B' ? '◀' : t === 'D' ? '▼' : cap(t).t)).join('+');
 	/** a key token in the guide → what to press on this device */
 	function cap(tok: string): { t: string; c: string } {
-		if (touchy) return { t: ({ F: '▶', B: '◀', U: '▲', D: '▼', P: 'LP', H: 'HP', K: 'LK', X: 'HK' } as Record<string, string>)[tok] ?? tok, c: tok.toLowerCase() };
+		if (touchy) return { t: ({ F: '▶', B: '◀', U: '▲', D: '▼', P: 'LP', H: 'HP', K: 'LK', X: 'HK', T: 'TAUNT' } as Record<string, string>)[tok] ?? tok, c: tok.toLowerCase() };
 		const L = (a: 'left' | 'right' | 'jump' | 'down', arrow: string) => (keys[a][0] ? `${keyLabel(keys[a][0])} ${arrow}` : arrow);
-		const m: Record<string, string> = { F: L('right', '▶'), B: L('left', '◀'), U: L('jump', '▲'), D: L('down', '▼'), P: atkL.p, H: atkL.h, K: atkL.k, X: atkL.x };
+		const m: Record<string, string> = { F: L('right', '▶'), B: L('left', '◀'), U: L('jump', '▲'), D: L('down', '▼'), P: atkL.p, H: atkL.h, K: atkL.k, X: atkL.x, T: atkL.t };
 		return { t: m[tok] ?? tok, c: tok.toLowerCase() };
 	}
 	/** 'D+H P P K' → groups of keys pressed together, one after the other */
@@ -307,6 +309,10 @@
 				sfx.brawlCrowd('start');
 				live = T.fight;
 				break;
+			case 'taunt':
+				sfx.brawlCrowd('cheer');
+				hype = Math.min(1, hype + 0.25);
+				break;
 			case 'rage':
 				sfx.fight('rage');
 				sfx.brawlCrowd('cheer');
@@ -369,6 +375,11 @@
 			case 'down':
 			case 'ko':
 				return { ...base, onGround: true, lie: true, lean: -1.45, drop: 34 };
+			case 'taunt': {
+				// pull out a holk, a drag with the chest out, the hand comes down as the smoke goes out (tauntArt.ts)
+				const fr = tauntFrame(f.t, f.tauntEnd ?? TAUNT_F);
+				return { ...base, drop: 0, lean: fr.lean, strike: { hf: fr.hf, hb: fr.hb, ff: [9, 0], fb: [-9, 0] } };
+			}
 			case 'getup':
 				return { ...base, drop: 20 - Math.min(18, f.t * 1.2), lean: -0.2, strike: guard };
 			case 'jump':
@@ -452,7 +463,36 @@
 		const cams = big ? 2 + Math.floor(Math.random() * 3) : Math.random() < 0.25 ? 1 : 0;
 		for (let i = 0; i < cams; i++) fx.push({ k: 'cam', x: Math.random() * STAGE_W, y: FLOOR_Y - 64 - Math.random() * 34, vx: 0, vy: 0, t: -Math.floor(Math.random() * 10), life: 7, big: false });
 	}
+	/** the taunt's smoke: a thin wisp off the ember, then a cloud breathed out at the end */
+	type Puff = { x: number; y: number; vx: number; vy: number; r: number; t: number; life: number };
+	let puffs: Puff[] = [];
+	function stepPuffs() {
+		for (const f of st.f) {
+			if (f.state !== 'taunt') continue;
+			const fr = tauntFrame(f.t, f.tauntEnd ?? TAUNT_F);
+			const at = (pt: [number, number]) => [f.x + pt[0] * 1.55 * f.facing, FLOOR_Y - f.y + pt[1] * 1.55] as const;
+			if (fr.shown && f.t % 4 === 0) {
+				const [x, y] = at(tauntEmber(fr));
+				puffs.push({ x, y, vx: (Math.random() - 0.5) * 0.2, vy: -0.45 - Math.random() * 0.2, r: 2.2, t: 0, life: 34 });
+			}
+			if (fr.exhale > 0 && fr.exhale < 0.75) {
+				const [x, y] = at(tauntMouth(fr));
+				for (let n = 0; n < 2; n++)
+					puffs.push({ x, y, vx: f.facing * (0.9 + Math.random() * 0.8), vy: -0.25 - Math.random() * 0.35, r: 5 + Math.random() * 3.5, t: 0, life: 44 + Math.floor(Math.random() * 18) });
+			}
+		}
+		for (const p of puffs) {
+			p.t++;
+			p.x += p.vx;
+			p.y += p.vy;
+			p.vx *= 0.96;
+			p.vy = p.vy * 0.98 - 0.006;
+		}
+		puffs = puffs.filter((p) => p.t < p.life);
+		if (puffs.length > 140) puffs.splice(0, puffs.length - 140);
+	}
 	function stepFx() {
+		stepPuffs();
 		for (const f of fx) {
 			f.t++;
 			if (f.k === 'drop' && f.t > 0) {
@@ -569,8 +609,14 @@
 				c.shadowBlur = 18;
 			}
 			paintFigure(c, i === 0 ? myLook : theirLook, f.x, FLOOR_Y - f.y, 1.55, poseOf(f, t), i === 0 ? 7 : 3);
+			if (f.state === 'taunt') {
+				c.translate(f.x, FLOOR_Y - f.y);
+				c.scale(1.55 * f.facing, 1.55);
+				paintTauntHolk(c, tauntFrame(f.t, f.tauntEnd ?? TAUNT_F), t);
+			}
 			c.restore();
 		}
+		for (const p of puffs) paintPuff(c, p.x, p.y, p.r * (0.6 + (p.t / p.life) * 1.1), p.t / p.life);
 		for (const s of st.sparks) spark(c, s);
 		drawFx(c);
 		c.setTransform(sc, 0, 0, sc, ox, oy);
@@ -1174,6 +1220,7 @@
 				<div class="mf-extra">
 					{#if rageReady}<button type="button" class="mf-b sm rage" aria-label={T.touch.rage} {...hold('rage')}>RAGE</button>{/if}
 					<button type="button" class="mf-b sm" aria-label={T.touch.throw} {...hold('throw')}>THROW</button>
+					<button type="button" class="mf-b sm taunt" aria-label={T.touch.t} {...hold('t')}>TAUNT</button>
 				</div>
 				<!-- two by two like a pad's face buttons: heavy on top, light below; punches left, kicks right -->
 				<div class="mf-four">
@@ -1420,6 +1467,10 @@
 		padding: 0 8px;
 		font-size: 10px;
 		letter-spacing: 0.04em;
+	}
+	.mf-b.taunt {
+		border-color: #9fe8b0;
+		color: #9fe8b0;
 	}
 	.mf-b.rage {
 		border-color: #8dff4a;

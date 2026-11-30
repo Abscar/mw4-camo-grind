@@ -1,7 +1,7 @@
 // Madness Brawl (fight.ts): the fighting-game duel that starts when you walk unarmed into an enemy.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { FightAi, INTRO_F, MOVES, NO_FIN, ROUND_SECS, FPS, SKILL, fightStep, newFight, withDiff, fightAgainst } from '../src/lib/mayhem/fight.ts';
+import { FightAi, INTRO_F, MOVES, TAUNT_F, TAUNT_MAX, SWAG_F, NO_FIN, ROUND_SECS, FPS, SKILL, fightStep, newFight, withDiff, fightAgainst } from '../src/lib/mayhem/fight.ts';
 import { rng } from '../src/lib/mayhem/engine.ts';
 
 const idle = { ...NO_FIN };
@@ -328,4 +328,64 @@ test('a low kick on someone just knocked down is a ground hit that keeps the com
 	const hp3 = st2.f[1].hp;
 	run(st2, tap({ k: true }), idle, 14);
 	assert.equal(st2.f[1].hp, hp3);
+});
+
+test('the taunt (T): a tap is a quick drag, holding stretches it, a hit on you is a counter, finishing buffs the next hit', () => {
+	// a tap: back to neutral after TAUNT_F frames, with the bonus and a callout
+	const st = newFight();
+	skipIntro(st);
+	close(st, 200);
+	run(st, tap({ t: true }), idle, 1);
+	assert.equal(st.f[0].state, 'taunt');
+	let n = 1;
+	const ev = [];
+	while (st.f[0].state === 'taunt' && n < 200) {
+		fightStep(st, idle, idle);
+		ev.push(...st.events);
+		n++;
+	}
+	assert.ok(Math.abs(n - TAUNT_F) <= 1, 'a tap lasts about TAUNT_F frames, got ' + n);
+	assert.ok(ev.some((e) => e.t === 'taunt' && e.by === 0));
+	assert.ok(st.f[0].swag > 0);
+	assert.ok(st.callouts.some((c) => c.text === 'UNBOTHERED'));
+	// held T: longer, but never past TAUNT_MAX
+	const st2 = newFight();
+	skipIntro(st2);
+	close(st2, 200);
+	n = 0;
+	run(st2, { ...NO_FIN, t: true }, idle, 1);
+	while (st2.f[0].state === 'taunt' && n < 300) {
+		fightStep(st2, { ...NO_FIN, t: true }, idle);
+		n++;
+	}
+	assert.ok(n > TAUNT_F + 10 && n <= TAUNT_MAX + 1, 'held = longer drag, capped; got ' + n);
+	// can't attack mid-taunt
+	const st3 = newFight();
+	skipIntro(st3);
+	close(st3);
+	run(st3, tap({ t: true }), idle, 1);
+	run(st3, tap({ p: true }), idle, 5);
+	assert.equal(st3.f[0].state, 'taunt', 'a press does nothing while taunting');
+	// a jab on someone taunting = COUNTER and more damage than a plain jab
+	const plain = newFight();
+	skipIntro(plain);
+	close(plain);
+	run(plain, idle, tap({ p: true }), 20);
+	const plainDmg = 100 - plain.f[0].hp;
+	const st4 = newFight();
+	skipIntro(st4);
+	close(st4);
+	run(st4, tap({ t: true }), idle, 1);
+	run(st4, idle, tap({ p: true }), 20);
+	assert.ok(100 - st4.f[0].hp > plainDmg, 'counter damage');
+	assert.ok(st4.callouts.some((c) => c.text === 'COUNTER!'));
+	assert.ok(!st4.f[0].swag, 'hit out of it: no bonus');
+	// the bonus: the next jab does +20 % (rounded), then it's gone
+	const st5 = newFight();
+	skipIntro(st5);
+	close(st5);
+	st5.f[0].swag = SWAG_F;
+	run(st5, tap({ p: true }), idle, 20);
+	assert.ok(100 - st5.f[1].hp > plainDmg, 'buffed jab');
+	assert.equal(st5.f[0].swag, 0);
 });

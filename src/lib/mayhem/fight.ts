@@ -43,6 +43,17 @@ const GETUP_F = 16;
 const CHORD_F = 3;
 const TAP_F = 12;
 export const RAGE_AT = 0.3;
+/**
+ * The taunt (2026-11-30, the user: "håller inne T så tar min gubbe snabbt fram en holk och tar ett bloss … en halv
+ * sekund / en sekund"): TAUNT_F frames for a tap, held T stretches the drag up to TAUNT_MAX. You can't block or act
+ * meanwhile and a hit on you counts as a counter. Finished without being hit: the next hit within SWAG_F does +20 %.
+ */
+export const TAUNT_F = 36;
+export const TAUNT_MAX = 66;
+/** the part of the taunt at the end where the hand comes down and the smoke goes out */
+export const TAUNT_OUT = 12;
+export const SWAG_F = 180;
+export const SWAG_DMG = 1.2;
 
 /** p light punch · h heavy punch · k light kick · x heavy kick */
 export type FBtn = 'p' | 'h' | 'k' | 'x';
@@ -56,6 +67,8 @@ export interface FIn {
 	k: boolean;
 	h: boolean;
 	x: boolean;
+	/** the taunt key (T): pull out a holk and take a drag; held = a longer drag */
+	t?: boolean;
 }
 export const NO_FIN: FIn = { left: false, right: false, up: false, down: false, p: false, k: false, h: false, x: false };
 
@@ -111,7 +124,7 @@ export const MOVES: Record<string, Move> = {
 	rage: { name: 'Holk Rage', level: 'mid', start: 14, active: 5, recover: 30, dmg: 32, reach: 66, hitstun: 40, blockstun: 24, push: 7, launch: 9, armor: true, step: 2.6, pose: 'rage' }
 };
 
-export type FState = 'idle' | 'walk' | 'crouch' | 'jump' | 'attack' | 'block' | 'hit' | 'air' | 'down' | 'getup' | 'ko' | 'dash';
+export type FState = 'idle' | 'walk' | 'crouch' | 'jump' | 'attack' | 'block' | 'hit' | 'air' | 'down' | 'getup' | 'ko' | 'dash' | 'taunt';
 
 export interface FFighter {
 	x: number;
@@ -156,6 +169,10 @@ export interface FFighter {
 	brk: number;
 	/** already taken this knockdown's one ground hit (cleared when they get up) */
 	otg?: boolean;
+	/** taunting: the frame the taunt ends on (grows while T is held) */
+	tauntEnd?: number;
+	/** frames left of the taunt's bonus (+20 % on the next hit) */
+	swag?: number;
 }
 
 export interface Spark {
@@ -171,6 +188,7 @@ export type FEvent =
 	| { t: 'whiff'; by: 0 | 1 }
 	| { t: 'throw'; by: 0 | 1 }
 	| { t: 'rage'; by: 0 | 1 }
+	| { t: 'taunt'; by: 0 | 1 }
 	| { t: 'land'; heavy: boolean }
 	| { t: 'bell' }
 	| { t: 'fight' }
@@ -380,6 +398,12 @@ function readInput(st: FightState, idx: 0 | 1, inp: FIn) {
 		for (const b of fresh) if (m.next?.[b]) f.queued = m.next[b]!;
 	} else if (f.state === 'jump' && !f.move && fresh.length) {
 		startMove(st, idx, fresh.some((b) => b === 'h' || b === 'x') ? 'jumpheavy' : 'jumpkick');
+	} else if (neutral(f) && grounded(f) && inp.t && !f.prev.t && !fresh.length && !f.pend) {
+		f.guard = false;
+		f.low = false;
+		f.vx = 0;
+		f.tauntEnd = TAUNT_F;
+		setState(f, 'taunt');
 	} else if (neutral(f) && grounded(f)) {
 		// chords: wait a couple of frames for the second button
 		if (f.pend) {
@@ -449,7 +473,7 @@ function bufferOnly(st: FightState, idx: 0 | 1, inp: FIn) {
 		for (const b of BTNS) if (inp[b] && !f.prev[b] && m.next?.[b]) f.queued = m.next[b]!;
 	}
 	if ((inp.p && !f.prev.p) || (inp.h && !f.prev.h)) f.brk = 10;
-	f.prev = { ...f.prev, p: inp.p, k: inp.k, h: inp.h, x: inp.x };
+	f.prev = { ...f.prev, p: inp.p, k: inp.k, h: inp.h, x: inp.x, t: inp.t };
 }
 
 /** the target's body sits low (crouch, crouch-block, a low move) */
@@ -457,6 +481,13 @@ function isLow(f: FFighter) {
 	if ((f.state === 'crouch' || f.state === 'block') && f.low) return true;
 	if (f.state === 'attack' && f.move && (MOVES[f.move].pose === 'sweep' || MOVES[f.move].pose === 'lowjab' || MOVES[f.move].pose === 'lowkick')) return true;
 	return false;
+}
+
+/** the taunt's bonus: used up by the hit it's applied to */
+function swagged(a: FFighter) {
+	if (!a.swag) return 1;
+	a.swag = 0;
+	return SWAG_DMG;
 }
 
 function landHit(st: FightState, ai: 0 | 1) {
@@ -473,7 +504,7 @@ function landHit(st: FightState, ai: 0 | 1) {
 		a.hitDone = true;
 		d.otg = true;
 		const scale = Math.max(0.4, 1 - Math.max(0, d.combo - 1) * 0.12) * 0.7;
-		const dmg = Math.max(1, Math.round(m.dmg * a.dmgMult * scale));
+		const dmg = Math.max(1, Math.round(m.dmg * a.dmgMult * scale * swagged(a)));
 		d.hp = Math.max(0, d.hp - dmg);
 		if (st.practice?.refill && ai === 0) d.hp = Math.max(1, d.hp);
 		d.combo++;
@@ -557,10 +588,10 @@ function landHit(st: FightState, ai: 0 | 1) {
 
 	// armour: big moves in start-up shrug a hit off (take the damage, keep going)
 	const armored = d.state === 'attack' && d.move && d.t < MOVES[d.move].start && (MOVES[d.move].armor || (d.heavyArmor && (d.move === 'heavy' || d.move === 'axe')));
-	const counter = d.state === 'attack' && !!d.move && d.t < MOVES[d.move].start;
+	const counter = (d.state === 'attack' && !!d.move && d.t < MOVES[d.move].start) || d.state === 'taunt';
 	const juggle = airborne || d.state === 'air';
 	const scale = Math.max(0.4, 1 - Math.max(0, d.combo - 1) * 0.12) * (juggle ? 0.75 : 1);
-	const dmg = Math.max(1, Math.round(m.dmg * a.dmgMult * scale * (counter && !armored ? 1.25 : 1)));
+	const dmg = Math.max(1, Math.round(m.dmg * a.dmgMult * scale * (counter && !armored ? 1.25 : 1) * swagged(a)));
 	d.hp = Math.max(0, d.hp - dmg);
 	// practice with refill: the dummy can't be knocked out (the combo keeps counting)
 	if (st.practice?.refill && ai === 0) d.hp = Math.max(1, d.hp);
@@ -630,6 +661,8 @@ function physics(st: FightState, i: 0 | 1) {
 	const f = st.f[i];
 	f.t++;
 	if (f.flash > 0) f.flash--;
+	if (f.swag) f.swag--;
+	if (f.state !== 'taunt') f.tauntEnd = undefined;
 	switch (f.state) {
 		case 'attack': {
 			const m = MOVES[f.move!];
@@ -691,6 +724,20 @@ function physics(st: FightState, i: 0 | 1) {
 				f.vx = 0;
 			}
 			break;
+		case 'taunt': {
+			f.vx *= 0.7;
+			const end = f.tauntEnd ?? TAUNT_F;
+			// holding T keeps the drag going (the hand stays at the mouth), up to TAUNT_MAX
+			if (f.prev.t && f.t >= end - TAUNT_OUT && end < TAUNT_MAX) f.tauntEnd = end + 1;
+			if (f.t >= (f.tauntEnd ?? end)) {
+				setState(f, 'idle');
+				f.tauntEnd = undefined;
+				f.swag = SWAG_F;
+				st.events.push({ t: 'taunt', by: i });
+				if (st.phase === 'fight') st.callouts.push({ text: 'UNBOTHERED', side: i, t: 0, tone: 'rage', sub: 'NEXT HIT +20%' });
+			}
+			break;
+		}
 		case 'down':
 			f.vx *= 0.8;
 			if (f.t >= DOWN_F) setState(f, 'getup');
@@ -740,7 +787,7 @@ function separate(st: FightState) {
 function face(st: FightState) {
 	const [a, b] = st.f;
 	for (const [f, o] of [[a, b], [b, a]] as const) {
-		if ((f.state === 'idle' || f.state === 'walk' || f.state === 'crouch' || f.state === 'block' || f.state === 'getup') && grounded(f)) {
+		if ((f.state === 'idle' || f.state === 'walk' || f.state === 'crouch' || f.state === 'block' || f.state === 'getup' || f.state === 'taunt') && grounded(f)) {
 			const want = o.x >= f.x ? 1 : -1;
 			if (want !== f.facing && Math.abs(o.x - f.x) > 4) f.facing = want;
 		}
@@ -881,6 +928,7 @@ const STRINGS: Record<string, Step[]> = {
 	upper: [{ down: true, n: 1 }, { down: true, h: true, n: 1 }, { n: 22 }],
 	throw: [{ p: true, k: true, n: 1 }, { n: 20 }],
 	rage: [{ h: true, x: true, n: 1 }, { n: 30 }],
+	taunt: [{ t: true, n: 1 }, { n: 40 }],
 	juggle: [{ p: true, n: 1 }, { n: 5 }, { p: true, n: 1 }, { n: 6 }, { k: true, n: 1 }, { n: 12 }]
 };
 
@@ -986,6 +1034,11 @@ export class FightAi {
 			// a ground hit on you while you lie there (only fresh off the floor, once)
 			if (you.state === 'down' && !you.otg && you.t < 30 && d < 62 && r() < S.combo * 0.7) {
 				this.#go('lowkick');
+				return out;
+			}
+			// knocked you over and too far for a ground hit: a quick drag to show off now and then
+			if (you.state === 'down' && you.t < 12 && d >= 80 && r() < 0.3) {
+				this.#go('taunt');
 				return out;
 			}
 			Object.assign(out, this.#dir(me, d < 80 ? false : true));

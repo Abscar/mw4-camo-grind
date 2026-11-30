@@ -81,11 +81,11 @@ test('game speed: saved, checked, and the engine slows evenly', async () => {
 
 test('brawl attack keys: H U J K by default, rebinding swaps, saves are checked', async () => {
 	const { DEFAULT_ATK, bindAtk, cleanBrawl, cleanSettings } = await import('../src/lib/mayhem/controls.ts');
-	assert.deepEqual(DEFAULT_ATK, { p: 'KeyH', h: 'KeyU', k: 'KeyJ', x: 'KeyK' });
+	assert.deepEqual(DEFAULT_ATK, { p: 'KeyH', h: 'KeyU', k: 'KeyJ', x: 'KeyK', t: 'KeyT' });
 	// an old save without attack keys gets the defaults
 	assert.deepEqual(cleanSettings({ brawl: { on: true, diff: 'hard', secs: 60, strip: true } }).brawl.atk, DEFAULT_ATK);
 	// two attacks on one key swap
-	assert.deepEqual(bindAtk(DEFAULT_ATK, 'p', 'KeyK'), { p: 'KeyK', h: 'KeyU', k: 'KeyJ', x: 'KeyH' });
+	assert.deepEqual(bindAtk(DEFAULT_ATK, 'p', 'KeyK'), { p: 'KeyK', h: 'KeyU', k: 'KeyJ', x: 'KeyH', t: 'KeyT' });
 	// Esc / P / arrows can't be taken
 	assert.deepEqual(bindAtk(DEFAULT_ATK, 'p', 'KeyP'), DEFAULT_ATK);
 	assert.deepEqual(bindAtk(DEFAULT_ATK, 'h', 'Escape'), DEFAULT_ATK);

@@ -429,13 +429,18 @@ export class MayhemSound {
 			src.loop = true;
 			const gain = ctx.createGain();
 			gain.gain.value = 0;
-			gain.connect(this.#out!);
+			// toned down 2026-11-30 (the user: "lite för mycket … det går nästan i rundgång"): wide, soft bands (narrow
+			// ones rang like feedback), no high band, a lowpass on top, a shallower wobble and a lower level
+			const lp = ctx.createBiquadFilter();
+			lp.type = 'lowpass';
+			lp.frequency.value = 1100;
+			lp.Q.value = 0.5;
+			lp.connect(gain).connect(this.#out!);
 			const lfos: OscillatorNode[] = [];
-			// three "voice" bands; each one's level wobbles at a talking pace
+			// two "voice" bands; each one's level wobbles at a talking pace
 			for (const [f, q, rate, v] of [
-				[420, 1.6, 3.1, 0.55],
-				[900, 2.2, 4.3, 0.35],
-				[1700, 2.6, 5.2, 0.18]
+				[380, 0.7, 3.1, 0.6],
+				[820, 0.9, 4.3, 0.3]
 			] as const) {
 				const bp = ctx.createBiquadFilter();
 				bp.type = 'bandpass';
@@ -446,17 +451,17 @@ export class MayhemSound {
 				const lfo = ctx.createOscillator();
 				lfo.frequency.value = rate * (0.85 + Math.random() * 0.3);
 				const depth = ctx.createGain();
-				depth.gain.value = v * 0.45;
+				depth.gain.value = v * 0.25;
 				lfo.connect(depth).connect(g.gain);
 				lfo.start();
 				lfos.push(lfo);
-				src.connect(bp).connect(g).connect(gain);
+				src.connect(bp).connect(g).connect(lp);
 			}
 			src.start();
 			cr = this.#crowd = { src, gain, lfos };
 		}
 		// dull and low; a big moment lifts it
-		cr.gain.gain.setTargetAtTime(0.11 + Math.min(1, Math.max(0, hype)) * 0.22, now, 0.25);
+		cr.gain.gain.setTargetAtTime(0.045 + Math.min(1, Math.max(0, hype)) * 0.07, now, 0.4);
 	}
 
 	/** a boxing bell: a struck metal bell (partials that aren't a chord, so it rings like metal) with a sharp strike */
@@ -560,10 +565,10 @@ export class MayhemSound {
 				this.#roar('cheer', 0.16, 1.4);
 				break;
 			case 'ooh':
-				if (this.#ok('crowd-ooh', 0.9)) this.#roar('ooh', 0.2, 0.9);
+				if (this.#ok('crowd-ooh', 1.2)) this.#roar('ooh', 0.13, 0.9);
 				break;
 			case 'cheer':
-				if (this.#ok('crowd-cheer', 1.2)) this.#roar('cheer', 0.18, 1.3);
+				if (this.#ok('crowd-cheer', 1.8)) this.#roar('cheer', 0.12, 1.3);
 				break;
 			case 'ko':
 				this.#roar('cheer', 0.28, 2.6);

@@ -461,13 +461,14 @@ export const FIGHT_TEXT = {
 		['B', 'Block'],
 		['D+X', 'Sweep'],
 		['D+H', 'Uppercut'],
-		['P+K', 'Throw']
+		['P+K', 'Throw'],
+		['T', 'Taunt']
 	] as [string, string][],
 	/**
 	 * The "how to fight" guide (the user, 2026-11-29: "blev inslängd i en ring och fattade ingenting"): a Moves button
 	 * at the top right opens it any time (the fight waits), and it shows by itself before your first brawl.
 	 * Keys are tokens: F forward (towards them) · B back (away) · U jump · D crouch · P light punch · H heavy punch ·
-	 * K light kick · X heavy kick;
+	 * K light kick · X heavy kick · T taunt;
 	 * '+' = at the same time, a space = one after the other.
 	 */
 	guide: {
@@ -518,6 +519,7 @@ export const FIGHT_TEXT = {
 			{ k: 'D+X', t: 'Sweep', n: 'Low, knocks them down' },
 			{ k: 'P+K', t: 'Throw', n: 'Up close. Goes through a block; a crouch dodges it' },
 			{ k: 'P', t: 'Throw break', n: 'Press a punch right as they grab you' },
+			{ k: 'T', t: 'Taunt', n: 'A quick drag on a holk (hold for a longer one). Open to a counter, but the next hit does +20 %' },
 			{ k: 'H+X', t: 'Holk Rage', n: 'Once, under 30 % health: a huge hit that can’t be interrupted' },
 			{ k: 'U K', t: 'Jump kick', n: 'Light in the air; heavy (H or X) = flying kick' }
 		],
@@ -531,7 +533,7 @@ export const FIGHT_TEXT = {
 			'Mouse: left click = light punch, right click = light kick. Esc pauses. ⚙ at the top right: difficulty and round time.'
 		]
 	},
-	touch: { left: 'Back / block', right: 'Forward', up: 'Jump', down: 'Crouch', p: 'Light punch', h: 'Heavy punch', k: 'Light kick', x: 'Heavy kick', throw: 'Throw', rage: 'Holk Rage' },
+	touch: { left: 'Back / block', right: 'Forward', up: 'Jump', down: 'Crouch', p: 'Light punch', h: 'Heavy punch', k: 'Light kick', x: 'Heavy kick', t: 'Taunt', throw: 'Throw', rage: 'Holk Rage' },
 	/** the brawl's own settings (BrawlSettings.svelte) */
 	set: {
 		title: 'Madness Brawl',
@@ -555,7 +557,7 @@ export const FIGHT_TEXT = {
 		onHelp: 'Off = you just punch like before',
 		atk: 'Attack keys',
 		atkHelp: 'Click a key, then press the new one (Esc cancels). Two attacks on one key swap places. Num 4 5 1 2 always work too.',
-		atkReset: 'Reset to H U J K',
+		atkReset: 'Reset to H U J K T',
 		atkPress: 'Press…',
 		atkBind: (name: string, key: string) => `${name}: ${key}. Click to change`
 	},

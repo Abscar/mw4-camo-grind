@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-warfilm-world',
+		date: '2026-11-30',
+		kind: 'update',
+		title: 'Madness: the whole world redrawn',
+		text: 'Levels, the HQ, menus and specials now share the war-film look: low sun, smoke and fire, and the HUD sits in film bars.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-private-garage',
 		date: '2026-11-30',
 		kind: 'new',
@@ -108,6 +116,14 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
 		kind: 'update',
 		title: 'Madness desktop: full screen + rage quit',
 		text: 'The desktop game goes full screen on your first click, and the title menu has a Rage quit button that closes the game.',
+		tab: 'madness'
+	},
+	{
+		id: 'madness-brawl-taunt',
+		date: '2026-11-30',
+		kind: 'new',
+		title: 'Madness Brawl: a cocky taunt',
+		text: 'Press T in a brawl to take a quick drag on a holk (hold = longer). Get hit and it’s a counter; finish it and your next hit does +20 %.',
 		tab: 'madness'
 	},
 	{

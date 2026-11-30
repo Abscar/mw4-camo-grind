@@ -201,7 +201,7 @@
 	}
 	.bs-keys {
 		display: grid;
-		grid-template-columns: repeat(4, minmax(0, 1fr));
+		grid-template-columns: repeat(5, minmax(0, 1fr));
 		gap: 8px;
 		padding: 8px;
 		border-radius: 6px;
@@ -210,7 +210,7 @@
 	}
 	@media (max-width: 420px) {
 		.bs-keys {
-			grid-template-columns: repeat(2, minmax(0, 1fr));
+			grid-template-columns: repeat(3, minmax(0, 1fr));
 		}
 	}
 	.bs-key {
@@ -254,6 +254,7 @@
 	.bs-key[data-b='h'] .cap { border-top-color: #ff5a4a; }
 	.bs-key[data-b='k'] .cap { border-top-color: #6fd0ff; }
 	.bs-key[data-b='x'] .cap { border-top-color: #4a7dff; }
+	.bs-key[data-b='t'] .cap { border-top-color: #7ee08f; }
 	.bs-key:hover .cap {
 		background: linear-gradient(180deg, #565c66, #343842 55%, #2a2d35);
 	}
