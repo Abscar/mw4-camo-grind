@@ -23,6 +23,46 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-brawl-crowd',
+		date: '2026-11-30',
+		kind: 'update',
+		title: 'Brawl: bell, crowd and hit effects',
+		text: 'Madness Brawl has a ring bell, a murmuring crowd that oohs, cheers and claps, flashier hits, and a moves list you can pin in the corner.',
+		tab: 'madness'
+	},
+	{
+		id: 'madness-smith-chopper',
+		date: '2026-11-30',
+		kind: 'update',
+		title: 'Madness: a bigger smith and chopper',
+		text: 'The gunsmith in the Armory is a huge, beefy old man with a sledgehammer now. The Helipad has a fat cargo chopper with two rotors.',
+		tab: 'madness'
+	},
+	{
+		id: 'madness-download',
+		date: '2026-11-30',
+		kind: 'new',
+		title: 'Download Abscars Madness',
+		text: 'Squad members can get the game as one file for the computer. Double-click to play, no internet needed. Grab it again for new levels.',
+		tab: 'madness'
+	},
+	{
+		id: 'madness-autosave',
+		date: '2026-11-30',
+		kind: 'new',
+		title: 'Madness: autosave + a Save button',
+		text: 'The game saves by itself after every level, simulation, cave run, fight and shop visit. Or press Save, next to Close and in the pause menu.',
+		tab: 'madness'
+	},
+	{
+		id: 'madness-run-home-calmer',
+		date: '2026-11-30',
+		kind: 'fix',
+		title: 'Run Home: lower jumps, no washing lines',
+		text: 'Jumps are lower, the washing lines are gone and a hit no longer knocks the bag out of your hand. Two dogs now roam their gardens.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-rooftop',
 		date: '2026-11-30',
 		kind: 'new',

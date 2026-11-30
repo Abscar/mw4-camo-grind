@@ -23,5 +23,7 @@ Thumbs.db
 !.env.example
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
+# machine-local extras (only on this computer)
+/src/lib/local-only/
 # written by `npm run news` before every build (the committed copy is src/lib/data/news.json)
 /static/news.json

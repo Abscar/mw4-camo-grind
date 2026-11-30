@@ -240,7 +240,7 @@ export const mayhemText = {
 		newBest: 'NEW BEST TIME!',
 		time: 'Time',
 		flips: 'Flips',
-		drops: 'Bag dropped',
+		drops: 'Hits taken',
 		cash: 'Cash',
 		again: 'Run it again'
 	},
@@ -390,7 +390,14 @@ export const mayhemText = {
 		loading: 'Loading the game…',
 		failed: 'The game didn’t load. Check the connection and try again.',
 		retry: 'Try again',
-		back: 'Back to the site'
+		back: 'Back to the site',
+		/** the "download the game" strip under the launcher (2026-11-30) */
+		download: 'Download the game',
+		downloadLabel: 'Download Abscars Madness as one file for your computer: plays without internet',
+		downloadNote: 'One file · plays offline · double-click to start',
+		downloadLocked: 'Join a squad (Squad tab) to download the game to your computer',
+		downloadHelp:
+			'Save it anywhere (the desktop works). Double-click it to play, even without internet. It does not update by itself: download it again here for new levels. Saves stay in that browser on that computer.'
 	}
 } as const;
 
@@ -447,6 +454,11 @@ export const FIGHT_TEXT = {
 		firstSub: 'No gun, so it’s fists. One round, 60 seconds: knock them out, or have more health when the clock runs out.',
 		go: 'FIGHT!',
 		back: 'Back to the fight',
+		pin: 'Pin to the corner',
+		pinLabel: 'Keep this list see-through in the corner while you fight',
+		pinTitle: 'MOVES',
+		unpin: 'Take the list away from the corner',
+		pinRoom: 'Turn the screen sideways to pin this list in the corner while you fight.',
 		later: 'Open this again any time with MOVES at the top right.',
 		then: 'then',
 		tabs: { basics: 'Basics', combos: 'Combos', specials: 'Specials', tips: 'How it works' },

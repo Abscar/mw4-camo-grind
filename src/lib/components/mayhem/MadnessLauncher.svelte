@@ -13,6 +13,22 @@
 	import { LEVELS } from '#lib/mayhem/levels.ts';
 	import { setGameMode } from '#lib/gameMode.svelte.ts';
 	import { untrack, type Component } from 'svelte';
+	import { asset } from '$app/paths';
+	import { OFFLINE_FILE } from '#lib/browser.ts';
+	import { SITE_URL } from '#lib/site.ts';
+	import { squad } from '#lib/squad.svelte.ts';
+
+	/* The game as one self-contained file (2026-11-30, the user: "anyone on the site can download the game to
+	   their desktop", playable without internet). deploy.yml builds it with `npm run build:game` and puts it next
+	   to the site as abscars-madness.html (not in the service worker's precache list: it's ~9 MB). In the offline
+	   site file the link goes to the live site instead. */
+	const GAME_FILE = 'abscars-madness.html';
+	// (asset() only knows the files in static/, so take the site's folder from one of them)
+	const gameHref = OFFLINE_FILE ? `${SITE_URL.replace(/\/?$/, '/')}${GAME_FILE}` : asset('manifest.webmanifest').replace('manifest.webmanifest', GAME_FILE);
+	let showHelp = $state(false);
+	/* only squad members get the download (the user, 2026-11-30: "you must be in a squad to download the game");
+	   everyone else sees a locked strip that points to the Squad tab. Not a real lock: the file itself is public. */
+	const inSquad = $derived(squad.code !== null);
 
 	type GameProps = { active: boolean; onclose: () => void };
 	/** the desktop game file starts the game at once (GameOnly.svelte) */
@@ -173,6 +189,30 @@
 		<span class="mx-sub">{M.launch.sub(LEVELS.length)}</span>
 	</span>
 </button>
+
+{#if !autostart && squad.available}
+	<div class="mx-dl" data-locked={!inSquad}>
+		{#if inSquad}
+			<a class="mx-dl-btn" href={gameHref} download="Abscars Madness.html" aria-label={M.launch.downloadLabel}>
+				<svg class="mx-dl-ico" viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M12 3v11m0 0-4.5-4.5M12 14l4.5-4.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+					<path d="M4 15.5v2.2A2.3 2.3 0 0 0 6.3 20h11.4a2.3 2.3 0 0 0 2.3-2.3v-2.2" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" />
+				</svg>
+				<span>{M.launch.download}</span>
+			</a>
+			<span class="mx-dl-note">{M.launch.downloadNote}</span>
+		{:else}
+			<span class="mx-dl-lock" aria-hidden="true">
+				<svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.4" fill="currentColor" /><path d="M8.2 10.5V8a3.8 3.8 0 0 1 7.6 0v2.5" fill="none" stroke="currentColor" stroke-width="2.4" /></svg>
+			</span>
+			<span class="mx-dl-note">{M.launch.downloadLocked}</span>
+		{/if}
+		<button type="button" class="mx-dl-q" aria-expanded={showHelp} aria-controls="mx-dl-help" onclick={() => (showHelp = !showHelp)}>
+			<span aria-hidden="true">?</span><span class="sr-only">How the download works</span>
+		</button>
+		{#if showHelp}<p id="mx-dl-help" class="mx-dl-help">{M.launch.downloadHelp}</p>{/if}
+	</div>
+{/if}
 
 {#if open}
 	<div class="mx-overlay" use:toBody role="dialog" aria-modal="true" aria-label={M.title}>
@@ -483,6 +523,129 @@
 		}
 		.mx-blast:nth-child(-n + 10) {
 			opacity: 0.55;
+		}
+	}
+
+	/* download strip under the title button: the same fire-and-steel skin, a step quieter */
+	.mx-dl {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px 12px;
+		margin-top: 8px;
+		padding: 6px 8px 6px 6px;
+		border-radius: 12px;
+		background: linear-gradient(180deg, #1c110c, #0e0806);
+		border: 1px solid rgba(255, 106, 26, 0.45);
+		box-shadow:
+			0 1px 0 rgba(255, 210, 160, 0.08) inset,
+			0 4px 12px rgba(0, 0, 0, 0.35);
+	}
+	.mx-dl-btn {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		min-height: 44px;
+		padding: 0 16px 0 12px;
+		border-radius: 10px;
+		background: linear-gradient(180deg, #fbfcfd, #c3cbd0 48%, #7b858b 52%, #dfe4e7);
+		color: #1a0d08;
+		font-weight: 900;
+		font-size: 14px;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		text-decoration: none;
+		border: 1px solid #000;
+		box-shadow:
+			0 0 0 1px rgba(255, 140, 40, 0.7),
+			0 1px 0 #fff inset,
+			0 4px 10px rgba(0, 0, 0, 0.5);
+		transition: transform 0.12s, box-shadow 0.2s, filter 0.2s;
+	}
+	.mx-dl-btn:hover {
+		transform: translateY(-1px);
+		filter: brightness(1.06);
+		box-shadow:
+			0 0 0 1px #ff8a1a,
+			0 1px 0 #fff inset,
+			0 0 18px rgba(255, 120, 30, 0.55),
+			0 6px 14px rgba(0, 0, 0, 0.55);
+	}
+	.mx-dl-btn:active {
+		transform: translateY(1px);
+		filter: brightness(0.95);
+	}
+	.mx-dl-btn:focus-visible,
+	.mx-dl-q:focus-visible {
+		outline: 3px solid #ffd23a;
+		outline-offset: 2px;
+	}
+	.mx-dl-ico {
+		width: 20px;
+		height: 20px;
+		color: #c2380c;
+		filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.6));
+	}
+	.mx-dl-lock {
+		display: grid;
+		place-items: center;
+		width: 44px;
+		height: 44px;
+		flex: none;
+		border-radius: 10px;
+		background: linear-gradient(180deg, #3a3f43, #1b1e20);
+		border: 1px solid #000;
+		box-shadow:
+			0 0 0 1px rgba(255, 140, 40, 0.35),
+			0 1px 0 rgba(255, 255, 255, 0.15) inset;
+		color: #c9d0d4;
+	}
+	.mx-dl-lock svg {
+		width: 22px;
+		height: 22px;
+	}
+	.mx-dl-note {
+		flex: 1 1 160px;
+		min-width: 0;
+		font-size: 12px;
+		font-weight: 700;
+		letter-spacing: 0.04em;
+		color: #ffd9a8;
+	}
+	.mx-dl-q {
+		display: grid;
+		place-items: center;
+		width: 44px;
+		height: 44px;
+		flex: none;
+		border-radius: 50%;
+		background: radial-gradient(circle at 35% 30%, #3a2216, #140a06 70%);
+		border: 1px solid rgba(255, 106, 26, 0.6);
+		color: #ffd23a;
+		font-weight: 900;
+		font-size: 16px;
+		cursor: pointer;
+		box-shadow: 0 1px 0 rgba(255, 210, 160, 0.12) inset;
+		transition: background 0.2s, transform 0.12s;
+	}
+	.mx-dl-q:hover {
+		background: radial-gradient(circle at 35% 30%, #5a3420, #1c0e08 70%);
+	}
+	.mx-dl-q:active {
+		transform: scale(0.95);
+	}
+	.mx-dl-help {
+		flex-basis: 100%;
+		margin: 0;
+		padding: 2px 6px 4px;
+		font-size: 13px;
+		line-height: 1.45;
+		color: #f3dcc4;
+	}
+	/* a phone can't really run a downloaded game file, so the strip is for computers */
+	@media (hover: none) and (pointer: coarse) {
+		.mx-dl {
+			display: none;
 		}
 	}
 

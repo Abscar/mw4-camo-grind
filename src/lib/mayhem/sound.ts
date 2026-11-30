@@ -175,6 +175,7 @@ export class MayhemSound {
 		this.#ctx = null;
 		this.#out = null;
 		this.#noise = null;
+		this.#crowd = null;
 		if (ctx) ctx.close().catch(() => {});
 	}
 
@@ -330,7 +331,7 @@ export class MayhemSound {
 	}
 
 	/** Madness Brawl (fight.ts): punches, blocks, whiffs, the bell and the K.O. — all synth */
-	fight(k: 'hit' | 'heavy' | 'counter' | 'block' | 'whiff' | 'throw' | 'land' | 'bell' | 'fight' | 'ko' | 'rage' | 'start') {
+	fight(k: 'hit' | 'heavy' | 'counter' | 'block' | 'whiff' | 'throw' | 'land' | 'bell' | 'endbell' | 'fight' | 'ko' | 'rage' | 'start') {
 		if (this.muted || !this.#ctx || this.#ctx.state !== 'running') return;
 		switch (k) {
 			case 'hit':
@@ -359,10 +360,12 @@ export class MayhemSound {
 				this.#burst(260, 0.6, 0.25, 0.4, 'lowpass');
 				break;
 			case 'bell':
-				[0, 0.22].forEach((at) => {
-					this.#tone(1560, 1540, 0.9, 0.16, 'sine', at);
-					this.#tone(3120, 3100, 0.6, 0.06, 'sine', at);
-				});
+				// the round starts: one ring
+				this.#bell(0);
+				break;
+			case 'endbell':
+				// it's over: ding-ding-ding
+				[0, 0.28, 0.56].forEach((at) => this.#bell(at, 0.9));
 				break;
 			case 'fight':
 				this.#tone(220, 440, 0.25, 0.25, 'sawtooth');
@@ -381,6 +384,194 @@ export class MayhemSound {
 			case 'start':
 				this.#tone(200, 900, 0.35, 0.2, 'sawtooth');
 				this.#burst(2400, 0.7, 0.3, 0.25, 'highpass');
+				break;
+		}
+	}
+
+	/** Madness Brawl's crowd (2026-11-30, the user: "något dovt bakgrundsljud av människor och publik", "ringa klockan när
+	 *  rundan börjar / tar slut och folk kan applådera"). A low murmur that runs under the fight: four seconds of noise
+	 *  through three speech-like bands, each wobbling at its own talking pace, so it sounds like a hall of people rather
+	 *  than hiss. `hype` 0 … 1 lifts it for a moment after a big hit; `null` (paused, muted, fight closed) fades it out. */
+	#crowd: { src: AudioBufferSourceNode; gain: GainNode; lfos: OscillatorNode[] } | null = null;
+	#crowdBuf: AudioBuffer | null = null;
+	#clapBuf: AudioBuffer | null = null;
+	crowd(hype: number | null) {
+		const ctx = this.#ctx;
+		if (!ctx) return;
+		const now = ctx.currentTime;
+		const on = hype !== null && !this.muted && ctx.state === 'running';
+		if (!on) {
+			const cr = this.#crowd;
+			if (cr) {
+				cr.gain.gain.setTargetAtTime(0, now, 0.15);
+				cr.src.stop(now + 1);
+				for (const o of cr.lfos) o.stop(now + 1);
+				this.#crowd = null;
+			}
+			return;
+		}
+		let cr = this.#crowd;
+		if (!cr) {
+			if (!this.#crowdBuf) {
+				const len = ctx.sampleRate * 4;
+				const b = ctx.createBuffer(1, len, ctx.sampleRate);
+				const d = b.getChannelData(0);
+				// darker noise (a running average tilts it down), so the murmur is dull, not hissy
+				let p = 0;
+				for (let i = 0; i < len; i++) {
+					p = p * 0.86 + (Math.random() * 2 - 1) * 0.5;
+					d[i] = p;
+				}
+				this.#crowdBuf = b;
+			}
+			const src = ctx.createBufferSource();
+			src.buffer = this.#crowdBuf;
+			src.loop = true;
+			const gain = ctx.createGain();
+			gain.gain.value = 0;
+			gain.connect(this.#out!);
+			const lfos: OscillatorNode[] = [];
+			// three "voice" bands; each one's level wobbles at a talking pace
+			for (const [f, q, rate, v] of [
+				[420, 1.6, 3.1, 0.55],
+				[900, 2.2, 4.3, 0.35],
+				[1700, 2.6, 5.2, 0.18]
+			] as const) {
+				const bp = ctx.createBiquadFilter();
+				bp.type = 'bandpass';
+				bp.frequency.value = f;
+				bp.Q.value = q;
+				const g = ctx.createGain();
+				g.gain.value = v;
+				const lfo = ctx.createOscillator();
+				lfo.frequency.value = rate * (0.85 + Math.random() * 0.3);
+				const depth = ctx.createGain();
+				depth.gain.value = v * 0.45;
+				lfo.connect(depth).connect(g.gain);
+				lfo.start();
+				lfos.push(lfo);
+				src.connect(bp).connect(g).connect(gain);
+			}
+			src.start();
+			cr = this.#crowd = { src, gain, lfos };
+		}
+		// dull and low; a big moment lifts it
+		cr.gain.gain.setTargetAtTime(0.11 + Math.min(1, Math.max(0, hype)) * 0.22, now, 0.25);
+	}
+
+	/** a boxing bell: a struck metal bell (partials that aren't a chord, so it rings like metal) with a sharp strike */
+	#bell(at: number, vol = 1) {
+		for (const [r, v, len] of [
+			[1, 0.2, 1.6],
+			[2.76, 0.09, 1.1],
+			[5.4, 0.05, 0.7],
+			[8.93, 0.025, 0.4]
+		] as const)
+			this.#tone(820 * r, 818 * r, len, v * vol, 'sine', at);
+		this.#layer({ n: 'noise', type: 'highpass', f: 3500, q: 0.7, len: 0.04, vol: 0.25 * vol, at });
+	}
+
+	/** a crowd voice: many people in one swell. `ooh` = a falling "oooh" after a big hit; `cheer` = a roar */
+	#roar(kind: 'ooh' | 'cheer', vol: number, len: number) {
+		const ctx = this.#ctx!;
+		const t = ctx.currentTime;
+		const g = ctx.createGain();
+		g.gain.setValueAtTime(0.0001, t);
+		g.gain.exponentialRampToValueAtTime(vol, t + (kind === 'ooh' ? 0.12 : 0.2));
+		g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+		g.connect(this.#out!);
+		// voices: detuned saws through vowel bands ("oh": low bands; a cheer: an open "ah" + noise)
+		const bands = kind === 'ooh' ? [380, 780] : [700, 1150, 2400];
+		const mix = ctx.createGain();
+		for (const f of bands) {
+			const bp = ctx.createBiquadFilter();
+			bp.type = 'bandpass';
+			bp.frequency.value = f;
+			bp.Q.value = kind === 'ooh' ? 5 : 3;
+			mix.connect(bp).connect(g);
+		}
+		const n = kind === 'ooh' ? 9 : 7;
+		for (let i = 0; i < n; i++) {
+			const o = ctx.createOscillator();
+			o.type = 'sawtooth';
+			const f0 = (kind === 'ooh' ? 150 : 210) * (0.8 + Math.random() * 0.55);
+			o.frequency.setValueAtTime(f0 * (kind === 'ooh' ? 1.12 : 1), t);
+			o.frequency.exponentialRampToValueAtTime(f0 * (kind === 'ooh' ? 0.82 : 1.06), t + len);
+			const og = ctx.createGain();
+			og.gain.value = 0.6 / n;
+			o.connect(og).connect(mix);
+			o.start(t + Math.random() * 0.06);
+			o.stop(t + len + 0.1);
+		}
+		if (kind === 'cheer' && this.#noise) {
+			const src = ctx.createBufferSource();
+			src.buffer = this.#noise;
+			src.loop = true;
+			const bp = ctx.createBiquadFilter();
+			bp.type = 'bandpass';
+			bp.frequency.value = 1300;
+			bp.Q.value = 0.8;
+			const ng = ctx.createGain();
+			ng.gain.value = 0.5;
+			src.connect(bp).connect(ng).connect(g);
+			src.start(t);
+			src.stop(t + len + 0.1);
+		}
+	}
+
+	/** applause: a few hundred separate claps, made once, played louder or softer */
+	#applause(vol: number) {
+		const ctx = this.#ctx!;
+		if (!this.#clapBuf) {
+			const sr = ctx.sampleRate;
+			const len = Math.floor(sr * 3.6);
+			const b = ctx.createBuffer(1, len, sr);
+			const d = b.getChannelData(0);
+			for (let c = 0; c < 420; c++) {
+				// the claps thin out towards the end
+				const at = Math.floor(Math.pow(Math.random(), 1.7) * (len - sr * 0.05));
+				const cl = Math.floor(sr * (0.004 + Math.random() * 0.01));
+				const amp = 0.25 + Math.random() * 0.35;
+				let lp = 0;
+				for (let i = 0; i < cl; i++) {
+					lp = lp * 0.5 + (Math.random() * 2 - 1) * 0.5;
+					d[at + i] += lp * amp * Math.exp((-6 * i) / cl);
+				}
+			}
+			this.#clapBuf = b;
+		}
+		const src = ctx.createBufferSource();
+		src.buffer = this.#clapBuf;
+		const bp = ctx.createBiquadFilter();
+		bp.type = 'bandpass';
+		bp.frequency.value = 1600;
+		bp.Q.value = 0.6;
+		const g = ctx.createGain();
+		g.gain.value = vol;
+		src.connect(bp).connect(g).connect(this.#out!);
+		src.start();
+	}
+
+	/** what the crowd does when something happens in a brawl */
+	brawlCrowd(k: 'start' | 'ooh' | 'cheer' | 'ko' | 'time') {
+		if (this.muted || !this.#ctx || this.#ctx.state !== 'running') return;
+		switch (k) {
+			case 'start':
+				this.#roar('cheer', 0.16, 1.4);
+				break;
+			case 'ooh':
+				if (this.#ok('crowd-ooh', 0.9)) this.#roar('ooh', 0.2, 0.9);
+				break;
+			case 'cheer':
+				if (this.#ok('crowd-cheer', 1.2)) this.#roar('cheer', 0.18, 1.3);
+				break;
+			case 'ko':
+				this.#roar('cheer', 0.28, 2.6);
+				this.#applause(0.9);
+				break;
+			case 'time':
+				this.#roar('cheer', 0.14, 1.6);
+				this.#applause(0.7);
 				break;
 		}
 	}

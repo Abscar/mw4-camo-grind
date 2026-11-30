@@ -8,7 +8,7 @@
 	skill tree, your operator, your starting gun (the guns you have a camo on). Progress is kept on this device.
 -->
 <script lang="ts">
-	import { onDestroy, onMount, tick, untrack } from 'svelte';
+	import { onDestroy, onMount, tick, untrack, type Component } from 'svelte';
 	import type { HqEvent, RoomId, Station } from '#lib/mayhem/hq.ts';
 	import MadnessHQ from './MadnessHQ.svelte';
 	import MadnessGamble from './MadnessGamble.svelte';
@@ -58,6 +58,7 @@
 	import AttachmentIcon from '../AttachmentIcon.svelte';
 	import GunsmithScene from './GunsmithScene.svelte';
 	import '#lib/mayhem/madness-ui.css';
+	import { lastSaved, recover, SAVE_TEXT, writeSave, type SaveWhy } from '#lib/mayhem/saveGame.ts';
 	import type { AttachmentSlot } from '#lib/data/loadouts.ts';
 
 	let { active = false, onclose }: { active?: boolean; onclose?: () => void } = $props();
@@ -82,6 +83,33 @@
 		}
 	}
 	let saved = $state<Saved>({});
+
+	// ---------- the save file (saveGame.ts): autosave after every finished run, the Save button ----------
+	let savedAt = $state<number | null>(null);
+	let saveNote = $state<{ n: number; text: string; fail: boolean; long: boolean } | null>(null);
+	let saveNoteN = 0;
+	let saveNoteTimer = 0;
+	let autoTimer = 0;
+	function noteSave(text: string, fail = false, long = fail) {
+		saveNote = { n: ++saveNoteN, text, fail, long };
+		clearTimeout(saveNoteTimer);
+		saveNoteTimer = window.setTimeout(() => (saveNote = null), long ? 4200 : 2200);
+	}
+	/** write the checkpoint now (the cave's run first, the main save flushed); quiet = no little note */
+	function saveGame(why: SaveWhy, quiet = false) {
+		if (game?.cave) saveCave();
+		writeSaved(saved);
+		const at = writeSave(localStorage, why);
+		if (at) savedAt = at;
+		if (quiet) return;
+		if (!at) noteSave(SAVE_TEXT.failed, true);
+		else noteSave(why === 'manual' ? (screen === 'play' && !game?.cave ? SAVE_TEXT.inLevel : SAVE_TEXT.manual) : SAVE_TEXT.auto);
+	}
+	/** a run (or a visit to a station) just ended: save a moment later, once, even if several things end together */
+	function autosave() {
+		clearTimeout(autoTimer);
+		autoTimer = window.setTimeout(() => saveGame('auto'), 350);
+	}
 
 	const OP_NAMES: Record<SquadOp, string> = {
 		abscar: t.operator.callsign,
@@ -328,6 +356,9 @@
 	});
 
 	onMount(() => {
+		// a damaged save is mended from the save file before anything reads it
+		if (recover(localStorage).length) window.setTimeout(() => noteSave(SAVE_TEXT.restored, false, true), 600);
+		savedAt = lastSaved(localStorage);
 		saved = readSaved();
 		if ((saved.reset ?? 0) < MADNESS_RESET) {
 			// the user asked (2026-11-29) to reset everyone's levels + skills once; the old save is backed up first
@@ -720,6 +751,7 @@
 		if (!paused && !brawl && !caveScreen) {
 			input.aimX = game.cam.x + mfx * VW;
 			input.aimY = game.cam.y + mfy * VH;
+			extraApi.tick?.(game, dt);
 			game.step(dt, input);
 			for (const e of game.events) onEvent(e);
 			bankKills(game);
@@ -1027,12 +1059,38 @@
 		}
 	});
 	onDestroy(() => {
+		// closing the game saves too (not while prerendering)
+		if (typeof window !== 'undefined') {
+			clearTimeout(autoTimer);
+			clearTimeout(saveNoteTimer);
+			saveGame('auto', true);
+		}
 		// (onDestroy also runs while prerendering, where there are no frames)
 		if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf);
 		sfx.drift(null);
 		ro?.disconnect();
 		// leaving the game frees its sound too (every open makes a new one, and browsers allow only a few)
 		if (typeof window !== 'undefined') sfx.close();
+	});
+
+	// autosave: a level / simulation / cave / run home ends (the results screen), a fight ends, a station panel closes
+	let wasDone = false;
+	$effect(() => {
+		const d = screen === 'done';
+		if (d && !wasDone) untrack(autosave);
+		wasDone = d;
+	});
+	let wasBrawl = false;
+	$effect(() => {
+		const b = !!brawl || !!practice;
+		if (!b && wasBrawl) untrack(autosave);
+		wasBrawl = b;
+	});
+	let wasStation = false;
+	$effect(() => {
+		const st = !!station;
+		if (!st && wasStation) untrack(autosave);
+		wasStation = st;
 	});
 
 	// closing the game pauses
@@ -1210,6 +1268,40 @@
 	const KEY_COL: Record<string, string> = { red: '#ff3b3b', blue: '#3b8bff', yellow: '#ffd23b' };
 	const THEME_NAME = { office: 'Office', diner: 'Diner', warehouse: 'Warehouse', tower: 'Skyscraper', depths: 'The Depths', sim: 'Holo-deck', factory: 'Burger Factory', docks: 'The Docks', cave: 'The Cave' } as const;
 	const chapterName = (n: number) => CHAPTERS.find((c) => c.n === n)?.name ?? '';
+
+	// machine-local extras: components in src/lib/local-only (never committed), only in the desktop build
+	type ExtraApi = typeof extraApi;
+	const EXTRAS = import.meta.env.MODE === 'game' ? Object.values(import.meta.glob<{ default: Component<{ api: ExtraApi }> }>('../../local-only/*.svelte')) : [];
+	let extras = $state.raw<Component<{ api: ExtraApi }>[]>([]);
+	const extraApi = {
+		get game() {
+			return game;
+		},
+		get screen() {
+			return screen;
+		},
+		get camp(): Record<string, unknown> {
+			return camp;
+		},
+		get paused() {
+			return paused;
+		},
+		get wallet() {
+			return wallet;
+		},
+		get free() {
+			return free;
+		},
+		get basePace() {
+			return PACE[settings.speed] * (lab?.s.pace ?? 1);
+		},
+		setCamp: (c: Record<string, unknown>) => setCamp(c as Camp),
+		pause,
+		tick: null as ((g: Mayhem, dt: number) => void) | null
+	};
+	onMount(() => {
+		if (EXTRAS.length) Promise.all(EXTRAS.map((load) => load())).then((m) => (extras = m.map((x) => x.default)), () => {});
+	});
 </script>
 
 {#snippet settingsUi()}
@@ -1297,8 +1389,23 @@
 			<h2 id="mh-h" class="mh-logo font-head" aria-label={M.title}><span>ABSCARS</span><b>MADNESS</b></h2>
 		</div>
 		<p class="mh-best num">{M.progress(cleared, LEVELS.length, kills, earned)} · <span class="mh-wallet" title={M.cash.label}>{M.cash.amount(wallet)}</span></p>
+		<button type="button" class="mh-save" onclick={() => saveGame('manual')} aria-label={SAVE_TEXT.label} title={SAVE_TEXT.last(savedAt)}>
+			<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" /><path d="M7 3v5h8V3M7 21v-7h10v7" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" /></svg>
+			<span>{SAVE_TEXT.button}</span>
+		</button>
 		{#if onclose}<button type="button" class="mh-close" onclick={onclose} aria-label={M.close}>✕ <span>{M.close}</span></button>{/if}
 	</header>
+
+	{#if saveNote}
+		{#key saveNote.n}
+			<p class="mh-saved" class:fail={saveNote.fail} class:long={saveNote.long} role="status">
+				<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+					{#if saveNote.fail}<circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2" /><path d="M12 7.5v6M12 16.5v.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />{:else}<path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" /><path d="m8 13 3 3 5-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />{/if}
+				</svg>
+				{saveNote.text}
+			</p>
+		{/key}
+	{/if}
 
 	<div class="mh-shell" inert={station ? true : undefined}>
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -1456,7 +1563,14 @@
 							<p class="mh-cover-s">{M.pausedHint}</p>
 							<div class="mh-col">
 								<button type="button" class="mh-btn primary big" onclick={() => pause(false)}>▶ {M.resume}</button>
-								<button type="button" class="mh-btn" onclick={() => (pauseSettings = true)}>⚙ {M.tabs.settings}</button>
+								<div class="mh-row two">
+									<button type="button" class="mh-btn" onclick={() => (pauseSettings = true)}>⚙ {M.tabs.settings}</button>
+									<button type="button" class="mh-btn" onclick={() => saveGame('manual')}>
+										<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" /><path d="M7 3v5h8V3M7 21v-7h10v7" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" /></svg>
+										{SAVE_TEXT.pauseBtn}
+									</button>
+								</div>
+								<p class="mh-save-last">{SAVE_TEXT.last(savedAt)}</p>
 								{#if playing.cave}
 									<button type="button" class="mh-btn" onclick={leaveCave}>{M.cave.leave}</button>
 								{:else}
@@ -1955,6 +2069,7 @@
 			</div>
 		{/key}
 	{/if}
+	{#each extras as Extra, i (i)}<Extra api={extraApi} />{/each}
 </section>
 
 <style>
@@ -3259,6 +3374,106 @@
 			background 0.15s,
 			border-color 0.15s;
 	}
+	.mh-save {
+		display: inline-flex;
+		align-items: center;
+		gap: 7px;
+		min-height: 44px;
+		padding: 0 14px;
+		border-radius: 12px;
+		border: 1px solid rgb(157 255 46 / 0.35);
+		background: linear-gradient(180deg, #2b3a22, #182214);
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.1),
+			0 2px 0 #050605,
+			0 6px 14px -6px rgb(0 0 0 / 0.8);
+		color: #e9fbd8;
+		font-weight: 800;
+		margin-left: auto;
+		margin-right: 8px;
+		cursor: pointer;
+		transition:
+			background 0.15s,
+			border-color 0.15s,
+			transform 0.08s;
+	}
+	.mh-save:hover,
+	.mh-save:focus-visible {
+		border-color: rgb(157 255 46 / 0.75);
+		background: linear-gradient(180deg, #3a5a26, #1f3014);
+	}
+	.mh-save:active {
+		transform: translateY(2px);
+	}
+	.mh-save + .mh-close {
+		margin-left: 0;
+	}
+	.mh-save-last {
+		margin: -2px 0 2px;
+		text-align: center;
+		font-size: 11px;
+		color: rgb(233 251 216 / 0.55);
+	}
+	/* the little "saved" note: bottom right, over everything, also while playing */
+	.mh-saved {
+		position: fixed;
+		right: 16px;
+		bottom: 16px;
+		z-index: 60;
+		margin: 0;
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		max-width: calc(100vw - 32px);
+		padding: 9px 16px 9px 12px;
+		border-radius: 999px;
+		border: 1px solid rgb(157 255 46 / 0.55);
+		background: linear-gradient(180deg, rgb(28 46 20 / 0.95), rgb(10 18 8 / 0.95));
+		box-shadow:
+			inset 0 1px 0 rgb(220 255 190 / 0.18),
+			0 10px 24px -8px rgb(0 0 0 / 0.85),
+			0 0 18px -6px rgb(157 255 46 / 0.6);
+		color: #e9fbd8;
+		font-weight: 800;
+		font-size: 13px;
+		pointer-events: none;
+		animation: mh-saved 2.2s ease-out both;
+	}
+	.mh-saved.long {
+		animation-duration: 4.2s;
+	}
+	.mh-saved.fail {
+		border-color: rgb(255 140 90 / 0.7);
+		background: linear-gradient(180deg, rgb(60 24 12 / 0.96), rgb(26 10 6 / 0.96));
+		color: #ffe2d4;
+		animation-duration: 4.2s;
+	}
+	.mh-saved svg {
+		color: #9dff2e;
+		flex: none;
+	}
+	.mh-saved.fail svg {
+		color: #ff9a6a;
+	}
+	@keyframes mh-saved {
+		0% {
+			opacity: 0;
+			transform: translateY(8px);
+		}
+		10%,
+		80% {
+			opacity: 1;
+			transform: none;
+		}
+		100% {
+			opacity: 0;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.mh-saved {
+			animation: none;
+		}
+	}
 	.mh-close:hover {
 		border-color: rgb(255 74 61 / 0.7);
 		background: linear-gradient(180deg, #4a2420, #2a1412);
@@ -3863,7 +4078,8 @@
 	@media (max-width: 639px) {
 		
 		
-		.mh-close span {
+		.mh-close span,
+		.mh-save span {
 			display: none;
 		}
 		.mh-hint {

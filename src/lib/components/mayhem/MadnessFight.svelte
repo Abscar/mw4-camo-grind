@@ -94,6 +94,30 @@
 	let tab = $state<Tab>('basics');
 	const TABS: Tab[] = ['basics', 'combos', 'specials', 'tips'];
 	const SEEN = 'mw4-camo-grind:brawl-guide';
+	/** the moves list pinned see-through in the corner while you fight (2026-11-30, the user: "så att du ser den medan du tränar"); remembers the tab per device */
+	const PIN = 'mw4-camo-grind:brawl-pin';
+	let pinned = $state<Tab | null>(null);
+	try {
+		const v = localStorage.getItem(PIN);
+		if (v && (TABS as string[]).includes(v)) pinned = v as Tab;
+	} catch {
+		/* no storage: starts unpinned */
+	}
+	function setPin(t: Tab | null) {
+		pinned = t;
+		try {
+			if (t) localStorage.setItem(PIN, t);
+			else localStorage.removeItem(PIN);
+		} catch {
+			/* private mode: only this brawl */
+		}
+	}
+	/** a phone held upright leaves a thin strip: no room for the corner list (it stays remembered for a bigger screen) */
+	let roomy = $state(true);
+	function pinNow() {
+		setPin(tab);
+		closeCover();
+	}
 	let ended = false;
 	// HUD copies for the DOM (screen readers + touch RAGE button)
 	let rageReady = $state(false);
@@ -216,9 +240,11 @@
 				for (const k of Object.keys(tapped)) delete tapped[k as keyof FIn];
 				fightStep(st, inp, st.practice ? dummyInput(st) : ai.input(st));
 				for (const e of st.events) onEvent(e);
+				stepFx();
 			}
 		}
 		last = now;
+		sfx.crowd(paused || ended ? null : hype);
 		draw();
 		if (st.phase !== phase) phase = st.phase;
 		rageReady = st.f[0].rage && !st.f[0].rageUsed;
@@ -233,6 +259,10 @@
 		switch (e.t) {
 			case 'hit':
 				sfx.fight(e.counter ? 'counter' : e.heavy ? 'heavy' : 'hit');
+				hype = Math.min(1, hype + (e.heavy || e.counter ? 0.35 : 0.1));
+				if (e.heavy || e.counter) sfx.brawlCrowd('ooh');
+				else if (e.combo >= 3) sfx.brawlCrowd('cheer');
+				impact(e.by, e.heavy || e.counter, e.counter);
 				break;
 			case 'block':
 				sfx.fight('block');
@@ -243,6 +273,9 @@
 			case 'throw':
 				sfx.fight('throw');
 				sfx.fight('heavy');
+				sfx.brawlCrowd('ooh');
+				hype = Math.min(1, hype + 0.35);
+				impact(e.by, true, false);
 				break;
 			case 'land':
 				if (e.heavy) sfx.fight('land');
@@ -253,14 +286,24 @@
 				break;
 			case 'fight':
 				sfx.fight('fight');
+				sfx.brawlCrowd('start');
 				live = T.fight;
 				break;
 			case 'rage':
 				sfx.fight('rage');
+				sfx.brawlCrowd('cheer');
+				hype = Math.min(1, hype + 0.5);
 				break;
 			case 'ko':
 			case 'time':
 				sfx.fight('ko');
+				sfx.fight('endbell');
+				sfx.brawlCrowd(e.t);
+				hype = 1;
+				if (e.t === 'ko') {
+					whiteT = 1;
+					for (let i = 0; i < 9; i++) fx.push({ k: 'cam', x: Math.random() * STAGE_W, y: FLOOR_Y - 64 - Math.random() * 34, vx: 0, vy: 0, t: -Math.floor(Math.random() * 40), life: 7, big: false });
+				}
 				live = st.winner === 0 ? T.youWin : T.youLose;
 				break;
 		}
@@ -275,6 +318,7 @@
 		const r = wrap.getBoundingClientRect();
 		cssW = Math.max(200, r.width);
 		cssH = Math.max(120, r.height);
+		roomy = r.height >= 340 && r.width >= 560;
 		dpr = Math.min(window.devicePixelRatio || 1, 2);
 		canvas.width = Math.round(cssW * dpr);
 		canvas.height = Math.round(cssH * dpr);
@@ -369,6 +413,109 @@
 		return {};
 	}
 
+	/** hit effects on top of the fight's sparks (2026-11-30, the user: "lägg till lite slageffekter"): a shock ring,
+	 *  sweat flying off the way the blow went, a white smear on heavy blows, camera flashes in the crowd, a white flash
+	 *  on a knockout. Only for the eye: the fight itself (fight.ts) never sees them. */
+	type Fx = { k: 'ring' | 'drop' | 'smear' | 'cam'; x: number; y: number; vx: number; vy: number; t: number; life: number; big: boolean; dir?: number; counter?: boolean };
+	let fx: Fx[] = [];
+	/** how loud and bouncy the crowd is: jumps on big moments, settles again */
+	let hype = 0.2;
+	/** the knockout's white flash, 1 → 0 */
+	let whiteT = 0;
+	function impact(by: 0 | 1, big: boolean, counter: boolean) {
+		const sp = st.sparks.find((x) => x.t === 0 && x.kind !== 'block');
+		if (!sp) return;
+		const dir = st.f[by].facing;
+		fx.push({ k: 'ring', x: sp.x, y: sp.y, vx: 0, vy: 0, t: 0, life: big ? 16 : 11, big, counter });
+		const n = big ? 9 : 4;
+		for (let i = 0; i < n; i++)
+			fx.push({ k: 'drop', x: sp.x, y: sp.y, vx: dir * (1.4 + Math.random() * (big ? 4 : 2.6)), vy: -(0.8 + Math.random() * 3), t: 0, life: 20 + Math.floor(Math.random() * 14), big: Math.random() < 0.4 });
+		if (big && !reduce) fx.push({ k: 'smear', x: sp.x, y: sp.y, vx: 0, vy: 0, t: 0, life: 9, big, dir });
+		const cams = big ? 2 + Math.floor(Math.random() * 3) : Math.random() < 0.25 ? 1 : 0;
+		for (let i = 0; i < cams; i++) fx.push({ k: 'cam', x: Math.random() * STAGE_W, y: FLOOR_Y - 64 - Math.random() * 34, vx: 0, vy: 0, t: -Math.floor(Math.random() * 10), life: 7, big: false });
+	}
+	function stepFx() {
+		for (const f of fx) {
+			f.t++;
+			if (f.k === 'drop' && f.t > 0) {
+				f.x += f.vx;
+				f.y += f.vy;
+				f.vy += 0.32;
+				f.vx *= 0.97;
+			}
+		}
+		fx = fx.filter((f) => f.t < f.life && (f.k !== 'drop' || f.y < FLOOR_Y));
+		hype = Math.max(0.2, hype * 0.985);
+		if (whiteT > 0) whiteT = Math.max(0, whiteT - 0.07);
+	}
+	function drawFx(c: CanvasRenderingContext2D) {
+		c.save();
+		c.globalCompositeOperation = 'lighter';
+		for (const f of fx) {
+			if (f.t < 0 || f.k === 'cam') continue;
+			const k = f.t / f.life;
+			if (f.k === 'ring') {
+				const rad = (f.big ? 10 : 6) + k * (f.big ? 40 : 24);
+				c.globalAlpha = (1 - k) * 0.85;
+				c.strokeStyle = f.counter ? '#ffb24a' : '#fff4d6';
+				c.lineWidth = (f.big ? 4 : 2.5) * (1 - k) + 0.5;
+				c.beginPath();
+				c.ellipse(f.x, f.y, rad, rad * 0.62, 0, 0, Math.PI * 2);
+				c.stroke();
+			} else if (f.k === 'drop') {
+				c.globalAlpha = (1 - k) * 0.9;
+				c.strokeStyle = 'rgb(200,230,255)';
+				c.lineWidth = f.big ? 2.2 : 1.4;
+				c.lineCap = 'round';
+				c.beginPath();
+				c.moveTo(f.x, f.y);
+				c.lineTo(f.x - f.vx * 1.6, f.y - f.vy * 1.6);
+				c.stroke();
+			} else if (f.k === 'smear') {
+				// a tapered streak the way the blow travelled
+				const d = f.dir ?? 1;
+				const len = 46 * (1 - k * 0.5);
+				const g = c.createLinearGradient(f.x - d * len, f.y, f.x, f.y);
+				g.addColorStop(0, 'rgba(255,255,255,0)');
+				g.addColorStop(1, `rgba(255,250,230,${0.75 * (1 - k)})`);
+				c.globalAlpha = 1;
+				c.fillStyle = g;
+				c.beginPath();
+				c.moveTo(f.x - d * len, f.y);
+				c.lineTo(f.x, f.y - 7 * (1 - k));
+				c.lineTo(f.x + d * 4, f.y);
+				c.lineTo(f.x, f.y + 7 * (1 - k));
+				c.closePath();
+				c.fill();
+			}
+		}
+		c.restore();
+	}
+	/** camera flashes go off among the crowd (drawn behind the fighters) */
+	function drawCams(c: CanvasRenderingContext2D) {
+		c.save();
+		c.globalCompositeOperation = 'lighter';
+		for (const f of fx) {
+			if (f.k !== 'cam' || f.t < 0) continue;
+			const a = 1 - f.t / f.life;
+			const g = c.createRadialGradient(f.x, f.y, 0, f.x, f.y, 16);
+			g.addColorStop(0, `rgba(255,255,255,${a})`);
+			g.addColorStop(0.3, `rgba(220,235,255,${a * 0.5})`);
+			g.addColorStop(1, 'rgba(220,235,255,0)');
+			c.fillStyle = g;
+			c.fillRect(f.x - 16, f.y - 16, 32, 32);
+			c.strokeStyle = `rgba(255,255,255,${a * 0.8})`;
+			c.lineWidth = 1;
+			c.beginPath();
+			c.moveTo(f.x - 9 * a, f.y);
+			c.lineTo(f.x + 9 * a, f.y);
+			c.moveTo(f.x, f.y - 9 * a);
+			c.lineTo(f.x, f.y + 9 * a);
+			c.stroke();
+		}
+		c.restore();
+	}
+
 	// the crowd: seeded once
 	const r0 = rng(77);
 	const crowd = Array.from({ length: 34 }, (_, i) => ({ x: (i / 34) * STAGE_W + r0() * 14, h: 34 + r0() * 22, ph: r0() * 6, fist: r0() < 0.3, row: i % 2 }));
@@ -402,8 +549,14 @@
 			c.restore();
 		}
 		for (const s of st.sparks) spark(c, s);
+		drawFx(c);
 		c.setTransform(sc, 0, 0, sc, ox, oy);
 		hud(c, t);
+		if (whiteT > 0 && !reduce) {
+			c.setTransform(1, 0, 0, 1, 0, 0);
+			c.fillStyle = `rgba(255,250,240,${whiteT * 0.55})`;
+			c.fillRect(0, 0, canvas.width, canvas.height);
+		}
 	}
 
 	function backdrop(c: CanvasRenderingContext2D, t: number) {
@@ -464,7 +617,7 @@
 			c.restore();
 		}
 		// crowd
-		const cheer = st.stop > 0 || st.phase === 'ko' ? 1 : 0.35;
+		const cheer = st.stop > 0 || st.phase === 'ko' ? 1 : Math.max(0.35, hype);
 		for (const p of crowd) {
 			const by = FLOOR_Y - 44 - p.row * 12 + Math.sin(t * (4 + cheer * 6) + p.ph) * 3 * cheer;
 			c.fillStyle = p.row ? '#0b0710' : '#140c18';
@@ -483,6 +636,7 @@
 				c.stroke();
 			}
 		}
+		drawCams(c);
 		// ring floor
 		const fg = c.createLinearGradient(0, FLOOR_Y, 0, STAGE_H);
 		fg.addColorStop(0, '#3a2a30');
@@ -716,9 +870,35 @@
 		};
 	});
 	onDestroy(() => {
+		sfx.crowd(null);
 		if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf);
 	});
 </script>
+
+{#snippet moveList(t: Tab)}
+	{#if t === 'tips'}
+		<ul class="mf-tips">
+			{#each T.guide.tips as tip (tip)}<li>{tip}</li>{/each}
+		</ul>
+	{:else}
+		<ul class="mf-rows">
+			{#each T.guide[t] as row (row.k + row.t)}
+				<li>
+					<span class="mf-combo">
+						{#each steps(row.k) as group, gi (gi)}
+							{#if gi > 0}<i class="mf-then" aria-label={T.guide.then}>›</i>{/if}
+							{#each group as tok, ti (ti)}
+								{@const c = cap(tok)}
+								{#if ti > 0}<i class="mf-plus">+</i>{/if}<kbd data-k={c.c}>{c.t}</kbd>
+							{/each}
+						{/each}
+					</span>
+					<span class="mf-what"><b>{row.t}</b>{#if row.n}<small>{row.n}</small>{/if}</span>
+				</li>
+			{/each}
+		</ul>
+	{/if}
+{/snippet}
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div
@@ -761,6 +941,20 @@
 				</div>
 			</div>
 		</div>
+	{/if}
+
+	{#if pinned && roomy && !cover && phase !== 'over'}
+		<aside class="mf-pin" class:prac aria-label={T.guide.pinTitle}>
+			<div class="mf-pin-top">
+				<div class="mf-pin-tabs" role="tablist">
+					{#each TABS as id (id)}
+						<button type="button" role="tab" aria-selected={pinned === id} onclick={() => { setPin(id); wrap?.focus(); }}>{T.guide.tabs[id]}</button>
+					{/each}
+				</div>
+				<button type="button" class="mf-pin-x" onclick={() => { setPin(null); wrap?.focus(); }} aria-label={T.guide.unpin} title={T.guide.unpin}>✕</button>
+			</div>
+			<div class="mf-pin-body">{@render moveList(pinned)}</div>
+		</aside>
 	{/if}
 
 	{#if phase !== 'over'}
@@ -806,30 +1000,18 @@
 				</div>
 				<p class="mf-legend">{touchy ? T.guide.legendTouch : T.guide.legendKeys}</p>
 				<div class="mf-panel" role="tabpanel">
-					{#if tab === 'tips'}
-						<ul class="mf-tips">
-							{#each T.guide.tips as tip (tip)}<li>{tip}</li>{/each}
-						</ul>
-					{:else}
-						<ul class="mf-rows">
-							{#each T.guide[tab] as row (row.k + row.t)}
-								<li>
-									<span class="mf-combo">
-										{#each steps(row.k) as group, gi (gi)}
-											{#if gi > 0}<i class="mf-then" aria-label={T.guide.then}>›</i>{/if}
-											{#each group as tok, ti (ti)}
-												{@const c = cap(tok)}
-												{#if ti > 0}<i class="mf-plus">+</i>{/if}<kbd data-k={c.c}>{c.t}</kbd>
-											{/each}
-										{/each}
-									</span>
-									<span class="mf-what"><b>{row.t}</b>{#if row.n}<small>{row.n}</small>{/if}</span>
-								</li>
-							{/each}
-						</ul>
+					{@render moveList(tab)}
+				</div>
+				<div class="mf-btns">
+					<button type="button" class="mf-btn" bind:this={coverBtn} onclick={closeCover}>{cover === 'first' ? T.guide.go : T.guide.back}</button>
+					{#if cover !== 'first' && roomy}
+						<button type="button" class="mf-btn ghost" onclick={pinNow} aria-label={T.guide.pinLabel} title={T.guide.pinLabel}>
+							<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3l6 6-2 1-3.5 3.5L16 18l-2 2-4-4-5 5H4v-1l5-5-4-4 2-2 4.5.5L15 6z" /></svg>
+							{T.guide.pin}
+						</button>
 					{/if}
 				</div>
-				<button type="button" class="mf-btn" bind:this={coverBtn} onclick={closeCover}>{cover === 'first' ? T.guide.go : T.guide.back}</button>
+				{#if cover !== 'first' && !roomy}<p class="mf-later">{T.guide.pinRoom}</p>{/if}
 				{#if prac && cover === 'pause'}<button type="button" class="mf-btn" onclick={leave}>✕ {T.practice.leave}</button>{/if}
 				{#if cover === 'first'}<p class="mf-later">{T.guide.later}</p>{/if}
 				{/if}
@@ -1352,6 +1534,185 @@
 		.mf-btn {
 			transition: none;
 			transform: none !important;
+		}
+	}
+	/* the guide's buttons: back (gold) and pin to the corner (glass) side by side */
+	.mf-btns {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: 8px;
+	}
+	.mf-btn.ghost {
+		display: inline-flex;
+		align-items: center;
+		gap: 7px;
+		border-color: rgb(255 255 255 / 0.28);
+		background: linear-gradient(180deg, rgb(255 255 255 / 0.14), rgb(255 255 255 / 0.04));
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.18),
+			0 3px 0 rgb(0 0 0 / 0.55),
+			0 8px 18px -8px rgb(0 0 0 / 0.8);
+		color: #fff;
+	}
+	.mf-btn.ghost:hover {
+		border-color: #ff9ac0;
+		background: linear-gradient(180deg, rgb(255 134 176 / 0.3), rgb(255 58 122 / 0.12));
+	}
+	.mf-btn.ghost svg {
+		width: 17px;
+		height: 17px;
+		fill: currentColor;
+	}
+	/* the pinned list: see-through glass in the top left corner under your health bar; the fight shows through */
+	.mf-pin {
+		position: absolute;
+		top: 15.5%;
+		left: 2.6%;
+		z-index: 1;
+		display: flex;
+		flex-direction: column;
+		gap: 5px;
+		width: min(330px, 46%);
+		max-height: 48%;
+		padding: 6px;
+		border-radius: 14px;
+		background: linear-gradient(180deg, rgb(30 16 36 / 0.5), rgb(14 7 18 / 0.36));
+		border: 1px solid rgb(255 90 140 / 0.22);
+		box-shadow:
+			inset 0 1px 0 rgb(255 180 210 / 0.1),
+			0 10px 24px -12px rgb(0 0 0 / 0.8);
+		backdrop-filter: blur(2px);
+		-webkit-backdrop-filter: blur(2px);
+		color: #fff;
+		opacity: 0.72;
+		pointer-events: none;
+		transition: opacity 0.2s;
+	}
+	.mf-pin.prac {
+		top: calc(15.5% + 54px);
+	}
+	.mf-pin:hover,
+	.mf-pin:focus-within {
+		opacity: 1;
+	}
+	.mf-pin-top {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		pointer-events: auto;
+	}
+	.mf-pin-tabs {
+		flex: 1;
+		display: flex;
+		gap: 2px;
+		padding: 2px;
+		border-radius: 10px;
+		background: linear-gradient(180deg, rgb(0 0 0 / 0.42), rgb(0 0 0 / 0.24));
+		box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.45);
+		overflow-x: auto;
+		scrollbar-width: none;
+	}
+	.mf-pin-tabs button,
+	.mf-pin-x {
+		min-height: 44px;
+		border-radius: 8px;
+		border: 1px solid transparent;
+		background: transparent;
+		color: rgb(230 220 232 / 0.75);
+		font: 800 11.5px Bahnschrift, sans-serif;
+		cursor: pointer;
+	}
+	.mf-pin-tabs button {
+		flex: 1 0 auto;
+		padding: 0 8px;
+		white-space: nowrap;
+	}
+	.mf-pin-tabs button:hover {
+		color: #fff;
+		background: rgb(255 255 255 / 0.06);
+	}
+	.mf-pin-tabs button[aria-selected='true'] {
+		border-color: #ff9ac0;
+		background: linear-gradient(180deg, #ff86b0, #ff3a7a 60%, #d01e5c);
+		box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.4);
+		color: #fff;
+		text-shadow: 0 1px 0 rgb(0 0 0 / 0.35);
+	}
+	.mf-pin-x {
+		flex: none;
+		width: 44px;
+		background: linear-gradient(180deg, rgb(255 255 255 / 0.12), rgb(255 255 255 / 0.03));
+		border-color: rgb(255 255 255 / 0.2);
+		box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.15);
+		color: #fff;
+		font-size: 14px;
+	}
+	.mf-pin-x:hover {
+		border-color: #ff9ac0;
+		color: #ffd0de;
+	}
+	.mf-pin-tabs button:focus-visible,
+	.mf-pin-x:focus-visible {
+		outline: 2px solid #ffd23a;
+		outline-offset: 1px;
+	}
+	/* the list itself scrolls with the wheel when you point at it, otherwise clicks fall through to the fight */
+	.mf-pin-body {
+		min-height: 0;
+		overflow: auto;
+		overscroll-behavior: contain;
+		scrollbar-width: thin;
+	}
+	.mf-pin:hover .mf-pin-body {
+		pointer-events: auto;
+	}
+	.mf-pin .mf-rows,
+	.mf-pin .mf-tips {
+		gap: 3px;
+	}
+	.mf-pin .mf-rows li {
+		grid-template-columns: auto 1fr;
+		gap: 2px 8px;
+		padding: 4px 7px;
+		background: rgb(0 0 0 / 0.22);
+	}
+	.mf-pin kbd {
+		min-width: 20px;
+		height: 20px;
+		padding: 0 4px;
+		border-radius: 5px;
+		border-bottom-width: 2px;
+		font-size: 10.5px;
+	}
+	.mf-pin .mf-what {
+		font-size: 11.5px;
+		text-shadow: 0 1px 2px rgb(0 0 0 / 0.9);
+	}
+	.mf-pin .mf-what small {
+		display: none;
+	}
+	.mf-pin .mf-tips li {
+		padding: 4px 7px 4px 20px;
+		font-size: 11.5px;
+		background: rgb(0 0 0 / 0.22);
+	}
+	.mf-pin .mf-tips li::before {
+		left: 7px;
+		top: 6px;
+	}
+	@media (max-width: 480px) {
+		.mf-pin {
+			width: min(250px, 62%);
+			max-height: 40%;
+		}
+		.mf-pin .mf-rows li {
+			grid-template-columns: 1fr;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.mf-pin {
+			transition: none;
 		}
 	}
 </style>

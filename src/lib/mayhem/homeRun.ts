@@ -3,8 +3,10 @@
  * hoppa staket och grejer … vissa trädgårdar finns det en hund, och vissa … fällor och leksaker … typ ett parkourspel
  * … hoppa och göra lite volter"). A side job, not a campaign level: from Becknish's door on the left, through a row of
  * back gardens, home on the right before mum wakes up. No gun: your hands carry the bag. Fences, hedges and shed
- * roofs to jump; dogs that chase you inside their garden; rakes, Lego, skateboards, sprinklers and washing lines.
- * Getting bitten, raked or clotheslined knocks the bag out of your hand: go back for it, you can't get in without it.
+ * roofs to jump; dogs that chase you inside their garden; rakes, Lego, skateboards and sprinklers.
+ * 2026-11-30, the user: jumps were far too high (HOME_JUMP), the washing lines are gone (REMOVED, don't bring them
+ * back), and a hit no longer knocks the bag out of your hand (you kept losing it under the lines with the dogs biting):
+ * a hit just stuns and pushes you back a little and counts as a hit. Two dogs now roam their garden (`roam`).
  * A jump at full speed is a flip (style points; a sloppy landing scores nothing). The best time is kept per device.
  * Engine hooks: `Mayhem.home` (step / fit / ready), homeArt.ts draws it. Pure; scripts/madness-homerun.test.js.
  */
@@ -12,9 +14,8 @@ import type { Mayhem } from './engine.ts';
 import { FLOOR, type Block, type Level } from './levels.ts';
 
 export const HOME_LIMIT = 75;
-/** your body for the traps: half its width and its height (like the engine's BODY.half / BODY.top) */
+/** your body for the traps: half its width (like the engine's BODY.half) */
 const HALF_W = 11;
-const BODY_H = 91;
 /** a trap's box as homeArt.ts draws it: [left, right, height] */
 export function trapBox(t: Trap): [number, number, number] {
 	switch (t.kind) {
@@ -24,8 +25,6 @@ export function trapBox(t: Trap): [number, number, number] {
 			return [t.x - 10, t.x + 11, 6];
 		case 'skate':
 			return [t.x - 14, t.x + 14, 8];
-		case 'line':
-			return [t.x - (t.w ?? 120) / 2, t.x + (t.w ?? 120) / 2, t.h ?? 60];
 		case 'sprinkler':
 			return [t.x - (t.w ?? 60), t.x + (t.w ?? 60), 70];
 		case 'gnome':
@@ -37,16 +36,17 @@ export function dogBox(d: { x: number; big?: boolean }): [number, number, number
 	const s = d.big ? 1.45 : 1;
 	return [d.x - 22 * s, d.x + 24 * s, 34 * s];
 }
-const FLIP_T = 0.62;
+/** Run Home's jump speed vs. the campaign's (0.78 → about 60 % of the height) */
+export const HOME_JUMP = 0.78;
+const FLIP_T = 0.56;
 const FLIP_SPEED = 300;
 
-export type TrapKind = 'rake' | 'lego' | 'skate' | 'sprinkler' | 'line' | 'gnome';
+export type TrapKind = 'rake' | 'lego' | 'skate' | 'sprinkler' | 'gnome';
 export interface Trap {
 	kind: TrapKind;
 	x: number;
-	/** sprinkler: how far it sprays; line: its height above the ground */
+	/** sprinkler: how far it sprays */
 	w?: number;
-	h?: number;
 }
 export interface Dog {
 	x0: number;
@@ -54,6 +54,8 @@ export interface Dog {
 	/** its kennel (where it sleeps) */
 	home: number;
 	big?: boolean;
+	/** never asleep: it trots up and down its garden and charges when you come close */
+	roam?: boolean;
 }
 export interface HomeDef {
 	limit: number;
@@ -88,7 +90,6 @@ const def: HomeDef = {
 		{ kind: 'skate', x: 470 },
 		{ kind: 'gnome', x: 640 },
 		{ kind: 'lego', x: 760 },
-		{ kind: 'line', x: 1180, w: 120, h: 50 },
 		{ kind: 'rake', x: 1740 },
 		{ kind: 'gnome', x: 2060 },
 		{ kind: 'rake', x: 2160 },
@@ -96,8 +97,6 @@ const def: HomeDef = {
 		{ kind: 'sprinkler', x: 3060, w: 70 },
 		{ kind: 'lego', x: 3420 },
 		{ kind: 'skate', x: 3520 },
-		{ kind: 'line', x: 4200, w: 120, h: 50 },
-		{ kind: 'line', x: 4460, w: 120, h: 50 },
 		{ kind: 'rake', x: 4900 },
 		{ kind: 'rake', x: 5130 },
 		{ kind: 'lego', x: 5500 },
@@ -105,9 +104,10 @@ const def: HomeDef = {
 		{ kind: 'sprinkler', x: 5760, w: 60 }
 	],
 	dogs: [
-		{ x0: 914, x1: 1550, home: 1000 },
+		{ x0: 914, x1: 1550, home: 1000, roam: true },
 		{ x0: 2620, x1: 3300, home: 3220 },
-		{ x0: 4014, x1: 4700, home: 4620, big: true }
+		{ x0: 4014, x1: 4700, home: 4620, big: true },
+		{ x0: 5314, x1: 5960, home: 5360, roam: true }
 	]
 };
 
@@ -116,7 +116,7 @@ export const HOME_LEVEL: Level = {
 	name: 'Run Home',
 	theme: 'office',
 	w: 6200,
-	hint: 'RUN HOME: through the gardens before mum wakes up. Don’t drop the bag. Jump at full speed for a flip.',
+	hint: 'RUN HOME: through the gardens before mum wakes up. Watch the dogs. Jump at full speed for a flip.',
 	ground: [[0, 6200]],
 	platforms: [
 		{ x: 1960, y: FLOOR - 70, w: 100 }, // a garden table
@@ -149,32 +149,36 @@ export const HOME_LEVEL: Level = {
 	burgers: [],
 	enemies: [],
 	checkpoints: [2400, 4010, 5310],
-	pads: [{ x: 1430 }, { x: 3600 }],
+	pads: [
+		{ x: 1430, power: 880 },
+		{ x: 3600, power: 980 }
+	],
 	start: 190,
 	exit: def.house,
 	home: def
 };
 
 // ---------- the run ----------
-export type HomeEvent = { t: 'drop'; why: string } | { t: 'bag' } | { t: 'flip'; n: number } | { t: 'late' } | { t: 'dog' };
+export type HomeEvent = { t: 'hit'; why: string } | { t: 'flip'; n: number } | { t: 'late' } | { t: 'dog' };
 interface DogState extends Dog {
 	x: number;
 	vx: number;
 	awake: boolean;
 	bite: number;
 	run: number;
+	/** a roaming dog's way (±1) */
+	dir: number;
 }
 
 export class HomeRun {
 	m: Mayhem;
 	def: HomeDef;
 	bag = true;
-	/** the dropped bag (world), when it's not in your hand */
-	loose: { x: number; y: number; vx: number; vy: number; onGround: boolean } | null = null;
 	dogs: DogState[];
 	/** traps that just went off (for the art: a rake flipping up, a sprinkler spraying) */
 	sprung = new Map<number, number>();
 	flips = 0;
+	/** hits taken (dog bites, rakes) */
 	drops = 0;
 	/** the flip going on: its angle 0 … 2π (0 = none) and how many in this jump */
 	flipA = 0;
@@ -184,14 +188,13 @@ export class HomeRun {
 	#jumps = 0;
 	#skate = 0;
 	#trapCool = new Map<number, number>();
-	#noBagMsg = 0;
 	late = false;
 	events: HomeEvent[] = [];
 
 	constructor(m: Mayhem) {
 		this.m = m;
 		this.def = m.level.home!;
-		this.dogs = this.def.dogs.map((d) => ({ ...d, x: d.home, vx: 0, awake: false, bite: 0, run: 0 }));
+		this.dogs = this.def.dogs.map((d) => ({ ...d, x: d.home, vx: 0, awake: false, bite: 0, run: 0, dir: 1 }));
 		// no gadget crates on this job: just you and the bag
 		m.pickups = m.pickups.filter((k) => !k.gadget);
 		this.fit();
@@ -202,35 +205,27 @@ export class HomeRun {
 		this.m.player.held = null;
 	}
 
-	/** the house lets you in only with the bag */
+	/** the house always lets you in: the bag never leaves your hand any more */
 	ready() {
-		if (this.bag) return true;
-		if (this.#noBagMsg <= 0) {
-			this.#noBagMsg = 2;
-			this.m.popups.push({ x: this.m.player.x, y: this.m.player.y - 110, text: 'YOU FORGOT THE BAG!', t: 0, tone: 'alert' });
-		}
-		return false;
+		return true;
 	}
 
 	get timeLeft() {
 		return Math.max(0, this.def.limit - this.m.time);
 	}
 
-	/** knock the bag out of your hand */
-	#drop(why: string, back: number) {
+	/** a hit: a short stun and a small push back (the bag stays in your hand) */
+	#hit(why: string, back: number) {
 		const p = this.m.player;
-		p.stun = Math.max(p.stun, 0.45);
-		p.vx = back * 260;
-		p.vy = Math.min(p.vy, -220);
+		p.stun = Math.max(p.stun, 0.35);
+		p.vx = back * 150;
+		p.vy = Math.min(p.vy, -160);
 		p.onGround = false;
 		this.m.shake = Math.max(this.m.shake, 6);
 		this.m.events.push({ t: 'hurt' });
 		this.m.popups.push({ x: p.x, y: p.y - 110, text: why, t: 0, tone: 'alert' });
-		if (!this.bag) return;
-		this.bag = false;
 		this.drops++;
-		this.loose = { x: p.x, y: p.y - 50, vx: back * 180, vy: -320, onGround: false };
-		this.events.push({ t: 'drop', why });
+		this.events.push({ t: 'hit', why });
 	}
 
 	step(dt: number, inp: { jump: boolean }) {
@@ -240,7 +235,6 @@ export class HomeRun {
 		// nothing to pick up on this job (the melee kit and the gadget crates place things in every level): just the bag
 		if (m.pickups.some((k) => k.gun || k.gadget)) m.pickups = m.pickups.filter((k) => !k.gun && !k.gadget);
 		if (p.held) p.held = null;
-		this.#noBagMsg -= dt;
 		for (const [i, t] of this.#trapCool) this.#trapCool.set(i, t - dt);
 		for (const [i, t] of this.sprung) if (t - dt <= 0) this.sprung.delete(i);
 		else this.sprung.set(i, t - dt);
@@ -254,31 +248,6 @@ export class HomeRun {
 			return;
 		}
 		if (p.hp <= 0 || m.complete) return;
-		// the loose bag falls, lands, and comes back when you touch it
-		const L = this.loose;
-		if (L) {
-			if (!L.onGround) {
-				L.vy += 1700 * dt;
-				L.x += L.vx * dt;
-				const py = L.y;
-				L.y += L.vy * dt;
-				let land = FLOOR;
-				for (const pl of m.plats) if (py <= pl.y && L.y >= pl.y && L.x > pl.x && L.x < pl.x + pl.w) land = Math.min(land, pl.y);
-				for (const s of m.solids()) if (py <= s.y && L.y >= s.y && L.x > s.x && L.x < s.x + s.w) land = Math.min(land, s.y);
-				if (L.y >= land) {
-					L.y = land;
-					L.onGround = true;
-				}
-				for (const s of m.solids()) if (L.x > s.x && L.x < s.x + s.w && L.y > s.y + 4) (L.x -= L.vx * dt * 1.5), (L.vx = -L.vx * 0.3);
-			}
-			if (Math.abs(p.x - L.x) < 26 && L.y > p.y - 100 && L.y < p.y + 16 && p.stun <= 0) {
-				this.bag = true;
-				this.loose = null;
-				this.events.push({ t: 'bag' });
-				m.events.push({ t: 'pickup', id: null });
-				m.popups.push({ x: p.x, y: p.y - 110, text: 'GOT THE BAG', t: 0, tone: 'cash' });
-			}
-		}
 		// flips: a jump at full speed spins you once; another air jump spins again; land it or it doesn't count
 		const ground = p.onGround;
 		if (this.#wasGround && !ground && p.vy < -200 && Math.abs(p.vx) >= FLIP_SPEED) {
@@ -323,7 +292,6 @@ export class HomeRun {
 		// your feet on the real ground (not on a shed roof or a fence above them, not in the air)
 		const hw = HALF_W * p.scale;
 		const feet = p.y;
-		const head = p.y - BODY_H * p.scale * (p.slideT > 0 ? 0.42 : p.stance === 'crouch' ? 0.64 : p.stance === 'dive' || p.stance === 'prone' ? 0.35 : 1);
 		const onFloor = ground && p.y >= FLOOR - 1;
 		const overlaps = (x0: number, x1: number) => p.x + hw > x0 && p.x - hw < x1;
 		this.def.traps.forEach((t, i) => {
@@ -335,7 +303,7 @@ export class HomeRun {
 				this.sprung.set(i, 0.6);
 				cool(1.5);
 				m.events.push({ t: 'punch' });
-				this.#drop('RAKE TO THE FACE!', -Math.sign(p.vx || p.facing));
+				this.#hit('RAKE TO THE FACE!', -Math.sign(p.vx || p.facing));
 			} else if (t.kind === 'lego' && onFloor) {
 				cool(1.2);
 				p.stun = Math.max(p.stun, 0.3);
@@ -348,14 +316,6 @@ export class HomeRun {
 				this.#skate = 0.9;
 				this.sprung.set(i, 0.9);
 				m.popups.push({ x: p.x, y: p.y - 110, text: 'WHEEE!', t: 0, tone: 'combo' });
-			} else if (t.kind === 'line') {
-				// the rope itself: your body has to be across its height (jump over it or slide under it)
-				const ly = FLOOR - (t.h ?? 60);
-				if (feet > ly + 3 && head < ly - 2) {
-					cool(1.2);
-					this.sprung.set(i, 0.5);
-					this.#drop('CLOTHESLINED!', -Math.sign(p.vx || p.facing));
-				}
 			} else if (t.kind === 'sprinkler') {
 				// it sprays half the time; the water only reaches `height` up, so jumping over it is dry
 				if (Math.sin(m.t * 2.2 + t.x) > 0 && feet > FLOOR - height) p.vx -= Math.sign(p.vx || p.facing) * 900 * dt;
@@ -365,10 +325,10 @@ export class HomeRun {
 				m.popups.push({ x: t.x, y: FLOOR - 50, text: 'SORRY GNOME', t: 0, tone: 'info' });
 			}
 		});
-		// dogs: asleep until you're in their garden, then they run you down; they can't jump the fences
+		// dogs: asleep (or roaming) until you're in their garden, then they run you down; they can't jump the fences
 		for (const d of this.dogs) {
 			d.bite -= dt;
-			const inGarden = p.x > d.x0 && p.x < d.x1 && p.y > FLOOR - 140;
+			const inGarden = p.x > d.x0 && p.x < d.x1 && p.y > FLOOR - 140 && (!d.roam || Math.abs(p.x - d.x) < 300);
 			if (inGarden && !d.awake) {
 				d.awake = true;
 				this.events.push({ t: 'dog' });
@@ -376,7 +336,9 @@ export class HomeRun {
 			}
 			if (!inGarden && d.awake && Math.abs(p.x - d.x) > 320) d.awake = false;
 			// after a bite it sits there proud of itself for a moment: time to grab the bag and run
-			const want = d.bite > 0.4 ? 0 : d.awake ? (p.x > d.x ? 1 : -1) * (d.big ? 340 : 380) : Math.sign(d.home - d.x) * 90 * (Math.abs(d.home - d.x) > 6 ? 1 : 0);
+			if (d.roam && (d.x < d.x0 + 50 || d.x > d.x1 - 50)) d.dir = d.x < d.x0 + 50 ? 1 : -1;
+			const idle = d.roam ? d.dir * 170 : Math.sign(d.home - d.x) * 90 * (Math.abs(d.home - d.x) > 6 ? 1 : 0);
+			const want = d.bite > 0.4 ? 0 : d.awake ? (p.x > d.x ? 1 : -1) * (d.big ? 340 : d.roam ? 400 : 380) : idle;
 			d.vx += Math.max(-1800 * dt, Math.min(1800 * dt, want - d.vx));
 			d.x = Math.max(d.x0 + 20, Math.min(d.x1 - 20, d.x + d.vx * dt));
 			if (Math.abs(d.vx) > 20) d.run += Math.abs(d.vx) * dt * 0.06;
@@ -385,13 +347,13 @@ export class HomeRun {
 			if (d.awake && d.bite <= 0 && overlaps(dx0, dx1) && feet > FLOOR - dh + 4) {
 				d.bite = 2.6;
 				m.events.push({ t: 'punch' });
-				this.#drop(d.big ? 'THE BIG ONE GOT YOU!' : 'BITTEN!', p.x > d.x ? 1 : -1);
+				this.#hit(d.big ? 'THE BIG ONE GOT YOU!' : 'BITTEN!', p.x > d.x ? 1 : -1);
 			}
 		}
 	}
 
 	/** what the run pays when you get home ($) */
 	cash(time: number) {
-		return Math.max(20, Math.round(40 + this.flips * 10 + Math.max(0, this.def.limit - time) * 3 - this.drops * 10));
+		return Math.max(20, Math.round(40 + this.flips * 10 + Math.max(0, this.def.limit - time) * 3 - this.drops * 5));
 	}
 }

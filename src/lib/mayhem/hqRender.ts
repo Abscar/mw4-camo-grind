@@ -2820,136 +2820,354 @@ function holoTable(c: Ctx, x: number, bot: number, t: number, o: HqDrawOpts) {
 	c.restore();
 }
 
+/**
+ * The Helipad's chopper (redrawn 2026-11-30, the user: "en riktigt mycket större, fetare sån här cargo chopper med
+ * dubbla rotorblad"): a big tandem-rotor cargo helicopter, nose right. Long boxy body with portholes, fuel sponsons,
+ * a tall rear rotor tower + a low front one, four wheels, the rear ramp lowered with warm light from inside.
+ * Our own generic drawing. Paint (heliPaint: body colour, rocket pods, stripe, plates, gold) still applies.
+ */
 function helicopter(c: Ctx, x: number, bot: number, t: number, on: boolean) {
-	const y = bot - 4;
 	const hp = heliPaint(deco);
 	const body = hp.body;
-	// skids
-	c.fillStyle = '#15180f';
-	c.fillRect(x - 46, y - 3, 96, 3);
-	c.fillRect(x - 30, y - 14, 3, 12);
-	c.fillRect(x + 26, y - 14, 3, 12);
+	const cx = x - 10; // the body's middle (the station is a bit right of it)
+	const G = bot; // the floor
+	const edge = 'rgba(6,8,6,0.75)';
+	const X = (v: number) => cx + v;
+
+	// shadow on the pad
+	c.save();
+	c.fillStyle = 'rgba(0,0,0,0.35)';
 	c.beginPath();
-	c.arc(x + 50, y - 6, 4, -Math.PI / 2, Math.PI / 2);
+	c.ellipse(X(-10), G - 1, 150, 5, 0, 0, Math.PI * 2);
 	c.fill();
-	// tail boom + fin
-	c.fillStyle = grad(c, y - 46, y - 30, [
-		[0, shade(body, 0.2)],
-		[1, shade(body, -0.4)]
+	c.restore();
+
+	// warm light spilling out of the open rear (behind the ramp)
+	c.save();
+	c.globalCompositeOperation = 'lighter';
+	glow(c, X(-150), G - 26, 46, '#ffb45a', 0.32);
+	c.restore();
+
+	// the lowered rear ramp (hinge at the tail's bottom, lip on the pad)
+	c.fillStyle = grad(c, G - 30, G, [
+		[0, shade(body, -0.15)],
+		[1, shade(body, -0.55)]
 	]);
 	c.beginPath();
-	c.moveTo(x - 30, y - 44);
-	c.lineTo(x - 128, y - 42);
-	c.lineTo(x - 128, y - 36);
-	c.lineTo(x - 30, y - 28);
+	c.moveTo(X(-128), G - 30);
+	c.lineTo(X(-114), G - 22);
+	c.lineTo(X(-166), G - 1);
+	c.lineTo(X(-180), G - 4);
+	c.closePath();
 	c.fill();
+	c.strokeStyle = edge;
+	c.lineWidth = 1;
+	c.stroke();
+	c.strokeStyle = 'rgba(255,200,130,0.28)';
+	for (let i = 1; i < 5; i++) {
+		const k = i / 5;
+		c.beginPath();
+		c.moveTo(X(-128 + (-180 + 128) * k) + 1, G - 30 + 26 * k);
+		c.lineTo(X(-114 + (-166 + 114) * k) - 1, G - 22 + 21 * k);
+		c.stroke();
+	}
+
+	// landing gear: struts + four fat wheels (two seen per side)
+	c.fillStyle = '#23261f';
+	c.fillRect(X(84), G - 26, 4, 16);
+	c.fillRect(X(-66), G - 26, 4, 16);
+	c.fillRect(X(-44), G - 26, 4, 16);
+	for (const wx of [86, -64, -42]) {
+		const wcx = X(wx);
+		c.fillStyle = '#111310';
+		c.beginPath();
+		c.arc(wcx, G - 8, 8, 0, Math.PI * 2);
+		c.fill();
+		c.fillStyle = grad(c, G - 12, G - 4, [
+			[0, '#8a9088'],
+			[1, '#3c403a']
+		]);
+		c.beginPath();
+		c.arc(wcx, G - 8, 3.6, 0, Math.PI * 2);
+		c.fill();
+		c.fillStyle = 'rgba(255,255,255,0.12)';
+		c.beginPath();
+		c.arc(wcx - 2, G - 11, 3, Math.PI, Math.PI * 1.6);
+		c.lineTo(wcx - 2, G - 11);
+		c.fill();
+	}
+
+	// rear rotor tower (tall) and front rotor hump, drawn under the body so the body's top edge stays clean
+	const tower = grad(c, G - 124, G - 84, [
+		[0, shade(body, 0.22)],
+		[1, shade(body, -0.25)]
+	]);
+	c.fillStyle = tower;
 	c.beginPath();
-	c.moveTo(x - 118, y - 41);
-	c.lineTo(x - 134, y - 66);
-	c.lineTo(x - 124, y - 66);
-	c.lineTo(x - 108, y - 41);
+	c.moveTo(X(-158), G - 80);
+	c.lineTo(X(-150), G - 116);
+	c.quadraticCurveTo(X(-148), G - 124, X(-138), G - 124);
+	c.lineTo(X(-98), G - 124);
+	c.quadraticCurveTo(X(-90), G - 124, X(-86), G - 116);
+	c.lineTo(X(-60), G - 82);
+	c.closePath();
 	c.fill();
-	c.fillRect(x - 118, y - 38, 18, 3);
-	// body
-	c.fillStyle = grad(c, y - 60, y - 10, [
-		[0, shade(body, 0.25)],
-		[0.5, body],
+	c.strokeStyle = edge;
+	c.stroke();
+	c.beginPath();
+	c.moveTo(X(26), G - 82);
+	c.quadraticCurveTo(X(36), G - 102, X(56), G - 102);
+	c.lineTo(X(90), G - 102);
+	c.quadraticCurveTo(X(104), G - 100, X(110), G - 84);
+	c.closePath();
+	c.fill();
+	c.stroke();
+	// engine pods on both sides of the rear tower, with exhaust
+	c.fillStyle = grad(c, G - 112, G - 96, [
+		[0, shade(body, 0.1)],
+		[1, shade(body, -0.45)]
+	]);
+	round(c, X(-140), G - 112, 52, 15, 7);
+	c.fill();
+	c.stroke();
+	c.fillStyle = '#16180f';
+	round(c, X(-146), G - 109, 9, 9, 3);
+	c.fill();
+	c.fillStyle = 'rgba(255,255,255,0.14)';
+	c.fillRect(X(-134), G - 110, 38, 2);
+	// grille on the front hump
+	c.fillStyle = 'rgba(0,0,0,0.35)';
+	for (let i = 0; i < 5; i++) c.fillRect(X(50 + i * 7), G - 98, 3, 9);
+
+	// the body: one long boxy shape, rounded nose, the tail sweeping up to the ramp
+	c.fillStyle = grad(c, G - 88, G - 20, [
+		[0, shade(body, 0.3)],
+		[0.18, shade(body, 0.08)],
+		[0.6, body],
 		[1, shade(body, -0.5)]
 	]);
 	c.beginPath();
-	c.moveTo(x - 40, y - 48);
-	c.quadraticCurveTo(x - 10, y - 62, x + 30, y - 56);
-	c.quadraticCurveTo(x + 62, y - 44, x + 56, y - 26);
-	c.quadraticCurveTo(x + 44, y - 12, x + 10, y - 14);
-	c.lineTo(x - 36, y - 18);
-	c.quadraticCurveTo(x - 46, y - 32, x - 40, y - 48);
-	c.fill();
-	// cockpit glass with a shine
-	c.fillStyle = grad(c, y - 54, y - 24, [
-		[0, '#9ad0e8'],
-		[1, '#2a5a78']
-	]);
-	c.beginPath();
-	c.moveTo(x + 18, y - 54);
-	c.quadraticCurveTo(x + 52, y - 46, x + 52, y - 30);
-	c.lineTo(x + 24, y - 28);
+	c.moveTo(X(-150), G - 88);
+	c.lineTo(X(92), G - 88);
+	c.quadraticCurveTo(X(118), G - 88, X(132), G - 66);
+	c.quadraticCurveTo(X(142), G - 48, X(136), G - 32);
+	c.quadraticCurveTo(X(130), G - 20, X(114), G - 20);
+	c.lineTo(X(-110), G - 20);
+	c.lineTo(X(-128), G - 30);
+	c.quadraticCurveTo(X(-150), G - 46, X(-158), G - 70);
+	c.quadraticCurveTo(X(-160), G - 88, X(-150), G - 88);
 	c.closePath();
 	c.fill();
-	c.fillStyle = 'rgba(255,255,255,0.45)';
-	c.beginPath();
-	c.moveTo(x + 24, y - 51);
-	c.quadraticCurveTo(x + 38, y - 48, x + 44, y - 42);
-	c.lineTo(x + 40, y - 41);
-	c.quadraticCurveTo(x + 34, y - 46, x + 24, y - 48);
+	c.strokeStyle = edge;
+	c.lineWidth = 1.2;
+	c.stroke();
+	c.lineWidth = 1;
+	// top shine along the roof
+	c.fillStyle = 'rgba(255,255,255,0.16)';
+	round(c, X(-146), G - 86, 232, 3, 1.5);
 	c.fill();
-	// door, number, rotor mast
-	c.strokeStyle = 'rgba(0,0,0,0.4)';
-	c.strokeRect(x - 18, y - 48, 30, 28);
-	stencil(c, 'AB-01', x - 3, y - 31, 8, hp.gold ? '#5a3a08' : '#c8d0a0', 'center');
+
+	// fuel sponsons along the lower side
+	c.fillStyle = grad(c, G - 50, G - 22, [
+		[0, shade(body, 0.12)],
+		[0.45, shade(body, -0.12)],
+		[1, shade(body, -0.6)]
+	]);
+	round(c, X(-92), G - 50, 132, 30, 13);
+	c.fill();
+	c.strokeStyle = edge;
+	c.stroke();
+	c.fillStyle = 'rgba(255,255,255,0.13)';
+	round(c, X(-84), G - 47, 116, 3, 1.5);
+	c.fill();
 	if (hp.plates) {
-		// bolted-on armour plates
-		c.fillStyle = 'rgba(20,24,16,0.6)';
-		c.fillRect(x - 36, y - 26, 22, 8);
-		c.fillRect(x + 14, y - 22, 20, 7);
-		rivets(c, x - 34, x - 16, y - 24, 6);
-	}
-	if (hp.stripe) {
-		c.fillStyle = hp.stripe;
-		c.fillRect(x - 40, y - 34, 92, 2);
-		c.fillRect(x - 126, y - 40, 90, 1.5);
+		// bolted-on armour plates on the sponson
+		c.fillStyle = 'rgba(20,24,16,0.55)';
+		round(c, X(-80), G - 42, 40, 14, 2);
+		c.fill();
+		round(c, X(10), G - 42, 40, 14, 2);
+		c.fill();
+		rivets(c, X(-78), X(-44), G - 40, 6);
+		rivets(c, X(12), X(46), G - 40, 6);
 	}
 	if (hp.pods) {
-		// rocket pods under the body
-		c.fillStyle = shade(body, -0.35);
-		round(c, x - 26, y - 20, 34, 7, 3);
+		// rocket pods hung under the sponson
+		c.fillStyle = grad(c, G - 26, G - 16, [
+			[0, shade(body, -0.2)],
+			[1, shade(body, -0.6)]
+		]);
+		round(c, X(-30), G - 25, 46, 10, 5);
 		c.fill();
 		c.fillStyle = '#ff6a1a';
-		for (let i = 0; i < 3; i++) c.fillRect(x + 6, y - 19 + i * 2, 2, 1.2);
+		for (let i = 0; i < 3; i++) {
+			c.beginPath();
+			c.arc(X(14), G - 22.5 + i * 2.6, 1.1, 0, Math.PI * 2);
+			c.fill();
+		}
 	}
+
+	// a row of round portholes
+	for (let i = 0; i < 7; i++) {
+		const px = X(-118 + i * 22);
+		const py = G - 66;
+		c.fillStyle = shade(body, -0.55);
+		c.beginPath();
+		c.arc(px, py, 6.5, 0, Math.PI * 2);
+		c.fill();
+		c.fillStyle = grad(c, py - 5, py + 5, [
+			[0, '#a6d6ee'],
+			[1, '#24506c']
+		]);
+		c.beginPath();
+		c.arc(px, py, 4.8, 0, Math.PI * 2);
+		c.fill();
+		c.fillStyle = 'rgba(255,255,255,0.55)';
+		c.beginPath();
+		c.arc(px - 1.4, py - 1.6, 1.6, 0, Math.PI * 2);
+		c.fill();
+	}
+
+	// crew door near the front, with its own window and a handle
+	round(c, X(48), G - 80, 26, 54, 4);
+	c.strokeStyle = 'rgba(0,0,0,0.42)';
+	c.stroke();
+	c.fillStyle = 'rgba(255,255,255,0.07)';
+	c.fill();
+	c.fillStyle = shade(body, -0.55);
+	round(c, X(53), G - 75, 16, 12, 3);
+	c.fill();
+	c.fillStyle = grad(c, G - 74, G - 64, [
+		[0, '#a6d6ee'],
+		[1, '#24506c']
+	]);
+	round(c, X(54.5), G - 73.5, 13, 9, 2);
+	c.fill();
+	c.fillStyle = '#d0d4c8';
+	c.fillRect(X(68), G - 54, 3, 6);
+
+	// cockpit glass: a big wrap-around windscreen + a chin window, each with a shine
+	c.fillStyle = grad(c, G - 86, G - 48, [
+		[0, '#b8e2f4'],
+		[0.55, '#5aa0c4'],
+		[1, '#1f4a66']
+	]);
+	c.beginPath();
+	c.moveTo(X(90), G - 84);
+	c.quadraticCurveTo(X(116), G - 84, X(128), G - 64);
+	c.lineTo(X(132), G - 54);
+	c.lineTo(X(96), G - 54);
+	c.closePath();
+	c.fill();
+	c.strokeStyle = edge;
+	c.stroke();
+	c.fillStyle = 'rgba(0,0,0,0.4)';
+	c.fillRect(X(110), G - 82, 2.5, 28);
+	c.fillStyle = grad(c, G - 48, G - 30, [
+		[0, '#7ab8d8'],
+		[1, '#1c3e56']
+	]);
+	c.beginPath();
+	c.moveTo(X(110), G - 48);
+	c.lineTo(X(134), G - 48);
+	c.quadraticCurveTo(X(134), G - 38, X(128), G - 32);
+	c.lineTo(X(112), G - 34);
+	c.closePath();
+	c.fill();
+	c.stroke();
+	c.fillStyle = 'rgba(255,255,255,0.5)';
+	c.beginPath();
+	c.moveTo(X(96), G - 81);
+	c.quadraticCurveTo(X(110), G - 80, X(118), G - 72);
+	c.lineTo(X(115), G - 70);
+	c.quadraticCurveTo(X(108), G - 77, X(97), G - 78);
+	c.closePath();
+	c.fill();
+
+	// paint extras
+	if (hp.stripe) {
+		c.fillStyle = hp.stripe;
+		c.fillRect(X(-154), G - 56, 244, 2.5);
+		c.fillRect(X(-138), G - 120, 46, 2);
+	}
+	stencil(c, 'AB-01', X(-116), G - 92, 9, hp.gold ? '#5a3a08' : '#d4dcae', 'center');
+	stencil(c, 'CARGO', X(-30), G - 30, 7, hp.gold ? '#5a3a08' : 'rgba(212,220,174,0.75)', 'center');
 	if (hp.gold) {
 		c.save();
 		c.globalCompositeOperation = 'lighter';
-		const sx = x - 40 + ((t * 30) % 110);
-		c.fillStyle = 'rgba(255,250,210,0.3)';
+		const sx = X(-160) + ((t * 40) % 320);
+		c.fillStyle = 'rgba(255,250,210,0.28)';
 		c.beginPath();
-		c.moveTo(sx, y - 58);
-		c.lineTo(sx + 8, y - 58);
-		c.lineTo(sx - 4, y - 14);
-		c.lineTo(sx - 12, y - 14);
+		c.moveTo(sx, G - 124);
+		c.lineTo(sx + 12, G - 124);
+		c.lineTo(sx - 6, G - 20);
+		c.lineTo(sx - 18, G - 20);
 		c.fill();
 		c.restore();
 	}
-	c.fillStyle = '#1e2418';
-	c.fillRect(x - 4, y - 66, 8, 8);
-	c.fillRect(x - 14, y - 60, 28, 4);
-	// tail rotor
-	const ta = t * 30;
-	c.fillStyle = 'rgba(30,34,26,0.8)';
-	c.save();
-	c.translate(x - 128, y - 52);
-	c.rotate(ta);
-	c.fillRect(-12, -1.2, 24, 2.4);
-	c.restore();
-	c.fillStyle = 'rgba(120,130,110,0.15)';
+
+	// rotor masts + hubs
+	const hubs: [number, number][] = [
+		[X(-118), G - 126],
+		[X(73), G - 104]
+	];
+	c.fillStyle = '#20241c';
+	for (const [hx, hy] of hubs) {
+		c.fillRect(hx - 4, hy, 8, 5);
+		round(c, hx - 9, hy - 4, 18, 6, 3);
+		c.fill();
+	}
+
+	// the two rotors spin opposite ways: a faint blur disc + two blades flashing by, tips drooping a touch
+	const spin = on ? 16 : 5;
+	hubs.forEach(([hx, hy], k) => {
+		const R = k === 0 ? 116 : 108;
+		c.fillStyle = 'rgba(170,180,160,0.16)';
+		c.beginPath();
+		c.ellipse(hx, hy - 3, R, 4, 0, 0, Math.PI * 2);
+		c.fill();
+		const a = t * spin * (k === 0 ? 1 : -1) + k * 0.8;
+		for (const off of [0, Math.PI / 2]) {
+			const w = R * Math.cos(a + off);
+			const depth = Math.sin(a + off); // + = blade toward us (drawn darker / lower)
+			c.strokeStyle = depth > 0 ? 'rgba(22,26,20,0.95)' : 'rgba(40,46,36,0.75)';
+			c.lineWidth = 3.4;
+			c.lineCap = 'round';
+			c.beginPath();
+			c.moveTo(hx - w, hy - 3 + Math.abs(w) * 0.012 + depth * 1.2);
+			c.lineTo(hx + w, hy - 3 + Math.abs(w) * 0.012 - depth * 1.2);
+			c.stroke();
+		}
+		c.lineCap = 'butt';
+		c.lineWidth = 1;
+		c.fillStyle = '#2c3226';
+		c.beginPath();
+		c.arc(hx, hy - 3, 3.5, 0, Math.PI * 2);
+		c.fill();
+	});
+
+	// lights: red beacon on the tower, white strobe on the roof, green on the nose
+	const blink = Math.floor(t * 2) % 2 === 0;
+	c.fillStyle = blink ? '#ff3b2f' : '#4a1210';
 	c.beginPath();
-	c.arc(x - 128, y - 52, 12, 0, Math.PI * 2);
+	c.arc(X(-152), G - 112, 2, 0, Math.PI * 2);
 	c.fill();
-	// main rotor: a blur disc + a blade that flashes by
-	const spin = on ? 18 : 6;
-	const w = 104 * Math.abs(Math.cos(t * spin));
-	c.fillStyle = 'rgba(160,170,150,0.12)';
-	c.fillRect(x - 104, y - 69, 208, 2);
-	c.fillStyle = 'rgba(28,32,24,0.95)';
-	c.fillRect(x - w, y - 69, w * 2, 2.5);
-	c.fillStyle = '#2a3020';
-	c.fillRect(x - 3, y - 71, 6, 4);
-	// nav lights
-	c.fillStyle = Math.floor(t * 2) % 2 ? '#ff3b2f' : '#4a1210';
-	c.fillRect(x - 133, y - 66, 3, 3);
+	if (blink) glow(c, X(-152), G - 112, 10, '#ff3b2f', 0.5);
+	const strobe = (t * 1.3) % 1 < 0.08;
+	c.fillStyle = '#20241c';
+	c.fillRect(X(-12), G - 89, 7, 2);
+	c.fillStyle = strobe ? '#ffffff' : '#7a8078';
+	c.beginPath();
+	c.arc(X(-8.5), G - 89, 2.2, Math.PI, 0);
+	c.fill();
+	if (strobe) glow(c, X(-8.5), G - 90, 14, '#ffffff', 0.6);
 	c.fillStyle = '#5dff7a';
-	c.fillRect(x + 54, y - 30, 2, 2);
+	c.beginPath();
+	c.arc(X(137), G - 44, 1.6, 0, Math.PI * 2);
+	c.fill();
+	glow(c, X(137), G - 44, 6, '#5dff7a', 0.35);
+
 	// DEPLOY sign over it
-	const sy = bot - 96 + Math.sin(t * 3) * 2;
+	const sy = bot - 95 + Math.sin(t * 3) * 1.5;
 	c.font = '900 11px "Bahnschrift", "Arial Narrow", sans-serif';
 	c.textAlign = 'center';
 	c.fillStyle = 'rgba(0,0,0,0.6)';

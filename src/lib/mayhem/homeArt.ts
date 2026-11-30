@@ -2,7 +2,7 @@
  * Run Home's look (2026-11-29; homeRun.ts). All our own: a suburb at night (moon, rooftops with lit windows,
  * streetlights), lawns, wooden fences, hedges, garden sheds, garden tables; Becknish's door with its neon sign at the
  * start, your house at the end (mum's window lights up when time is short); rakes, Lego, skateboards, sprinklers,
- * washing lines, gnomes; the dogs and their kennels; the bag in your hand or on the ground; the clock on the screen.
+ * gnomes; the dogs and their kennels; the bag in your hand; the clock on the screen.
  */
 import { FLOOR, type Mayhem, type Platform } from './engine.ts';
 import { HOME_LEVEL, type HomeRun } from './homeRun.ts';
@@ -377,7 +377,7 @@ export function drawBag(c: Ctx, x: number, y: number) {
 	c.fillRect(x - 5, y - 8, 10, 3);
 }
 
-/** Becknish's door, your house, the traps, the dogs, the loose bag (world, after the blocks) */
+/** Becknish's door, your house, the traps, the dogs (world, after the blocks) */
 export function drawHomeProps(c: Ctx, g: Mayhem, inView: (a: number, b: number) => boolean) {
 	const h = g.home!;
 	const d = h.def;
@@ -477,25 +477,6 @@ export function drawHomeProps(c: Ctx, g: Mayhem, inView: (a: number, b: number) 
 					c.stroke();
 				}
 			}
-		} else if (tr.kind === 'line') {
-			const ly = FLOOR - (tr.h ?? 60);
-			const w = tr.w ?? 120;
-			c.fillStyle = '#9aa2a8';
-			c.fillRect(x - w / 2 - 2, ly - 4, 3, FLOOR - ly + 4);
-			c.fillRect(x + w / 2 - 1, ly - 4, 3, FLOOR - ly + 4);
-			c.strokeStyle = '#ddd';
-			c.lineWidth = 1;
-			c.beginPath();
-			c.moveTo(x - w / 2, ly);
-			c.quadraticCurveTo(x, ly + 6 + (sp > 0 ? 10 : 0), x + w / 2, ly);
-			c.stroke();
-			// laundry
-			const cols = ['#e04a4a', '#4a8ae0', '#f0f0f0', '#ffd23a'];
-			for (let k = 0; k < 4; k++) {
-				const lx = x - w / 2 + 16 + k * 26;
-				c.fillStyle = cols[k];
-				c.fillRect(lx, ly + 3, 14, 16 + Math.sin(t * 3 + k) * 2);
-			}
 		} else if (tr.kind === 'gnome') {
 			c.save();
 			c.translate(x, FLOOR);
@@ -534,13 +515,6 @@ export function drawHomeProps(c: Ctx, g: Mayhem, inView: (a: number, b: number) 
 		}
 		if (inView(dg.x - 40, dg.x + 40)) dog(c, dg, t);
 	}
-	if (h.loose && inView(h.loose.x - 20, h.loose.x + 20)) {
-		drawBag(c, h.loose.x, h.loose.y);
-		c.font = '800 9px Bahnschrift, Arial Black, sans-serif';
-		c.textAlign = 'center';
-		c.fillStyle = `rgba(255,214,80,${0.6 + Math.sin(t * 7) * 0.4})`;
-		c.fillText('THE BAG!', h.loose.x, h.loose.y - 22);
-	}
 }
 
 /** the clock and the bag on the screen (screen units) */
@@ -558,9 +532,9 @@ export function drawHomeHud(c: Ctx, g: Mayhem, vw: number) {
 	c.fillStyle = left < 15 ? (Math.sin(g.t * 8) > 0 ? '#ff4a30' : '#ffd23a') : '#fff3d8';
 	c.fillText(txt, vw / 2, 48);
 	c.font = '800 9px Bahnschrift, Arial Black, sans-serif';
-	const bag = h.bag ? 'BAG ✓' : 'GO BACK FOR THE BAG!';
-	c.strokeText(`${bag} · FLIPS ${h.flips}`, vw / 2, 61);
-	c.fillStyle = h.bag ? '#9dff7a' : '#ff6a4a';
-	c.fillText(`${bag} · FLIPS ${h.flips}`, vw / 2, 61);
+	const line = `BAG ✓ · HITS ${h.drops} · FLIPS ${h.flips}`;
+	c.strokeText(line, vw / 2, 61);
+	c.fillStyle = '#9dff7a';
+	c.fillText(line, vw / 2, 61);
 	void HOME_LEVEL;
 }

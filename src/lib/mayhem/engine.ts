@@ -38,7 +38,7 @@ import { BOLT_DMG, BOLT_JUMPS, BOLT_R, BOUNCES, BURGER_DMG, BURGER_EVERY, BURGER
 import { Gadgets, type GadgetId, type GadgetSound } from './gadgets.ts';
 import { CaveRun } from './cave.ts';
 import { Drift } from './drift.ts';
-import { HOME_LEVEL, HomeRun } from './homeRun.ts';
+import { HOME_JUMP, HOME_LEVEL, HomeRun } from './homeRun.ts';
 import { CAVE_LEVEL } from './caveMap.ts';
 import { CarRun } from './carRun.ts';
 import { MeleeKit, meleeOf, type MeleeSound } from './melee.ts';
@@ -2034,6 +2034,8 @@ export class Mayhem {
 				}
 			if (p.dashT <= 0) p.vx = p.dashDir * speed * 1.2;
 		} else if (p.stun <= 0) {
+			// Run Home jumps lower (2026-11-30, the user: "man hoppar överdrivet högt")
+			const jk = this.home ? HOME_JUMP : 1;
 			const target = want * speed * pace;
 			let acc: number;
 			if (p.onGround) acc = want === 0 ? 3800 : p.vx && Math.sign(target) !== Math.sign(p.vx) ? 5400 : 2700;
@@ -2051,7 +2053,7 @@ export class Mayhem {
 						p.stance = 'stand';
 						p.slideCool = SLIDE_COOL;
 					}
-					p.vy = -P_JUMP;
+					p.vy = -P_JUMP * jk;
 					p.onGround = false;
 					p.coyote = 0;
 					p.jumps = 1;
@@ -2060,7 +2062,7 @@ export class Mayhem {
 					this.events.push({ t: 'jump', n: 1 });
 					for (let i = 0; i < 5; i++) this.parts.push({ x: p.x + (this.r() - 0.5) * 16, y: p.y, vx: (this.r() - 0.5) * 140, vy: -this.r() * 40, life: 0.35, max: 0.35, kind: 'smoke', r: 2.5 });
 				} else if (p.wall && this.#canWallJump(p)) {
-					p.vy = -P_JUMP * 0.92;
+					p.vy = -P_JUMP * 0.92 * jk;
 					p.vx = -p.wall * 360 * flow;
 					p.jumps = 1;
 					p.airDash = 0;
@@ -2073,7 +2075,7 @@ export class Mayhem {
 					for (let i = 0; i < 6; i++) this.parts.push({ x: p.x + p.wall * 10, y: p.y - 30 - this.r() * 40, vx: -p.wall * this.r() * 160, vy: (this.r() - 0.5) * 120, life: 0.3, max: 0.3, kind: 'debris', r: 1.6 });
 				} else if (p.jumps < maxJumps) {
 					p.jumps = Math.max(1, p.jumps) + 1;
-					p.vy = -P_JUMP * 0.86;
+					p.vy = -P_JUMP * 0.86 * jk;
 					p.buffer = 0;
 					if (want) p.vx = want * Math.max(Math.abs(p.vx), speed);
 					this.#flowAdd(p, 'air');
@@ -2083,7 +2085,7 @@ export class Mayhem {
 				}
 			}
 			// a short tap of jump gives a short hop
-			if (this.shortHop && !inp.jump && p.vy < -P_JUMP * 0.45 && !p.onGround && prevJumpHeld(p) && p.boost <= 0) p.vy = -P_JUMP * 0.45;
+			if (this.shortHop && !inp.jump && p.vy < -P_JUMP * 0.45 * jk && !p.onGround && prevJumpHeld(p) && p.boost <= 0) p.vy = -P_JUMP * 0.45 * jk;
 			if (press('down') && !sliding && p.slideT <= 0) {
 				if (ledge) p.drop = 0.25;
 				else if (!p.onGround && !p.slam) {
@@ -3623,6 +3625,39 @@ export class Mayhem {
 		this.madnessFills++;
 		// picked now so the title card can show it (a forced one stays)
 		if (!this.nextSpecial) this.nextSpecial = this.#pickSpecial();
+	}
+
+	// ---------- test hooks (used by local test tools): start a special, clear the enemies, finish the level ----------
+	/** fill the bar and set a special off now (`kind` null = a random one); false when one can't start right now */
+	adminSpecial(kind: SpecialKind | null): boolean {
+		if (this.special || this.over || this.complete || this.player.hp <= 0 || this.brawl) return false;
+		if (kind) this.nextSpecial = kind;
+		// one is already on its title card: it becomes the picked one
+		if (this.#specialWait > 0) return true;
+		this.madness = MADNESS_MAX;
+		this.madnessCool = 0;
+		this.#madnessFilled();
+		return true;
+	}
+	/** every enemy in the level drops (counted as your kills, like real ones) */
+	adminNuke(): number {
+		let n = 0;
+		for (const e of [...this.enemies])
+			if (e.hp > 0) {
+				this.#damage(e, 1e6, false, this.player, (this.r() - 0.5) * 400, -300);
+				n++;
+			}
+		return n;
+	}
+	/** finish the level where you stand (not the Simulation room, the cave or Run Home: they end their own way) */
+	adminWin(): boolean {
+		if (this.complete || this.over || this.special || this.level.sim || this.cave || this.home || this.player.hp <= 0) return false;
+		this.complete = true;
+		this.over = true;
+		this.player.vx = 0;
+		this.events.push({ t: 'complete' });
+		this.popups.push({ x: 0, y: 0, text: 'LEVEL COMPLETE', t: 0, tone: 'wave', screen: true });
+		return true;
 	}
 
 	/** Munchies: burgers fall from the top of the screen; you grow with every one; then the food coma */
