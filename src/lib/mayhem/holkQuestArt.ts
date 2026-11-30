@@ -2,9 +2,24 @@
  * Operation Holk (holkQuest.ts): the props drawn in the HQ, all our own drawings. The hidden zipbag (only a faint
  * glint gives it away), then for the step you're on: who's there, their prop and a bouncing gold arrow. Drawn in
  * world units with the HQ camera already set (hqRender.ts calls `under` before the squad and `over` after you).
+ * 2026-11-30 war-film look (STILGUIDE.md): props lit from the left, muted colours, soft edges, Bahnschrift labels.
  */
+
+/** the warm lit lip on a prop's top edge */
+function lip(c: Ctx, x: number, y: number, w: number) {
+	c.fillStyle = 'rgba(255,215,160,0.28)';
+	c.fillRect(x, y, w, 0.7);
+}
+/** the soft contact shadow, nudged right (away from the light) */
+function foot(c: Ctx, x: number, y: number, w: number) {
+	c.fillStyle = 'rgba(10,12,10,0.42)';
+	c.beginPath();
+	c.ellipse(x + 3, y, w, 2.2, 0, 0, Math.PI * 2);
+	c.fill();
+}
 import { LOOKS, paintFigure } from './painter.ts';
 import { STEPS, type Step } from './holkQuest.ts';
+import { WF, WF_FONT, sideGrad } from './warfilm.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -14,7 +29,7 @@ function box(c: Ctx, x: number, y: number, w: number, h: number, r: number) {
 }
 
 function label(c: Ctx, text: string, x: number, y: number, col: string) {
-	c.font = '900 7px "Bahnschrift", "Arial Narrow", sans-serif';
+	c.font = `700 7px ${WF_FONT}`;
 	c.textAlign = 'center';
 	c.fillStyle = col;
 	c.fillText(text, x, y);
@@ -62,33 +77,37 @@ function zipbag(c: Ctx, x: number, y: number, t: number) {
 }
 
 function kiosk(c: Ctx, x: number, y: number) {
-	c.fillStyle = '#4a3a26';
+	foot(c, x, y, 26);
+	c.fillStyle = sideGrad(c, x - 22, x + 22, '#4e3e2a');
 	box(c, x - 22, y - 38, 44, 38, 2);
 	c.fill();
-	c.fillStyle = '#6a5434';
+	c.fillStyle = sideGrad(c, x - 24, x + 24, '#6a5434');
 	c.fillRect(x - 24, y - 40, 48, 4);
+	lip(c, x - 24, y - 40, 48);
 	// papers fanned out on the counter
 	for (let i = 0; i < 4; i++) {
-		c.fillStyle = i % 2 ? '#f1ead8' : '#e3d9c0';
+		c.fillStyle = i % 2 ? '#d8d0bc' : '#c8bea6';
 		c.fillRect(x - 15 + i * 7, y - 46, 6, 6);
 	}
 	c.fillStyle = '#1b1610';
 	box(c, x - 18, y - 62, 36, 12, 2);
 	c.fill();
-	label(c, 'PAPERS', x, y - 53.5, '#ffd76a');
+	label(c, 'PAPERS', x, y - 53.5, '#e4c278');
 }
 
 function cigMachine(c: Ctx, x: number, y: number, t: number) {
-	c.fillStyle = '#2b3140';
+	foot(c, x, y, 18);
+	c.fillStyle = sideGrad(c, x - 15, x + 15, '#3a3c3a');
 	box(c, x - 15, y - 72, 30, 72, 3);
 	c.fill();
-	c.fillStyle = `rgba(140,200,255,${0.75 + Math.sin(t * 3) * 0.08})`;
+	lip(c, x - 13, y - 72, 26);
+	c.fillStyle = `rgba(220,200,150,${0.7 + Math.sin(t * 3) * 0.06})`;
 	c.fillRect(x - 11, y - 66, 22, 9);
-	label(c, 'CIGS', x, y - 59.5, '#0c1830');
+	label(c, 'CIGS', x, y - 59.5, '#2a2216');
 	// packs behind the glass
 	for (let r = 0; r < 3; r++)
 		for (let k = 0; k < 3; k++) {
-			c.fillStyle = (r + k) % 2 ? '#e8e8e8' : '#3fae6a';
+			c.fillStyle = (r + k) % 2 ? '#d0ccc0' : '#5a8a5e';
 			c.fillRect(x - 10 + k * 7, y - 52 + r * 9, 5, 7);
 		}
 	c.fillStyle = '#11141c';
@@ -96,9 +115,10 @@ function cigMachine(c: Ctx, x: number, y: number, t: number) {
 }
 
 function pizzaBox(c: Ctx, x: number, y: number) {
-	c.fillStyle = '#3b3328';
+	foot(c, x, y, 20);
+	c.fillStyle = sideGrad(c, x - 18, x + 18, '#3b3328');
 	c.fillRect(x - 18, y - 16, 36, 16);
-	c.fillStyle = '#c9a46a';
+	c.fillStyle = sideGrad(c, x - 16, x + 16, '#b8966a');
 	c.fillRect(x - 16, y - 22, 32, 6);
 	c.fillStyle = '#b48c52';
 	c.fillRect(x - 16, y - 23, 32, 1.5);
@@ -110,18 +130,20 @@ function pizzaBox(c: Ctx, x: number, y: number) {
 }
 
 function rollMat(c: Ctx, x: number, y: number) {
-	c.fillStyle = '#2d2620';
+	foot(c, x, y, 22);
+	c.fillStyle = sideGrad(c, x - 20, x + 20, '#3a3128');
 	c.fillRect(x - 20, y - 26, 40, 26);
-	c.fillStyle = '#4a3d30';
+	c.fillStyle = sideGrad(c, x - 22, x + 22, '#4e4232');
 	c.fillRect(x - 22, y - 28, 44, 3);
-	c.fillStyle = '#f1ead8';
+	lip(c, x - 22, y - 28, 44);
+	c.fillStyle = '#d8d0bc';
 	c.fillRect(x - 12, y - 31, 14, 3);
 	c.fillStyle = '#6b4a24';
 	c.fillRect(x + 5, y - 31, 3, 2.5);
 }
 
 function chair(c: Ctx, x: number, y: number) {
-	c.strokeStyle = '#9aa3ad';
+	c.strokeStyle = '#7e8078';
 	c.lineWidth = 1.6;
 	c.beginPath();
 	c.moveTo(x - 10, y);
@@ -129,9 +151,10 @@ function chair(c: Ctx, x: number, y: number) {
 	c.moveTo(x + 8, y);
 	c.lineTo(x - 8, y - 16);
 	c.stroke();
-	c.fillStyle = '#3d8fd6';
+	c.fillStyle = sideGrad(c, x - 11, x + 11, '#4a6270');
 	c.fillRect(x - 11, y - 18, 22, 4);
 	c.fillRect(x + 6, y - 34, 4, 17);
+	lip(c, x - 11, y - 18, 22);
 }
 
 /** the gold arrow over the spot you're headed for */
@@ -139,13 +162,18 @@ function arrow(c: Ctx, x: number, y: number, t: number) {
 	const b = Math.sin(t * 4) * 3;
 	c.save();
 	c.translate(x, y + b);
-	c.fillStyle = 'rgba(255,215,90,0.22)';
-	c.beginPath();
-	c.arc(0, -4, 10, 0, Math.PI * 2);
-	c.fill();
-	c.fillStyle = '#ffd25a';
-	c.strokeStyle = '#3a2a08';
-	c.lineWidth = 1;
+	const halo = c.createRadialGradient(0, -4, 0, 0, -4, 14);
+	halo.addColorStop(0, 'rgba(255,120,24,0.3)');
+	halo.addColorStop(1, 'rgba(255,120,24,0)');
+	c.fillStyle = halo;
+	c.fillRect(-14, -18, 28, 28);
+	const g = c.createLinearGradient(0, -12, 0, 4);
+	g.addColorStop(0, WF.scoreTop);
+	g.addColorStop(0.5, WF.scoreMid);
+	g.addColorStop(1, WF.scoreBot);
+	c.fillStyle = g;
+	c.strokeStyle = 'rgba(10,14,14,0.5)';
+	c.lineWidth = 0.6;
 	c.beginPath();
 	c.moveTo(-6, -12);
 	c.lineTo(6, -12);
@@ -165,9 +193,9 @@ function vendor(c: Ctx, s: Step, px: number, t: number) {
 	const look = LOOKS[s.who] ?? LOOKS.abscar;
 	const x = s.x + (s.id === 'cigs' ? -30 : 30);
 	const facing: 1 | -1 = px >= x ? 1 : -1;
-	c.fillStyle = 'rgba(0,0,0,0.35)';
+	c.fillStyle = 'rgba(10,12,10,0.45)';
 	c.beginPath();
-	c.ellipse(x, s.y, 15, 3.4, 0, 0, Math.PI * 2);
+	c.ellipse(x + 3, s.y, 15, 3.4, 0, 0, Math.PI * 2);
 	c.fill();
 	paintFigure(c, look, x, s.y, 0.9, { facing, aim: facing > 0 ? 0.9 : Math.PI - 0.9, walk: 0, onGround: true, vx: 0, recoil: 0, gun: null, punch: 0, t: t + 3 }, 31, null);
 }
@@ -220,7 +248,7 @@ export function drawQuestOver(c: Ctx, step: number, t: number, me: { x: number; 
 	}
 	for (let i = 0; i < 7; i++) {
 		const k = ((t * 0.5 + i / 7) % 1 + 1) % 1;
-		c.fillStyle = `rgba(210,215,205,${0.38 * (1 - k)})`;
+		c.fillStyle = `rgba(196,190,176,${0.38 * (1 - k)})`;
 		c.beginPath();
 		c.arc(tip.x + Math.sin(k * 6 + i) * 6 * k + f * 4 * k, tip.y - k * 46, 2 + k * 9, 0, Math.PI * 2);
 		c.fill();

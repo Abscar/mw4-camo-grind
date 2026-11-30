@@ -16,6 +16,9 @@ import { liveBarber, stillBarber } from './barberArt.ts';
 import { liveCarHall, stillCarHall } from './carHallArt.ts';
 import type { RideDraw } from './garage.ts';
 import { drawMates, drawPet, goldLookOf, heliPaint, lightMode, liveRoomExtras, liveWorkshop, stillFloor, stillPaint, stillRoomExtras, stillWorkshopProps, stillWorkshopWall, type HqMate } from './hqWorkshopArt.ts';
+import { filmGrade, filmGrain } from './render.ts';
+import { CHROME_EDGE, WF, WF_FONT, baked, chromeGrad, hotEdge, litCol, memoGrad, shadeCol, sideGrad } from './warfilm.ts';
+import { drumFire, duskWindow, heliSkyLive, heliSkyStill, oilDrum, roomGrade, sandbags, warSign } from './hqWarArt.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -54,48 +57,53 @@ export interface HqDrawOpts {
 let deco: WsDeco | null = null;
 const GOLD_ABSCAR = goldLookOf(LOOKS.abscar);
 
-/** each room's wall colours (top, bottom) and its light colour */
+/**
+ * each room's wall colours (top, bottom) and its light colour. 2026-11-30 war-film look: muted concrete / steel walls,
+ * the accents that tell rooms apart kept but dulled (STILGUIDE: strong colour only on fire, the eye, coins, meters)
+ */
 const TONE: Record<RoomId, [string, string, string]> = {
-	locker: ['#2a3027', '#1a1f18', '#ffe7a8'],
-	war: ['#1c2420', '#0f1512', '#5dff7a'],
-	heli: ['#070b1c', '#2a1f3c', '#ffb43a'],
-	armory: ['#2c2620', '#17130f', '#ffb060'],
-	lab: ['#16292b', '#0c1718', '#37e6d0'],
-	comms: ['#1c1b2c', '#0f0e18', '#8a9cff'],
-	sim: ['#06101c', '#03070e', '#3cdcff'],
-	workshop: ['#2a2622', '#16130f', '#ffc46a'],
-	gym: ['#2b2224', '#151012', '#ff6a5a'],
-	barber: ['#14302e', '#0b1a19', '#ffd890'],
-	dealer: ['#121826', '#070910', '#9fd8ff'],
-	garage: ['#3a2a24', '#1a1210', '#ffb347']
+	locker: ['#3d3c31', '#22221b', '#e8c890'],
+	war: ['#30332c', '#181b17', '#a8cf86'],
+	heli: ['#1c262b', '#a07a52', '#ffc46a'],
+	armory: ['#3e352b', '#1f1b16', '#f0a860'],
+	lab: ['#2a3330', '#151c1b', '#86cfc0'],
+	comms: ['#2e2d33', '#17171b', '#b0b6d6'],
+	sim: ['#1b252b', '#0d1316', '#82cde0'],
+	workshop: ['#2a2622', '#16130f', '#ecc07a'],
+	gym: ['#2b2224', '#151012', '#e8907e'],
+	barber: ['#14302e', '#0b1a19', '#ecd2a0'],
+	dealer: ['#121826', '#070910', '#b0d0e6'],
+	garage: ['#3a2a24', '#1a1210', '#ecb46a']
 };
+/** the rooms this file draws itself (the rest have their own art modules); they get the war-film light pass */
+const OWN: ReadonlySet<RoomId> = new Set(['locker', 'war', 'heli', 'armory', 'lab', 'comms', 'sim']);
 
-/** ceiling lamps: x, which floor, colour, cone half-width at the floor */
+/** ceiling lamps: x, which floor, colour, cone half-width at the floor (warm tungsten, a hint of each room's accent) */
 const LAMPS: { x: number; f: 0 | 1; col: string; w: number; room: RoomId }[] = [
-	{ x: 120, f: 0, col: '#ffe7a8', w: 110, room: 'locker' },
-	{ x: 318, f: 0, col: '#ffe7a8', w: 120, room: 'locker' },
-	{ x: 735, f: 0, col: '#5dff7a', w: 170, room: 'war' },
-	{ x: 560, f: 0, col: '#a8ffb8', w: 90, room: 'war' },
-	{ x: 120, f: 1, col: '#ffb060', w: 110, room: 'armory' },
-	{ x: 300, f: 1, col: '#ffb060', w: 110, room: 'armory' },
-	{ x: 735, f: 1, col: '#37e6d0', w: 150, room: 'lab' },
-	{ x: 892, f: 1, col: '#bff8f0', w: 70, room: 'lab' },
-	{ x: 1220, f: 1, col: '#8a9cff', w: 140, room: 'comms' },
-	{ x: 1090, f: 1, col: '#8a9cff', w: 90, room: 'comms' },
-	{ x: 1620, f: 1, col: '#3cdcff', w: 120, room: 'sim' },
-	{ x: 1920, f: 1, col: '#9ef0ff', w: 170, room: 'sim' },
-	{ x: 2220, f: 1, col: '#3cdcff', w: 120, room: 'sim' },
-	{ x: 1560, f: 0, col: '#ffc46a', w: 110, room: 'workshop' },
-	{ x: 1760, f: 0, col: '#ffd890', w: 130, room: 'workshop' },
-	{ x: 2230, f: 0, col: '#ffe07a', w: 150, room: 'workshop' },
-	{ x: 2520, f: 1, col: '#ffd8c8', w: 110, room: 'gym' },
-	{ x: 2700, f: 1, col: '#ff9a8a', w: 130, room: 'gym' },
-	{ x: 3010, f: 1, col: '#ffe0b0', w: 110, room: 'barber' },
-	{ x: 3150, f: 1, col: '#ffd890', w: 120, room: 'barber' },
-	{ x: 3500, f: 1, col: '#dfefff', w: 110, room: 'dealer' },
-	{ x: 3760, f: 1, col: '#dfefff', w: 110, room: 'dealer' },
-	{ x: 3990, f: 1, col: '#ffd8a0', w: 110, room: 'garage' },
-	{ x: 4180, f: 1, col: '#ffd8a0', w: 130, room: 'garage' }
+	{ x: 120, f: 0, col: '#ffd9a0', w: 110, room: 'locker' },
+	{ x: 318, f: 0, col: '#ffd9a0', w: 120, room: 'locker' },
+	{ x: 735, f: 0, col: '#dfe3a4', w: 170, room: 'war' },
+	{ x: 560, f: 0, col: '#ffe0b0', w: 90, room: 'war' },
+	{ x: 120, f: 1, col: '#ffb868', w: 110, room: 'armory' },
+	{ x: 300, f: 1, col: '#ffb868', w: 110, room: 'armory' },
+	{ x: 735, f: 1, col: '#bfe4d4', w: 150, room: 'lab' },
+	{ x: 892, f: 1, col: '#ffe4c0', w: 70, room: 'lab' },
+	{ x: 1220, f: 1, col: '#d6d4e4', w: 140, room: 'comms' },
+	{ x: 1090, f: 1, col: '#ffdcb0', w: 90, room: 'comms' },
+	{ x: 1620, f: 1, col: '#a8d8e4', w: 120, room: 'sim' },
+	{ x: 1920, f: 1, col: '#c8e6ea', w: 170, room: 'sim' },
+	{ x: 2220, f: 1, col: '#a8d8e4', w: 120, room: 'sim' },
+	{ x: 1560, f: 0, col: '#ffcf86', w: 110, room: 'workshop' },
+	{ x: 1760, f: 0, col: '#ffd99c', w: 130, room: 'workshop' },
+	{ x: 2230, f: 0, col: '#ffe09a', w: 150, room: 'workshop' },
+	{ x: 2520, f: 1, col: '#ffdcc8', w: 110, room: 'gym' },
+	{ x: 2700, f: 1, col: '#f4b0a0', w: 130, room: 'gym' },
+	{ x: 3010, f: 1, col: '#ffe2b8', w: 110, room: 'barber' },
+	{ x: 3150, f: 1, col: '#ffd99c', w: 120, room: 'barber' },
+	{ x: 3500, f: 1, col: '#e8ecf0', w: 110, room: 'dealer' },
+	{ x: 3760, f: 1, col: '#e8ecf0', w: 110, room: 'dealer' },
+	{ x: 3990, f: 1, col: '#ffd9a8', w: 110, room: 'garage' },
+	{ x: 4180, f: 1, col: '#ffd9a8', w: 130, room: 'garage' }
 ];
 
 /** the walls with a door between rooms, per floor (the basement goes on into the simulation room) */
@@ -106,8 +114,8 @@ const rnd = (i: number) => {
 	return r - Math.floor(r);
 };
 
-const STARS = Array.from({ length: 70 }, (_, i) => ({ x: 962 + rnd(i) * 476, y: -36 + rnd(i + 99) * 190, k: rnd(i + 7), s: 0.8 + rnd(i + 3) * 1.1 }));
-const CLOUDS = Array.from({ length: 5 }, (_, i) => ({ y: 10 + i * 24 + rnd(i) * 12, w: 70 + rnd(i + 5) * 70, v: 4 + rnd(i + 9) * 6, o: rnd(i + 11) * 600 }));
+/** dusk: only the first few stars, high up where the sky is darkest */
+const STARS = Array.from({ length: 16 }, (_, i) => ({ x: 962 + rnd(i) * 476, y: -36 + rnd(i + 99) * 60, k: rnd(i + 7), s: 0.6 + rnd(i + 3) * 0.7 }));
 const MOTES = Array.from({ length: 60 }, (_, i) => ({ x: rnd(i + 300), y: rnd(i + 400), v: 0.2 + rnd(i + 500) * 0.6, k: rnd(i + 600) }));
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -135,7 +143,7 @@ export function drawHq(c: Ctx, hq: Hq, o: HqDrawOpts) {
 	}
 
 	// moving parts
-	if (vis(960, 1440, -40, 282)) sky(c, t);
+	if (vis(960, 1440, -40, 282)) sky(c, t, !o.reduce);
 	for (const r of ROOMS) {
 		const [y0, y1] = BAND[r.floor];
 		if (vis(r.x0, r.x1, y0, y1)) live(c, r, t, o);
@@ -149,12 +157,15 @@ export function drawHq(c: Ctx, hq: Hq, o: HqDrawOpts) {
 	// you
 	const p = hq.p;
 	if (p.climbing === null) {
-		const sh = c.createRadialGradient(p.x, p.y, 0, p.x, p.y, 20);
-		sh.addColorStop(0, 'rgba(0,0,0,0.55)');
-		sh.addColorStop(1, 'rgba(0,0,0,0)');
-		c.fillStyle = sh;
+		// a soft contact shadow, nudged right (away from the light on the left)
+		c.fillStyle = memoGrad(c, 'hq-shadow', () => {
+			const sh = c.createRadialGradient(0, 0, 0, 0, 0, 20);
+			sh.addColorStop(0, 'rgba(10,12,10,0.55)');
+			sh.addColorStop(1, 'rgba(10,12,10,0)');
+			return sh;
+		});
 		c.save();
-		c.translate(p.x, p.y);
+		c.translate(p.x + 3, p.y);
 		c.scale(1, 0.25);
 		c.beginPath();
 		c.arc(0, 0, 20, 0, Math.PI * 2);
@@ -208,14 +219,18 @@ export function drawHq(c: Ctx, hq: Hq, o: HqDrawOpts) {
 		const top = CEILS[r.floor];
 		const bot = FLOORS[r.floor];
 		if (!vis(r.x0, r.x1, top, bot)) continue;
-		c.fillStyle = 'rgba(2,3,2,0.78)';
+		c.fillStyle = 'rgba(6,7,6,0.8)';
 		c.fillRect(r.x0 + 9, r.id === 'heli' ? -40 : top, rw - 18, bot - (r.id === 'heli' ? -40 : top));
-		c.fillStyle = 'rgba(157,255,46,0.16)';
-		c.font = 'bold 90px sans-serif';
+		c.fillStyle = 'rgba(216,210,196,0.13)';
+		c.font = `700 90px ${WF_FONT}`;
 		c.textAlign = 'center';
 		c.fillText('?', r.x0 + rw / 2, (top + bot) / 2 + 32);
 		c.textAlign = 'left';
 	}
+	// the war film's colour grade and grain over the whole picture, like over the levels (render.ts)
+	c.setTransform(1, 0, 0, 1, 0, 0);
+	filmGrade(c, o.pw, o.ph);
+	filmGrain(c, o.pw, o.ph, !o.reduce);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -262,10 +277,15 @@ function still(c: Ctx, names: Partial<Record<RoomId, string>>) {
 	c.fillRect(-60, -60, FLOOR_W[1] + 120, 700);
 	for (const r of ROOMS) wall(c, r);
 	for (const r of ROOMS) props(c, r);
-	structure(c, names);
+	structure(c);
 	for (const lx of LADDERS) ladder(c, lx);
 	LEDGES.forEach((l, i) => ledge(c, i, l.x, l.y, l.w));
 	for (const r of ROOMS) vignette(c, r);
+	// the war-film light pass over this file's own rooms, then what must stay bright: the hot edges, the door signs
+	for (const r of ROOMS) if (OWN.has(r.id)) roomGrade(c, r.x0, r.x1, r.id === 'heli' ? -40 : CEILS[r.floor], FLOORS[r.floor], r.id === 'heli' ? 0.12 : 0.32);
+	for (const r of ROOMS) hotEdge(c, r.x0, r.x1, FLOORS[r.floor], 0.55);
+	doorSigns(c, names);
+	for (const r of ROOMS) lampFixtures(c, r);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -289,6 +309,16 @@ function box(c: Ctx, x: number, y: number, w: number, h: number, fill: string | 
 		c.lineWidth = 1;
 		c.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
 	}
+}
+/** light from the left over a boxy prop already drawn: a warm left side, the teal shadow on the right */
+function sideLight(c: Ctx, x: number, y: number, w: number, h: number) {
+	const g = c.createLinearGradient(x, 0, x + w, 0);
+	g.addColorStop(0, 'rgba(255,207,150,0.16)');
+	g.addColorStop(0.45, 'rgba(255,207,150,0)');
+	g.addColorStop(0.6, 'rgba(29,58,66,0)');
+	g.addColorStop(1, 'rgba(29,58,66,0.34)');
+	c.fillStyle = g;
+	c.fillRect(x, y, w, h);
 }
 function round(c: Ctx, x: number, y: number, w: number, h: number, r: number) {
 	c.beginPath();
@@ -322,9 +352,9 @@ function hazard(c: Ctx, x: number, y: number, w: number, h: number) {
 	c.beginPath();
 	c.rect(x, y, w, h);
 	c.clip();
-	c.fillStyle = '#e8b81e';
+	c.fillStyle = '#c49a36';
 	c.fillRect(x, y, w, h);
-	c.fillStyle = '#16140e';
+	c.fillStyle = '#1e1c16';
 	for (let i = -h; i < w + h; i += 10) {
 		c.beginPath();
 		c.moveTo(x + i, y + h);
@@ -353,7 +383,7 @@ function glow(c: Ctx, x: number, y: number, r: number, col: string, a: number) {
 	c.fillRect(x - r, y - r, r * 2, r * 2);
 }
 function stencil(c: Ctx, text: string, x: number, y: number, size: number, col: string, align: CanvasTextAlign = 'left') {
-	c.font = `900 ${size}px "Bahnschrift", "Arial Narrow", sans-serif`;
+	c.font = `700 ${size}px ${WF_FONT}`;
 	c.textAlign = align;
 	c.fillStyle = col;
 	c.fillText(text, x, y);
@@ -428,11 +458,11 @@ function wallBase(c: Ctx, r: Room) {
 				}
 			}
 			c.fillStyle = grad(c, bot - 58, bot, [
-				[0, '#34412f'],
-				[1, '#222b1f']
+				[0, '#40432f'],
+				[1, '#23251b']
 			]);
 			c.fillRect(x0, bot - 58, rw, 58);
-			c.fillStyle = '#4a5a40';
+			c.fillStyle = '#585a44';
 			c.fillRect(x0, bot - 60, rw, 3);
 			c.fillStyle = 'rgba(0,0,0,0.3)';
 			c.fillRect(x0, bot - 57, rw, 2);
@@ -457,61 +487,20 @@ function wallBase(c: Ctx, r: Room) {
 			break;
 		}
 		case 'heli': {
-			// the sky: dusk glow low over the city
-			c.fillStyle = grad(c, -40, bot, [
-				[0, '#03050f'],
-				[0.55, '#0b1230'],
-				[0.85, '#2b1d44'],
-				[1, '#5a2a3a']
-			]);
-			c.fillRect(x0, top, rw, bot - top);
-			// moon
-			glow(c, 1386, 34, 60, '#cfd8ff', 0.18);
-			c.fillStyle = '#e6e9f2';
-			c.beginPath();
-			c.arc(1386, 34, 15, 0, Math.PI * 2);
-			c.fill();
-			c.fillStyle = 'rgba(120,130,160,0.35)';
-			for (const [cx, cy, rr] of [
-				[1381, 30, 3.5],
-				[1391, 40, 2.5],
-				[1390, 27, 2]
-			])
-				(c.beginPath(), c.arc(cx, cy, rr, 0, Math.PI * 2), c.fill());
-			// far city, then nearer blocks with lit windows
-			for (const [layer, col, hmin, hvar, step] of [
-				[0, '#151735', 40, 50, 18],
-				[1, '#0b0c1e', 24, 60, 26]
-			] as const) {
-				for (let x = 958, i = 0; x < 1444; x += step, i++) {
-					const h = hmin + rnd(i * 13 + layer * 77) * hvar;
-					const bw = step - 2 - rnd(i + layer) * 4;
-					c.fillStyle = col;
-					c.fillRect(x, bot - h, bw, h);
-					if (layer === 1) {
-						if (rnd(i * 5) > 0.6) c.fillRect(x + bw / 2 - 1, bot - h - 10, 2, 10);
-						for (let wy = bot - h + 5; wy < bot - 8; wy += 7)
-							for (let wx = x + 3; wx < x + bw - 3; wx += 5)
-								if (rnd(wx * 1.7 + wy * 3.1) > 0.72) {
-									c.fillStyle = rnd(wx + wy) > 0.3 ? 'rgba(255,214,140,0.7)' : 'rgba(150,200,255,0.6)';
-									c.fillRect(wx, wy, 2, 3);
-								}
-					}
-				}
-			}
-			// haze over the horizon
-			c.fillStyle = grad(c, bot - 50, bot, [
-				[0, 'rgba(255,120,90,0)'],
-				[1, 'rgba(255,120,90,0.18)']
-			]);
-			c.fillRect(x0, bot - 50, rw, 50);
-			// the parapet at the roof's edge
-			c.fillStyle = '#23252c';
+			// the dusk sky over a war-torn city: low sun on the left, far ruins, smoke (hqWarArt.ts; fires are live)
+			heliSkyStill(c, top, bot);
+			// the parapet at the roof's edge: concrete, lit on top, the rail
+			c.fillStyle = sideGrad(c, 1418, 1440, WF.concrete);
 			c.fillRect(1418, bot - 22, 22, 22);
-			c.fillStyle = '#383b45';
+			c.fillStyle = litCol(WF.concrete);
 			c.fillRect(1418, bot - 22, 22, 3);
-			c.fillStyle = '#2a2d36';
+			c.fillStyle = 'rgba(255,196,60,0.5)';
+			c.fillRect(1418, bot - 22.3, 22, 0.6);
+			c.fillStyle = '#26282a';
 			c.fillRect(960, bot - 14, 480, 2);
+			c.fillStyle = 'rgba(255,200,140,0.3)';
+			c.fillRect(960, bot - 14, 480, 0.6);
+			c.fillStyle = '#26282a';
 			for (let x = 1100; x < 1418; x += 40) c.fillRect(x, bot - 14, 2, 14);
 			break;
 		}
@@ -531,7 +520,7 @@ function wallBase(c: Ctx, r: Room) {
 			c.fillStyle = 'rgba(0,0,0,0.3)';
 			for (let x = x0 + 120; x < x1; x += 120) c.fillRect(x, top, 1, bot - top);
 			// a painted orange stripe
-			c.fillStyle = '#6a3a14';
+			c.fillStyle = '#5a3c22';
 			c.fillRect(x0, bot - 40, rw, 6);
 			c.fillStyle = 'rgba(255,160,80,0.25)';
 			c.fillRect(x0, bot - 40, rw, 1);
@@ -553,9 +542,9 @@ function wallBase(c: Ctx, r: Room) {
 						c.fillStyle = 'rgba(160,255,240,0.04)';
 						c.fillRect(x + 1, y + 1, 15, 15);
 					}
-			c.fillStyle = '#0a1314';
+			c.fillStyle = '#171d1c';
 			c.fillRect(x0, bot - 22, rw, 22);
-			c.fillStyle = 'rgba(55,230,208,0.5)';
+			c.fillStyle = 'rgba(134,207,192,0.35)';
 			c.fillRect(x0, bot - 23, rw, 1.5);
 			break;
 		}
@@ -575,13 +564,13 @@ function wallBase(c: Ctx, r: Room) {
 					else (c.moveTo(x + 18, y), c.lineTo(x + 18, y + 18), c.lineTo(x, y + 9));
 					c.fill();
 				}
-			c.fillStyle = '#121120';
+			c.fillStyle = '#19191d';
 			c.fillRect(x0, bot - 20, rw, 20);
 			break;
 		}
 		case 'sim': {
 			// hard-light panels: a fine cyan grid, bigger panel seams, a dark skirting
-			c.strokeStyle = 'rgba(60,220,255,0.10)';
+			c.strokeStyle = 'rgba(110,200,225,0.07)';
 			c.beginPath();
 			for (let x = x0; x <= x1; x += 24) (c.moveTo(x + 0.5, top), c.lineTo(x + 0.5, bot - 24));
 			for (let y = top + 24; y < bot - 24; y += 24) (c.moveTo(x0, y + 0.5), c.lineTo(x1, y + 0.5));
@@ -589,12 +578,12 @@ function wallBase(c: Ctx, r: Room) {
 			for (let x = x0 + 96; x < x1; x += 192) {
 				c.fillStyle = 'rgba(0,0,0,0.4)';
 				c.fillRect(x, top, 2, bot - top - 24);
-				c.fillStyle = 'rgba(60,220,255,0.12)';
+				c.fillStyle = 'rgba(110,200,225,0.08)';
 				c.fillRect(x + 2, top, 1, bot - top - 24);
 			}
-			c.fillStyle = '#040b14';
+			c.fillStyle = '#0e1417';
 			c.fillRect(x0, bot - 24, rw, 24);
-			c.fillStyle = 'rgba(60,220,255,0.55)';
+			c.fillStyle = 'rgba(130,205,224,0.38)';
 			c.fillRect(x0, bot - 25, rw, 1.5);
 			break;
 		}
@@ -628,12 +617,12 @@ function grindBoard(c: Ctx, x: number, y: number) {
 	stencil(c, 'GRIND.', x + 7, y + 32, 10, '#ff6a1a');
 	stencil(c, 'REPEAT.', x + 7, y + 41, 8, '#e8e2d0');
 	// a little loop arrow next to the words
-	c.strokeStyle = '#ffcf40';
+	c.strokeStyle = '#d8b048';
 	c.lineWidth = 1.5;
 	c.beginPath();
 	c.arc(x + 58, y + 22, 6, -0.3, Math.PI * 1.55);
 	c.stroke();
-	c.fillStyle = '#ffcf40';
+	c.fillStyle = '#d8b048';
 	c.beginPath();
 	c.moveTo(x + 64.5, y + 17);
 	c.lineTo(x + 66, y + 23);
@@ -647,9 +636,9 @@ function grindBoard(c: Ctx, x: number, y: number) {
 	round(c, gx, gy - 4, 10, 8, 3); // rear grip
 	c.fill();
 	c.fillStyle = hgrad(c, gx + 8, gx + 34, [
-		[0, '#e0661a'],
-		[0.5, '#ff8a2a'],
-		[1, '#c4520f']
+		[0, '#d07a3a'],
+		[0.5, '#b8602a'],
+		[1, '#7a4426']
 	]);
 	round(c, gx + 8, gy - 5, 26, 10, 3); // motor body
 	c.fill();
@@ -721,12 +710,12 @@ function propsBase(c: Ctx, r: Room) {
 			c.fillStyle = '#ff3b2f';
 			c.fillRect(69, 87, 2, 2);
 			c.fillRect(79, 87, 2, 2);
-			stencil(c, 'ABSCAR', 75, 124, 9, '#ffcf7a', 'center');
+			stencil(c, 'ABSCAR', 75, 124, 9, '#e0b878', 'center');
 			// GRIND MORE poster
 			box(c, 140, 66, 46, 58, '#1d1b13', '#3a3420');
 			hazard(c, 143, 69, 40, 6);
-			stencil(c, 'GRIND', 163, 92, 11, '#ff6a1a', 'center');
-			stencil(c, 'MORE', 163, 106, 11, '#ff6a1a', 'center');
+			stencil(c, 'GRIND', 163, 92, 11, '#e0662a', 'center');
+			stencil(c, 'MORE', 163, 106, 11, '#e0662a', 'center');
 			stencil(c, '24/7', 163, 118, 7, '#c9b98a', 'center');
 			// bunk bed
 			const post = (x: number) => {
@@ -773,12 +762,14 @@ function propsBase(c: Ctx, r: Room) {
 			for (let i = 0; i < 4; i++) {
 				const x = 250 + i * 35;
 				c.fillStyle = hgrad(c, x, x + 32, [
-					[0, '#3b4a40'],
-					[0.15, '#53655a'],
-					[0.6, '#435349'],
-					[1, '#2b362f']
+					[0, '#6a6c56'],
+					[0.15, '#585c48'],
+					[0.6, '#454a3a'],
+					[1, '#2c3634']
 				]);
 				c.fillRect(x, 118, 32, bot - 118);
+				c.fillStyle = 'rgba(255,215,160,0.18)';
+				c.fillRect(x, 118, 32, 0.8);
 				c.fillStyle = 'rgba(0,0,0,0.5)';
 				c.fillRect(x + 32, 118, 2, bot - 118);
 				for (let v = 0; v < 5; v++) {
@@ -789,7 +780,7 @@ function propsBase(c: Ctx, r: Room) {
 				}
 				box(c, x + 8, 160, 16, 8, '#c9c4ad');
 				stencil(c, `0${i + 1}`, x + 16, 167, 7, '#2a2a20', 'center');
-				c.fillStyle = ['#ff6a1a', '#5dff7a', '#7a8cff', '#ffcf40'][i];
+				c.fillStyle = ['#c8642a', '#7aa060', '#7884a8', '#c8a448'][i];
 				c.fillRect(x + 8, 172, 16, 3);
 				c.fillStyle = '#9aa69c';
 				c.fillRect(x + 26, 186, 2, 16);
@@ -799,14 +790,14 @@ function propsBase(c: Ctx, r: Room) {
 				}
 			}
 			// a sticker or two
-			c.fillStyle = '#ffcf40';
+			c.fillStyle = '#d0aa48';
 			c.beginPath();
 			c.arc(296, 214, 5, 0, Math.PI * 2);
 			c.fill();
 			c.fillStyle = '#1b1b10';
 			c.fillRect(294, 212, 1.5, 1.5);
 			c.fillRect(297.5, 212, 1.5, 1.5);
-			c.fillStyle = '#ff3b2f';
+			c.fillStyle = '#b83a2a';
 			c.save();
 			c.translate(361, 140);
 			c.rotate(-0.2);
@@ -842,12 +833,14 @@ function propsBase(c: Ctx, r: Room) {
 			c.fillRect(429, bot - 21, 34, 4);
 			for (let i = 0; i < 7; i++) {
 				const ang = -Math.PI / 2 + (i - 3) * 0.38;
-				leaf(c, 446, bot - 22, ang, 18 + (3 - Math.abs(i - 3)) * 5, i % 2 ? '#3f8a2c' : '#4fa636');
+				leaf(c, 446, bot - 22, ang, 18 + (3 - Math.abs(i - 3)) * 5, i % 2 ? '#4a6634' : '#5c7a3e');
 			}
 			// wall TV (its picture moves)
 			c.fillStyle = '#2a2a2a';
 			c.fillRect(444, 98, 4, 10);
 			bezel(c, 422, 62, 48, 32, '#0b0d10');
+			// the low sun coming in through a barred slit window, falling on the lockers
+			duskWindow(c, 198, 44, 40, 38, bot);
 			break;
 		}
 		case 'war': {
@@ -875,10 +868,10 @@ function propsBase(c: Ctx, r: Room) {
 			stencil(c, 'SQUAD', 518, 104, 7, '#e8d8b0', 'center');
 			// the big operations screen
 			bezel(c, 588, 40, 284, 84, '#04110a');
-			c.strokeStyle = 'rgba(93,255,122,0.12)';
+			c.strokeStyle = 'rgba(150,215,120,0.1)';
 			for (let x = 588; x < 872; x += 20) (c.beginPath(), c.moveTo(x + 0.5, 40), c.lineTo(x + 0.5, 124), c.stroke());
 			for (let y = 40; y < 124; y += 14) (c.beginPath(), c.moveTo(588, y + 0.5), c.lineTo(872, y + 0.5), c.stroke());
-			c.fillStyle = 'rgba(93,255,122,0.28)';
+			c.fillStyle = 'rgba(150,215,120,0.24)';
 			for (const pts of LAND) {
 				c.beginPath();
 				pts.forEach(([x, y], i) => (i ? c.lineTo(588 + x, 40 + y) : c.moveTo(588 + x, 40 + y)));
@@ -887,10 +880,12 @@ function propsBase(c: Ctx, r: Room) {
 			}
 			c.fillStyle = '#1e2a22';
 			c.fillRect(590, 128, 280, 10);
-			stencil(c, 'OPERATIONS', 600, 136, 8, '#5dff7a');
+			stencil(c, 'OPERATIONS', 600, 136, 8, '#a8cf86');
 			// chairs round the table
 			chair(c, 640, bot, 1);
 			chair(c, 832, bot, -1);
+			// sandbags by the door, war-film style
+			sandbags(c, 496, bot, 3, 3);
 			// clock
 			c.fillStyle = '#0c120e';
 			round(c, 892, 50, 60, 18, 3);
@@ -901,26 +896,30 @@ function propsBase(c: Ctx, r: Room) {
 		}
 		case 'heli': {
 			// fuel drums
-			drum(c, 1052, bot, '#8a2a1c');
-			drum(c, 1076, bot, '#7a6a1c');
-			drum(c, 1064, bot - 30, '#8a2a1c');
+			drum(c, 1052, bot, '#74402a');
+			drum(c, 1076, bot, '#5e5a36');
+			drum(c, 1064, bot - 30, '#74402a');
+			// an oil drum with a fire in it at the roof's edge (the fire is live)
+			oilDrum(c, 1394, bot);
 			// the pad
-			c.fillStyle = '#2c2f38';
+			c.fillStyle = '#34342e';
 			c.fillRect(1124, bot - 4, 252, 4);
-			c.fillStyle = '#3c404c';
+			c.fillStyle = '#4c4c42';
 			c.fillRect(1124, bot - 5, 252, 1.5);
-			c.strokeStyle = '#ffd23b';
+			c.strokeStyle = 'rgba(214,176,70,0.85)';
 			c.lineWidth = 1.5;
 			c.beginPath();
 			c.ellipse(1250, bot - 2, 104, 2.4, 0, 0, Math.PI * 2);
 			c.stroke();
 			c.lineWidth = 1;
 			// floodlight mast
-			c.fillStyle = '#2c2f38';
+			c.fillStyle = sideGrad(c, 1407, 1411, WF.steel);
 			c.fillRect(1407, bot - 92, 4, 92);
-			c.fillStyle = '#4a4e5a';
+			c.fillStyle = sideGrad(c, 1396, 1412, WF.steel);
 			round(c, 1396, bot - 100, 16, 9, 2);
 			c.fill();
+			c.fillStyle = 'rgba(255,236,200,0.8)';
+			c.fillRect(1397, bot - 92, 14, 1.2);
 			break;
 		}
 		case 'armory': {
@@ -970,7 +969,7 @@ function propsBase(c: Ctx, r: Room) {
 			gunShape(c, 140, 362, 'pistol');
 			gunShape(c, 170, 362, 'pistol');
 			gunShape(c, 132, 392, 'smg');
-			stencil(c, 'ARMORY', 114, 428, 9, '#ffb060', 'center');
+			stencil(c, 'ARMORY', 114, 428, 9, '#d8a060', 'center');
 			// the workbench (your gun lies on it)
 			armoryBench(c, bot);
 			// work lamp
@@ -1030,7 +1029,11 @@ function propsBase(c: Ctx, r: Room) {
 			crate(c, 290, 452, 74, 48, 'AMMO');
 			crate(c, 302, 432, 40, 20, '7.62');
 			// gun cabinet + extinguisher by the wall
-			box(c, 422, 326, 46, 98, '#2a2e30', '#1a1c1e');
+			box(c, 422, 326, 46, 98, sideGrad(c, 422, 468, '#34383a'));
+			c.strokeStyle = 'rgba(10,14,14,0.5)';
+			c.lineWidth = 0.5;
+			c.strokeRect(422.25, 326.25, 45.5, 97.5);
+			c.lineWidth = 1;
 			c.strokeStyle = 'rgba(255,255,255,0.08)';
 			for (let i = 0; i < 9; i++) (c.beginPath(), c.moveTo(426, 330 + i * 10), c.lineTo(464, 340 + i * 10), c.stroke());
 			c.fillStyle = '#ff8a2a';
@@ -1045,9 +1048,9 @@ function propsBase(c: Ctx, r: Room) {
 			c.fillStyle = '#1a2a2c';
 			c.fillRect(500, 344, 150, 4);
 			// warning sign
-			box(c, 520, 362, 112, 16, '#0c1a1b', '#37e6d0');
-			stencil(c, 'AUGMENT LAB', 576, 374, 9, '#37e6d0', 'center');
-			c.fillStyle = '#ffcf40';
+			box(c, 520, 362, 112, 16, '#141c1b', 'rgba(134,207,192,0.6)');
+			stencil(c, 'AUGMENT LAB', 576, 374, 9, '#9ad4c6', 'center');
+			c.fillStyle = '#d0aa48';
 			c.beginPath();
 			c.moveTo(800, 312);
 			c.lineTo(814, 336);
@@ -1071,33 +1074,36 @@ function propsBase(c: Ctx, r: Room) {
 		}
 		case 'comms': {
 			// big sign
-			box(c, 1312, 420, 84, 16, '#0d0c18', '#8a9cff');
-			stencil(c, 'UPLINK', 1354, 432, 9, '#8a9cff', 'center');
+			box(c, 1312, 420, 84, 16, '#16161a', 'rgba(176,182,214,0.6)');
+			stencil(c, 'UPLINK', 1354, 432, 9, '#c0c4dc', 'center');
 			// radar console
 			c.fillStyle = grad(c, 410, 500, [
-				[0, '#2a2940'],
-				[1, '#15141f']
+				[0, '#36363c'],
+				[1, '#1a1a1e']
 			]);
 			c.fillRect(1046, 410, 88, 90);
-			c.fillStyle = '#3a3956';
+			sideLight(c, 1046, 410, 88, 90);
+			c.fillStyle = '#4a4a50';
 			c.fillRect(1046, 410, 88, 3);
 			bezel(c, 1052, 328, 76, 76, '#04080c');
 			for (let i = 0; i < 8; i++) {
-				c.fillStyle = ['#ff6a1a', '#5dff7a', '#ffcf40', '#8a9cff'][i % 4];
+				c.fillStyle = ['#d8703a', '#9ccf7a', '#d8b452', '#a0a8d0'][i % 4];
 				c.fillRect(1056 + i * 9, 422, 5, 4);
 			}
 			c.fillStyle = '#0c0b14';
 			c.fillRect(1056, 436, 68, 20);
 			// desk
 			c.fillStyle = grad(c, bot - 42, bot - 34, [
-				[0, '#3a3858'],
-				[1, '#24233a']
+				[0, '#48474c'],
+				[1, '#2a2a2e']
 			]);
 			c.fillRect(1150, bot - 42, 144, 8);
-			c.fillStyle = '#1c1b2c';
+			c.fillStyle = 'rgba(255,215,160,0.2)';
+			c.fillRect(1150, bot - 42, 144, 0.7);
+			c.fillStyle = '#242428';
 			c.fillRect(1156, bot - 34, 40, 34);
 			c.fillRect(1284, bot - 34, 6, 34);
-			for (let v = 0; v < 3; v++) (c.fillStyle = '#2a2944'), c.fillRect(1160, bot - 30 + v * 11, 32, 9), (c.fillStyle = '#5a5a7a'), c.fillRect(1173, bot - 26 + v * 11, 6, 2);
+			for (let v = 0; v < 3; v++) (c.fillStyle = '#323236'), c.fillRect(1160, bot - 30 + v * 11, 32, 9), (c.fillStyle = '#6a6a70'), c.fillRect(1173, bot - 26 + v * 11, 6, 2);
 			// keyboard, mic, mug
 			c.fillStyle = '#121120';
 			c.fillRect(1200, bot - 46, 40, 4);
@@ -1128,23 +1134,23 @@ function propsBase(c: Ctx, r: Room) {
 		}
 		case 'sim': {
 			// the big sign over the room
-			box(c, 1846, 300, 148, 18, '#03101a', '#3cdcff');
-			stencil(c, 'SIMULATION ROOM', 1920, 313, 10, '#9ef0ff', 'center');
+			box(c, 1846, 300, 148, 18, '#10181c', 'rgba(130,205,224,0.6)');
+			stencil(c, 'SIMULATION ROOM', 1920, 313, 10, '#c8e4ea', 'center');
 			// two wall screens
 			bezel(c, 1712, 330, 96, 56, '#020a12');
 			// cat-themed since 2026-11-29 (the user: "byt den till något kattrelaterat"), was HOSTILES: UNDEAD / MODE: WAVES
-			stencil(c, 'PURR LEVEL', 1760, 346, 8, '#3cdcff', 'center');
-			stencil(c, 'MAX', 1760, 364, 12, '#e6ff4a', 'center');
+			stencil(c, 'PURR LEVEL', 1760, 346, 8, '#82cde0', 'center');
+			stencil(c, 'MAX', 1760, 364, 12, '#d8e07a', 'center');
 			bezel(c, 2140, 330, 96, 56, '#020a12');
-			stencil(c, 'MODE', 2188, 346, 8, '#3cdcff', 'center');
-			stencil(c, 'CUDDLE', 2188, 364, 12, '#ff9ce0', 'center');
+			stencil(c, 'MODE', 2188, 346, 8, '#82cde0', 'center');
+			stencil(c, 'CUDDLE', 2188, 364, 12, '#e0a4c8', 'center');
 			// catwalks with rails over the pods (their decks are the ledges)
 			for (const lx of [1560, 2160]) {
-				c.fillStyle = '#12303e';
+				c.fillStyle = '#26343a';
 				c.fillRect(lx, 420, 120, 6);
-				c.fillStyle = '#3cdcff';
-				c.fillRect(lx, 420, 120, 1);
-				c.fillStyle = '#1c4456';
+				c.fillStyle = 'rgba(255,196,60,0.5)';
+				c.fillRect(lx, 420, 120, 0.8);
+				c.fillStyle = '#34474e';
 				c.fillRect(lx, 396, 120, 2);
 				for (let x = lx + 4; x <= lx + 116; x += 16) c.fillRect(x, 396, 2, 24);
 				c.fillRect(lx + 8, 426, 4, bot - 426);
@@ -1172,7 +1178,7 @@ function propsBase(c: Ctx, r: Room) {
 			c.beginPath();
 			c.arc(0, 0, 70, 0, Math.PI * 2);
 			c.fill();
-			c.strokeStyle = '#3cdcff';
+			c.strokeStyle = '#6cbcd4';
 			c.lineWidth = 4;
 			c.stroke();
 			c.lineWidth = 1;
@@ -1180,12 +1186,12 @@ function propsBase(c: Ctx, r: Room) {
 			// emitter in the ceiling
 			c.fillStyle = '#1c2a34';
 			c.fillRect(2026, 298, 48, 10);
-			c.fillStyle = '#3cdcff';
+			c.fillStyle = '#82cde0';
 			c.fillRect(2034, 308, 32, 2);
 			// the control console (the station)
 			c.fillStyle = grad(c, bot - 44, bot, [
-				[0, '#1a3442'],
-				[1, '#0a161e']
+				[0, '#2a3a40'],
+				[1, '#11191d']
 			]);
 			c.beginPath();
 			c.moveTo(1884, bot);
@@ -1193,7 +1199,7 @@ function propsBase(c: Ctx, r: Room) {
 			c.lineTo(1950, bot - 40);
 			c.lineTo(1956, bot);
 			c.fill();
-			c.fillStyle = '#3cdcff';
+			c.fillStyle = 'rgba(130,205,224,0.75)';
 			c.fillRect(1890, bot - 41, 60, 1.5);
 			bezel(c, 1898, bot - 76, 44, 28, '#02101a');
 			c.fillStyle = '#1a3442';
@@ -1284,9 +1290,9 @@ function chair(c: Ctx, x: number, bot: number, dir: 1 | -1) {
 }
 function drum(c: Ctx, x: number, bot: number, col: string) {
 	c.fillStyle = hgrad(c, x - 11, x + 11, [
-		[0, shade(col, -0.5)],
-		[0.35, shade(col, 0.25)],
-		[1, shade(col, -0.6)]
+		[0, litCol(shade(col, 0.15))],
+		[0.35, col],
+		[1, shadeCol(shade(col, -0.35))]
 	]);
 	c.fillRect(x - 11, bot - 30, 22, 30);
 	c.fillStyle = shade(col, -0.65);
@@ -1302,9 +1308,9 @@ function crate(c: Ctx, x: number, y: number, w: number, h: number, label: string
 	c.fillStyle = 'rgba(0,0,0,0.35)';
 	c.fillRect(x + 2, y + 2, w, h);
 	c.fillStyle = grad(c, y, y + h, [
-		[0, '#6a6038'],
-		[0.5, '#4e4628'],
-		[1, '#36301a']
+		[0, '#6a6040'],
+		[0.5, '#504830'],
+		[1, '#36321f']
 	]);
 	c.fillRect(x, y, w, h);
 	// planks with gaps, lit on their top edge, some grain
@@ -1358,11 +1364,12 @@ function crate(c: Ctx, x: number, y: number, w: number, h: number, label: string
 	// the stencil, slightly worn, and a lot number under it
 	const fs = Math.min(10, h * 0.45);
 	c.globalAlpha = 0.9;
-	stencil(c, label, x + w / 2, y + h / 2 + 3, fs, '#ffcf40', 'center');
+	stencil(c, label, x + w / 2, y + h / 2 + 3, fs, '#dcc07a', 'center');
 	c.globalAlpha = 1;
 	c.fillStyle = 'rgba(78,70,40,0.55)';
 	for (let i = 0; i < 6; i++) c.fillRect(x + w / 2 - fs + rnd(x + i) * fs * 2, y + h / 2 - fs * 0.4 + rnd(y + i) * fs * 0.6, 1.2, 0.6);
-	if (h > 30) stencil(c, 'LOT 04-20  ▲ THIS SIDE UP', x + w / 2, y + h - 7, 4, 'rgba(255,207,64,0.55)', 'center');
+	if (h > 30) stencil(c, 'LOT 04-20  ▲ THIS SIDE UP', x + w / 2, y + h - 7, 4, 'rgba(220,192,122,0.55)', 'center');
+	sideLight(c, x, y, w, h);
 }
 /** the armory workbench: a steel-edged top, a vise, a cleaning mat with tools, an ammo can and a hard gun case under it */
 function armoryBench(c: Ctx, bot: number) {
@@ -1491,10 +1498,10 @@ function extinguisher(c: Ctx, x: number, bot: number) {
 	c.ellipse(x + 1.5, bot, 8, 1.4, 0, 0, Math.PI * 2);
 	c.fill();
 	c.fillStyle = hgrad(c, x - 6, x + 6, [
-		[0, '#6a0e0a'],
-		[0.3, '#e0362a'],
-		[0.55, '#c8261a'],
-		[1, '#4a0806']
+		[0, '#d0583e'],
+		[0.3, '#b03a28'],
+		[0.6, '#902c1e'],
+		[1, '#3a1a16']
 	]);
 	round(c, x - 6, top, 12, 32, 4);
 	c.fill();
@@ -1538,14 +1545,12 @@ function extinguisher(c: Ctx, x: number, bot: number) {
 	c.fill();
 }
 function rack(c: Ctx, x: number, y: number, w: number, h: number) {
-	c.fillStyle = hgrad(c, x, x + w, [
-		[0, '#14131e'],
-		[0.5, '#22213a'],
-		[1, '#100f18']
-	]);
+	c.fillStyle = sideGrad(c, x, x + w, '#28282e');
 	c.fillRect(x, y, w, h);
-	c.strokeStyle = '#2e2d48';
+	c.strokeStyle = 'rgba(10,14,14,0.5)';
 	c.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+	c.fillStyle = 'rgba(255,215,160,0.18)';
+	c.fillRect(x, y, w, 0.8);
 	for (let yy = y + 5; yy < y + h - 4; yy += 8) {
 		c.fillStyle = '#0a0a12';
 		c.fillRect(x + 3, yy, w - 6, 6);
@@ -1785,25 +1790,25 @@ function gunShape(c: Ctx, x: number, y: number, kind: 'rifle' | 'sniper' | 'shot
 // ---------------------------------------------------------------------------------------------------------------------
 // the building: slabs, ceilings, pipes, walls with doors
 
-function structure(c: Ctx, names: Partial<Record<RoomId, string>>) {
+function structure(c: Ctx) {
 	// roof over the top floor (the helipad is open sky)
 	c.fillStyle = grad(c, -40, CEILS[0], [
-		[0, '#151614'],
-		[1, '#2c2e2a']
+		[0, '#1c1d19'],
+		[1, '#3a3b33']
 	]);
 	c.fillRect(0, -40, 960, CEILS[0] + 40);
 	c.fillRect(HQ_W, -40, FLOOR_W[0] - HQ_W, CEILS[0] + 40);
-	c.fillStyle = '#3c3f39';
+	c.fillStyle = '#4c4c42';
 	c.fillRect(0, CEILS[0] - 2, 960, 2);
 	c.fillRect(HQ_W, CEILS[0] - 2, FLOOR_W[0] - HQ_W, 2);
 	slab(FLOORS[0], CEILS[1], c);
 	slab(FLOORS[1], FLOORS[1] + 80, c);
 	// pipes and cable trays under the ceilings
-	pipe(c, 0, 960, CEILS[0] + 4, 7, '#5a5f58');
-	pipe(c, 0, 960, CEILS[0] + 13, 5, '#7a2a1e');
-	pipe(c, HQ_W, FLOOR_W[0], CEILS[0] + 4, 7, '#5a5f58');
-	pipe(c, 0, FLOOR_W[1], CEILS[1] + 3, 7, '#5a5f58');
-	pipe(c, 0, FLOOR_W[1], CEILS[1] + 12, 4, '#2a5a7a');
+	pipe(c, 0, 960, CEILS[0] + 4, 7, '#5c5d52');
+	pipe(c, 0, 960, CEILS[0] + 13, 5, '#6a3826');
+	pipe(c, HQ_W, FLOOR_W[0], CEILS[0] + 4, 7, '#5c5d52');
+	pipe(c, 0, FLOOR_W[1], CEILS[1] + 3, 7, '#5c5d52');
+	pipe(c, 0, FLOOR_W[1], CEILS[1] + 12, 4, '#3c5258');
 	valve(c, 290, CEILS[0] + 7);
 	valve(c, 640, CEILS[1] + 6);
 	valve(c, 1180, CEILS[1] + 6);
@@ -1815,31 +1820,23 @@ function structure(c: Ctx, names: Partial<Record<RoomId, string>>) {
 			const top = f === 0 && (wx === 960 || wx === HQ_W) ? -40 : CEILS[f];
 			const bot = FLOORS[f];
 			const doorTop = bot - 124;
-			c.fillStyle = hgrad(c, wx - 10, wx + 10, [
-				[0, '#181a17'],
-				[0.5, '#2c2f2a'],
-				[1, '#141613']
-			]);
+			// a concrete pillar, lit on its left face, teal on its right
+			c.fillStyle = sideGrad(c, wx - 10, wx + 10, '#34352e');
 			c.fillRect(wx - 10, top, 20, doorTop - top);
-			// the doorway: a dark gap, door frame, hazard edges
-			c.fillStyle = 'rgba(0,0,0,0.35)';
+			c.fillStyle = 'rgba(10,14,14,0.35)';
+			for (let y = top + 30; y < doorTop - 8; y += 46) c.fillRect(wx - 10, y, 20, 1);
+			// the doorway: a dark gap, a steel frame, hazard edges
+			c.fillStyle = 'rgba(8,10,10,0.4)';
 			c.fillRect(wx - 10, doorTop, 20, bot - doorTop);
-			c.fillStyle = '#454a42';
+			c.fillStyle = sideGrad(c, wx - 13, wx + 13, WF.steel);
 			c.fillRect(wx - 13, doorTop - 6, 26, 6);
-			c.fillStyle = '#353a33';
+			c.fillStyle = litCol(WF.steelDark);
 			c.fillRect(wx - 13, doorTop, 4, bot - doorTop);
+			c.fillStyle = shadeCol(WF.steelDark);
 			c.fillRect(wx + 9, doorTop, 4, bot - doorTop);
+			c.fillStyle = 'rgba(255,215,160,0.2)';
+			c.fillRect(wx - 13, doorTop, 0.8, bot - doorTop);
 			hazard(c, wx - 13, doorTop - 6, 26, 3);
-			// the room names, one each side
-			const left = ROOMS.find((r) => r.floor === f && r.x1 === wx);
-			const right = ROOMS.find((r) => r.floor === f && r.x0 === wx);
-			const sy = doorTop - 22;
-			if (left && right) {
-				doorSign(c, wx - 16, sy, (names[right.id] ?? '').toUpperCase() + ' ▶', 'right', f);
-				doorSign(c, wx + 16, sy, '◀ ' + (names[left.id] ?? '').toUpperCase(), 'left', f);
-			}
-			c.fillStyle = '#5dff7a';
-			c.fillRect(wx - 3, doorTop - 12, 6, 3);
 		}
 	// the outer walls
 	c.fillStyle = hgrad(c, -60, 10, [
@@ -1850,26 +1847,39 @@ function structure(c: Ctx, names: Partial<Record<RoomId, string>>) {
 	c.fillRect(FLOOR_W[1] - 6, CEILS[1] - 34, 66, 420);
 	c.fillRect(FLOOR_W[0] - 6, -40, 66, FLOORS[0] + 44);
 }
+/** the signs naming the room behind each door, one each side, and a small amber lamp over the door */
+function doorSigns(c: Ctx, names: Partial<Record<RoomId, string>>) {
+	for (const f of [0, 1] as const)
+		for (const wx of WALLS_AT[f]) {
+			const doorTop = FLOORS[f] - 124;
+			const left = ROOMS.find((r) => r.floor === f && r.x1 === wx);
+			const right = ROOMS.find((r) => r.floor === f && r.x0 === wx);
+			const sy = doorTop - 22;
+			if (left && right) {
+				doorSign(c, wx - 16, sy, (names[right.id] ?? '').toUpperCase() + ' ▶', 'right', f);
+				doorSign(c, wx + 16, sy, '◀ ' + (names[left.id] ?? '').toUpperCase(), 'left', f);
+			}
+			c.fillStyle = WF.steelDark;
+			c.fillRect(wx - 4, doorTop - 13, 8, 2);
+			c.fillStyle = '#ffb44a';
+			c.beginPath();
+			c.arc(wx, doorTop - 11, 2.6, Math.PI, 0);
+			c.fill();
+			glow(c, wx, doorTop - 11, 12, '#ff9a3a', 0.28);
+		}
+}
 function doorSign(c: Ctx, x: number, y: number, text: string, align: 'left' | 'right', f: 0 | 1) {
 	if (!text.trim()) return;
-	c.font = '900 8px "Bahnschrift", "Arial Narrow", sans-serif';
+	c.font = `700 8px ${WF_FONT}`;
 	const w = c.measureText(text).width + 10;
 	// in the basement the ladders run past the signs: step round them
 	const lad = f === 1 ? LADDERS.find((lx) => (align === 'left' ? lx + 22 > x && lx - 22 < x + w : lx - 22 < x && lx + 22 > x - w)) : undefined;
 	if (lad !== undefined) x = align === 'left' ? lad + 24 : lad - 24;
 	const bx = align === 'left' ? x : x - w;
-	round(c, bx, y - 9, w, 13, 2);
-	c.fillStyle = 'rgba(6,16,8,0.9)';
-	c.fill();
-	c.strokeStyle = 'rgba(93,255,122,0.55)';
-	c.stroke();
-	c.fillStyle = '#9dff9e';
-	c.textAlign = align;
-	c.fillText(text, align === 'left' ? x + 5 : x - 5, y);
-	c.textAlign = 'left';
+	warSign(c, bx, y, w, text, align === 'left' ? x + 5 : x - 5, align);
 }
 function valve(c: Ctx, x: number, y: number) {
-	c.strokeStyle = '#b8261a';
+	c.strokeStyle = '#8a3020';
 	c.lineWidth = 2;
 	c.beginPath();
 	c.arc(x, y + 10, 6, 0, Math.PI * 2);
@@ -1884,9 +1894,9 @@ function valve(c: Ctx, x: number, y: number) {
 }
 function slab(y0: number, y1: number, c: Ctx) {
 	c.fillStyle = grad(c, y0, y1, [
-		[0, '#3a3c36'],
-		[0.25, '#2a2c27'],
-		[1, '#191a17']
+		[0, '#4a4a40'],
+		[0.25, '#2f302a'],
+		[1, '#1a1b17']
 	]);
 	const sw = FLOOR_W[1];
 	c.fillRect(0, y0, sw, y1 - y0);
@@ -1901,13 +1911,13 @@ function floorTop(c: Ctx, r: Room) {
 	const rw = roomW(r);
 	const y = FLOORS[r.floor];
 	const col: Record<RoomId, [string, string]> = {
-		locker: ['#3e4636', '#2a3024'],
-		war: ['#4a504a', '#2e332e'],
-		heli: ['#4a4c54', '#2c2e36'],
-		armory: ['#4c463c', '#302b24'],
-		lab: ['#7a8c8c', '#3e4a4a'],
-		comms: ['#2c2a44', '#1c1b2c'],
-		sim: ['#0c2a3a', '#061420'],
+		locker: ['#4a4a3c', '#2a2b22'],
+		war: ['#4c4e46', '#2c2e28'],
+		heli: ['#4c4b42', '#2a2a24'],
+		armory: ['#4e473c', '#2e2a22'],
+		lab: ['#5e6662', '#323a38'],
+		comms: ['#3a3940', '#202024'],
+		sim: ['#1e2c32', '#0e171b'],
 		workshop: ['#4a4038', '#2a241e'],
 		gym: ['#2a2a2e', '#18181b'],
 		barber: ['#3a3634', '#1c1a19'],
@@ -1932,16 +1942,16 @@ function floorTop(c: Ctx, r: Room) {
 		c.fillStyle = '#1a2224';
 		c.fillRect(r.x0 + 300, y + 2, 30, 4);
 	} else if (r.id === 'heli') {
-		c.fillStyle = '#ffd23b';
+		c.fillStyle = 'rgba(214,176,70,0.75)';
 		for (let x = r.x0 + 10; x < r.x1; x += 30) c.fillRect(x, y + 3, 14, 1.5);
 	} else if (r.id === 'armory') {
-		c.fillStyle = '#c89a20';
+		c.fillStyle = 'rgba(196,154,54,0.7)';
 		c.fillRect(r.x0, y + 5, rw, 1.5);
 	} else if (r.id === 'locker') {
 		c.fillStyle = 'rgba(0,0,0,0.2)';
 		for (let x = r.x0; x < r.x1; x += 32) c.fillRect(x, y, 1, 8);
 	} else if (r.id === 'sim') {
-		c.fillStyle = 'rgba(60,220,255,0.35)';
+		c.fillStyle = 'rgba(110,200,225,0.22)';
 		for (let x = r.x0; x < r.x1; x += 24) c.fillRect(x, y, 1, 8);
 		c.fillRect(r.x0, y + 4, rw, 1);
 	} else if (r.id === 'workshop') {
@@ -1965,19 +1975,31 @@ function vignette(c: Ctx, r: Room) {
 	const cy = (top + bot) / 2;
 	const g = c.createRadialGradient(cx, cy, 60, cx, cy, Math.max(rw * 0.62, (bot - top) * 0.9));
 	g.addColorStop(0, 'rgba(0,0,0,0)');
-	g.addColorStop(1, r.id === 'heli' ? 'rgba(0,0,0,0.25)' : 'rgba(0,0,0,0.5)');
+	g.addColorStop(1, r.id === 'heli' ? 'rgba(10,4,2,0.2)' : (OWN.has(r.id) ? 'rgba(10,4,2,0.36)' : 'rgba(10,4,2,0.5)'));
 	c.fillStyle = g;
 	c.fillRect(r.x0, top, rw, bot - top);
-	// lamps in the ceiling
+}
+/** the lamps in a room's ceiling: a steel hood (lit on the left), its rod, the glowing tube */
+function lampFixtures(c: Ctx, r: Room) {
 	for (const l of LAMPS)
 		if (l.room === r.id) {
 			const y = CEILS[l.f];
-			c.fillStyle = '#2c302b';
-			c.fillRect(l.x - 20, y + 18, 40, 6);
-			c.fillStyle = '#1a1c19';
+			c.fillStyle = WF.steelDark;
 			c.fillRect(l.x - 1, y + 2, 2, 16);
+			c.beginPath();
+			c.moveTo(l.x - 14, y + 17);
+			c.lineTo(l.x + 14, y + 17);
+			c.lineTo(l.x + 21, y + 24);
+			c.lineTo(l.x - 21, y + 24);
+			c.closePath();
+			c.fillStyle = sideGrad(c, l.x - 21, l.x + 21, WF.steel);
+			c.fill();
+			c.fillStyle = 'rgba(255,215,160,0.25)';
+			c.fillRect(l.x - 14, y + 17, 28, 0.6);
 			c.fillStyle = l.col;
 			c.fillRect(l.x - 16, y + 24, 32, 2);
+			c.fillStyle = 'rgba(255,250,235,0.7)';
+			c.fillRect(l.x - 12, y + 24.4, 24, 0.8);
 		}
 }
 
@@ -1990,8 +2012,8 @@ function holoCat(c: Ctx, x: number, y: number, k: number, face: 1 | -1, t: numbe
 	c.save();
 	c.translate(x, y);
 	c.scale(k * face, k);
-	c.strokeStyle = `rgba(120,235,255,${0.8 * a})`;
-	c.fillStyle = `rgba(60,220,255,${0.32 * a})`;
+	c.strokeStyle = `rgba(150,222,236,${0.8 * a})`;
+	c.fillStyle = `rgba(96,192,214,${0.32 * a})`;
 	c.lineWidth = 2;
 	c.lineCap = 'round';
 	c.lineJoin = 'round';
@@ -2036,7 +2058,7 @@ function holoCat(c: Ctx, x: number, y: number, k: number, face: 1 | -1, t: numbe
 		c.arc(13.6, -13 - lift, 1.4, Math.PI, 0);
 		c.stroke();
 	} else {
-		c.fillStyle = `rgba(230,255,74,${0.9 * a})`;
+		c.fillStyle = `rgba(220,228,120,${0.9 * a})`;
 		c.fillRect(8.6, -14 - lift, 2, 2);
 		c.fillRect(12.8, -14 - lift, 2, 2);
 	}
@@ -2045,7 +2067,7 @@ function holoCat(c: Ctx, x: number, y: number, k: number, face: 1 | -1, t: numbe
 
 /** a little hologram heart (the cat guy's bliss) */
 function holoHeart(c: Ctx, x: number, y: number, s: number, a: number) {
-	c.fillStyle = `rgba(255,140,220,${a})`;
+	c.fillStyle = `rgba(230,150,200,${a})`;
 	c.beginPath();
 	c.moveTo(x, y + s * 0.9);
 	c.bezierCurveTo(x - s * 1.4, y - s * 0.1, x - s * 0.6, y - s * 1.1, x, y - s * 0.35);
@@ -2061,8 +2083,8 @@ function holoCatGuy(c: Ctx, x: number, y: number, t: number, a: number) {
 	c.save();
 	c.translate(x, y);
 	c.scale(1.2, 1.2);
-	const ink = `rgba(120,235,255,${0.8 * a})`;
-	const glass = `rgba(60,220,255,${0.32 * a})`;
+	const ink = `rgba(150,222,236,${0.8 * a})`;
+	const glass = `rgba(96,192,214,${0.32 * a})`;
 	// rocking gently from side to side, content
 	const rock = Math.sin(t * 1.1) * 0.035;
 	// the ankle cats stay on the floor
@@ -2149,10 +2171,11 @@ function ladder(c: Ctx, lx: number) {
 	hazard(c, lx - 22, FLOORS[0], 6, 8);
 	hazard(c, lx + 16, FLOORS[0], 6, 8);
 	// guard rail at the top
-	c.fillStyle = '#c89a20';
+	c.fillStyle = litCol('#a8852e');
 	c.fillRect(lx - 20, top - 2, 3, 36);
+	c.fillStyle = shadeCol('#a8852e');
 	c.fillRect(lx + 17, top - 2, 3, 36);
-	c.strokeStyle = '#c89a20';
+	c.strokeStyle = '#a8852e';
 	c.lineWidth = 3;
 	c.beginPath();
 	c.moveTo(lx - 18.5, top);
@@ -2162,16 +2185,19 @@ function ladder(c: Ctx, lx: number) {
 	// rails + rungs
 	const rail = (x: number) => {
 		c.fillStyle = hgrad(c, x, x + 3, [
-			[0, '#5a5f56'],
-			[0.5, '#a8ada2'],
-			[1, '#4a4f46']
+			[0, '#a49c86'],
+			[0.45, '#6e6e64'],
+			[1, '#3a464a']
 		]);
 		c.fillRect(x, top, 3, bot - top);
 	};
 	rail(lx - 12);
 	rail(lx + 9);
 	for (let y = top + 6; y < bot; y += 13) {
-		c.fillStyle = '#7a7f74';
+		c.fillStyle = hgrad(c, lx - 10, lx + 10, [
+			[0, '#8a8676'],
+			[1, '#4a5658']
+		]);
 		c.fillRect(lx - 10, y, 20, 2.5);
 		c.fillStyle = 'rgba(0,0,0,0.4)';
 		c.fillRect(lx - 10, y + 2.5, 20, 1);
@@ -2192,13 +2218,15 @@ function ledge(c: Ctx, i: number, x: number, y: number, w: number) {
 		return;
 	}
 	// a catwalk: grating, railing, supports
-	const col = i === 4 ? '#3a5658' : '#3f473f';
+	const col = i === 4 ? '#3e4c4c' : '#45483e';
 	c.fillStyle = col;
 	c.fillRect(x, y, w, 5);
 	c.fillStyle = 'rgba(0,0,0,0.5)';
 	for (let xx = x + 3; xx < x + w - 2; xx += 5) c.fillRect(xx, y + 1, 2, 3);
-	c.fillStyle = shade(col, 0.3);
+	c.fillStyle = litCol(shade(col, 0.3));
 	c.fillRect(x, y, w, 1);
+	c.fillStyle = 'rgba(255,196,60,0.4)';
+	c.fillRect(x, y - 0.3, w, 0.6);
 	c.fillStyle = shade(col, -0.2);
 	for (const px of [x + 2, x + w / 2 - 1, x + w - 4]) c.fillRect(px, y - 22, 2, 22);
 	c.fillRect(x, y - 23, w, 2);
@@ -2229,42 +2257,16 @@ function ledge(c: Ctx, i: number, x: number, y: number, w: number) {
 // ---------------------------------------------------------------------------------------------------------------------
 // moving parts
 
-function sky(c: Ctx, t: number) {
+function sky(c: Ctx, t: number, moving: boolean) {
+	// dusk: a few first stars high up
 	for (const s of STARS) {
-		c.globalAlpha = 0.3 + 0.7 * Math.abs(Math.sin(t * (0.6 + s.k) + s.k * 9));
-		c.fillStyle = s.k > 0.85 ? '#ffe2b0' : '#fff';
+		c.globalAlpha = 0.25 + 0.35 * Math.abs(Math.sin(t * (0.6 + s.k) + s.k * 9));
+		c.fillStyle = '#f4e6cc';
 		c.fillRect(s.x, s.y, s.s, s.s);
 	}
 	c.globalAlpha = 1;
-	// drifting clouds
-	for (const cl of CLOUDS) {
-		const x = 940 + ((cl.o + t * cl.v) % 600);
-		c.fillStyle = 'rgba(70,64,110,0.22)';
-		c.beginPath();
-		c.ellipse(x, cl.y, cl.w / 2, 5, 0, 0, Math.PI * 2);
-		c.ellipse(x + cl.w * 0.15, cl.y - 4, cl.w / 3.4, 5, 0, 0, Math.PI * 2);
-		c.fill();
-	}
-	// two searchlights sweeping over the city
-	c.save();
-	c.globalCompositeOperation = 'lighter';
-	for (const [bx, ph] of [
-		[1080, 0],
-		[1340, 2.1]
-	] as const) {
-		const a = -Math.PI / 2 + Math.sin(t * 0.35 + ph) * 0.55;
-		const len = 300;
-		const g = c.createLinearGradient(bx, 230, bx + Math.cos(a) * len, 230 + Math.sin(a) * len);
-		g.addColorStop(0, 'rgba(200,210,255,0.14)');
-		g.addColorStop(1, 'rgba(200,210,255,0)');
-		c.fillStyle = g;
-		c.beginPath();
-		c.moveTo(bx, 230);
-		c.lineTo(bx + Math.cos(a - 0.05) * len, 230 + Math.sin(a - 0.05) * len);
-		c.lineTo(bx + Math.cos(a + 0.05) * len, 230 + Math.sin(a + 0.05) * len);
-		c.fill();
-	}
-	c.restore();
+	// smoke, the burning ruins, searchlights (hqWarArt.ts)
+	heliSkyLive(c, t, moving);
 }
 
 function live(c: Ctx, r: Room, t: number, o: HqDrawOpts) {
@@ -2283,27 +2285,27 @@ function liveBase(c: Ctx, r: Room, t: number, o: HqDrawOpts) {
 		// the station you stand at glows
 		c.save();
 		c.globalCompositeOperation = 'lighter';
-		glow(c, r.sx, bot - 50, 80, acc === '#ffe7a8' ? '#9dff2e' : acc, 0.18);
+		glow(c, r.sx, bot - 50, 80, acc, 0.12);
 		c.restore();
 	}
 	switch (r.id) {
 		case 'locker': {
 			// TV: a flickering montage-ish picture
 			const ph = Math.floor(t * 2) % 3;
-			c.fillStyle = ['#1a2a3a', '#2a1a10', '#10261a'][ph];
+			c.fillStyle = ['#1e2a30', '#2e2016', '#1c261c'][ph];
 			c.fillRect(422, 62, 48, 32);
 			c.fillStyle = 'rgba(255,255,255,0.08)';
 			for (let y = 62; y < 94; y += 2) c.fillRect(422, y, 48, 1);
-			c.fillStyle = ['#ff6a1a', '#ffcf40', '#5dff7a'][ph];
+			c.fillStyle = ['#e0763a', '#e0bc5a', '#a8cf86'][ph];
 			c.fillRect(432 + ((t * 30) % 28), 76, 6, 6);
 			c.fillStyle = '#fff';
 			c.fillRect(424, 64, 8, 2);
 			// the open locker with your spare kit
 			const x = r.sx;
 			c.fillStyle = hgrad(c, x - 24, x + 24, [
-				[0, '#3e5044'],
-				[0.2, '#5c7064'],
-				[1, '#34443a']
+				[0, '#6a6c56'],
+				[0.2, '#585c48'],
+				[1, '#2c3634']
 			]);
 			c.fillRect(x - 24, bot - 122, 48, 122);
 			c.fillStyle = '#0b0f0c';
@@ -2346,13 +2348,13 @@ function liveBase(c: Ctx, r: Room, t: number, o: HqDrawOpts) {
 			c.translate(x + 24, bot - 122);
 			c.transform(1, 0.22, 0, 1, 0, 0);
 			c.fillStyle = hgrad(c, 0, 16, [
-				[0, '#4e6256'],
-				[1, '#32423a']
+				[0, '#525646'],
+				[1, '#2e3634']
 			]);
 			c.fillRect(0, 0, 16, 122);
 			c.fillStyle = 'rgba(0,0,0,0.45)';
 			for (let v = 0; v < 4; v++) c.fillRect(3, 10 + v * 5, 10, 2);
-			c.fillStyle = '#ffcf40';
+			c.fillStyle = '#c8a448';
 			c.beginPath();
 			c.arc(8, 60, 4, 0, Math.PI * 2);
 			c.fill();
@@ -2374,7 +2376,7 @@ function liveBase(c: Ctx, r: Room, t: number, o: HqDrawOpts) {
 				const px = 588 + mx;
 				const py = 40 + my;
 				if (i < done) {
-					c.fillStyle = '#5dff7a';
+					c.fillStyle = '#a8cf86';
 					c.fillRect(px - 2, py - 2, 4, 4);
 				} else if (i === done) {
 					const pr = 3 + ((t * 2) % 1) * 8;
@@ -2390,21 +2392,21 @@ function liveBase(c: Ctx, r: Room, t: number, o: HqDrawOpts) {
 				}
 			});
 			const sx = 588 + ((t * 60) % 284);
-			c.fillStyle = 'rgba(93,255,122,0.12)';
+			c.fillStyle = 'rgba(150,215,120,0.1)';
 			c.fillRect(sx - 12, 40, 12, 84);
-			c.fillStyle = 'rgba(93,255,122,0.5)';
+			c.fillStyle = 'rgba(150,215,120,0.42)';
 			c.fillRect(sx, 40, 1, 84);
-			c.font = 'bold 8px monospace';
-			c.fillStyle = '#5dff7a';
+			c.font = `700 8px ${WF_FONT}`;
+			c.fillStyle = '#b4d896';
 			c.fillText(`CAMPAIGN ${o.stats.cleared}/${o.stats.total}`, 594, 51);
-			c.fillStyle = '#0a1a10';
+			c.fillStyle = '#121a12';
 			c.fillRect(700, 129, 160, 6);
-			c.fillStyle = '#5dff7a';
+			c.fillStyle = '#a8cf86';
 			c.fillRect(700, 129, 160 * (o.stats.total ? o.stats.cleared / o.stats.total : 0), 6);
 			// clock
 			const s = Math.floor(t) % 60;
-			c.font = 'bold 10px monospace';
-			c.fillStyle = '#ff3b2f';
+			c.font = `700 10px ${WF_FONT}`;
+			c.fillStyle = '#ec4a2e';
 			c.fillText(`04:20:${String(s).padStart(2, '0')}`, 897, 63);
 			// the vent high on the wall (the secret)
 			vent(c, o.stats.secret, t);
@@ -2425,16 +2427,16 @@ function liveBase(c: Ctx, r: Room, t: number, o: HqDrawOpts) {
 			for (let i = 0; i < 9; i++) {
 				const x = 1130 + i * 30;
 				const lit = Math.floor(t * 4) % 9 === i;
-				c.fillStyle = i === 0 || i === 8 ? (lit ? '#ff3b2f' : '#5a1a14') : lit ? '#5dff7a' : '#1a4a24';
+				c.fillStyle = i === 0 || i === 8 ? (lit ? '#ff3b2f' : '#4a1e16') : lit ? '#ffc46a' : '#3a3424';
 				c.fillRect(x, bot - 7, 3, 2);
-				if (lit) glow(c, x + 1.5, bot - 6, 8, i === 0 || i === 8 ? '#ff3b2f' : '#5dff7a', 0.5);
+				if (lit) glow(c, x + 1.5, bot - 6, 8, i === 0 || i === 8 ? '#ff3b2f' : '#ff9a3a', 0.45);
 			}
 			// windsock
 			const sw = Math.sin(t * 2) * 3;
 			c.fillStyle = '#8a8f9a';
 			c.fillRect(1428, bot - 78, 2, 56);
 			for (let i = 0; i < 4; i++) {
-				c.fillStyle = i % 2 ? '#f0f0f0' : '#ff6a1a';
+				c.fillStyle = i % 2 ? '#d8d2c4' : '#cc6230';
 				c.beginPath();
 				c.moveTo(1430 - i * 7, bot - 78 + i * 0.6 + (sw * i) / 4);
 				c.lineTo(1430 - (i + 1) * 7, bot - 77 + (i + 1) * 0.6 + (sw * (i + 1)) / 4);
@@ -2442,6 +2444,7 @@ function liveBase(c: Ctx, r: Room, t: number, o: HqDrawOpts) {
 				c.lineTo(1430 - i * 7, bot - 69 - i * 0.6 + (sw * i) / 4);
 				c.fill();
 			}
+			drumFire(c, 1394, bot, t, !o.reduce);
 			helicopter(c, r.sx, bot, t, on);
 			break;
 		}
@@ -2451,7 +2454,7 @@ function liveBase(c: Ctx, r: Room, t: number, o: HqDrawOpts) {
 				const hx = 84;
 				c.save();
 				c.globalCompositeOperation = 'lighter';
-				glow(c, hx, bot - 4, 46, '#3ff0a0', 0.14 + Math.sin(t * 1.7) * 0.04);
+				glow(c, hx, bot - 4, 46, '#6ad8a0', 0.12 + Math.sin(t * 1.7) * 0.035);
 				c.restore();
 				c.fillStyle = '#050807';
 				c.beginPath();
@@ -2485,12 +2488,14 @@ function liveBase(c: Ctx, r: Room, t: number, o: HqDrawOpts) {
 				for (let y = bot - 2; y < bot + 30; y += 7) (c.moveTo(hx - 7, y), c.lineTo(hx + 7, y));
 				c.stroke();
 				// a sign on a post
-				c.fillStyle = '#4a3420';
+				c.fillStyle = sideGrad(c, hx + 36, hx + 39, WF.woodDark);
 				c.fillRect(hx + 36, bot - 46, 3, 46);
-				c.fillStyle = '#7a5a38';
+				c.fillStyle = sideGrad(c, hx + 18, hx + 58, '#6e5438');
 				c.fillRect(hx + 18, bot - 56, 40, 14);
-				c.font = 'bold 7px monospace';
-				c.fillStyle = '#3ff0a0';
+				c.fillStyle = 'rgba(255,215,160,0.25)';
+				c.fillRect(hx + 18, bot - 56, 40, 0.7);
+				c.font = `700 7px ${WF_FONT}`;
+				c.fillStyle = '#a8e8c0';
 				c.textAlign = 'center';
 				c.fillText('THE CAVE', hx + 38, bot - 46);
 				c.textAlign = 'left';
@@ -2533,16 +2538,16 @@ function liveBase(c: Ctx, r: Room, t: number, o: HqDrawOpts) {
 				c.fillRect(525 - Math.sin(a) * 12, yy, 2, 2);
 			}
 			c.restore();
-			c.font = '7px monospace';
-			c.fillStyle = '#37e6d0';
+			c.font = `600 7px ${WF_FONT}`;
+			c.fillStyle = '#86cfc0';
 			c.fillText('SKILL PTS', 557, 316);
-			c.font = 'bold 15px monospace';
+			c.font = `700 15px ${WF_FONT}`;
 			c.fillText(String(o.stats.free), 566, 334);
 			if (o.stats.free > 0 && Math.floor(t * 2) % 2) {
 				c.fillStyle = '#ff6a1a';
 				c.fillRect(590, 309, 4, 4);
 			}
-			c.strokeStyle = '#5dff7a';
+			c.strokeStyle = '#9ccf7a';
 			c.beginPath();
 			for (let k = 0; k <= 42; k++) {
 				const ph = (k + t * 30) % 42;
@@ -2558,7 +2563,7 @@ function liveBase(c: Ctx, r: Room, t: number, o: HqDrawOpts) {
 				round(c, x, 372, 14, 20, 3);
 				c.fill();
 				const pulse = 0.4 + 0.3 * Math.sin(t * 2 + i);
-				c.fillStyle = hexA(['#37e6d0', '#9dff2e', '#ff5aa8', '#ffcf40'][i], pulse);
+				c.fillStyle = hexA(['#6cc8b4', '#a8c860', '#d07898', '#d8b048'][i], pulse);
 				c.fillRect(x + 2, 380, 10, 11);
 				c.fillStyle = '#2a3a3c';
 				c.fillRect(x - 1, 369, 16, 4);
@@ -2574,7 +2579,7 @@ function liveBase(c: Ctx, r: Room, t: number, o: HqDrawOpts) {
 			c.beginPath();
 			c.rect(1052, 328, 76, 76);
 			c.clip();
-			c.strokeStyle = 'rgba(93,255,122,0.25)';
+			c.strokeStyle = 'rgba(150,215,120,0.25)';
 			for (const rr of [12, 24, 36]) (c.beginPath(), c.arc(cx, cy, rr, 0, Math.PI * 2), c.stroke());
 			c.beginPath();
 			c.moveTo(cx - 38, cy);
@@ -2584,7 +2589,7 @@ function liveBase(c: Ctx, r: Room, t: number, o: HqDrawOpts) {
 			c.stroke();
 			const a = t * 1.6;
 			for (let k = 0; k < 14; k++) {
-				c.fillStyle = `rgba(93,255,122,${0.22 * (1 - k / 14)})`;
+				c.fillStyle = `rgba(150,215,120,${0.22 * (1 - k / 14)})`;
 				c.beginPath();
 				c.moveTo(cx, cy);
 				c.arc(cx, cy, 38, a - (k + 1) * 0.06, a - k * 0.06);
@@ -2601,13 +2606,13 @@ function liveBase(c: Ctx, r: Room, t: number, o: HqDrawOpts) {
 			}
 			c.restore();
 			// console's little screen
-			c.fillStyle = '#8a9cff';
+			c.fillStyle = '#9ea6c8';
 			for (let i = 0; i < 6; i++) c.fillRect(1059 + i * 11, 452 - ((i * 7 + Math.floor(t * 4)) % 12), 7, ((i * 7 + Math.floor(t * 4)) % 12) + 2);
 			// desk screens with waves
 			for (let i = 0; i < 3; i++) {
 				const x = 1166 + i * 40;
 				bezel(c, x, bot - 78, 32, 24, '#06061a');
-				c.strokeStyle = ['#8a9cff', '#5dff7a', '#ff9a6a'][i];
+				c.strokeStyle = ['#a8b0d8', '#9ccf7a', '#e09a70'][i];
 				c.beginPath();
 				for (let k = 0; k <= 32; k++) {
 					const yy = bot - 66 + Math.sin(k * 0.5 + t * (3 + i) + i) * (4 + i * 1.5) * Math.sin(t + k * 0.1);
@@ -2632,7 +2637,7 @@ function liveBase(c: Ctx, r: Room, t: number, o: HqDrawOpts) {
 				for (let yy = y0 + 7, row = 0; yy < y0 + h - 4; yy += 8, row++)
 					for (let k = 0; k < (w > 40 ? 4 : 2); k++) {
 						const on2 = Math.sin(t * (4 + k) + row * 1.7 + k * 2.3 + x0) > 0.1;
-						c.fillStyle = on2 ? (k === 0 ? '#5dff7a' : k === 1 ? '#8a9cff' : '#ffcf40') : '#1a1a2a';
+						c.fillStyle = on2 ? (k === 0 ? '#9ccf7a' : k === 1 ? '#a8b0d8' : '#d8b452') : '#1a1a2a';
 						c.fillRect(x0 + w - 8 - k * 5, yy, 2.5, 2);
 					}
 			break;
@@ -2643,15 +2648,15 @@ function liveBase(c: Ctx, r: Room, t: number, o: HqDrawOpts) {
 			// a scan line sweeping the wall grid
 			const sx = 1440 + ((t * 120) % 960);
 			c.fillStyle = hgrad(c, sx - 40, sx, [
-				[0, 'rgba(60,220,255,0)'],
-				[1, 'rgba(60,220,255,0.16)']
+				[0, 'rgba(96,192,214,0)'],
+				[1, 'rgba(96,192,214,0.16)']
 			]);
 			c.fillRect(sx - 40, CEILS[1] + 20, 40, bot - CEILS[1] - 44);
 			// the projector beam and the cat-cuddle simulation on the pad (2026-11-29, replaced three zombies)
 			const flick = 0.75 + 0.25 * Math.sin(t * 31) * Math.sin(t * 7);
 			c.fillStyle = grad(c, 310, bot, [
-				[0, `rgba(60,220,255,${0.22 * flick})`],
-				[1, `rgba(60,220,255,${0.04 * flick})`]
+				[0, `rgba(96,192,214,${0.22 * flick})`],
+				[1, `rgba(96,192,214,${0.04 * flick})`]
 			]);
 			c.beginPath();
 			c.moveTo(2036, 310);
@@ -2667,19 +2672,19 @@ function liveBase(c: Ctx, r: Room, t: number, o: HqDrawOpts) {
 				[2, 2190],
 				[3, 2250]
 			] as const) {
-				c.fillStyle = 'rgba(60,220,255,0.10)';
+				c.fillStyle = 'rgba(96,192,214,0.10)';
 				c.fillRect(px - 13, 438, 26, bot - 446);
 				holoCat(c, px - (k % 2 ? -4 : 4), bot - 10, 0.9, k % 2 ? -1 : 1, t * 0.6 + k, 0.6, k === 1, k === 1);
 				for (let i = 0; i < 4; i++) {
 					const b = (t * 0.5 + i / 4 + k * 0.17) % 1;
-					c.fillStyle = `rgba(160,240,255,${0.5 * (1 - b)})`;
+					c.fillStyle = `rgba(180,226,236,${0.5 * (1 - b)})`;
 					c.beginPath();
 					c.arc(px - 8 + ((i * 37 + k * 11) % 16), bot - 12 - b * 46, 1.2, 0, Math.PI * 2);
 					c.fill();
 				}
 			}
 			// console screen: a wave graph
-			c.strokeStyle = '#3cdcff';
+			c.strokeStyle = '#82cde0';
 			c.lineWidth = 1;
 			c.beginPath();
 			for (let x = 0; x <= 40; x += 2) {
@@ -2689,8 +2694,8 @@ function liveBase(c: Ctx, r: Room, t: number, o: HqDrawOpts) {
 			}
 			c.stroke();
 			// wall screens blink
-			if (Math.sin(t * 2.4) > 0) glow(c, 1760, 358, 30, '#e6ff4a', 0.12);
-			glow(c, 2188, 358, 30, '#3cdcff', 0.08 + 0.06 * Math.sin(t * 3));
+			if (Math.sin(t * 2.4) > 0) glow(c, 1760, 358, 30, '#d8e07a', 0.1);
+			glow(c, 2188, 358, 30, '#82cde0', 0.07 + 0.05 * Math.sin(t * 3));
 			c.restore();
 			break;
 		}
@@ -2698,12 +2703,11 @@ function liveBase(c: Ctx, r: Room, t: number, o: HqDrawOpts) {
 	if (on && r.station) {
 		// a bouncing chevron over the station
 		const y = bot - 136 + Math.sin(t * 5) * 3;
-		const col = acc === '#ffe7a8' ? '#9dff2e' : acc;
 		c.save();
 		c.globalCompositeOperation = 'lighter';
-		glow(c, r.sx, y + 4, 16, col, 0.4);
+		glow(c, r.sx, y + 4, 16, WF.hotGlow, 0.4);
 		c.restore();
-		c.fillStyle = col;
+		c.fillStyle = WF.hotEdge;
 		c.beginPath();
 		c.moveTo(r.sx - 8, y);
 		c.lineTo(r.sx, y + 6);
@@ -2718,19 +2722,21 @@ function liveBase(c: Ctx, r: Room, t: number, o: HqDrawOpts) {
 function vent(c: Ctx, open: boolean, t: number) {
 	const x = 884;
 	const y = 96;
-	c.fillStyle = '#1a201a';
+	c.fillStyle = memoGrad(c, 'ventFrame', () => sideGrad(c, x - 2, x + 58, '#34362e'));
 	c.fillRect(x - 2, y - 2, 60, 44);
-	c.fillStyle = '#0a0c0a';
+	c.fillStyle = 'rgba(255,215,160,0.22)';
+	c.fillRect(x - 2, y - 2, 60, 0.7);
+	c.fillStyle = '#0c0e0d';
 	c.fillRect(x, y, 56, 40);
 	if (!open) {
-		c.fillStyle = '#3e4a3c';
+		c.fillStyle = memoGrad(c, 'ventSlat', () => sideGrad(c, x + 3, x + 53, '#4a4c42'));
 		for (let v = 0; v < 6; v++) {
 			c.fillRect(x + 3, y + 3 + v * 6, 50, 3);
 			c.fillStyle = 'rgba(0,0,0,0.5)';
 			c.fillRect(x + 3, y + 6 + v * 6, 50, 1);
-			c.fillStyle = '#3e4a3c';
+			c.fillStyle = memoGrad(c, 'ventSlat', () => sideGrad(c, x + 3, x + 53, '#4a4c42'));
 		}
-		c.fillStyle = '#7a8478';
+		c.fillStyle = '#8a8676';
 		for (const [sx, sy] of [
 			[x + 2, y + 2],
 			[x + 52, y + 2],
@@ -2758,7 +2764,7 @@ function vent(c: Ctx, open: boolean, t: number) {
 		c.save();
 		c.translate(x + 2, y + 38);
 		c.rotate(0.5);
-		c.fillStyle = '#3e4a3c';
+		c.fillStyle = '#4a4c42';
 		c.fillRect(0, 0, 56, 6);
 		c.restore();
 	}
@@ -2766,28 +2772,26 @@ function vent(c: Ctx, open: boolean, t: number) {
 
 function holoTable(c: Ctx, x: number, bot: number, t: number, o: HqDrawOpts) {
 	// table
-	c.fillStyle = grad(c, bot - 46, bot - 36, [
-		[0, '#4a5a4a'],
-		[1, '#232c23']
-	]);
+	c.fillStyle = memoGrad(c, 'holoTop', () => sideGrad(c, x - 74, x + 74, '#4a4e44'));
 	c.fillRect(x - 74, bot - 46, 148, 10);
-	c.fillStyle = '#5dff7a';
+	c.fillStyle = 'rgba(168,207,134,0.8)';
 	c.fillRect(x - 70, bot - 46, 140, 1.5);
-	c.fillStyle = '#161d16';
+	c.fillStyle = memoGrad(c, 'holoBody', () => sideGrad(c, x - 60, x + 60, '#262a24'));
 	c.fillRect(x - 60, bot - 36, 120, 24);
-	c.fillStyle = '#1c241c';
+	c.fillStyle = litCol('#2a2e28');
 	c.fillRect(x - 66, bot - 36, 8, 36);
+	c.fillStyle = shadeCol('#2a2e28');
 	c.fillRect(x + 58, bot - 36, 8, 36);
 	for (let i = 0; i < 5; i++) {
-		c.fillStyle = Math.sin(t * 3 + i) > 0 ? '#5dff7a' : '#1a3a1e';
+		c.fillStyle = Math.sin(t * 3 + i) > 0 ? '#a8cf86' : '#26321e';
 		c.fillRect(x - 50 + i * 8, bot - 28, 4, 2);
 	}
 	// projector beam
 	c.save();
 	c.globalCompositeOperation = 'lighter';
 	const g = c.createLinearGradient(0, bot - 48, 0, bot - 112);
-	g.addColorStop(0, 'rgba(93,255,122,0.28)');
-	g.addColorStop(1, 'rgba(93,255,122,0.02)');
+	g.addColorStop(0, 'rgba(160,220,130,0.22)');
+	g.addColorStop(1, 'rgba(160,220,130,0.02)');
 	c.fillStyle = g;
 	c.beginPath();
 	c.moveTo(x - 14, bot - 47);
@@ -2796,7 +2800,7 @@ function holoTable(c: Ctx, x: number, bot: number, t: number, o: HqDrawOpts) {
 	c.lineTo(x - 62, bot - 112);
 	c.fill();
 	// wireframe terrain, turning slowly
-	c.strokeStyle = 'rgba(140,255,160,0.7)';
+	c.strokeStyle = 'rgba(184,232,160,0.62)';
 	c.lineWidth = 0.8;
 	const rows = 6;
 	const cols = 12;
@@ -2846,24 +2850,124 @@ function holoTable(c: Ctx, x: number, bot: number, t: number, o: HqDrawOpts) {
  */
 function helicopter(c: Ctx, x: number, bot: number, t: number, on: boolean) {
 	const hp = heliPaint(deco);
-	const body = hp.body;
 	const cx = x - 10; // the body's middle (the station is a bit right of it)
 	const G = bot; // the floor
-	const edge = 'rgba(6,8,6,0.75)';
 	const X = (v: number) => cx + v;
-
-	// shadow on the pad
-	c.save();
-	c.fillStyle = 'rgba(0,0,0,0.35)';
-	c.beginPath();
-	c.ellipse(X(-10), G - 1, 150, 5, 0, 0, Math.PI * 2);
-	c.fill();
-	c.restore();
 
 	// warm light spilling out of the open rear (behind the ramp)
 	c.save();
 	c.globalCompositeOperation = 'lighter';
 	glow(c, X(-150), G - 26, 46, '#ffb45a', 0.32);
+	c.restore();
+
+	// the body never moves: drawn once into a cached picture at this zoom (warfilm baked), only rotors, lights and the sign live
+	const k = Math.min(4, Math.max(1, Math.ceil(c.getTransform().a * 2) / 2));
+	const bx = X(-192);
+	const by = G - 134;
+	const cv = baked(`hq-heli|${hp.body}|${hp.pods}|${hp.gold}|${hp.stripe}|${hp.plates}|${k}`, 340, 142, k, (b) => {
+		b.translate(-bx, -by);
+		heliBody(b, x, bot, hp);
+	});
+	if (cv) c.drawImage(cv, bx, by, 340, 142);
+	else heliBody(c, x, bot, hp);
+
+	if (hp.gold) {
+		c.save();
+		c.globalCompositeOperation = 'lighter';
+		const sx = X(-160) + ((t * 40) % 320);
+		c.fillStyle = 'rgba(255,250,210,0.28)';
+		c.beginPath();
+		c.moveTo(sx, G - 124);
+		c.lineTo(sx + 12, G - 124);
+		c.lineTo(sx - 6, G - 20);
+		c.lineTo(sx - 18, G - 20);
+		c.fill();
+		c.restore();
+	}
+
+	const hubs: [number, number][] = [
+		[X(-118), G - 126],
+		[X(73), G - 104]
+	];
+	// the two rotors spin opposite ways: a faint blur disc + two blades flashing by, tips drooping a touch
+	const spin = on ? 16 : 5;
+	hubs.forEach(([hx, hy], k) => {
+		const R = k === 0 ? 116 : 108;
+		c.fillStyle = 'rgba(170,180,160,0.16)';
+		c.beginPath();
+		c.ellipse(hx, hy - 3, R, 4, 0, 0, Math.PI * 2);
+		c.fill();
+		const a = t * spin * (k === 0 ? 1 : -1) + k * 0.8;
+		for (const off of [0, Math.PI / 2]) {
+			const w = R * Math.cos(a + off);
+			const depth = Math.sin(a + off); // + = blade toward us (drawn darker / lower)
+			c.strokeStyle = depth > 0 ? 'rgba(22,26,20,0.95)' : 'rgba(40,46,36,0.75)';
+			c.lineWidth = 3.4;
+			c.lineCap = 'round';
+			c.beginPath();
+			c.moveTo(hx - w, hy - 3 + Math.abs(w) * 0.012 + depth * 1.2);
+			c.lineTo(hx + w, hy - 3 + Math.abs(w) * 0.012 - depth * 1.2);
+			c.stroke();
+		}
+		c.lineCap = 'butt';
+		c.lineWidth = 1;
+		c.fillStyle = '#2c3226';
+		c.beginPath();
+		c.arc(hx, hy - 3, 3.5, 0, Math.PI * 2);
+		c.fill();
+	});
+
+	// lights: red beacon on the tower, white strobe on the roof, green on the nose
+	const blink = Math.floor(t * 2) % 2 === 0;
+	c.fillStyle = blink ? '#ff3b2f' : '#4a1210';
+	c.beginPath();
+	c.arc(X(-152), G - 112, 2, 0, Math.PI * 2);
+	c.fill();
+	if (blink) glow(c, X(-152), G - 112, 10, '#ff3b2f', 0.5);
+	const strobe = (t * 1.3) % 1 < 0.08;
+	c.fillStyle = '#20241c';
+	c.fillRect(X(-12), G - 89, 7, 2);
+	c.fillStyle = strobe ? '#ffffff' : '#7a8078';
+	c.beginPath();
+	c.arc(X(-8.5), G - 89, 2.2, Math.PI, 0);
+	c.fill();
+	if (strobe) glow(c, X(-8.5), G - 90, 14, '#ffffff', 0.6);
+	c.fillStyle = '#8ad08a';
+	c.beginPath();
+	c.arc(X(137), G - 44, 1.6, 0, Math.PI * 2);
+	c.fill();
+	glow(c, X(137), G - 44, 6, '#8ad08a', 0.3);
+
+	// DEPLOY sign over it
+	const sy = bot - 95 + Math.sin(t * 3) * 1.5;
+	c.font = `700 11px ${WF_FONT}`;
+	c.textAlign = 'center';
+	c.fillStyle = 'rgba(10,6,2,0.6)';
+	c.fillText('DEPLOY', x + 1, sy + 1);
+	const fg = c.createLinearGradient(0, sy - 9, 0, sy + 1);
+	fg.addColorStop(0, WF.scoreTop);
+	fg.addColorStop(0.5, WF.scoreMid);
+	fg.addColorStop(1, WF.scoreBot);
+	c.fillStyle = fg;
+	c.fillText('DEPLOY', x, sy);
+	c.textAlign = 'left';
+}
+
+/** the chopper's still body (cached by helicopter()): light from the left over army paint, dusk in the glass */
+function heliBody(c: Ctx, x: number, bot: number, hp: ReturnType<typeof heliPaint>) {
+	const body = hp.body;
+	const cx = x - 10; // the body's middle (the station is a bit right of it)
+	const G = bot; // the floor
+	// no black outline in the war-film look: the guide's soft dark edge only
+	const edge = 'rgba(10,14,14,0.5)';
+	const X = (v: number) => cx + v;
+
+	// shadow on the pad
+	c.save();
+	c.fillStyle = 'rgba(10,12,10,0.42)';
+	c.beginPath();
+	c.ellipse(X(-4), G - 1, 152, 5, 0, 0, Math.PI * 2);
+	c.fill();
 	c.restore();
 
 	// the lowered rear ramp (hinge at the tail's bottom, lip on the pad)
@@ -2976,10 +3080,23 @@ function helicopter(c: Ctx, x: number, bot: number, t: number, on: boolean) {
 	c.quadraticCurveTo(X(-160), G - 88, X(-150), G - 88);
 	c.closePath();
 	c.fill();
+	c.save();
+	c.clip();
+	const side = c.createLinearGradient(X(-160), 0, X(142), 0);
+	side.addColorStop(0, 'rgba(255,207,150,0.2)');
+	side.addColorStop(0.4, 'rgba(255,207,150,0)');
+	side.addColorStop(0.62, 'rgba(29,58,66,0)');
+	side.addColorStop(1, 'rgba(29,58,66,0.36)');
+	c.fillStyle = side;
+	c.fillRect(X(-160), G - 90, 304, 72);
+	c.restore();
 	c.strokeStyle = edge;
-	c.lineWidth = 1.2;
+	c.lineWidth = 0.6;
 	c.stroke();
 	c.lineWidth = 1;
+	// the thin hot edge where the low sun catches the roof
+	c.fillStyle = 'rgba(255,196,60,0.45)';
+	c.fillRect(X(-146), G - 88.3, 238, 0.6);
 	// top shine along the roof
 	c.fillStyle = 'rgba(255,255,255,0.16)';
 	round(c, X(-146), G - 86, 232, 3, 1.5);
@@ -3033,13 +3150,14 @@ function helicopter(c: Ctx, x: number, bot: number, t: number, on: boolean) {
 		c.arc(px, py, 6.5, 0, Math.PI * 2);
 		c.fill();
 		c.fillStyle = grad(c, py - 5, py + 5, [
-			[0, '#a6d6ee'],
-			[1, '#24506c']
+			[0, '#c8a47a'],
+			[0.45, '#4c5450'],
+			[1, '#1a2428']
 		]);
 		c.beginPath();
 		c.arc(px, py, 4.8, 0, Math.PI * 2);
 		c.fill();
-		c.fillStyle = 'rgba(255,255,255,0.55)';
+		c.fillStyle = 'rgba(255,230,190,0.5)';
 		c.beginPath();
 		c.arc(px - 1.4, py - 1.6, 1.6, 0, Math.PI * 2);
 		c.fill();
@@ -3055,8 +3173,8 @@ function helicopter(c: Ctx, x: number, bot: number, t: number, on: boolean) {
 	round(c, X(53), G - 75, 16, 12, 3);
 	c.fill();
 	c.fillStyle = grad(c, G - 74, G - 64, [
-		[0, '#a6d6ee'],
-		[1, '#24506c']
+		[0, '#c8a47a'],
+		[1, '#1e2a2e']
 	]);
 	round(c, X(54.5), G - 73.5, 13, 9, 2);
 	c.fill();
@@ -3065,9 +3183,10 @@ function helicopter(c: Ctx, x: number, bot: number, t: number, on: boolean) {
 
 	// cockpit glass: a big wrap-around windscreen + a chin window, each with a shine
 	c.fillStyle = grad(c, G - 86, G - 48, [
-		[0, '#b8e2f4'],
-		[0.55, '#5aa0c4'],
-		[1, '#1f4a66']
+		[0, '#7e8478'],
+		[0.4, '#b8926a'],
+		[0.7, '#4a4a44'],
+		[1, '#1c2629']
 	]);
 	c.beginPath();
 	c.moveTo(X(90), G - 84);
@@ -3081,8 +3200,8 @@ function helicopter(c: Ctx, x: number, bot: number, t: number, on: boolean) {
 	c.fillStyle = 'rgba(0,0,0,0.4)';
 	c.fillRect(X(110), G - 82, 2.5, 28);
 	c.fillStyle = grad(c, G - 48, G - 30, [
-		[0, '#7ab8d8'],
-		[1, '#1c3e56']
+		[0, '#8a7a60'],
+		[1, '#1c2629']
 	]);
 	c.beginPath();
 	c.moveTo(X(110), G - 48);
@@ -3092,7 +3211,7 @@ function helicopter(c: Ctx, x: number, bot: number, t: number, on: boolean) {
 	c.closePath();
 	c.fill();
 	c.stroke();
-	c.fillStyle = 'rgba(255,255,255,0.5)';
+	c.fillStyle = 'rgba(255,236,200,0.4)';
 	c.beginPath();
 	c.moveTo(X(96), G - 81);
 	c.quadraticCurveTo(X(110), G - 80, X(118), G - 72);
@@ -3107,22 +3226,8 @@ function helicopter(c: Ctx, x: number, bot: number, t: number, on: boolean) {
 		c.fillRect(X(-154), G - 56, 244, 2.5);
 		c.fillRect(X(-138), G - 120, 46, 2);
 	}
-	stencil(c, 'AB-01', X(-116), G - 92, 9, hp.gold ? '#5a3a08' : '#d4dcae', 'center');
-	stencil(c, 'CARGO', X(-30), G - 30, 7, hp.gold ? '#5a3a08' : 'rgba(212,220,174,0.75)', 'center');
-	if (hp.gold) {
-		c.save();
-		c.globalCompositeOperation = 'lighter';
-		const sx = X(-160) + ((t * 40) % 320);
-		c.fillStyle = 'rgba(255,250,210,0.28)';
-		c.beginPath();
-		c.moveTo(sx, G - 124);
-		c.lineTo(sx + 12, G - 124);
-		c.lineTo(sx - 6, G - 20);
-		c.lineTo(sx - 18, G - 20);
-		c.fill();
-		c.restore();
-	}
-
+	stencil(c, 'AB-01', X(-116), G - 92, 9, hp.gold ? '#5a3a08' : '#cfc8a8', 'center');
+	stencil(c, 'CARGO', X(-30), G - 30, 7, hp.gold ? '#5a3a08' : 'rgba(207,200,168,0.7)', 'center');
 	// rotor masts + hubs
 	const hubs: [number, number][] = [
 		[X(-118), G - 126],
@@ -3135,83 +3240,29 @@ function helicopter(c: Ctx, x: number, bot: number, t: number, on: boolean) {
 		c.fill();
 	}
 
-	// the two rotors spin opposite ways: a faint blur disc + two blades flashing by, tips drooping a touch
-	const spin = on ? 16 : 5;
-	hubs.forEach(([hx, hy], k) => {
-		const R = k === 0 ? 116 : 108;
-		c.fillStyle = 'rgba(170,180,160,0.16)';
-		c.beginPath();
-		c.ellipse(hx, hy - 3, R, 4, 0, 0, Math.PI * 2);
-		c.fill();
-		const a = t * spin * (k === 0 ? 1 : -1) + k * 0.8;
-		for (const off of [0, Math.PI / 2]) {
-			const w = R * Math.cos(a + off);
-			const depth = Math.sin(a + off); // + = blade toward us (drawn darker / lower)
-			c.strokeStyle = depth > 0 ? 'rgba(22,26,20,0.95)' : 'rgba(40,46,36,0.75)';
-			c.lineWidth = 3.4;
-			c.lineCap = 'round';
-			c.beginPath();
-			c.moveTo(hx - w, hy - 3 + Math.abs(w) * 0.012 + depth * 1.2);
-			c.lineTo(hx + w, hy - 3 + Math.abs(w) * 0.012 - depth * 1.2);
-			c.stroke();
-		}
-		c.lineCap = 'butt';
-		c.lineWidth = 1;
-		c.fillStyle = '#2c3226';
-		c.beginPath();
-		c.arc(hx, hy - 3, 3.5, 0, Math.PI * 2);
-		c.fill();
-	});
-
-	// lights: red beacon on the tower, white strobe on the roof, green on the nose
-	const blink = Math.floor(t * 2) % 2 === 0;
-	c.fillStyle = blink ? '#ff3b2f' : '#4a1210';
-	c.beginPath();
-	c.arc(X(-152), G - 112, 2, 0, Math.PI * 2);
-	c.fill();
-	if (blink) glow(c, X(-152), G - 112, 10, '#ff3b2f', 0.5);
-	const strobe = (t * 1.3) % 1 < 0.08;
-	c.fillStyle = '#20241c';
-	c.fillRect(X(-12), G - 89, 7, 2);
-	c.fillStyle = strobe ? '#ffffff' : '#7a8078';
-	c.beginPath();
-	c.arc(X(-8.5), G - 89, 2.2, Math.PI, 0);
-	c.fill();
-	if (strobe) glow(c, X(-8.5), G - 90, 14, '#ffffff', 0.6);
-	c.fillStyle = '#5dff7a';
-	c.beginPath();
-	c.arc(X(137), G - 44, 1.6, 0, Math.PI * 2);
-	c.fill();
-	glow(c, X(137), G - 44, 6, '#5dff7a', 0.35);
-
-	// DEPLOY sign over it
-	const sy = bot - 95 + Math.sin(t * 3) * 1.5;
-	c.font = '900 11px "Bahnschrift", "Arial Narrow", sans-serif';
-	c.textAlign = 'center';
-	c.fillStyle = 'rgba(0,0,0,0.6)';
-	c.fillText('DEPLOY', x + 1, sy + 1);
-	c.fillStyle = '#ffd23b';
-	c.fillText('DEPLOY', x, sy);
-	c.textAlign = 'left';
 }
 
 function augmentTube(c: Ctx, x: number, bot: number, t: number, o: HqDrawOpts) {
 	const top = bot - 148;
 	// base + cap
-	c.fillStyle = grad(c, bot - 16, bot, [
-		[0, '#3a5658'],
-		[1, '#162426']
-	]);
+	c.fillStyle = memoGrad(c, 'tubeBase', () => chromeGrad(c, bot - 16, bot));
 	round(c, x - 36, bot - 16, 72, 16, 3);
 	c.fill();
-	c.fillStyle = grad(c, top, top + 14, [
-		[0, '#3a5658'],
-		[1, '#1a2a2c']
-	]);
+	c.strokeStyle = CHROME_EDGE;
+	c.lineWidth = 0.7;
+	c.stroke();
+	c.fillStyle = memoGrad(c, 'tubeCap', () => chromeGrad(c, top, top + 14));
 	round(c, x - 34, top, 68, 14, 3);
 	c.fill();
+	c.stroke();
+	c.lineWidth = 1;
+	c.fillStyle = 'rgba(255,255,255,0.7)';
+	c.fillRect(x - 30, top + 1.5, 14, 1);
+	c.fillRect(x - 32, bot - 14.5, 14, 1);
+	c.fillStyle = 'rgba(14,8,5,0.75)';
+	c.fillRect(x - 28, bot - 10.5, 56, 5);
 	for (let i = 0; i < 5; i++) {
-		c.fillStyle = Math.sin(t * 3 + i) > 0 ? '#37e6d0' : '#0e3a36';
+		c.fillStyle = Math.sin(t * 3 + i) > 0 ? '#86cfc0' : '#1a302c';
 		c.fillRect(x - 24 + i * 11, bot - 9, 6, 2);
 	}
 	// glass + liquid
@@ -3219,13 +3270,15 @@ function augmentTube(c: Ctx, x: number, bot: number, t: number, o: HqDrawOpts) {
 	const gw = 54;
 	const gy = top + 14;
 	const gh = bot - 16 - gy;
-	c.fillStyle = grad(c, gy, gy + gh, [
-		[0, 'rgba(55,230,208,0.14)'],
-		[1, 'rgba(55,230,208,0.38)']
-	]);
+	c.fillStyle = memoGrad(c, 'tubeGlass', () =>
+		grad(c, gy, gy + gh, [
+			[0, 'rgba(110,200,180,0.12)'],
+			[1, 'rgba(100,190,170,0.34)']
+		])
+	);
 	c.fillRect(gx, gy, gw, gh);
 	const lvl = gy + 10 + Math.sin(t * 1.5) * 2;
-	c.fillStyle = 'rgba(80,255,220,0.5)';
+	c.fillStyle = 'rgba(160,230,210,0.45)';
 	c.fillRect(gx, lvl, gw, 1);
 	// the figure floating inside: a dark silhouette of you
 	c.save();
@@ -3262,11 +3315,16 @@ function augmentTube(c: Ctx, x: number, bot: number, t: number, o: HqDrawOpts) {
 	c.fillRect(gx + 6, gy, 4, gh);
 	c.fillStyle = 'rgba(255,255,255,0.08)';
 	c.fillRect(gx + 13, gy, 2, gh);
-	c.strokeStyle = 'rgba(200,255,250,0.5)';
+	c.strokeStyle = 'rgba(210,240,232,0.42)';
 	c.strokeRect(gx + 0.5, gy, gw - 1, gh);
+	// the warm lab lamp from the left catches the glass's left edge, the teal shadow its right
+	c.fillStyle = 'rgba(255,207,150,0.22)';
+	c.fillRect(gx, gy, 1.4, gh);
+	c.fillStyle = 'rgba(29,58,66,0.3)';
+	c.fillRect(gx + gw - 8, gy, 8, gh);
 	c.save();
 	c.globalCompositeOperation = 'lighter';
-	glow(c, x, bot - 70, 70, '#37e6d0', 0.12);
+	glow(c, x, bot - 70, 70, '#6cc8b4', 0.1);
 	c.restore();
 }
 
@@ -3276,44 +3334,58 @@ function augmentTube(c: Ctx, x: number, bot: number, t: number, o: HqDrawOpts) {
 function light(c: Ctx, t: number, vis: (x0: number, x1: number, y0: number, y1: number) => boolean) {
 	c.save();
 	c.globalCompositeOperation = 'lighter';
-	for (const l of LAMPS) {
+	LAMPS.forEach((l, li) => {
 		const top = CEILS[l.f] + 26;
 		const bot = FLOORS[l.f];
-		if (!vis(l.x - l.w, l.x + l.w, top, bot)) continue;
+		// the cones lean a little to the right: the light in the world comes from the left (STILGUIDE §2)
+		const lean = l.w * 0.16;
+		if (!vis(l.x - l.w, l.x + l.w + lean, top, bot)) return;
 		const flick = l.room === 'armory' && Math.sin(t * 23) > 0.97 ? 0.5 : 1;
-		const g = c.createLinearGradient(0, top, 0, bot);
-		g.addColorStop(0, hexA(l.col, 0.16 * flick));
-		g.addColorStop(1, hexA(l.col, 0.015));
-		c.fillStyle = g;
+		// gradients are made once per lamp (and flicker state) and reused every frame
+		c.fillStyle = memoGrad(c, `cone${li}|${flick}`, () => {
+			const g = c.createLinearGradient(0, top, 0, bot);
+			g.addColorStop(0, hexA(l.col, 0.15 * flick));
+			g.addColorStop(1, hexA(l.col, 0.012));
+			return g;
+		});
 		c.beginPath();
 		c.moveTo(l.x - 15, top);
 		c.lineTo(l.x + 15, top);
-		c.lineTo(l.x + l.w, bot);
-		c.lineTo(l.x - l.w, bot);
+		c.lineTo(l.x + l.w + lean, bot);
+		c.lineTo(l.x - l.w + lean, bot);
 		c.fill();
 		// pool on the floor
 		c.save();
-		c.translate(l.x, bot);
+		c.translate(l.x + lean, bot);
 		c.scale(1, 0.12);
-		const pg = c.createRadialGradient(0, 0, 0, 0, 0, l.w);
-		pg.addColorStop(0, hexA(l.col, 0.22 * flick));
-		pg.addColorStop(1, hexA(l.col, 0));
-		c.fillStyle = pg;
+		c.fillStyle = memoGrad(c, `pool${li}|${flick}`, () => {
+			const pg = c.createRadialGradient(0, 0, 0, 0, 0, l.w);
+			pg.addColorStop(0, hexA(l.col, 0.2 * flick));
+			pg.addColorStop(1, hexA(l.col, 0));
+			return pg;
+		});
 		c.beginPath();
 		c.arc(0, 0, l.w, 0, Math.PI * 2);
 		c.fill();
 		c.restore();
-		glow(c, l.x, top, 22, l.col, 0.35 * flick);
+		c.fillStyle = memoGrad(c, `bulb${li}|${flick}`, () => {
+			const g = c.createRadialGradient(l.x, top, 0, l.x, top, 22);
+			g.addColorStop(0, hexA(l.col, 0.32 * flick));
+			g.addColorStop(1, hexA(l.col, 0));
+			return g;
+		});
+		c.fillRect(l.x - 22, top - 22, 44, 44);
 		// dust in the beam
 		for (let i = 0; i < 6; i++) {
 			const m = MOTES[(i + l.x) % MOTES.length];
 			const k = (m.y + t * m.v * 0.08) % 1;
 			const yy = top + k * (bot - top);
 			const half = 15 + (l.w - 15) * k;
-			const xx = l.x + (m.x * 2 - 1) * half * 0.8 + Math.sin(t * 0.7 + m.k * 9) * 3;
-			c.fillStyle = hexA(l.col, 0.35 * Math.sin(k * Math.PI));
-			c.fillRect(xx, yy, 1.2, 1.2);
+			const xx = l.x + lean * k + (m.x * 2 - 1) * half * 0.8 + Math.sin(t * 0.7 + m.k * 9) * 3;
+			c.fillStyle = `rgba(255,220,170,${(0.3 * Math.sin(k * Math.PI)).toFixed(2)})`;
+			c.fillRect(xx, yy, 1.1, 1.1);
 		}
-	}
+	});
 	c.restore();
 }
+
