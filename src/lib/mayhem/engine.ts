@@ -266,6 +266,15 @@ const DIVE_VY = 420;
 const PRONE_T = 0.45;
 /** how fast the world runs while you're in the air in a dive */
 export const DIVE_SLOW = 0.4;
+/**
+ * The skill paths' moves (2026-11-30, skills.ts): how long Rebirth Demon's landing 360 takes, Shoulder Charge's hit,
+ * Suplex Toss's reach and hit, Drop Shot's prone bonus, Sweat Focus's slow motion after a headshot and its deeper dive.
+ */
+export const SPIN_T = 0.3;
+export const CHARGE = { dmg: 55, kx: 430, ky: -330, stun: 0.9, barricade: 260 } as const;
+export const SUPLEX = { reach: 56, dmg: 120, kx: 560, ky: -540, fly: 1.4 } as const;
+export const DROP = { dmg: 1.3, steady: 0.15 } as const;
+export const FOCUS = { t: 0.45, dive: 0.6 } as const;
 const DIVE_LEAN = 1.45;
 const SLIDE_LEAN = -0.55;
 /** sprinting leans the body forward (more right after the kick-off, a bit less in the air) */
@@ -396,6 +405,12 @@ export interface Fighter {
 	sprint: boolean;
 	/** a sprint's kick-off: seconds left of the extra lean (the player only) */
 	kick?: number;
+	/** Rebirth Demon: seconds left of the 360 after a landing (the painter turns the body round once) */
+	spinT?: number;
+	/** Shoulder Charge: who this sprint already bowled over (uids; cleared when the sprint stops) */
+	chargeHit?: number[];
+	/** Drop Shot: this prone came from a drop on the spot (it lasts while ▼ is held) */
+	dropped?: boolean;
 	slideT: number;
 	slideCool: number;
 	slideDir: 1 | -1;
@@ -1611,7 +1626,7 @@ export class Mayhem {
 		const slow = this.slowT > 0 ? 0.28 : 1;
 		if (this.slowT > 0) this.slowT -= dt;
 		// a dive in the air: Max Payne slow motion (the world much slower, you a bit)
-		const dodge = this.player.stance === 'dive' && this.player.hp > 0 && !this.holkOn ? DIVE_SLOW : 1;
+		const dodge = this.player.stance === 'dive' && this.player.hp > 0 && !this.holkOn ? DIVE_SLOW * (this.skills.has('focus') ? FOCUS.dive : 1) : 1;
 		const wdt = (this.holkOn ? dt * 0.35 : dt) * slow * dodge * (this.slowmoT > 0 ? SLOWMO : 1);
 		const pdt = (this.holkOn ? dt * 0.75 : dt) * (slow < 1 ? 0.5 : 1) * (dodge < 1 ? 0.7 : 1);
 		this.t += wdt;
@@ -1901,7 +1916,14 @@ export class Mayhem {
 		p.buffer -= dt;
 		p.wallLock -= dt;
 		p.longT -= dt;
+		if (p.spinT) p.spinT = Math.max(0, p.spinT - dt);
 		if (p.onGround) {
+			// Rebirth Demon's trait (2026-11-30, the user: "ska göra en snabb 360 varje gång man landat från ett hopp")
+			if ((p.jumps > 0 || p.airDash > 0 || p.lastWall) && this.skills.has('demon') && p.stance !== 'prone' && p.stance !== 'dive' && p.hp > 0) {
+				p.spinT = SPIN_T;
+				this.parts.push({ x: p.x, y: p.y - 2, vx: 0, vy: 0, life: 0.28, max: 0.28, kind: 'ring', r: 14 });
+				for (let i = 0; i < 6; i++) this.parts.push({ x: p.x + (this.r() - 0.5) * 24, y: p.y - 2, vx: (this.r() - 0.5) * 220, vy: -this.r() * 50, life: 0.35, max: 0.35, kind: 'smoke', r: 2.5 });
+			}
 			p.coyote = COYOTE;
 			p.jumps = 0;
 			p.airDash = 0;
@@ -1981,8 +2003,21 @@ export class Mayhem {
 				this.parts.push({ x: p.x - want * (4 + this.r() * 8), y: p.y - 1, vx: -want * (30 + this.r() * 70), vy: -10 - this.r() * 45, life: 0.45, max: 0.45, kind: 'smoke', r: 3.5 + this.r() * 3 });
 			this.#sinceSprint = 0;
 		} else this.#sinceSprint += dt;
-		if (!wasDiving && press('dive') && p.stun <= 0 && p.dashT <= 0 && (p.onGround || p.coyote > 0) && this.#spend(STAM.dive)) {
+		if (!wasDiving && press('dive') && p.stun <= 0 && p.dashT <= 0 && p.onGround && inp.down && !sliding && this.skills.has('dropshot') && this.#spend(STAM.dive * 0.5)) {
+			// Drop Shot (CDL Sweat): crouch + dive = flat on the spot, stays down while ▼ is held
+			p.stance = 'prone';
+			p.diveDir = p.facing;
+			p.proneT = PRONE_T;
+			p.dropped = true;
+			p.vx *= 0.2;
+			p.sprint = false;
+			p.ready = 0;
+			if (this.carry) this.#dropBody(false);
+			this.events.push({ t: 'land', hard: true });
+			for (let i = 0; i < 7; i++) this.parts.push({ x: p.x + (this.r() - 0.5) * 40, y: p.y - 2, vx: (this.r() - 0.5) * 200, vy: -this.r() * 60, life: 0.4, max: 0.4, kind: 'smoke', r: 2.5 + this.r() * 2 });
+		} else if (!wasDiving && press('dive') && p.stun <= 0 && p.dashT <= 0 && (p.onGround || p.coyote > 0) && this.#spend(STAM.dive)) {
 			const dir = (want || p.facing) as 1 | -1;
+			p.dropped = false;
 			p.stance = 'dive';
 			p.diveDir = dir;
 			p.vx = dir * Math.max(DIVE_VX, Math.abs(p.vx) * 1.05);
@@ -2025,6 +2060,7 @@ export class Mayhem {
 			p.facing = want as 1 | -1;
 			p.aim = want > 0 ? 0.95 : Math.PI - 0.95; // gun lowered
 		}
+		this.#charge(p);
 		if (p.slideT > 0) {
 			p.vx = p.slideDir * Math.max(speed * CROUCH, Math.abs(p.vx) - 560 * dt);
 			if (this.r() < 0.5) this.parts.push({ x: p.x - p.slideDir * 6, y: p.y - 1, vx: -p.slideDir * this.r() * 80, vy: -this.r() * 40, life: 0.35, max: 0.35, kind: 'smoke', r: 2 + this.r() * 1.5 });
@@ -2043,7 +2079,8 @@ export class Mayhem {
 				for (let i = 0; i < 9; i++) this.parts.push({ x: p.x + (this.r() - 0.5) * 40, y: p.y - 2, vx: (this.r() - 0.5) * 260, vy: -this.r() * 80, life: 0.45, max: 0.45, kind: 'smoke', r: 2.5 + this.r() * 2.5 });
 			}
 		} else if (p.stance === 'prone') {
-			p.proneT -= dt;
+			// Drop Shot: lying flat lasts while ▼ is held (any prone, not only a drop)
+			p.proneT = this.skills.has('dropshot') && inp.down ? Math.max(Math.min(p.proneT, 0.2), p.proneT - dt) : p.proneT - dt;
 			p.vx += Math.max(-1600 * dt, Math.min(1600 * dt, -p.vx));
 			// jump gets you up sooner (and doesn't jump)
 			const up = p.buffer > 0 && p.proneT < PRONE_T - 0.15;
@@ -2155,7 +2192,9 @@ export class Mayhem {
 
 		// sprinting: the gun is down (and it takes a moment to come up after)
 		const armed = !p.sprint && p.ready <= 0;
-		const steady = p.stance === 'crouch' ? 0.5 : 1;
+		// Drop Shot: lying flat (or diving) the shots go dead straight and hit harder
+		const flat = this.skills.has('dropshot') && (p.stance === 'prone' || p.stance === 'dive');
+		const steady = flat ? DROP.steady : p.stance === 'crouch' ? 0.5 : 1;
 		if (press('nade') && this.grenades > 0 && armed) {
 			this.grenades--;
 			const m = this.muzzle(p);
@@ -2172,6 +2211,8 @@ export class Mayhem {
 			// the pick key swapped a gadget
 		} else if (press('pick') && !this.carry && this.cave?.use()) {
 			// the cave's E: a camp, a mushroom, the pickaxe
+		} else if (press('pick') && !this.carry && this.skills.has('suplex') && this.#suplex(p)) {
+			// Suplex Toss (Burgi Bulldozer): a dazed enemy goes flying
 		} else if (press('pick')) {
 			if (this.carry) this.#dropBody(false);
 			else if (!this.#usePortal() && !this.#useSwitch()) {
@@ -2204,7 +2245,7 @@ export class Mayhem {
 				if (!this.melee.step(dt, inp, press) && press('fire') && p.cool <= 0) this.#slash(p, g);
 			} else if (p.held.ammo > 0) {
 				// an auto gun fires once it's up if fire is held; a single-shot gun needs a fresh click once it's up
-				if (armed && (g.auto ? inp.fire : press('fire')) && p.cool <= 0) this.#shoot(p, g, (this.skills.has('aim') ? 1.2 : 1) * (!p.onGround && this.skills.has('airace') ? 1.25 : 1), steady * (this.carry ? 1.7 : 1));
+				if (armed && (g.auto ? inp.fire : press('fire')) && p.cool <= 0) this.#shoot(p, g, (this.skills.has('aim') ? 1.2 : 1) * (!p.onGround && this.skills.has('airace') ? 1.25 : 1) * (flat ? DROP.dmg : 1), steady * (this.carry ? 1.7 : 1));
 			} else if (press('fire') && armed) {
 				this.events.push({ t: 'empty' });
 				this.#startWind('gun', 'fire');
@@ -2438,6 +2479,73 @@ export class Mayhem {
 		}
 		this.stamina -= n;
 		this.#stamRest = STAM.wait * (this.skills.has('breath') ? 0.5 : 1);
+		return true;
+	}
+
+	/** Shoulder Charge (Burgi Bulldozer, 2026-11-30): a sprint bowls over whoever it runs into and smashes a barricade */
+	#charge(p: Fighter) {
+		if (!p.sprint || !this.skills.has('charge') || p.hp <= 0) {
+			p.chargeHit = undefined;
+			return;
+		}
+		if (!p.onGround) return;
+		const hit = (p.chargeHit ??= []);
+		for (const e of [...this.enemies]) {
+			if (e.hp <= 0 || e.ally || e.hacked || hit.includes(e.uid)) continue;
+			const dx = (e.x - p.x) * p.facing;
+			if (dx < -6 || dx > BODY.half * (1 + e.scale) + 12 || Math.abs(e.y - p.y) > 70) continue;
+			hit.push(e.uid);
+			e.stun = Math.max(e.stun, CHARGE.stun);
+			e.asleep = false;
+			e.vx = p.facing * CHARGE.kx;
+			e.vy = CHARGE.ky;
+			this.#flair = 'SHOULDER CHARGE';
+			this.#damage(e, CHARGE.dmg, false, p, p.facing * CHARGE.kx, CHARGE.ky);
+			this.shake = Math.max(this.shake, 6);
+			this.events.push({ t: 'tackle' });
+		}
+		this.blocks.forEach((b, i) => {
+			if (b.kind !== 'barricade' || b.gone || hit.includes(-1 - i)) return;
+			const near = p.facing > 0 ? b.x - p.x : p.x - (b.x + b.w);
+			if (near > BODY.half + 10 || near < -b.w || p.y < b.y || p.y - 80 > b.y + b.h) return;
+			hit.push(-1 - i);
+			this.#hitBarricade(b, CHARGE.barricade, p.facing > 0 ? b.x : b.x + b.w, p.y - 60);
+			this.shake = Math.max(this.shake, 7);
+			this.events.push({ t: 'tackle' });
+		});
+	}
+
+	/** Suplex Toss (Burgi Bulldozer, 2026-11-30): USE by a stunned enemy hurls them; a killed one bowls the others over */
+	#suplex(p: Fighter): boolean {
+		if (p.hp <= 0 || p.stance === 'dive' || p.stance === 'prone') return false;
+		let best: Fighter | null = null, bd = Infinity;
+		for (const e of this.enemies) {
+			if (e.hp <= 0 || e.stun <= 0 || e.ally || e.hacked) continue;
+			const d = Math.abs(e.x - p.x);
+			if (d > SUPLEX.reach + BODY.half * e.scale || Math.abs(e.y - p.y) > 80 || d >= bd) continue;
+			best = e;
+			bd = d;
+		}
+		if (!best) return false;
+		const e = best;
+		const dir = (Math.abs(e.x - p.x) < 4 ? p.facing : Math.sign(e.x - p.x)) as 1 | -1;
+		p.facing = dir;
+		e.vx = dir * SUPLEX.kx;
+		e.vy = SUPLEX.ky;
+		e.stun = Math.max(e.stun, 1.2);
+		e.asleep = false;
+		this.#flair = 'SUPLEX';
+		this.#damage(e, SUPLEX.dmg, false, p, dir * SUPLEX.kx, SUPLEX.ky);
+		if (e.hp <= 0) {
+			const c = this.corpses.find((k) => k.f === e);
+			if (c) {
+				c.fly = SUPLEX.fly;
+				c.hits = [];
+			}
+		}
+		this.slowT = Math.max(this.slowT, 0.25);
+		this.shake = Math.max(this.shake, 8);
+		this.events.push({ t: 'tackle' });
 		return true;
 	}
 
@@ -3608,6 +3716,8 @@ export class Mayhem {
 			this.stats.hits++;
 			this.events.push({ t: 'hit', head, mine: true });
 			if (head && this.skills.has('head') && this.player.held && this.statsOf(this.player.held).kind !== 'melee') this.player.held.ammo++;
+			// Sweat Focus (CDL Sweat): a headshot slows the world for a moment
+			if (head && this.skills.has('focus')) this.slowT = Math.max(this.slowT, FOCUS.t);
 		}
 		if (f.hp <= 0) {
 			this.#kill(f, kx, ky, head);
@@ -3619,6 +3729,15 @@ export class Mayhem {
 
 	#scoreKill(f: Fighter, head: boolean) {
 		const spec = ENEMY[f.kind as EnemyKind];
+		// Rebirth (Rebirth Demon): a kill in mid-air gives back an air jump and an air dash
+		const me = this.player;
+		if (this.skills.has('rebirth') && me.hp > 0 && !me.onGround && (me.jumps > 1 || me.airDash > 0)) {
+			me.jumps = Math.max(1, me.jumps - 1);
+			me.airDash = Math.max(0, me.airDash - 1);
+			me.dashCool = Math.min(me.dashCool, 0.1);
+			this.popups.push({ x: me.x, y: me.y - 120, text: 'REBIRTH', t: 0, tone: 'combo' });
+			this.parts.push({ x: me.x, y: me.y - 40, vx: 0, vy: 0, life: 0.32, max: 0.32, kind: 'ring', r: 18 });
+		}
 		this.combo++;
 		this.comboT = 2.6;
 		this.stats.kills++;

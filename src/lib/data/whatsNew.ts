@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-skill-paths',
+		date: '2026-11-30',
+		kind: 'new',
+		title: 'Madness: pick your path',
+		text: 'New skill tree: Rebirth Demon, Burgi Bulldozer or CDL Sweat, one of two skills per tier, 6 picks + Speedrunner. New moves too.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-boxy-sedan',
 		date: '2026-11-30',
 		kind: 'update',

@@ -26,7 +26,7 @@ import { drawMadnessCard } from './madnessCardArt.ts';
 import { drawShowdownScreen, drawShowdownWorld } from './showdownArt.ts';
 import { drawDrift } from './driftArt.ts';
 import { drawBag, drawHomeBack, drawHomeHud, drawHomeProps, homeBlock, homeTable } from './homeArt.ts';
-import { bodyOf, BREACH_ARRIVE, PEE_T, CAR_ARRIVE, CEIL, CRUMBLE_T, CRUSHER_HEAD, FLOOR, H, PAD_W, SMOKE_ARRIVE, SPECIAL_DELAY, SPIKE_H, VH, VW, W, type Arena, type Corpse, type Fighter, type Mayhem, type Crumble, type Crusher, type Platform } from './engine.ts';
+import { bodyOf, SPIN_T, BREACH_ARRIVE, PEE_T, CAR_ARRIVE, CEIL, CRUMBLE_T, CRUSHER_HEAD, FLOOR, H, PAD_W, SMOKE_ARRIVE, SPECIAL_DELAY, SPIKE_H, VH, VW, W, type Arena, type Corpse, type Fighter, type Mayhem, type Crumble, type Crusher, type Platform } from './engine.ts';
 import { gunOf, type GunKind } from './guns.ts';
 import { perkOf } from './perks.ts';
 import { BARRICADE_HP, DOOR_H, isWallDoor, type PortalStyle } from './levels.ts';
@@ -712,6 +712,7 @@ function poseOf(f: Fighter, t: number, wind = 0): Pose {
 		if (b.lean) pose.lean = b.lean;
 		pose.slide = f.stance === 'slide';
 		pose.lie = f.stance === 'dive' || f.stance === 'prone';
+		if (f.spinT) pose.spin = 1 - f.spinT / SPIN_T;
 	}
 	// a melee swing (melee.ts): the arm and the weapon sweep round the shoulder; a jab / thrust pushes the hand out
 	if (pose.gun === 'melee') {

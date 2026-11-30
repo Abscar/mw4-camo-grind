@@ -40,7 +40,8 @@
 	import { ALL_LEVELS, BONUS, CHAPTERS, chapterOf, LEVEL_BY_ID, LEVELS, levelOpen, pointsOf, secretOf, SIM_LEVEL, type Level, type LevelRecord } from '#lib/mayhem/levels.ts';
 	import { addClear, ATT_BY_ID, ATTACHMENTS, buyPart, canBuyPart, cleanArmory, costOf, equipPart, kitStats, nextRankAt, rankOf, SLOTS, takesParts, type Armory, type Mods, type Slot } from '#lib/mayhem/gunsmith.ts';
 	import { bitsOf, difficultyOf, levelMax, levelPay } from '#lib/mayhem/rewards.ts';
-	import { BRANCHES, canBuy, chapterMissing, cleanSkills, KILLS_PER_POINT, killsToNext, MADNESS_RESET, pointsFromKills, SKILL_BY_ID, SKILLS, skillCost, type SkillId } from '#lib/mayhem/skills.ts';
+	import { BASIC_FROM, chapterMissing, cleanPicks, effectsOf, KILLS_PER_POINT, killsToNext, MADNESS_RESET, pointsFromKills, SKILL_BY_ID, skillCost, TREE_VERSION, type SkillId } from '#lib/mayhem/skills.ts';
+	import MadnessSkillTree from './MadnessSkillTree.svelte';
 	import { render } from '#lib/mayhem/render.ts';
 	import { ACTIONS, bind, cleanSettings, DEFAULT_KEYS, DEFAULT_SETTINGS, inputOf, keyLabel, keyMap, PACE, SPEEDS, unbind, type Action, type Settings } from '#lib/mayhem/controls.ts';
 	import { LOOKS, type GunPic } from '#lib/mayhem/painter.ts';
@@ -65,7 +66,7 @@
 
 	const KEY = 'mw4-camo-grind:mayhem';
 	/** `cash` = every dollar ever looted on this device, `spent` = dollars spent on Armory attachments (wallet = cash − spent); `parts` = the old Gun Parts (no longer used) */
-	type Camp = { done?: Record<string, LevelRecord>; skills?: SkillId[]; armory?: unknown; parts?: number; cash?: number; spent?: number; found?: string[]; simBest?: number; kills?: number; ws?: unknown; cave?: CaveSave; homeBest?: number; gym?: unknown; barber?: unknown };
+	type Camp = { done?: Record<string, LevelRecord>; skills?: SkillId[]; tree?: number; armory?: unknown; parts?: number; cash?: number; spent?: number; found?: string[]; simBest?: number; kills?: number; ws?: unknown; cave?: CaveSave; homeBest?: number; gym?: unknown; barber?: unknown };
 	type Saved = { op?: SquadOp; gun?: string; mute?: boolean; level?: string; camp?: Camp; settings?: unknown; hq?: { seen?: string[]; secret?: boolean }; reset?: number; czIntro?: number };
 	function readSaved(): Saved {
 		try {
@@ -128,8 +129,13 @@
 	// ---------- the campaign: levels + skills ----------
 	const camp = $derived<Camp>(saved.camp ?? {});
 	const done = $derived<Record<string, LevelRecord>>(camp.done && typeof camp.done === 'object' ? camp.done : {});
-	const skills = $derived(cleanSkills(camp.skills));
-	const skillSet = $derived(new Set<SkillId>(skills));
+	/** the tree's picks (skills.ts, 2026-11-30): picks from the old straight-line tree (no `tree` mark) are refunded */
+	const skills = $derived(camp.tree === TREE_VERSION ? cleanPicks(camp.skills) : []);
+	/** everything the engine can do: the basics chapter 1 taught + what the picks grant */
+	const effects = $derived(effectsOf(skills, done));
+	const skillSet = $derived(new Set<SkillId>(effects));
+	/** the old tree had picks: the new tree says once that the points are back */
+	const treeReset = $derived(camp.tree !== TREE_VERSION && Array.isArray(camp.skills) && camp.skills.length > 0);
 	/** every enemy killed in campaign / bonus levels on this device (banked the moment it dies) */
 	const kills = $derived(typeof camp.kills === 'number' && Number.isFinite(camp.kills) && camp.kills > 0 ? Math.min(Math.floor(camp.kills), 1e9) : 0);
 	const earned = $derived(pointsFromKills(kills));
@@ -312,9 +318,8 @@
 	const isOpen = (i: number, rec: Record<string, LevelRecord> = done, have: Set<SkillId> = skillSet) =>
 		levelOpen(i, rec) && chapterMissing(chapterOf(LEVELS[i]), have).length === 0;
 	const missingNames = (l: Level) => chapterMissing(chapterOf(l), skillSet).map((id) => SKILL_BY_ID.get(id)?.name ?? id);
-	function buySkill(id: SkillId) {
-		if (canBuy(id, skillSet, free) !== 'ok') return;
-		setCamp({ skills: [...skills, id] });
+	function setPicks(next: SkillId[]) {
+		setCamp({ skills: next, tree: TREE_VERSION });
 	}
 	function pickLevel(id: string) {
 		const i = LEVELS.findIndex((l) => l.id === id);
@@ -386,7 +391,7 @@
 		muted = sfx.muted;
 		const rec = saved.camp?.done ?? {};
 		const i = LEVELS.findIndex((l) => l.id === saved.level);
-		const have = new Set<SkillId>(cleanSkills(saved.camp?.skills));
+		const have = new Set<SkillId>(effectsOf(saved.camp?.tree === TREE_VERSION ? cleanPicks(saved.camp?.skills) : [], rec));
 		const firstNew = LEVELS.findIndex((l, j) => isOpen(j, rec, have) && !rec[l.id]?.clear);
 		levelId = i >= 0 && isOpen(i, rec, have) ? LEVELS[i].id : LEVELS[Math.max(0, firstNew)].id;
 		squad.syncMadness(rec);
@@ -602,6 +607,8 @@
 		/** burgers this clear added (0 = already paid) and what the level still holds */
 		burgers: number;
 		burgersLeft: number;
+		/** chapter 1 teaches a basic move with this first clear (skills.ts BASIC_FROM) */
+		learned?: string | null;
 		/** the clear's burgers were gambled: what was kept (0 = lost) */
 		gambled?: number;
 		/** a Lucky Coin dropped (tokens.ts, used in BurgiCasino) */
@@ -689,7 +696,7 @@
 		if (!sim && !inCave) levelId = id;
 		saved = { ...saved, op, gun: start, ...(sim || inCave ? {} : { level: id }) };
 		writeSaved(saved);
-		game = new Mayhem(id, start, skills, Date.now(), armory[start] ? kitStats(start, armory[start].eq) : null, custom);
+		game = new Mayhem(id, start, effects, Date.now(), armory[start] ? kitStats(start, armory[start].eq) : null, custom);
 		game.lab = lab ? { ...lab.s } : null;
 		bankedKills = 0;
 		runKills0 = kills;
@@ -848,6 +855,7 @@
 			acc: g.stats.shots ? Math.round((g.stats.hits / g.stats.shots) * 100) : 0,
 			combo: g.stats.bestCombo,
 			gained: pointsFromKills(kills) - pointsFromKills(runKills0),
+			learned: !old.clear && BASIC_FROM[id] ? (SKILL_BY_ID.get(BASIC_FROM[id])?.name ?? null) : null,
 			gun,
 			cash: g.cash + wsPerks.warBonus,
 			all,
@@ -1710,6 +1718,7 @@
 						{/if}
 						{#if result.luck}<p class="mh-luck font-head">{t.casino.luck.found}</p>{/if}
 						<p class="mh-burgers-left">{result.burgersLeft > 0 ? M.done.burgersLeft(fmt(result.burgersLeft)) : M.done.burgersAll}</p>
+						{#if result.learned}<p class="mh-armgain new">{M.done.learned(result.learned)}</p>{/if}
 						{#if result.gun?.fresh}<p class="mh-armgain new">{M.done.newGun(result.gun.name)}</p>
 						{:else if result.gun?.up}<p class="mh-armgain new">{M.done.rankUp(result.gun.name, result.gun.rank)}</p>{/if}
 						<dl class="mh-stats">
@@ -1885,26 +1894,7 @@
 				</div>
 				<p class="mh-note">{M.hq.deployNote}</p>
 			{:else if station === 'skills'}
-				<div class="mh-skillhead">
-					<p><b class="num">{free}</b> {M.skillPoints(free)} · {M.earned(kills, earned, killsToNext(kills), KILLS_PER_POINT)} · {M.unlocked(skills.length, SKILLS.length)}</p>
-					{#if skills.length}<button type="button" class="mh-btn sm" onclick={() => setCamp({ skills: [] })}>{M.refund}</button>{/if}
-				</div>
-				<div class="mh-tree">
-					{#each BRANCHES as b (b.id)}
-						<div class="mh-branch" style:--bc={b.colour}>
-							<h3 class="mh-h3 font-head">{b.name}</h3>
-							{#each SKILLS.filter((s) => s.branch === b.id) as s (s.id)}
-								{@const st = canBuy(s.id, skillSet, free)}
-								<button type="button" class="mh-skill" data-state={st} disabled={st !== 'ok'} onclick={() => buySkill(s.id)}>
-									<span class="mh-sk-name font-head">{s.name}</span>
-									<span class="mh-sk-what">{s.what}</span>
-									{#if s.key}<span class="mh-sk-key"><kbd>{s.key}</kbd></span>{/if}
-									<span class="mh-sk-cost">{st === 'owned' ? M.owned : st === 'locked' ? M.needsFirst : M.cost(s.cost)}</span>
-								</button>
-							{/each}
-						</div>
-					{/each}
-				</div>
+				<MadnessSkillTree picks={skills} {free} {earned} {kills} {done} reset={treeReset} onchange={setPicks} />
 			{:else if station === 'settings'}
 				<div class="mh-setwrap">{@render settingsUi()}</div>
 				<div class="mh-box">
@@ -3982,177 +3972,9 @@
 		filter: grayscale(0.4);
 	}
 	.mh-levels + .mh-note,
-	.mh-skillhead,
-	.mh-tree,
 	.mh-setup {
 		max-width: 1100px;
 		margin-inline: auto;
-	}
-	.mh-skillhead {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		gap: 10px;
-		margin-top: 0;
-		padding: 10px 12px 10px 14px;
-		border-radius: var(--mx-r);
-		background: var(--mx-well);
-		box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.4);
-		font-size: 13px;
-		color: var(--mx-dim);
-	}
-	.mh-skillhead b {
-		display: inline-grid;
-		place-items: center;
-		min-width: 36px;
-		height: 36px;
-		margin-right: 4px;
-		padding: 0 8px;
-		border-radius: 999px;
-		vertical-align: middle;
-		font-size: 19px;
-		color: #2a1c00;
-		background: linear-gradient(180deg, #ffe58a, var(--mx-gold) 60%, #e0a812);
-		box-shadow:
-			inset 0 1px 0 rgb(255 255 255 / 0.6),
-			0 2px 0 #7a5600,
-			0 0 16px -2px rgb(255 210 58 / 0.6);
-	}
-	.mh-tree {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr);
-		gap: 12px;
-		margin-top: 12px;
-	}
-	@media (min-width: 760px) {
-		.mh-tree {
-			grid-template-columns: repeat(3, minmax(0, 1fr));
-		}
-	}
-	/* a skill branch: a tall column with its own colour, the skills hang in it joined by a glowing wire */
-	.mh-branch {
-		display: grid;
-		gap: 0;
-		align-content: start;
-		padding: 14px 12px 14px;
-		border-radius: var(--mx-r);
-		border: 1px solid color-mix(in srgb, var(--bc) 28%, transparent);
-		background:
-			radial-gradient(100% 160px at 50% 0%, color-mix(in srgb, var(--bc) 16%, transparent), transparent),
-			var(--mx-well);
-		box-shadow:
-			inset 0 1px 0 color-mix(in srgb, var(--bc) 25%, transparent),
-			var(--mx-shadow);
-	}
-	.mh-branch .mh-h3 {
-		--mx-acc: var(--bc);
-		margin-bottom: 12px;
-	}
-	.mh-skill {
-		position: relative;
-		display: grid;
-		gap: 4px;
-		min-height: 44px;
-		padding: 11px 12px 10px;
-		text-align: left;
-		border-radius: 12px;
-		border: 1px solid var(--mx-line);
-		background: var(--mx-card);
-		box-shadow: var(--mx-hi), 0 1px 0 rgb(0 0 0 / 0.5), 0 6px 14px -8px rgb(0 0 0 / 0.8);
-		color: inherit;
-		margin-bottom: 16px;
-		transition:
-			transform 0.14s,
-			box-shadow 0.14s,
-			background 0.14s;
-	}
-	.mh-skill:not(:last-child)::after {
-		content: '';
-		position: absolute;
-		left: 50%;
-		bottom: -17px;
-		width: 2px;
-		height: 16px;
-		margin-left: -1px;
-		border-radius: 2px;
-		background: color-mix(in srgb, var(--bc) 30%, transparent);
-	}
-	.mh-skill[data-state='owned']:not(:last-child)::after {
-		background: var(--bc);
-		box-shadow: 0 0 6px var(--bc);
-	}
-	.mh-skill:last-child {
-		margin-bottom: 0;
-	}
-	.mh-skill[data-state='owned'] {
-		border-color: color-mix(in srgb, var(--bc) 70%, transparent);
-		background:
-			radial-gradient(120% 100% at 0% 0%, color-mix(in srgb, var(--bc) 26%, transparent), transparent 70%),
-			var(--mx-card);
-		box-shadow:
-			inset 0 1px 0 color-mix(in srgb, var(--bc) 35%, transparent),
-			0 0 16px -4px color-mix(in srgb, var(--bc) 55%, transparent),
-			0 6px 14px -8px rgb(0 0 0 / 0.8);
-	}
-	/* one you can buy now: a gold edge that breathes */
-	.mh-skill[data-state='ok'] {
-		border-color: rgb(255 210 58 / 0.75);
-		cursor: pointer;
-		animation: mh-sk-ready 2.2s ease-in-out infinite;
-	}
-	@keyframes mh-sk-ready {
-		50% {
-			box-shadow:
-				var(--mx-hi),
-				0 0 18px -3px rgb(255 210 58 / 0.55),
-				0 6px 14px -8px rgb(0 0 0 / 0.8);
-		}
-	}
-	.mh-skill[data-state='ok']:hover {
-		transform: translateY(-2px);
-		background:
-			radial-gradient(120% 100% at 0% 0%, rgb(255 210 58 / 0.16), transparent 70%),
-			var(--mx-card-hover);
-	}
-	.mh-skill[data-state='locked'],
-	.mh-skill[data-state='poor'] {
-		background: rgb(0 0 0 / 0.25);
-		box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.4);
-	}
-	.mh-skill[data-state='locked'] > *,
-	.mh-skill[data-state='poor'] > * {
-		opacity: 0.55;
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.mh-skill[data-state='ok'] {
-			animation: none;
-		}
-		.mh-skill[data-state='ok']:hover {
-			transform: none;
-		}
-	}
-	.mh-skill:disabled {
-		cursor: default;
-	}
-	.mh-sk-name {
-		font-weight: 800;
-		font-size: 14px;
-	}
-	.mh-sk-what {
-		font-size: 11.5px;
-		line-height: 1.35;
-		opacity: 0.85;
-	}
-	.mh-sk-key kbd {
-		font-size: 10px;
-	}
-	.mh-sk-cost {
-		font-size: 11px;
-		font-weight: 800;
-		color: #ffd23a;
-	}
-	.mh-skill[data-state='owned'] .mh-sk-cost {
-		color: var(--bc);
 	}
 	.mh-holk {
 		height: 14px !important;

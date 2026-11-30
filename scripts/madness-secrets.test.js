@@ -7,10 +7,8 @@ import { FLOOR, Mayhem, NO_INPUT } from '../src/lib/mayhem/engine.ts';
 import { ALL_LEVELS, BONUS, LEVEL_BY_ID, LEVELS, secretOf } from '../src/lib/mayhem/levels.ts';
 import { SKILLS } from '../src/lib/mayhem/skills.ts';
 
-/** every skill you can own without Triple Jump (it sits after Double Jump, Dash, Wall Jump and Dash Jump in its
- *  branch, so Air Dash, Flow State and Holk Glide come after it), and the whole tree */
-const tripleAt = SKILLS.findIndex((s) => s.id === 'triple');
-const NO_TRIPLE = SKILLS.filter((s, i) => s.branch !== 'move' || i < tripleAt).map((s) => s.id);
+/** every effect but Triple Jump (2026-11-30: Air Dash, Holk Glide, Rebirth … can all be picked without it), and all of them */
+const NO_TRIPLE = SKILLS.map((s) => s.id).filter((id) => id !== 'triple');
 const ALL = SKILLS.map((s) => s.id);
 
 const secrets = LEVELS.filter((l) => l.secret);

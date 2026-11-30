@@ -7,7 +7,7 @@ import { WEAPONS } from '../src/lib/data/weapons.ts';
 import { FLOOR, Mayhem, NO_INPUT } from '../src/lib/mayhem/engine.ts';
 import { gunOf, OUT_WEAPONS, STARTER } from '../src/lib/mayhem/guns.ts';
 import { ALL_LEVELS, LEVELS } from '../src/lib/mayhem/levels.ts';
-import { canBuy, chapterMissing, CHAPTER_NEEDS, cleanSkills, MOVE_TECH, SKILLS, skillCost, TREE_COST } from '../src/lib/mayhem/skills.ts';
+import { canPick, chapterMissing, CHAPTER_NEEDS, cleanPicks, effectsOf, MAX_BUILD_COST, MAX_PICKS, MOVE_TECH, NODES, pick, SKILLS, unpick } from '../src/lib/mayhem/skills.ts';
 
 const idle = { ...NO_INPUT };
 const run = (g, secs, inp = idle) => {
@@ -424,7 +424,7 @@ test('skills: triple jump, plating, grenades, extended mags, second wind, self r
 });
 
 test('ground slam (everyone) hurts enemies nearby, Earthquake more', () => {
-	const g = empty('o2', SKILLS.slice(0, SKILLS.findIndex((s) => s.id === 'quake') + 1).map((s) => s.id));
+	const g = empty('o2', [...MOVE_TECH, 'quake']);
 	const e = new Mayhem('o2', STARTER, [], 8).enemies[0];
 	g.enemies = [e];
 	put(g, 300, 300);
@@ -479,36 +479,48 @@ test('a long seeded run with a bot keeps the world tidy on every level', () => {
 	}
 });
 
-test('the skill tree: chains, costs, cleaning', () => {
-	// 2026-11-29: 32 skills (12 + the 20 the user asked for), unique ids, every chain unbroken
-	assert.equal(SKILLS.length, 32);
-	assert.equal(new Set(SKILLS.map((s) => s.id)).size, SKILLS.length);
-	for (const s of SKILLS) if (s.needs) assert.equal(SKILLS.find((x) => x.id === s.needs).branch, s.branch, s.id);
-	assert.equal(canBuy('dash', new Set(), 10), 'locked');
-	assert.equal(canBuy('double', new Set(), 0), 'poor');
-	assert.equal(canBuy('double', new Set(), 1), 'ok');
-	assert.equal(canBuy('double', new Set(['double']), 5), 'owned');
-	assert.deepEqual(cleanSkills(['dash', 'double', 'nope', 7]), ['double', 'dash']);
-	assert.deepEqual(cleanSkills(['triple', 'airdash']), [], 'an old save whose chain grew a step before it is dropped (points come back)');
-	assert.equal(cleanSkills(null).length, 0);
-	// rarer is dearer down each branch
-	for (const b of ['move', 'gun', 'holk']) {
-		const c = SKILLS.filter((s) => s.branch === b).map((s) => s.cost);
-		assert.deepEqual(c, [...c].sort((a, b) => a - b), b);
+test('the skill tree: three paths, pick one of two, a cap, the basics from chapter 1', () => {
+	// 2026-11-30: every node id is an effect, unique; each path has 2 + 2 + 2 + a capstone
+	assert.equal(new Set(NODES.map((n) => n.id)).size, NODES.length);
+	for (const n of NODES) for (const g of n.grants) assert.ok(SKILLS.some((s) => s.id === g), `${n.id} grants ${g}`);
+	for (const p of ['demon', 'dozer', 'sweat']) {
+		for (const t of [1, 2, 3]) assert.equal(NODES.filter((n) => n.branch === p && n.tier === t).length, 2, `${p} tier ${t}`);
+		assert.equal(NODES.filter((n) => n.branch === p && n.tier === 4).length, 1, `${p} capstone`);
 	}
-	// not too fast: the whole tree needs nearly every medal of chapters 1–2 + the bonus levels, and more than chapter 1
-	// can give (chapter 3, 2026-11-29, comes on top: its points are spare, the tree was balanced before it)
-	const all = ALL_LEVELS.filter((l) => (l.chapter ?? 1) < 3).length * 4;
-	assert.equal(TREE_COST, skillCost(SKILLS.map((s) => s.id)));
-	assert.ok(TREE_COST <= all && TREE_COST >= all * 0.85, `the whole tree (${TREE_COST}) vs ${all} points`);
-	const ch1 = ALL_LEVELS.filter((l) => (l.chapter ?? 1) === 1).length * 4;
-	assert.ok(TREE_COST > ch1, 'chapter 1 + bonus levels alone do not buy the whole tree');
-	// Triple Jump (the secret vents) is far enough up the branch that you come back for them later
-	const toTriple = skillCost(SKILLS.slice(0, SKILLS.findIndex((s) => s.id === 'triple') + 1).map((s) => s.id));
-	assert.ok(toTriple >= 8 && toTriple <= 2 * 6, `triple costs ${toTriple} points in all`);
-	// chapter 2 opens with Double Jump, Dash and Wall Jump; chapter 1 needs nothing
+	// the overpowered pairs never sit in one build: one of two per tier
+	let picks = pick('triple', [], 99);
+	assert.deepEqual(picks, ['triple']);
+	assert.equal(canPick('airdash', picks, 99), 'swap');
+	picks = pick('airdash', picks, 99);
+	assert.deepEqual(picks, ['airdash'], 'a swap replaces the other option');
+	assert.equal(canPick('rebirth', picks, 99), 'locked', 'a capstone needs the whole path');
+	assert.equal(canPick('flow', [], 99), 'locked', 'tier 2 needs tier 1');
+	assert.equal(canPick('triple', [], 1), 'poor');
+	// a whole path + two tiers of another = the cap; a second capstone never fits
+	picks = ['triple', 'flow', 'stomp', 'rebirth', 'slidekick', 'charge'].reduce((a, id) => pick(id, a, 99), []);
+	assert.equal(picks.length, MAX_PICKS);
+	assert.equal(canPick('skin', picks, 99), 'full');
+	assert.equal(canPick('aim', picks, 99), 'full');
+	assert.equal(canPick('suplex', picks, 99), 'swap', 'swapping inside a tier is fine at the cap');
+	assert.equal(canPick('marathon', picks, 99), 'ok', 'Speedrunner sits outside the cap');
+	picks = pick('marathon', picks, 99);
+	assert.equal(canPick('wind', picks, 99), 'swap', 'one Speedrunner pick');
+	// taking a tier back takes everything above it in that path
+	assert.deepEqual(unpick('flow', picks), ['triple', 'slidekick', 'charge', 'marathon']);
+	// cleaning a saved list: unknown ids, broken chains, doubles in a tier and over-the-cap all go
+	assert.deepEqual(cleanPicks(['flow', 'nope', 7]), []);
+	assert.deepEqual(cleanPicks(['triple', 'airdash', 'flow']), ['triple', 'flow']);
+	assert.equal(cleanPicks(null).length, 0);
+	// what the engine gets: the basics chapter 1 taught + the grants + the Rebirth Demon trait
+	assert.deepEqual(effectsOf([], {}), []);
+	assert.deepEqual(effectsOf([], { o1: { clear: true }, o2: { clear: true } }).sort(), ['dash', 'double']);
+	const eff = effectsOf(['triple', 'aim', 'knives'], { o4: { clear: true } });
+	for (const id of ['wall', 'triple', 'demon', 'aim', 'knives', 'quickthrow']) assert.ok(eff.includes(id), id);
+	// the biggest build: done in chapter 2 (5 kills a point), not after a few levels
+	assert.ok(MAX_BUILD_COST >= 18 && MAX_BUILD_COST <= 30, `max build ${MAX_BUILD_COST} points`);
+	// chapter 2 opens with Double Jump, Dash and Wall Jump, which chapter 1 teaches; chapter 1 needs nothing
 	assert.deepEqual(chapterMissing(2, new Set()), CHAPTER_NEEDS[2]);
-	assert.deepEqual(chapterMissing(2, new Set(MOVE_TECH)), []);
+	assert.deepEqual(chapterMissing(2, new Set(effectsOf([], { o1: { clear: true }, o2: { clear: true }, o3: { clear: true }, o4: { clear: true } }))), []);
 	assert.deepEqual(chapterMissing(1, new Set()), []);
 	for (const id of CHAPTER_NEEDS[2]) assert.ok(MOVE_TECH.includes(id));
 });

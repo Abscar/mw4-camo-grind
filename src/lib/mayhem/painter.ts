@@ -186,6 +186,8 @@ export interface Pose {
 	lean?: number;
 	slide?: boolean;
 	lie?: boolean;
+	/** Rebirth Demon's landing 360 (2026-11-30): 0..1 through one turn round the body's upright axis */
+	spin?: number;
 	/** set by paintFigure while an operator struts: the small dip is not a crouch */
 	strut?: boolean;
 	/**
@@ -1287,7 +1289,9 @@ export function paintFigure(c: Ctx, L: Look, x: number, y: number, s: number, p0
 	endoTint(L);
 	c.save();
 	c.translate(x, y);
-	c.scale(s * p.facing, s);
+	// a 360 seen from the side: the body narrows, turns its back, and comes round again
+	const turn = p.spin ? Math.cos(p.spin * Math.PI * 2) : 1;
+	c.scale(s * p.facing * (Math.abs(turn) < 0.06 ? Math.sign(turn || 1) * 0.06 : turn), s);
 	// crouch / slide: the whole body sinks (the legs bend to keep the feet on the floor), a slide or sprint tips it
 	if (p.drop) {
 		// a long coat / robe would poke through the floor: cut everything below the feet

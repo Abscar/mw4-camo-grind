@@ -16,7 +16,8 @@ const empty = (id, skills = []) => {
 	return g;
 };
 const put = (g, x, y = FLOOR) => Object.assign(g.player, { x, y, vx: 0, vy: 0 });
-const upTo = (id) => SKILLS.slice(0, SKILLS.findIndex((s) => s.id === id) + 1).filter((s) => s.branch === 'move').map((s) => s.id);
+/** the basic moves + both Rebirth Demon tier-1 picks + the one asked for (the 2026-11-30 tree: skills.ts NODES) */
+const upTo = (id) => [...MOVE_TECH, 'triple', 'airdash', id];
 
 test('a dash costs stamina: out of stamina, no dash', () => {
 	const g = empty('o2', MOVE_TECH);
