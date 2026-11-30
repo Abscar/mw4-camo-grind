@@ -117,6 +117,7 @@ import { cs2Name } from './data/cs2Skins.ts';
 import { is420 } from './four20.ts';
 import { burgersFrom, cleanMadness, mergeMadness, type MadnessBurgers } from './mayhem/rewards.ts';
 import type { LevelRecord } from './mayhem/levels.ts';
+import { cleanTimes, mergeTimes, timesFrom, type MadTimes } from './mayhem/speedrun.ts';
 import { buyBurgerItem, type BurgerBuy } from './mayhem/workshop.ts';
 import { arrange, buyHideout, cleanHideout, mergeHideout, type Hideout, type HideoutBuy, type Spot } from './hideout.ts';
 import { addDuel, bestOfOthers, cleanArcade, mergeArcade, playDuel, recordPlay, ticketsOf, duelsFor, duelOutcome, type ArcadeGame, type ArcadeState, type PlayResult, type Tickets } from './arcade.ts';
@@ -153,6 +154,7 @@ const ARCADE_KEY = 'mw4-camo-grind:arcade';
 const HIDEOUT_KEY = 'mw4-camo-grind:hideout';
 const PVP_KEY = 'mw4-camo-grind:pvp';
 const MADNESS_KEY = 'mw4-camo-grind:madness-burgers';
+const MAD_TIMES_KEY = 'mw4-camo-grind:madness-times';
 /** Next-only casino settings this device already took (casino-rig.ts), newest last. */
 const RIG_USED_KEY = 'mw4-camo-grind:casino-taken';
 const RIG_USED_MAX = 30;
@@ -415,6 +417,8 @@ class Squad {
 	pvp = $state<CasinoLedger>({});
 	/** Abscars Madness medals per level (paid as burgers by difficulty), merged with your other device's. */
 	madness = $state<MadnessBurgers | undefined>(undefined);
+	/** Abscars Madness speedruns: your best time per level (hundredths), merged with your other device's. */
+	madTimes = $state<MadTimes | undefined>(undefined);
 	/** Today's daily bonus when this page counted it (for the casino tab's welcome line). */
 	bonusToday = $state<{ amount: number; n: number } | null>(null);
 	#device = '';
@@ -478,7 +482,8 @@ class Squad {
 			arcade: this.arcade,
 			hideout: this.hideout,
 			pvp: this.pvp,
-			madness: this.madness
+			madness: this.madness,
+			madTimes: this.madTimes
 		};
 		return rankMembers(
 			Object.entries(members).map(([id, member]) => ({
@@ -531,6 +536,7 @@ class Squad {
 		// levels cleared before burgers were paid for them (or with the game never opened since) count too
 		const camp = (readJson('mw4-camo-grind:mayhem') as { camp?: { done?: Record<string, LevelRecord> } } | null)?.camp;
 		this.madness = mergeMadness(cleanMadness(readJson(MADNESS_KEY)), burgersFrom(camp?.done && typeof camp.done === 'object' ? camp.done : undefined));
+		this.madTimes = mergeTimes(cleanTimes(readJson(MAD_TIMES_KEY)), timesFrom(camp?.done && typeof camp.done === 'object' ? camp.done : undefined));
 		const taken = readJson(RIG_USED_KEY);
 		this.#rigUsed = Array.isArray(taken) ? taken.filter((x): x is string => typeof x === 'string').slice(-RIG_USED_MAX) : [];
 		const device = readJson(DEVICE_KEY);
@@ -1238,6 +1244,15 @@ class Squad {
 		if (this.me) this.#schedulePublish();
 	}
 
+	/** Abscars Madness: this device's best level times → the squad's speedrun board (mayhem/speedrun.ts). Only ever keeps the faster time. */
+	syncMadTimes(done: Record<string, LevelRecord> | undefined): void {
+		const merged = mergeTimes(this.madTimes, timesFrom(done));
+		if (JSON.stringify(merged) === JSON.stringify(this.madTimes)) return;
+		this.madTimes = merged;
+		writeJson(MAD_TIMES_KEY, merged ?? null);
+		if (this.me) this.#schedulePublish();
+	}
+
 	/** Buy your hideout, a room style or a piece of furniture (hideout.ts); the burgers go to the house. */
 	buyHideout(id: string): HideoutBuy | 'off' {
 		const bank = this.myBank;
@@ -1678,6 +1693,13 @@ class Squad {
 				writeJson(MADNESS_KEY, merged ?? null);
 			}
 		}
+		if (mine?.madTimes) {
+			const merged = mergeTimes(this.madTimes, mine.madTimes);
+			if (JSON.stringify(merged) !== JSON.stringify(this.madTimes)) {
+				this.madTimes = merged;
+				writeJson(MAD_TIMES_KEY, merged ?? null);
+			}
+		}
 		if (mine?.pvp) {
 			const merged = mergeCasino(this.pvp, mine.pvp);
 			if (JSON.stringify(merged) !== JSON.stringify(this.pvp)) {
@@ -1723,7 +1745,8 @@ class Squad {
 			arcade: this.arcade,
 			hideout: this.hideout,
 			pvp: this.pvp,
-			madness: this.madness
+			madness: this.madness,
+			madTimes: this.madTimes
 		});
 		// what a newer page (your other device) added to your entry stays
 		const more = this.#squad.doc?.members[me.id]?.more;

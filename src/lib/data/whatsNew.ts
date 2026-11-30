@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-speedrun',
+		date: '2026-11-30',
+		kind: 'new',
+		title: 'Madness: speedrun every level',
+		text: 'A stopwatch to the hundredth on every level, your best beside it, and a squad speedrun board in the War room. Who holds the most records?',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-warfilm-world',
 		date: '2026-11-30',
 		kind: 'update',

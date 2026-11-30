@@ -40,6 +40,7 @@
 	import { ALL_LEVELS, BONUS, CHAPTERS, chapterOf, LEVEL_BY_ID, LEVELS, levelOpen, pointsOf, secretOf, SIM_LEVEL, type Level, type LevelRecord } from '#lib/mayhem/levels.ts';
 	import { addClear, ATT_BY_ID, ATTACHMENTS, buyPart, canBuyPart, cleanArmory, costOf, equipPart, kitStats, nextRankAt, rankOf, SLOTS, takesParts, type Armory, type Mods, type Slot } from '#lib/mayhem/gunsmith.ts';
 	import { bitsOf, difficultyOf, levelMax, levelPay } from '#lib/mayhem/rewards.ts';
+	import { boardFor, fmtDiff, fmtRun, mergeTimes, recordCount, timesFrom, toCs, type Runner } from '#lib/mayhem/speedrun.ts';
 	import { BASIC_FROM, chapterMissing, cleanPicks, effectsOf, KILLS_PER_POINT, killsToNext, MADNESS_RESET, pointsFromKills, SKILL_BY_ID, skillCost, TREE_VERSION, type SkillId } from '#lib/mayhem/skills.ts';
 	import MadnessSkillTree from './MadnessSkillTree.svelte';
 	import { render } from '#lib/mayhem/render.ts';
@@ -335,6 +336,14 @@
 	/** a level's medals that have been paid in burgers: this device's record OR the burger bank's (so a level
 	    replayed after the 2026-11-29 progress reset never pays, or can be gambled, twice) */
 	const paidBits = (id: string) => (squad.madness?.[id] ?? 0) | bitsOf(done[id]);
+	// ---------- speedruns (speedrun.ts): your best per level (this device + your other one) and the squad's board ----------
+	const myTimes = $derived(mergeTimes(squad.madTimes, timesFrom(done)) ?? {});
+	const runners = $derived.by((): Runner[] => {
+		const list: Runner[] = squad.entries.map((e) => ({ id: e.id, name: e.member.name, op: e.member.op, mine: e.mine, times: e.mine ? myTimes : e.member.madTimes }));
+		return list.some((r) => r.mine) ? list : [{ id: 'me', name: M.speed.you, mine: true, times: myTimes }];
+	});
+	/** the speedrun board is open in the War room (instead of the mission list) */
+	let speedBoard = $state(false);
 	/** kills since the last bank, per run */
 	let bankedKills = 0;
 	let runKills0 = 0;
@@ -430,6 +439,7 @@
 		const firstNew = LEVELS.findIndex((l, j) => isOpen(j, rec, have) && !rec[l.id]?.clear);
 		levelId = i >= 0 && isOpen(i, rec, have) ? LEVELS[i].id : LEVELS[Math.max(0, firstNew)].id;
 		squad.syncMadness(rec);
+		squad.syncMadTimes(rec);
 	});
 	// pick a sensible starting gun once the tracker and shop are read
 	let gunPicked = false;
@@ -621,6 +631,8 @@
 		hint: '',
 		// for the letterbox HUD: the level clock (seconds) and whether the canvas gadget readout is showing
 		time: 0,
+		/** the same clock in hundredths, for the speedrun readout */
+		cs: 0,
 		gadget: false,
 		/** the Showdown or the MADNESS BAR FULL title card is on: they keep the film bars but draw their own picture
 		    (title, fuse), so the meters, rounds, pockets, hint and radar step aside (display only) */
@@ -630,9 +642,17 @@
 	let dropKey = '';
 	const dropEls = new Map<number, HTMLElement>();
 	type Result = {
+		/** the level id (the speedrun board on the result screen) */
+		id: string;
 		name: string;
 		no: string;
+		/** the run, in hundredths */
 		time: number;
+		/** your best before this run (hundredths, 0 = first clear) and whether this run beat it */
+		pbBefore: number;
+		newPb: boolean;
+		/** beat everyone in the squad (only counted in a squad) */
+		squadRecord: boolean;
 		kills: number;
 		total: number;
 		deaths: number;
@@ -659,6 +679,9 @@
 		luck?: boolean;
 	};
 	let result = $state<Result | null>(null);
+	/** the result screen's speedrun board (speedrun.ts) */
+	const resultBoard = $derived(result ? boardFor(result.id, runners) : []);
+	const resultMine = $derived(resultBoard.find((r) => r.mine));
 	/** the card gamble over the result screen is open (MadnessGamble) */
 	let gambling = $state(false);
 	/** a secret entrance was found: which bonus level it opened */
@@ -863,7 +886,11 @@
 		const old = done[id] ?? {};
 		const all = g.stats.kills >= g.totalEnemies;
 		const clean = g.deaths === 0;
-		const time = Math.round(g.time);
+		// speedruns: the best is kept to the hundredth (whole seconds before 2026-11-30)
+		const time = Math.round(g.time * 100) / 100;
+		const cs = toCs(time);
+		const pbBefore = myTimes[id] ?? 0;
+		const recBefore = boardFor(id, runners).find((r) => !r.mine);
 		const rec: LevelRecord = { ...old, clear: 1 };
 		if (all) rec.all = 1;
 		if (clean) rec.clean = 1;
@@ -891,9 +918,13 @@
 			? { id: heldId, name: gunOf(heldId).name, fresh: !before, rank: rankOf(nextArmory[heldId].n), up: !!before && rankOf(nextArmory[heldId].n) > rankOf(before.n) }
 			: null;
 		result = {
+			id,
 			name: g.level.name,
 			no: noOf(g.level),
-			time,
+			time: cs,
+			pbBefore,
+			newPb: !pbBefore || cs < pbBefore,
+			squadRecord: !!squad.me && !!recBefore && cs < recBefore.cs && (!pbBefore || cs < pbBefore),
 			kills: g.stats.kills,
 			total: g.totalEnemies,
 			deaths: g.deaths,
@@ -917,6 +948,7 @@
 		// the War room's bounty board: a little extra for every level cleared
 		setCamp({ done: { ...done, [id]: rec }, armory: nextArmory, ...(wsPerks.warBonus ? { cash: looted + wsPerks.warBonus } : {}) });
 		squad.syncMadness({ ...done, [id]: rec });
+		squad.syncMadTimes({ ...done, [id]: rec });
 		screen = 'done';
 	}
 
@@ -1077,6 +1109,7 @@
 			cp: g.checkpoint,
 			dead: p.hp <= 0,
 			time: Math.floor(g.time),
+			cs: Math.floor(g.time * 100),
 			gadget: !!g.kit.slot || g.kit.fuel > 0,
 			cine: g.special?.kind === 'showdown' || g.madnessCard >= 0,
 			hint: g.takeover ? '' : settings.hints && g.time < (g.level.id === LEVELS[0].id ? 12 : 8) ? (g.level.id === LEVELS[0].id ? `${g.level.hint} ${M.hud.stealthTip}` : g.level.hint) : !p.held && p.hp > 0 && !g.carry && !g.home ? FIGHT_TEXT.hint : ''
@@ -1577,7 +1610,14 @@
 					<div class="mh-film bot"></div>
 					<div class="mh-place">
 						<span class="mh-wave font-head">{titleOf(playing)}</span>
-						<span class="mh-clock num">{fmtTime(hud.time)}</span>
+						{#if playing.home || playing.cave || playing.sim}
+							<span class="mh-clock num">{fmtTime(hud.time)}</span>
+						{:else}
+							{@const pb = myTimes[playing.id] ?? 0}
+							{@const top = boardFor(playing.id, runners)[0]}
+							<span class="mh-clock run num" class:behind={pb > 0 && hud.cs > pb}>{fmtRun(hud.cs)}</span>
+							{#if pb}<span class="mh-pb num"><b>{M.speed.pb}</b> {fmtRun(pb)}{#if top && !top.mine && top.cs < pb}<i> · 👑 {fmtRun(top.cs)}</i>{/if}</span>{/if}
+						{/if}
 						{#if playing.home}
 							<span class="mh-left num">{M.home.hud}</span>
 						{:else if playing.cave}
@@ -1810,7 +1850,7 @@
 						{#if result.gun?.fresh}<p class="mh-armgain new">{M.done.newGun(result.gun.name)}</p>
 						{:else if result.gun?.up}<p class="mh-armgain new">{M.done.rankUp(result.gun.name, result.gun.rank)}</p>{/if}
 						<dl class="mh-stats">
-							<div><dt>{M.done.time}</dt><dd class="num">{fmtTime(result.time)}{#if result.bestTime}<small> ★</small>{/if}</dd></div>
+							<div><dt>{M.done.time}</dt><dd class="num" class:ok={result.newPb}>{fmtRun(result.time)}{#if result.newPb && result.pbBefore}<small> ★</small>{/if}</dd></div>
 							<div><dt>{M.done.kills}</dt><dd class="num" class:ok={result.all}>{result.kills}/{result.total}</dd></div>
 							<div><dt>{M.done.deaths}</dt><dd class="num" class:ok={result.clean}>{result.deaths}</dd></div>
 							<div><dt>{M.done.score}</dt><dd class="num">{fmt(result.score)}</dd></div>
@@ -1818,6 +1858,22 @@
 							<div><dt>{M.done.acc}</dt><dd class="num">{result.acc}%</dd></div>
 							<div><dt>{M.done.cash}</dt><dd class="num cash">{M.cash.amount(result.cash)}</dd></div>
 						</dl>
+						<div class="mh-speed">
+							<p class="mh-speed-h font-head">🏁 {M.speed.boardTitle}</p>
+							{#if result.squadRecord}<p class="mh-speed-big font-head">{M.speed.squadRecord}</p>
+							{:else if result.newPb && result.pbBefore}<p class="mh-speed-msg good num">{M.speed.newPb(fmtDiff(result.time - result.pbBefore))}</p>
+							{:else if result.pbBefore}<p class="mh-speed-msg num">{M.speed.offPb(fmtDiff(result.time - result.pbBefore))}</p>{/if}
+							{#if squad.me}
+								{#if resultMine && resultBoard.length > 1}<p class="mh-speed-msg">{M.speed.place(resultMine.place, resultBoard.length)}</p>{/if}
+								<ol class="mh-speed-list">
+									{#each resultBoard.filter((r, i) => i < 5 || r.mine) as r (r.id)}
+										<li class:me={r.mine} class:gold={r.place === 1}><span class="pl num">{r.place === 1 ? '👑' : r.place}</span><span class="nm">{r.mine ? M.speed.you : r.name}</span><span class="tm num">{fmtRun(r.cs)}</span><span class="gp num">{r.gap ? fmtDiff(r.gap) : ''}</span></li>
+									{/each}
+								</ol>
+							{:else}
+								<p class="mh-speed-msg">{M.speed.noSquad}</p>
+							{/if}
+						</div>
 						<div class="mh-row">
 							{#if result.next}
 								{@const nx = result.next}
@@ -1915,11 +1971,54 @@
 			{/if}
 
 			{#if station === 'levels'}
+				<div class="mh-settabs" role="tablist" aria-label={M.speed.boardTitle}>
+					<button type="button" role="tab" aria-selected={!speedBoard} class:on={!speedBoard} onclick={() => (speedBoard = false)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h3v3H4zm5 .5h11v2H9zM4 10.5h3v3H4zm5 .5h11v2H9zM4 16h3v3H4zm5 .5h11v2H9z" /></svg> {M.speed.listTab}</button>
+					<button type="button" role="tab" aria-selected={speedBoard} class:on={speedBoard} onclick={() => (speedBoard = true)}><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M5 3h2v18H5zm3 1h12l-2.6 4.5L20 13H8zm2 2v2h2V6zm4 0v2h2V6zm-2 2v2h2V8zm4 0v2h1.2l-.6-1 .6-1zm-6 2v1h2v-1zm4 0v1h2v-1z" /></svg> {M.speed.boardTitle}</button>
+				</div>
+			{/if}
+			{#if station === 'levels' && speedBoard}
+				{@const ids = [...LEVELS, ...BONUS.filter((b) => found.includes(b.id))].map((l) => l.id)}
+				{@const kings = recordCount(ids, runners)}
+				{#if !squad.me}<p class="mh-note">{M.speed.noSquad}</p>{/if}
+				{#if kings.length}
+					<div class="mh-speed-kings">
+						<p class="mh-speed-h font-head">{M.speed.mostRecords}</p>
+						<ol>
+							{#each kings.slice(0, 8) as k, i (k.id)}
+								<li class:me={k.mine} class:gold={i === 0}><span class="pl num">{i === 0 ? '👑' : i + 1}</span><span class="nm">{k.mine ? M.speed.you : k.name}</span><span class="tm num">{M.speed.records(k.n)}</span></li>
+							{/each}
+						</ol>
+					</div>
+				{/if}
+				<div class="mh-speed-grid">
+					{#each ids as id (id)}
+						{@const l = LEVEL_BY_ID.get(id)!}
+						{@const rb = boardFor(id, runners)}
+						{@const mine = rb.find((r) => r.mine)}
+						<div class="mh-speed-card" data-theme-l={l.theme}>
+							<p class="mh-speed-lv"><span class="num">{noOf(l)}</span> <b class="font-head">{l.name}</b></p>
+							{#if rb.length}
+								<ol class="mh-speed-list">
+									{#each rb.filter((r, i) => i < 3 || r.mine) as r (r.id)}
+										<li class:me={r.mine} class:gold={r.place === 1}><span class="pl num">{r.place === 1 ? '👑' : r.place}</span><span class="nm">{r.mine ? M.speed.you : r.name}</span><span class="tm num">{fmtRun(r.cs)}</span><span class="gp num">{r.gap ? fmtDiff(r.gap) : ''}</span></li>
+									{/each}
+								</ol>
+								{#if !mine}<p class="mh-speed-none">{M.speed.yours}: –</p>{/if}
+							{:else}
+								<p class="mh-speed-none">{M.speed.nobody}</p>
+							{/if}
+							{#if l.bonus ? found.includes(id) : isOpen(LEVELS.indexOf(l))}<button type="button" class="mh-btn mh-speed-go" onclick={() => begin(id)}>{M.play} ▶</button>{/if}
+						</div>
+					{/each}
+				</div>
+				<p class="mh-note">{M.speed.note}</p>
+			{:else if station === 'levels'}
 				<div class="mh-levels">
 					{#each LEVELS as l, i (l.id)}
 						{@const open = isOpen(i)}
 						{@const needs = levelOpen(i, done) && !open ? missingNames(l) : []}
 						{@const r = done[l.id]}
+						{@const top = boardFor(l.id, runners)[0]}
 						{#if i === 0 || chapterOf(LEVELS[i - 1]) !== chapterOf(l)}
 							<div class="mh-chapter" data-ch={chapterOf(l)}>
 								<h3 class="font-head">{M.chapter(chapterOf(l), chapterName(chapterOf(l)))}</h3>
@@ -1932,7 +2031,8 @@
 							<span class="mh-lv-hint">{open ? l.hint : needs.length ? M.needsSkills(needs) : M.locked}</span>
 							<span class="mh-lv-stars" aria-label={M.starsLabel(pointsOf(r))}>
 								<i class:on={!!r?.clear} title={M.star.clear}>★</i><i class:on={!!r?.clear} title={M.star.clear}>★</i><i class:on={!!r?.all} title={M.star.all}>☠</i><i class:on={!!r?.clean} title={M.star.clean}>♥</i>
-								{#if r?.best}<em class="num">{fmtTime(r.best)}</em>{/if}
+								{#if myTimes[l.id]}<em class="num">{fmtRun(myTimes[l.id])}</em>{/if}
+								{#if top && squad.me}<em class="mh-lv-crown num" class:me={top.mine} title={M.speed.holder}>👑 {top.mine ? M.speed.you : top.name} {fmtRun(top.cs)}</em>{/if}
 							</span>
 							<span class="mh-lv-pay" data-diff={difficultyOf(l.id)} aria-label={M.payLabel(M.diff[difficultyOf(l.id)], fmt(levelPay(l.id, paidBits(l.id))), fmt(levelMax(l.id)))}>
 								<b>{M.diff[difficultyOf(l.id)]}</b><span class="num" aria-hidden="true">{M.pay(short(levelPay(l.id, paidBits(l.id))), short(levelMax(l.id)))}</span>
@@ -1961,6 +2061,7 @@
 					{#each BONUS as l (l.id)}
 						{@const open = found.includes(l.id)}
 						{@const r = done[l.id]}
+						{@const top = boardFor(l.id, runners)[0]}
 						{@const from = secretOf(l.id)}
 						<button type="button" class="mh-level bonus" data-theme-l={l.theme} aria-pressed={levelId === l.id} disabled={!open} onclick={() => pickLevel(l.id)}>
 							<span class="mh-lv-no num">{noOf(l)}</span>
@@ -1968,7 +2069,8 @@
 							<span class="mh-lv-hint">{open ? l.hint : M.bonus.clue(from ? noOf(from) : '?', from?.name ?? '')}</span>
 							<span class="mh-lv-stars" aria-label={M.starsLabel(pointsOf(r))}>
 								<i class:on={!!r?.clear} title={M.star.clear}>★</i><i class:on={!!r?.clear} title={M.star.clear}>★</i><i class:on={!!r?.all} title={M.star.all}>☠</i><i class:on={!!r?.clean} title={M.star.clean}>♥</i>
-								{#if r?.best}<em class="num">{fmtTime(r.best)}</em>{/if}
+								{#if myTimes[l.id]}<em class="num">{fmtRun(myTimes[l.id])}</em>{/if}
+								{#if top && squad.me}<em class="mh-lv-crown num" class:me={top.mine} title={M.speed.holder}>👑 {top.mine ? M.speed.you : top.name} {fmtRun(top.cs)}</em>{/if}
 							</span>
 							<span class="mh-lv-pay" data-diff={difficultyOf(l.id)} aria-label={M.payLabel(M.diff[difficultyOf(l.id)], fmt(levelPay(l.id, paidBits(l.id))), fmt(levelMax(l.id)))}>
 								<b>{M.diff[difficultyOf(l.id)]}</b><span class="num" aria-hidden="true">{M.pay(short(levelPay(l.id, paidBits(l.id))), short(levelMax(l.id)))}</span>
@@ -5138,5 +5240,224 @@
 	}
 	.mh-station .mh-setwrap + .mh-box {
 		margin-top: 12px;
+	}
+
+	/* ---------- speedruns (speedrun.ts, 2026-11-30): the HUD clock in hundredths, the result board, the War room board ---------- */
+	.mh-clock.run {
+		min-width: 6.4ch;
+		font-variant-numeric: tabular-nums;
+		transition: color 0.2s;
+	}
+	.mh-clock.behind {
+		color: #e89a7a;
+	}
+	.mh-pb {
+		flex: none;
+		font-size: 0.82em;
+		font-variant-numeric: tabular-nums;
+		letter-spacing: 0.08em;
+		color: rgb(216 210 196 / 0.72);
+	}
+	.mh-pb b {
+		font-weight: 800;
+		color: #e8b84a;
+	}
+	.mh-pb i {
+		font-style: normal;
+	}
+	.mh-hud.tiny .mh-pb i,
+	.mh-hud.compact .mh-pb i {
+		display: none;
+	}
+	.mh-pop .mh-speed {
+		display: block;
+		width: 100%;
+		margin: 8px 0 4px;
+		padding: 10px 10px 8px;
+		border-radius: var(--mx-r);
+		border: 1px solid var(--mx-line);
+		background: var(--mx-card);
+		box-shadow: var(--mx-hi), inset 0 -10px 18px -14px rgb(0 0 0 / 0.6);
+		text-align: left;
+	}
+	.mh-speed-h {
+		font-size: 11px;
+		font-weight: 800;
+		letter-spacing: 0.16em;
+		text-transform: uppercase;
+		color: var(--mx-acc);
+	}
+	.mh-speed-big {
+		margin-top: 4px;
+		font-size: 17px;
+		font-weight: 900;
+		color: #e8b84a;
+		text-shadow: 0 0 14px rgb(255 170 40 / 0.45), 0 2px 0 rgb(0 0 0 / 0.5);
+	}
+	.mh-speed-msg {
+		margin-top: 3px;
+		font-size: 12.5px;
+		color: var(--mx-dim);
+	}
+	.mh-speed-msg.good {
+		color: var(--mh-lime);
+		font-weight: 700;
+	}
+	.mh-speed-list {
+		display: grid;
+		gap: 3px;
+		margin-top: 7px;
+		padding: 0;
+		list-style: none;
+	}
+	.mh-speed-list li,
+	.mh-speed-kings li {
+		display: grid;
+		grid-template-columns: 2.1em minmax(0, 1fr) auto 4.6em;
+		align-items: center;
+		gap: 8px;
+		min-height: 30px;
+		padding: 0 9px;
+		border-radius: var(--mx-r-sm);
+		border: 1px solid transparent;
+		background: var(--mx-well);
+		box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.35);
+		font-size: 13px;
+	}
+	.mh-speed-list li.gold,
+	.mh-speed-kings li.gold {
+		border-color: rgb(232 184 74 / 0.35);
+		background: linear-gradient(90deg, rgb(232 184 74 / 0.16), rgb(232 184 74 / 0.03) 70%), var(--mx-well);
+	}
+	.mh-speed-list li.me,
+	.mh-speed-kings li.me {
+		border-color: rgb(226 162 76 / 0.6);
+		box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.35), 0 0 12px -4px rgb(255 140 40 / 0.45);
+	}
+	.mh-speed-list .pl,
+	.mh-speed-kings .pl {
+		text-align: center;
+		font-weight: 800;
+		color: var(--mx-faint);
+	}
+	.mh-speed-list .nm,
+	.mh-speed-kings .nm {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-weight: 700;
+		color: var(--mx-ink);
+	}
+	.mh-speed-list .tm,
+	.mh-speed-kings .tm {
+		font-weight: 800;
+		font-variant-numeric: tabular-nums;
+		color: var(--mx-ink);
+	}
+	.mh-speed-list li.gold .tm {
+		color: #e8b84a;
+	}
+	.mh-speed-list .gp {
+		text-align: right;
+		font-size: 11.5px;
+		font-variant-numeric: tabular-nums;
+		color: var(--mx-faint);
+	}
+	.mh-speed-kings {
+		margin-bottom: 12px;
+		padding: 10px;
+		border-radius: var(--mx-r);
+		border: 1px solid var(--mx-line);
+		background: var(--mx-card);
+		box-shadow: var(--mx-hi), var(--mx-shadow);
+	}
+	.mh-speed-kings ol {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+		gap: 4px;
+		margin-top: 7px;
+		padding: 0;
+		list-style: none;
+	}
+	.mh-speed-kings li {
+		grid-template-columns: 2.1em minmax(0, 1fr) auto;
+	}
+	.mh-speed-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+		gap: 10px;
+	}
+	.mh-speed-card {
+		display: flex;
+		flex-direction: column;
+		padding: 10px;
+		border-radius: var(--mx-r);
+		border: 1px solid var(--mx-line);
+		background: var(--mx-card);
+		box-shadow: var(--mx-hi), var(--mx-shadow);
+		transition: background 0.15s, border-color 0.15s;
+	}
+	.mh-speed-card:hover {
+		background: var(--mx-card-hover);
+		border-color: var(--mx-line-hi);
+	}
+	.mh-speed-lv {
+		display: flex;
+		align-items: baseline;
+		gap: 7px;
+		min-width: 0;
+		font-size: 12px;
+		color: var(--mx-faint);
+	}
+	.mh-speed-lv b {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-size: 15px;
+		font-weight: 800;
+		color: var(--mx-ink);
+	}
+	.mh-speed-card .mh-speed-list {
+		flex: 1;
+		align-content: start;
+	}
+	.mh-speed-none {
+		flex: 1;
+		margin-top: 7px;
+		font-size: 12px;
+		color: var(--mx-faint);
+	}
+	.mh-speed-go {
+		align-self: flex-end;
+		min-height: 44px;
+		margin-top: 8px;
+		padding: 0 16px;
+	}
+	.mh-lv-stars:has(.mh-lv-crown) {
+		flex-wrap: wrap;
+	}
+	.mh-lv-stars em.mh-lv-crown {
+		flex: 1 0 100%;
+		margin: 2px 0 0;
+		opacity: 1;
+		color: #e8b84a;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		min-width: 0;
+	}
+	.mh-lv-stars em.mh-lv-crown.me {
+		text-shadow: 0 0 8px rgb(255 190 60 / 0.5);
+	}
+	@media (max-width: 480px) {
+		.mh-speed-grid {
+			grid-template-columns: 1fr;
+		}
+		.mh-speed-list li,
+		.mh-speed-kings li {
+			gap: 6px;
+			padding: 0 7px;
+			font-size: 12.5px;
+		}
 	}
 </style>

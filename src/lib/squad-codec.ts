@@ -41,6 +41,7 @@ import { cleanCombat, type CombatLog } from './squad-combat.ts';
 import { cleanRanked, type RankedLog } from './squad-ranked.ts';
 import { startOfDay, startOfWeek } from './stats.ts';
 import { cleanMadness, type MadnessBurgers } from './mayhem/rewards.ts';
+import { cleanTimes, type MadTimes } from './mayhem/speedrun.ts';
 import { isSyncCode, makeSyncCode } from './sync-codec.ts';
 
 /** Format of the squad document (bump + extend fromSquadWire if it changes). */
@@ -164,6 +165,8 @@ export interface SquadMember {
 	pvp?: CasinoLedger;
 	/** Abscars Madness: medals per level (clear 1 / all 2 / clean 4), paid as burgers by difficulty (mayhem/rewards.ts; 2026-11-28). */
 	madness?: MadnessBurgers;
+	/** Abscars Madness speedruns: best time per level in hundredths (mayhem/speedrun.ts; 2026-11-30). */
+	madTimes?: MadTimes;
 	/** Fields a newer page wrote that this one doesn't know: kept as they are, never dropped. */
 	more?: Record<string, unknown>;
 }
@@ -268,7 +271,7 @@ export const MAX_BETS = 40;
 export const BET_MAX = 10_000;
 export const SETTLED_MAX = 40;
 
-const MEMBER_KEYS = new Set(['name', 'op', 'seen', 'away', 'weapons', 'mastery', 'prestige', 'tickAt', 'recent', 'readyAt', 'ping', 'played', 'combat', 'ranked', 'classes', 'online', 'casino', 'shop', 'loans', 'donations', 'karmaShop', 'arcade', 'hideout', 'pvp', 'madness']);
+const MEMBER_KEYS = new Set(['name', 'op', 'seen', 'away', 'weapons', 'mastery', 'prestige', 'tickAt', 'recent', 'readyAt', 'ping', 'played', 'combat', 'ranked', 'classes', 'online', 'casino', 'shop', 'loans', 'donations', 'karmaShop', 'arcade', 'hideout', 'pvp', 'madness', 'madTimes']);
 const DOC_KEYS = new Set(['app', 'squad', 'members', 'duels', 'roulette', 'bets', 'settled', 'paid', 'bans', 'grants', 'tune', 'karma', 'karmaHearts', 'zero']);
 
 /** Admin grants: member id → whole burgers (±), within a sane range. */
@@ -378,6 +381,8 @@ function cleanMember(raw: unknown): SquadMember | null {
 	if (pvp) member.pvp = pvp;
 	const madness = cleanMadness(raw.madness);
 	if (madness) member.madness = madness;
+	const madTimes = cleanTimes(raw.madTimes);
+	if (madTimes) member.madTimes = madTimes;
 	let more = unknownKeys(raw, MEMBER_KEYS);
 	// an operator added after this page was built: keep it (in `more`, written back as `op`), so this page's next
 	// write doesn't turn the newer page's operator back into initials (what a page from before TheJoker_BPL does
@@ -583,6 +588,7 @@ export function memberEntry(
 		hideout?: Hideout | null;
 		pvp?: CasinoLedger | null;
 		madness?: MadnessBurgers | null;
+		madTimes?: MadTimes | null;
 	} = {}
 ): SquadMember {
 	const entry = cleanMember({
@@ -610,7 +616,8 @@ export function memberEntry(
 		arcade: extra.arcade ?? undefined,
 		hideout: extra.hideout ?? undefined,
 		pvp: extra.pvp ?? undefined,
-		madness: extra.madness ?? undefined
+		madness: extra.madness ?? undefined,
+		madTimes: extra.madTimes ?? undefined
 	});
 	if (!entry) throw new Error('bad squad entry');
 	return entry;

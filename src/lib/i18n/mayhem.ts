@@ -167,6 +167,23 @@ export const mayhemText = {
 		cp: (n: number, total: number) => `checkpoint ${n}/${total}`
 	},
 	touch: { left: 'Run left', right: 'Run right', jump: 'Jump', down: 'Crouch, drop down, or slide while running', sprint: 'Sprint on or off', dive: 'Dive', pick: 'Pick up, grab a body or use', throw: 'Hold to wind up, let go to throw a gun or a body', holk: 'Holk Time', dash: 'Dash', nade: 'Grenade', knife: 'Throwing knife', gadget: 'Use your gadget' },
+	speed: {
+		pb: 'PB',
+		you: 'You',
+		boardTitle: 'Speedrun board',
+		listTab: 'Missions',
+		squadRecord: '👑 NEW SQUAD RECORD!',
+		newPb: (diff: string) => `New personal best (${diff})`,
+		offPb: (diff: string) => `${diff} vs your best`,
+		place: (n: number, of: number) => `#${n} of ${of} in the squad`,
+		noSquad: 'Join a squad (the Squad tab) to race the others on the board.',
+		nobody: 'Nobody has cleared this one yet.',
+		mostRecords: 'Most squad records',
+		records: (n: number) => `${n} record${n === 1 ? '' : 's'}`,
+		holder: 'Record',
+		yours: 'You',
+		note: 'The clock runs while you play. It stops while you are down and during the madness specials, so only your own run counts. Times sync to everyone in your squad.'
+	},
 	done: {
 		kicker: (n: string) => `Level ${n}`,
 		title: 'LEVEL CLEARED',
