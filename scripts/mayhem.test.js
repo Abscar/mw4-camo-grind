@@ -188,11 +188,11 @@ test('ta sats: holding THROW without swinging just drops the gun, swinging the m
 	const speedAfter = (swing) => {
 		const g = empty('o2');
 		run(g, 0.2);
-		g.step(1 / 60, { ...idle, throw: true });
+		g.step(1 / 60, { ...idle, pick: true });
 		assert.ok(g.player.held, 'nothing flies while you hold');
 		assert.ok(g.windup >= 0);
-		if (swing) swingThrow(g, idle, 'throw', 0.1);
-		else stillThrow(g, idle, 'throw', 0.7);
+		if (swing) swingThrow(g, idle, 'pick', 0.1);
+		else stillThrow(g, idle, 'pick', 0.7);
 		assert.equal(g.player.held, null);
 		assert.equal(g.windup, -1);
 		const b = g.bullets.find((q) => q.kind === 'thrown');

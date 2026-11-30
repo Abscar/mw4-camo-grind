@@ -7,7 +7,7 @@
 import type { Input } from './engine.ts';
 import { BRAWL_DIFFS, ROUND_TIMES, type BrawlDiff, type RoundTime } from './fight.ts';
 
-export type Action = 'left' | 'right' | 'jump' | 'down' | 'slide' | 'sprint' | 'dive' | 'pick' | 'throw' | 'knife' | 'gadget' | 'dash' | 'nade' | 'holk' | 'call' | 'emote' | 'pause';
+export type Action = 'left' | 'right' | 'jump' | 'down' | 'slide' | 'sprint' | 'dive' | 'pick' | 'knife' | 'gadget' | 'dash' | 'nade' | 'holk' | 'call' | 'emote' | 'pause';
 export const ACTIONS: { a: Action; name: string }[] = [
 	{ a: 'left', name: 'Run left' },
 	{ a: 'right', name: 'Run right' },
@@ -17,8 +17,7 @@ export const ACTIONS: { a: Action; name: string }[] = [
 	{ a: 'sprint', name: 'Sprint (hold) · or double-tap a direction and hold it' },
 	{ a: 'dive', name: 'Dive (slow motion) · into an enemy = takedown' },
 	{ a: 'dash', name: 'Dash' },
-	{ a: 'pick', name: 'Pick up · grab body · use' },
-	{ a: 'throw', name: 'Throw gun / body (hold + swing the mouse, let go)' },
+	{ a: 'pick', name: 'Pick up · grab body · use · hold + swing the mouse, let go = throw' },
 	{ a: 'knife', name: 'Throwing knife' },
 	{ a: 'nade', name: 'Grenade' },
 	{ a: 'gadget', name: 'Gadget (the crazy stuff in the glowing crates)' },
@@ -38,7 +37,6 @@ export const DEFAULT_KEYS: Keys = {
 	dive: ['KeyZ', ''],
 	dash: ['KeyC', ''],
 	pick: ['KeyE', ''],
-	throw: ['KeyQ', ''],
 	knife: ['KeyF', ''],
 	nade: ['KeyG', ''],
 	gadget: ['KeyT', ''],

@@ -263,7 +263,7 @@ test('Pitchfork: one thrust skewers a whole line; thrown it flies like a spear',
 	const p = r2.p;
 	r2.g.step(DT, { ...idle, aimX: p.x + 300, aimY: FLOOR - 66 });
 	// hold THROW and swing it over your head (ta sats), let go to throw
-	swingThrow(r2.g, idle, 'throw', 0.2);
+	swingThrow(r2.g, idle, 'pick', 0.2);
 	const spear = r2.g.bullets.find((b) => b.spear);
 	assert.ok(spear && spear.pierce >= 2 && spear.dmg >= 140, 'a spear');
 	run(r2.g, 1);

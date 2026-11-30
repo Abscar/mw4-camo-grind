@@ -10,7 +10,7 @@
 import type { GunKind } from './guns.ts';
 import { paintGear } from './outfitArt.ts';
 import { drawSprite } from './sprites.ts';
-import { endoAt, endoBone, endoPicReady, partAngle } from './endoPic.ts';
+import { ANKLE_H, endoAt, endoBone, endoPicSet, partAngle } from './endoPic.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -440,13 +440,11 @@ let CORE = '#ff2a1a';
 function endoTint(L: Look) {
 	STEEL = L.metal ?? STEEL_0;
 	CORE = L.endo ? L.accent : '#ff2a1a';
-	// the user's own picture (endoPic.ts) once it has loaded; a custom metal colour keeps the drawn one
-	PIC = !!L.endo && (!L.metal || L.metal.toLowerCase() === STEEL_0) && endoPicReady();
+	// the user's own parts pictures (endoPic.ts), recoloured for Customize's metal + core, once loaded
+	PIC = !!L.endo && endoPicSet(L.metal, CORE);
 }
-/** paint the endoskeleton from the user's picture (set per figure by endoTint) */
+/** paint the endoskeleton from the user's parts pictures (set per figure by endoTint) */
 let PIC = false;
-/** picture scales: game units per picture pixel */
-const PK_LIMB = 0.074, PK_ARM = 0.08, PK_FOOT = 0.068, PK_HEAD = 0.09, PK_PELVIS = 0.1;
 
 function joint(c: Ctx, at: P, r: number, dim: number) {
 	c.beginPath();
@@ -499,15 +497,11 @@ function bone(c: Ctx, a: P, b: P, ra: number, rb: number, dim: number) {
 
 function endoLeg(c: Ctx, hip: P, knee: P, foot: P, dim: number, turn = 0) {
 	if (PIC) {
-		const ankle: P = [foot[0], foot[1] - 8.6];
-		if (turn) {
-			const s = Math.sin(turn), co = Math.cos(turn), dx = ankle[0] - foot[0], dy = ankle[1] - foot[1];
-			ankle[0] = foot[0] + dx * co - dy * s;
-			ankle[1] = foot[1] + dx * s + dy * co;
-		}
-		endoAt(c, 'foot', ankle, turn, PK_FOOT, dim);
-		endoBone(c, 'shin', knee, ankle, PK_LIMB, dim);
-		endoBone(c, 'thigh', hip, knee, PK_LIMB, dim);
+		// the ankle stands ANKLE_H above the sole (a ragdoll's foot turns with the shin)
+		const ankle: P = [foot[0] + Math.sin(turn) * ANKLE_H, foot[1] - Math.cos(turn) * ANKLE_H];
+		endoBone(c, 'thigh', hip, knee, dim);
+		endoAt(c, 'foot', ankle, turn, dim);
+		endoBone(c, 'shin', knee, ankle, dim);
 		return;
 	}
 	piston(c, hip, knee, -3, dim);
@@ -553,9 +547,12 @@ function endoFoot(c: Ctx, foot: P, dim: number) {
 
 function endoArm(c: Ctx, sh: P, el: P, h: P, dim: number) {
 	if (PIC) {
-		endoBone(c, 'fore', el, h, PK_ARM, dim);
-		endoAt(c, 'hand', h, Math.atan2(h[1] - el[1], h[0] - el[0]) - partAngle('fore'), PK_ARM, dim);
-		endoBone(c, 'upper', sh, el, PK_ARM, dim);
+		// the fist sits on the grip point h, the wrist a little before it
+		const a = Math.atan2(h[1] - el[1], h[0] - el[0]);
+		const wrist: P = [h[0] - Math.cos(a) * 2.2, h[1] - Math.sin(a) * 2.2];
+		endoBone(c, 'fore', el, wrist, dim);
+		endoAt(c, 'hand', wrist, a - partAngle('hand'), dim);
+		endoBone(c, 'upper', sh, el, dim);
 		return h;
 	}
 	piston(c, sh, el, 2.6, dim);
@@ -581,10 +578,8 @@ function endoArm(c: Ctx, sh: P, el: P, h: P, dim: number) {
 
 function endoTorso(c: Ctx, dim: number) {
 	if (PIC) {
-		// a bit high, so the round plate on the chest sits under the near shoulder
-		const A: P = [0.4, -RIG.shoulder - 6.2], B: P = [0.6, -RIG.hip - 3.4];
-		const q = Math.hypot(B[0] - A[0], B[1] - A[1]) / 242;
-		endoBone(c, 'torso', A, B, q, dim);
+		// the ribcage's top at the shoulders, its spine down into the pelvis
+		endoBone(c, 'torso', [0.4, -RIG.shoulder - 1], [0.6, -RIG.hip - 1.5], dim);
 		return;
 	}
 	const top = -RIG.shoulder - 2;
@@ -633,7 +628,8 @@ function endoTorso(c: Ctx, dim: number) {
 
 function endoPelvis(c: Ctx, dim: number) {
 	if (PIC) {
-		endoAt(c, 'pelvis', [0, -RIG.hip - 2.4], 0, PK_PELVIS, dim);
+		// its hip joint on the near leg's hip (3.6, -hip + 1)
+		endoAt(c, 'pelvis', [-0.4, -RIG.hip - 3.3], 0, dim);
 		return;
 	}
 	c.beginPath();
@@ -661,7 +657,8 @@ function shinTurn(knee: P, foot: P) {
 
 function leg(c: Ctx, p: Pose, L: Look, s: 1 | -1, dim: number, seed: number, rag?: { knee: P; foot: P }) {
 	const bulk = L.bulk ?? 1;
-	const hip: P = [s * 4.4 * bulk, -RIG.hip + 1];
+	// the parts picture is seen from the side: both hips hang close together, the near one on the pelvis's hip joint
+	const hip: P = PIC && L.endo ? [s > 0 ? 3.6 : -0.6, -RIG.hip + 1] : [s * 4.4 * bulk, -RIG.hip + 1];
 	let knee: P, foot: P;
 	if (rag) ({ knee, foot } = rag);
 	else {
@@ -1012,7 +1009,7 @@ function headInner(c: Ctx, L: Look, p: Pose) {
 	switch (L.head) {
 		case 'endo': {
 			if (PIC) {
-				endoAt(c, 'head', [cx + 0.8, cy - 0.4], 0, PK_HEAD);
+				endoAt(c, 'head', [cx + 0.2, cy - 0.6], 0);
 				break;
 			}
 			// a chrome terminator-style skull: cranium, deep sockets with red eyes, cheekbones, steel teeth, jaw pistons
@@ -1526,21 +1523,33 @@ export function paintFigure(c: Ctx, L: Look, x: number, y: number, s: number, p0
 			handB = [handB[0] + (pb[0] - handB[0]) * pk, handB[1] + (pb[1] - handB[1]) * pk];
 		}
 	}
+	// the parts picture's ribcage is seen from the side: both shoulders sit up by the spine, nearly on top of each other.
+	// A held gun stays where the engine aims it (hands unchanged); empty hands move with their shoulder.
+	let aF = shF, aB = shB;
+	if (PIC && L.endo) {
+		aF = [shF[0] - 5, shF[1]];
+		aB = [shB[0] + 5.5, shB[1]];
+		if (!p.gun || p.limp) handF = [handF[0] - 5, handF[1]];
+		if (!p.gun || p.limp || p.gun === 'melee') handB = [handB[0] + 5.5, handB[1]];
+	}
 	if (L.gear) paintGear(c, L, 'back', p);
 	capeBack(c, L, p);
 	coatBack(c, L, p);
-	arm(c, L, shB, handB, -0.28, L.glowArm);
+	arm(c, L, aB, handB, -0.28, L.glowArm);
 	leg(c, p, L, -1, -0.3, seed);
 	{
 		const bulk2 = L.bulk ?? 1;
-		if (L.endo) chromed(() => endoPelvis(c, 0));
-		else {
+		if (L.endo) {
+			if (!PIC) chromed(() => endoPelvis(c, 0));
+		} else {
 			c.beginPath();
 			c.roundRect(-8.6 * bulk2, -RIG.hip - 3, 17.2 * bulk2, 10, 4);
 			shadeFill(c, L.pants, -8, 8, -RIG.hip - 3, -RIG.hip + 7);
 		}
 	}
 	leg(c, p, L, 1, 0, seed);
+	// the parts picture's pelvis goes over both thighs' tops
+	if (L.endo && PIC) chromed(() => endoPelvis(c, 0));
 	torso(c, L, p, seed);
 	coatFront(c, L, p);
 	ghillie(c, L, p, seed);
@@ -1560,7 +1569,7 @@ export function paintFigure(c: Ctx, L: Look, x: number, y: number, s: number, p0
 		}
 		c.restore();
 	}
-	arm(c, L, shF, handF, 0);
+	arm(c, L, aF, handF, 0);
 	LIGHT = null;
 	c.restore();
 }
@@ -1600,13 +1609,15 @@ export function paintRagdoll(c: Ctx, L: Look, pts: { x: number; y: number }[], s
 	coatBack(c, L, p);
 	arm(c, L, shB, loc(8), -0.28, L.glowArm, loc(7));
 	leg(c, p, L, -1, -0.3, seed, { knee: loc(11), foot: loc(12) });
-	if (L.endo) chromed(() => endoPelvis(c, 0));
-	else {
+	if (L.endo) {
+		if (!PIC) chromed(() => endoPelvis(c, 0));
+	} else {
 		c.beginPath();
 		c.roundRect(-8.6 * bulk, -RIG.hip - 3, 17.2 * bulk, 10, 4);
 		shadeFill(c, L.pants, -8, 8, -RIG.hip - 3, -RIG.hip + 7);
 	}
 	leg(c, p, L, 1, 0, seed, { knee: loc(9), foot: loc(10) });
+	if (L.endo && PIC) chromed(() => endoPelvis(c, 0));
 	torso(c, L, p, seed);
 	coatFront(c, L, p);
 	ghillie(c, L, p, seed);

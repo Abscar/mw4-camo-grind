@@ -558,13 +558,13 @@ export const WIND_WALK = 0.72;
 export const windPower = (t: number) => WIND_MIN + (WIND_MAX - WIND_MIN) * Math.min(1, Math.max(0, t) / WIND_FULL);
 
 /**
- * Swing throw (2026-11-30, the user: "ta sats med musen … drar den från höger till vänstersidan och så släpper du …
- * som i verkligheten … man måste tajma när man släpper"). While the throw key / mouse button is held the throwing hand
- * follows the mouse round the shoulder, but with an arm's weight: it can only speed up so fast (`acc`) and swing so
- * fast (`wMax`), so a real throw needs a long arc (pull it back behind / over your head, then whip it forward). On
- * letting go the thing leaves the hand along the arc at the hand's speed × the lever (`lever`): let go at the top of an
- * overhead swing = a flat rocket, early = a lob, late = into the floor, with no swing = it just drops. Your running
- * speed is added. `chase` is how hard the hand pulls towards the mouse.
+ * Swing throw (2026-11-30, the user: "ta sats med musen … som i verkligheten"; later the same day: hold E, swing the arm,
+ * let go to throw, no Q key and no timing). While E (or the mouse button, for an empty gun / a body) is held the
+ * throwing hand follows the mouse round the shoulder, but with an arm's weight: it can only speed up so fast (`acc`)
+ * and swing so fast (`wMax`), so a hard throw needs a long arc (pull it back behind / over your head, then whip it
+ * forward). On letting go the thing flies straight at the mouse, at the hand's best speed of the last moment (fading
+ * over `fade` s) × the lever (`lever`); no swing = it just drops, a quick tap (< `tap` s) drops a body and keeps a gun.
+ * Your running speed is added. `chase` is how hard the hand pulls towards the mouse.
  */
 export const SWING = {
 	gun: { wMax: 19, acc: 100, lever: 66, chase: 16 },
@@ -572,8 +572,10 @@ export const SWING = {
 	/** Quick Throw: a faster arm */
 	quickW: 1.15,
 	quickAcc: 1.4,
-	/** how far the throw's direction leans from the arc towards the mouse (0 = pure arc, 1 = straight at the mouse) */
-	aimPull: 0.4,
+	/** seconds the hand's best speed takes to fade to a third (what you get if you slow down just before letting go) */
+	fade: 0.22,
+	/** a press shorter than this (s) without a swing is a tap: drops a body, keeps a gun */
+	tap: 0.15,
 	/** slower than this (px/s) it isn't a throw, it's a drop */
 	drop: 220,
 	/** a long gun (AR / LMG / sniper / marksman / Pitchfork) flying at least this fast skewers whoever it hits: a kill */
@@ -776,7 +778,6 @@ export interface Input {
 	down: boolean;
 	fire: boolean;
 	pick: boolean;
-	throw: boolean;
 	holk: boolean;
 	dash: boolean;
 	nade: boolean;
@@ -787,13 +788,13 @@ export interface Input {
 	dive: boolean;
 	/** call the squad (one mate fights with you for a while) */
 	call?: boolean;
-	/** touch screens: no mouse to swing with, so holding THROW winds up by itself (the old timed wind-up) */
+	/** touch screens: no mouse to swing with, so holding PICK winds up by itself (the old timed wind-up) */
 	autoSwing?: boolean;
 	aimX: number;
 	aimY: number;
 }
 
-export const NO_INPUT: Input = { left: false, right: false, jump: false, down: false, fire: false, pick: false, throw: false, holk: false, dash: false, nade: false, knife: false, gadget: false, sprint: false, slide: false, dive: false, aimX: W, aimY: FLOOR - 60 };
+export const NO_INPUT: Input = { left: false, right: false, jump: false, down: false, fire: false, pick: false, holk: false, dash: false, nade: false, knife: false, gadget: false, sprint: false, slide: false, dive: false, aimX: W, aimY: FLOOR - 60 };
 
 /** A small seeded random (mulberry32), so tests can replay a run. */
 export function rng(seed: number) {
@@ -863,15 +864,17 @@ export class Mayhem {
 	bullets: Bullet[] = [];
 	pickups: Pickup[] = [];
 	corpses: Corpse[] = [];
-	/** the body the player is carrying (E grabs / drops, THROW throws it); enemy bullets stop in it */
+	/** the body the player is carrying (E grabs; hold E + swing + let go throws it, a tap drops it); enemy bullets stop in it */
 	carry: Corpse | null = null;
-	/** seconds the current body has been carried (the THROW hint fades out) */
+	/** seconds the current body has been carried (the throw hint fades out) */
 	carryT = 0;
 	#carryPt = 0;
-	/** seconds THROW has been held to wind up (-1 = not winding up), what will fly, and the key that lets it go */
+	/** seconds the throw key has been held to wind up (-1 = not winding up), what will fly, and the key that lets it go */
 	windup = -1;
 	windFor: 'gun' | 'body' | null = null;
-	#windKey: 'throw' | 'fire' = 'throw';
+	#windKey: 'pick' | 'fire' = 'pick';
+	/** the hand's best speed of the last moment (px/s, fades fast): what the throw gets, so you needn't let go at the exact frame */
+	#swingRecent = 0;
 	/** the swing throw: the throwing hand's angle round the shoulder (world radians), its angular speed, the facing kept while swinging */
 	swingA = 0;
 	swingW = 0;
@@ -2266,12 +2269,15 @@ export class Mayhem {
 			// the cave's E: a camp, a mushroom, the pickaxe
 		} else if (press('pick') && !this.carry && this.skills.has('suplex') && this.#suplex(p)) {
 			// Suplex Toss (Burgi Bulldozer): a dazed enemy goes flying
-		} else if (press('pick')) {
-			if (this.carry) this.#dropBody(false);
+		} else if (press('pick') && this.windup < 0) {
+			// 2026-11-30, the user: "håller inne E … svingar armen och så släpper man när man ska kasta" (Q is gone).
+			// Holding a body: E winds up (a tap just drops it). Otherwise E does what's here; with nothing to do and a gun in
+			// hand it winds up the gun.
+			if (this.carry) this.#startWind('body', 'pick');
 			else if (!this.#usePortal() && !this.#useSwitch()) {
 				const gt = this.#grabTarget();
 				if (gt && gt.d < this.#nearGun(p, 54)) this.#grab(gt.c, gt.i);
-				else this.#pickUp(p, true);
+				else if (!this.#pickUp(p, true) && p.held && armed) this.#startWind('gun', 'pick');
 			}
 		} else if (!p.held) this.#pickUp(p, false);
 
@@ -2292,6 +2298,7 @@ export class Mayhem {
 				this.swingW = st.w;
 				this.swingSpeed = Math.abs(st.w) * arm.lever * p.scale;
 				this.swingPeak = Math.max(this.swingPeak, this.swingSpeed);
+				this.#swingRecent = Math.max(this.swingSpeed, this.#swingRecent * Math.exp(-dt / SWING.fade));
 			}
 		}
 
@@ -2303,9 +2310,7 @@ export class Mayhem {
 		} else if (td) this.#punch(p);
 		else if (this.windup >= 0) {
 			// pulling back to throw: no shooting meanwhile
-		} else if (press('throw') && this.carry) this.#startWind('body', 'throw');
-		else if (press('throw') && p.held && armed) this.#startWind('gun', 'throw');
-		else if (g && p.held) {
+		} else if (g && p.held) {
 			if (g.kind === 'melee') {
 				if (!this.melee.step(dt, inp, press) && press('fire') && p.cool <= 0) this.#slash(p, g);
 			} else if (p.held.ammo > 0) {
@@ -2326,7 +2331,7 @@ export class Mayhem {
 	windK() {
 		if (this.windup < 0) return 0;
 		if (this.autoSwing) return Math.min(1, this.windup / WIND_FULL);
-		return Math.min(1, this.swingSpeed / this.swingTop());
+		return Math.min(1, this.#swingRecent / this.swingTop());
 	}
 
 	/** the fastest the hand can go in this swing (px/s): the meter's full mark */
@@ -2354,7 +2359,7 @@ export class Mayhem {
 		return { x: sh.x + Math.cos(this.swingA) * r, y: sh.y + Math.sin(this.swingA) * r };
 	}
 
-	#startWind(what: 'gun' | 'body', key: 'throw' | 'fire') {
+	#startWind(what: 'gun' | 'body', key: 'pick' | 'fire') {
 		const p = this.player;
 		this.windup = 0;
 		this.windFor = what;
@@ -2365,6 +2370,7 @@ export class Mayhem {
 		this.swingW = 0;
 		this.swingSpeed = 0;
 		this.swingPeak = 0;
+		this.#swingRecent = 0;
 		this.events.push({ t: 'wind' });
 	}
 
@@ -2373,10 +2379,19 @@ export class Mayhem {
 		this.windFor = null;
 		this.swingW = 0;
 		this.swingSpeed = 0;
+		this.#swingRecent = 0;
 	}
 
 	#releaseWind(p: Fighter) {
 		const what = this.windFor;
+		// a quick tap of E: a body is put down, a gun stays in your hand (E on nothing never costs you your gun; a click on
+		// an empty gun still tosses it, as before)
+		const swung = this.autoSwing ? this.windup >= SWING.tap : this.#swingRecent >= SWING.drop;
+		if (this.#windKey === 'pick' && !swung && this.windup < SWING.tap + 0.1) {
+			this.#cancelWind();
+			if (what === 'body') this.#dropBody(false);
+			return;
+		}
 		if (this.autoSwing) {
 			// touch: the old timed wind-up, thrown at where you aim
 			const k = windPower(this.windup);
@@ -2387,19 +2402,10 @@ export class Mayhem {
 			return;
 		}
 		const arm = this.#arm();
-		// the thing leaves along the arc (the tangent) at the hand's speed × the lever, plus your own speed
-		const sp = Math.abs(this.swingW) * arm.lever * p.scale;
-		const dir = Math.sign(this.swingW) || 1;
-		let tx = -Math.sin(this.swingA) * dir, ty = Math.cos(this.swingA) * dir;
-		// a real thrower aims a bit too: the arc's direction is pulled part way towards the mouse (if it's ahead of the
-		// arc at all), so the timing matters but a human-sized slip isn't the floor vs the moon
-		const ax = Math.cos(p.aim), ay = Math.sin(p.aim);
-		if (tx * ax + ty * ay > 0) {
-			const mx = tx * (1 - SWING.aimPull) + ax * SWING.aimPull, my = ty * (1 - SWING.aimPull) + ay * SWING.aimPull;
-			const ml = Math.hypot(mx, my) || 1;
-			tx = mx / ml;
-			ty = my / ml;
-		}
+		// no timing (2026-11-30, the user: "tajma med, det vill jag inte ha"): it flies at the mouse, as hard as the swing
+		// went just now (the best of the last moment, so easing off a frame before letting go costs nothing), plus your speed
+		const sp = this.#swingRecent;
+		const tx = Math.cos(p.aim), ty = Math.sin(p.aim);
 		const vx = tx * sp + p.vx * 0.8, vy = ty * sp + p.vy * 0.4;
 		const hand = this.swingHand(p);
 		const top = arm.wMax * arm.lever * p.scale;
@@ -2899,7 +2905,7 @@ export class Mayhem {
 				best = k;
 			}
 		}
-		if (!best?.gun) return;
+		if (!best?.gun) return false;
 		if (f.held) this.#dropGun(f, f.held, 0);
 		f.held = best.gun;
 		f.cool = 0.15;
@@ -2909,6 +2915,7 @@ export class Mayhem {
 			this.popups.push({ x: f.x, y: f.y - 110, text: (perkOf(best.gun.id) ? '✦ ' : '') + gunOf(best.gun.id).name, t: 0, tone: 'gun' });
 			this.melee.picked(best.gun.id);
 		}
+		return true;
 	}
 
 	#dropGun(f: Fighter, gun: Held, vx: number) {

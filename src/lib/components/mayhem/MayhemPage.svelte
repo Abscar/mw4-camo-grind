@@ -469,7 +469,7 @@
 		game?.endBrawl(won, perfect);
 		brawl = null;
 		last = 0;
-		Object.assign(input, { left: false, right: false, jump: false, down: false, fire: false, pick: false, throw: false, dash: false, sprint: false });
+		Object.assign(input, { left: false, right: false, jump: false, down: false, fire: false, pick: false, dash: false, sprint: false });
 		stage?.focus();
 	}
 	const sfx = new MayhemSound();
@@ -826,7 +826,7 @@
 		if (!paused && !brawl && !caveScreen) {
 			input.aimX = game.cam.x + mfx * VW;
 			input.aimY = game.cam.y + mfy * VH;
-			// touch screens have no mouse to swing a throw with: THROW winds up by itself there
+			// touch screens have no mouse to swing a throw with: holding USE winds up by itself there
 			input.autoSwing = touchy;
 			extraApi.tick?.(game, dt);
 			game.step(dt, input);
@@ -870,7 +870,7 @@
 		if (e.t === 'cash') bankCash(e.n);
 		if (e.t === 'brawl' && game?.brawl) {
 			const en = game.brawl;
-			Object.assign(input, { left: false, right: false, jump: false, down: false, fire: false, pick: false, throw: false, dash: false, sprint: false, dive: false, slide: false });
+			Object.assign(input, { left: false, right: false, jump: false, down: false, fire: false, pick: false, dash: false, sprint: false, dive: false, slide: false });
 			sprintOn = false;
 			brawl = { n: ++brawlN, kind: en.kind, tag: en.tag || en.kind.toUpperCase() };
 		}
@@ -969,7 +969,7 @@
 	}
 	function openCave(mode: 'camp' | 'map', at: string | null = null) {
 		if (!game?.cave || game.player.hp <= 0) return;
-		Object.assign(input, { left: false, right: false, jump: false, down: false, fire: false, pick: false, throw: false, holk: false, dash: false, nade: false, knife: false, gadget: false, sprint: false, dive: false, slide: false });
+		Object.assign(input, { left: false, right: false, jump: false, down: false, fire: false, pick: false, holk: false, dash: false, nade: false, knife: false, gadget: false, sprint: false, dive: false, slide: false });
 		sprintOn = false;
 		caveScreen = { mode, camp: at };
 		caveV++;
@@ -1038,7 +1038,7 @@
 		if (!game || !ctx || !canvas) return;
 		const g = game;
 		if (reduce || !settings.shake) g.shake = 0;
-		render(ctx, g, { op, scale: (cssW * dpr) / VW, pw: canvas.width, ph: canvas.height, gun: g.player.held ? gunPic(g.player.held.id) : null, grabKey: touchy ? 'PICK' : keyLabel(settings.keys.pick[0] || settings.keys.pick[1]), throwKey: touchy ? 'THROW' : keyLabel(settings.keys.throw[0] || settings.keys.throw[1]), gadgetKey: touchy ? 'GADGET' : keyLabel(settings.keys.gadget[0] || settings.keys.gadget[1]), shake: !(reduce || !settings.shake) });
+		render(ctx, g, { op, scale: (cssW * dpr) / VW, pw: canvas.width, ph: canvas.height, gun: g.player.held ? gunPic(g.player.held.id) : null, grabKey: touchy ? 'PICK' : keyLabel(settings.keys.pick[0] || settings.keys.pick[1]), gadgetKey: touchy ? 'GADGET' : keyLabel(settings.keys.gadget[0] || settings.keys.gadget[1]), shake: !(reduce || !settings.shake) });
 		if (layerEl) {
 			layerEl.style.transform = `scale(${layerScale}) translate(${-g.cam.x}px, ${-g.cam.y}px)`;
 			// a full-screen special (car run, breach, loot rush): no guns on the floor over it
@@ -1204,7 +1204,7 @@
 		paused = on;
 		if (on) {
 			sfx.drift(null);
-			Object.assign(input, { left: false, right: false, jump: false, down: false, fire: false, pick: false, throw: false, holk: false, dash: false, nade: false, knife: false, gadget: false, sprint: false, dive: false });
+			Object.assign(input, { left: false, right: false, jump: false, down: false, fire: false, pick: false, holk: false, dash: false, nade: false, knife: false, gadget: false, sprint: false, dive: false });
 			sprintOn = false;
 		}
 		else {
@@ -1319,6 +1319,7 @@
 		}
 	}
 	let firePointer: number | null = null;
+	let rightHeld = false;
 	function down(e: PointerEvent) {
 		// the brawl screen handles its own clicks (capturing the pointer here would steal its checkboxes' clicks)
 		if (screen !== 'play' || paused || brawl) return;
@@ -1326,8 +1327,9 @@
 		e.preventDefault();
 		aimAt(e);
 		if (e.button === 2) {
+			// right click = E, held too (hold + swing + let go throws)
 			input.pick = true;
-			setTimeout(() => (input.pick = false), 60);
+			rightHeld = true;
 			return;
 		}
 		firePointer = e.pointerId;
@@ -1339,10 +1341,19 @@
 		}
 	}
 	function move(e: PointerEvent) {
+		// right button let go while the left one is still down: no pointerup for that, only a move
+		if (rightHeld && e.pointerType === 'mouse' && !(e.buttons & 2)) {
+			rightHeld = false;
+			input.pick = false;
+		}
 		if (screen !== 'play') return;
 		if (e.pointerType === 'mouse' || e.pointerId === firePointer) aimAt(e);
 	}
 	function up(e: PointerEvent) {
+		if (rightHeld && (e.button === 2 || !(e.buttons & 2))) {
+			rightHeld = false;
+			input.pick = false;
+		}
 		if (e.pointerId === firePointer) {
 			firePointer = null;
 			input.fire = false;
@@ -1718,7 +1729,6 @@
 						</div>
 						<div class="mh-pad">
 							<button type="button" class="mh-tb sm" aria-label={M.touch.pick} {...hold('pick')}>USE</button>
-							<button type="button" class="mh-tb sm" aria-label={M.touch.throw} {...hold('throw')}>THROW</button>
 							{#if skillSet.has('dash')}<button type="button" class="mh-tb sm" aria-label={M.touch.dash} {...hold('dash')}>DASH</button>{/if}
 						<button type="button" class="mh-tb sm dive" aria-label={M.touch.dive} {...hold('dive')}>DIVE</button>
 							<button type="button" class="mh-tb sm" aria-label={M.touch.knife} {...hold('knife')}>KNIFE</button>

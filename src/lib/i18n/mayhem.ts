@@ -145,8 +145,8 @@ export const mayhemText = {
 		['Click', 'shoot · punch · empty gun or a body: hold, swing the mouse back over your head and let go to throw · behind an unaware enemy: takedown'],
 		['No gun', 'walk into an enemy: Madness Brawl, a one-round fight (H / U light / heavy punch · J / K light / heavy kick · hold back = block; change the keys in Settings → Madness Brawl)'],
 		['F', 'throwing knife (silent; a headshot or an unaware enemy = dead) · walk over it to pick it up'],
-		['E / right click', 'pick up a gun · flip a switch · grab a body (carry it as a shield, E again drops it)'],
-		['Q', 'hold and swing the mouse like a real throw: pull it back behind you, whip it over your head, let go · the faster the swing, the harder (let go at the top = flat, early = a lob) · a hard-thrown rifle skewers, a hard-thrown body bowls them over'],
+		['E / right click', 'pick up a gun · flip a switch · grab a body (carry it as a shield, a tap on E puts it down)'],
+		['Hold E', 'throw the gun or body: hold E, swing the mouse back over your head and let go · it flies where you point, the bigger the swing the harder · a hard-thrown rifle skewers, a hard-thrown body bowls them over'],
 		['C', 'dash (skill; on the ground and once in the air, uses a little stamina)'],
 		['G', 'grenade (skill)'],
 		['T', 'gadget: the crazy toys in the glowing crates (walk over one to take it, E swaps) · Rocket Boots: hold jump in the air to fly'],
@@ -171,7 +171,7 @@ export const mayhemText = {
 		kills: (n: number, total: number) => `${n}/${total} kills`,
 		cp: (n: number, total: number) => `checkpoint ${n}/${total}`
 	},
-	touch: { left: 'Run left', right: 'Run right', jump: 'Jump', down: 'Crouch, drop down, or slide while running', sprint: 'Sprint on or off', dive: 'Dive', pick: 'Pick up, grab a body or use', throw: 'Hold to wind up, let go to throw a gun or a body', holk: 'Holk Time', dash: 'Dash', nade: 'Grenade', knife: 'Throwing knife', gadget: 'Use your gadget' },
+	touch: { left: 'Run left', right: 'Run right', jump: 'Jump', down: 'Crouch, drop down, or slide while running', sprint: 'Sprint on or off', dive: 'Dive', pick: 'Pick up, grab a body or use · hold to wind up, let go to throw', holk: 'Holk Time', dash: 'Dash', nade: 'Grenade', knife: 'Throwing knife', gadget: 'Use your gadget' },
 	speed: {
 		pb: 'PB',
 		you: 'You',

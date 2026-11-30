@@ -13,11 +13,11 @@ const fromUp = (a, face) => {
 /**
  * @param g Mayhem
  * @param base an Input to copy (anything but aim / the key)
- * @param key 'throw' | 'fire'
+ * @param key 'pick' (E) | 'fire'
  * @param release where to let go, radians forward of straight up (0 = top = flat throw)
  * @param sweep how fast the mouse sweeps (rad/s)
  */
-export function swingThrow(g, base, key = 'throw', release = 0.15, sweep = 16) {
+export function swingThrow(g, base, key = 'pick', release = 0.15, sweep = 16) {
 	const p = g.player;
 	const face = p.facing;
 	const at = (t) => {
@@ -43,7 +43,7 @@ export function swingThrow(g, base, key = 'throw', release = 0.15, sweep = 16) {
 }
 
 /** hold the key without moving the mouse at all, then let go */
-export function stillThrow(g, base, key = 'throw', secs = 0.6) {
+export function stillThrow(g, base, key = 'pick', secs = 0.6) {
 	for (let t = 0; t < secs; t += DT) g.step(DT, { ...base, [key]: true });
 	g.step(DT, base);
 }

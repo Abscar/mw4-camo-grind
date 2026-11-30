@@ -43,7 +43,7 @@ test('holding the key without swinging the mouse just drops it (no more standing
 
 test('a full overhand swing throws it hard and flat, forward', () => {
 	const g = empty();
-	swingThrow(g, idle, 'throw', 0.1);
+	swingThrow(g, idle, 'pick', 0.1);
 	const b = thrown(g);
 	assert.ok(b, 'thrown');
 	assert.ok(speed(b) > 900, `hard: ${speed(b)}`);
@@ -52,13 +52,26 @@ test('a full overhand swing throws it hard and flat, forward', () => {
 	assert.ok(b.dmg >= 55, `hurts: ${b.dmg}`);
 });
 
-test('timing: let go early = a lob up, let go late = down into the floor', () => {
+test('no timing: let go early or late, it flies where the mouse points', () => {
 	const early = empty(), late = empty();
-	swingThrow(early, idle, 'throw', -0.6);
-	swingThrow(late, idle, 'throw', 0.9);
-	const be = thrown(early), bl = thrown(late);
-	assert.ok(be.vy < -200, `early goes up: ${be.vy}`);
-	assert.ok(bl.vy > 200, `late goes down: ${bl.vy}`);
+	swingThrow(early, idle, 'pick', -0.6);
+	swingThrow(late, idle, 'pick', 0.9);
+	for (const g of [early, late]) {
+		const b = thrown(g), p = g.player;
+		assert.ok(speed(b) > 600, `still a real throw: ${speed(b)}`);
+		const d = Math.atan2(b.vy, b.vx) - p.aim;
+		assert.ok(Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) < 0.05, 'straight at the mouse');
+	}
+});
+
+test('E: a quick tap with a gun and nothing around keeps the gun (no accidental throw)', () => {
+	const g = empty();
+	g.step(1 / 60, { ...idle, pick: true });
+	for (let i = 0; i < 3; i++) g.step(1 / 60, { ...idle, pick: true });
+	g.step(1 / 60, idle);
+	assert.ok(g.player.held, 'still holding the gun');
+	assert.ok(!thrown(g), 'nothing thrown');
+	assert.equal(g.windup, -1);
 });
 
 test('a short flick is weaker than a long swing (you have to wind up)', () => {
@@ -66,20 +79,20 @@ test('a short flick is weaker than a long swing (you have to wind up)', () => {
 	const p = g.player;
 	const sx = p.x, sy = p.y - 62;
 	// press with the mouse ahead, flick it a little up and let go
-	g.step(1 / 60, { ...idle, aimX: sx + 200, aimY: sy, throw: true });
-	for (let i = 0; i < 4; i++) g.step(1 / 60, { ...idle, aimX: sx + 140, aimY: sy - 140, throw: true });
+	g.step(1 / 60, { ...idle, aimX: sx + 200, aimY: sy, pick: true });
+	for (let i = 0; i < 4; i++) g.step(1 / 60, { ...idle, aimX: sx + 140, aimY: sy - 140, pick: true });
 	g.step(1 / 60, { ...idle, aimX: sx + 140, aimY: sy - 140 });
 	const flick = speed(thrown(g));
 	const g2 = empty();
-	swingThrow(g2, idle, 'throw', 0.1);
+	swingThrow(g2, idle, 'pick', 0.1);
 	assert.ok(speed(thrown(g2)) > flick * 2, `swing ${speed(thrown(g2))} vs flick ${flick}`);
 });
 
 test('running adds to the throw', () => {
 	const still = empty(), runner = empty();
 	runner.player.vx = 300;
-	swingThrow(still, idle, 'throw', 0.1);
-	swingThrow(runner, { ...idle, right: true }, 'throw', 0.1);
+	swingThrow(still, idle, 'pick', 0.1);
+	swingThrow(runner, { ...idle, right: true }, 'pick', 0.1);
 	assert.ok(thrown(runner).vx > thrown(still).vx + 100, `${thrown(runner).vx} vs ${thrown(still).vx}`);
 });
 
@@ -104,7 +117,7 @@ test('a hard-thrown rifle skewers an enemy: a kill, and the gun stays stuck in t
 	e.y = FLOOR;
 	e.home = e.x;
 	e.vx = e.vy = 0;
-	swingThrow(g, idle, 'throw', 0.25);
+	swingThrow(g, idle, 'pick', 0.25);
 	const b = thrown(g);
 	assert.ok(b && b.skewer, `flies as a skewer (${b && speed(b)})`);
 	for (let i = 0; i < 40 && e.hp > 0; i++) g.step(1 / 60, idle);
@@ -116,14 +129,14 @@ test('a hard-thrown rifle skewers an enemy: a kill, and the gun stays stuck in t
 
 test('a pistol never skewers, however hard', () => {
 	const g = empty();
-	swingThrow(g, idle, 'throw', 0.1);
+	swingThrow(g, idle, 'pick', 0.1);
 	assert.ok(!thrown(g).skewer);
 });
 
 test('touch (autoSwing): holding THROW still winds up by itself and throws at the aim', () => {
 	const g = empty();
 	const aim = { ...idle, aimX: g.player.x + 300, aimY: FLOOR - 60, autoSwing: true };
-	stillThrow(g, aim, 'throw', 0.7);
+	stillThrow(g, aim, 'pick', 0.7);
 	const b = thrown(g);
 	assert.ok(b && speed(b) > 900, `thrown hard: ${b && speed(b)}`);
 });

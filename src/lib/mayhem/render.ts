@@ -405,9 +405,8 @@ export interface View {
 	ph: number;
 	/** the player's gun picture (their camo), drawn in their hands */
 	gun?: GunPic | null;
-	/** key labels for the body hints ("E: GRAB", "Q: THROW"); touch shows the button names */
+	/** the key label for the body hints ("E: GRAB", "HOLD E … THROW"); touch shows the button name */
 	grabKey?: string;
-	throwKey?: string;
 	/** the gadget key's label for the gadget readout (T, or GADGET on touch) */
 	gadgetKey?: string;
 	/** false = no screen shake (Settings / reduced motion) */
@@ -804,13 +803,16 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 		c.lineWidth = 3;
 		c.strokeStyle = 'rgba(0,0,0,0.75)';
 		c.fillStyle = `rgba(255,214,120,${a})`;
+		// kept inside the view, so a long hint near the screen's edge isn't cut off
+		const half = c.measureText(text).width / 2 + 6;
+		x = Math.max(g.cam.x + half, Math.min(g.cam.x + VW - half, x));
 		c.strokeText(text, x, y);
 		c.fillText(text, x, y);
 	};
-	const grabKey = v.grabKey ?? 'E', throwKey = v.throwKey ?? 'Q';
+	const grabKey = v.grabKey ?? 'E';
 	const grab = g.player.hp > 0 ? g.canGrab() : null;
 	if (grab) hint(`${grabKey}: GRAB`, grab.x, grab.y - 34, 0.7 + Math.sin(g.t * 7) * 0.25);
-	if (g.carry && g.carryT < 4 && g.windup < 0) hint(g.autoSwing ? `HOLD ${throwKey}: THROW · ${grabKey}: DROP` : `HOLD ${throwKey} + SWING THE MOUSE: THROW · ${grabKey}: DROP`, g.player.x, g.player.y - 112 * g.player.scale, Math.min(1, (4 - g.carryT) / 1.5));
+	if (g.carry && g.carryT < 4 && g.windup < 0) hint(g.autoSwing ? `HOLD ${grabKey}: THROW · TAP: DROP` : `HOLD ${grabKey} + SWING, LET GO: THROW · TAP: DROP`, g.player.x, g.player.y - 112 * g.player.scale, Math.min(1, (4 - g.carryT) / 1.5));
 	// winding up: a small power arc over the head that fills, white-hot when it's full
 	if (g.windup >= 0 && g.player.hp > 0) {
 		const k = g.windK(), px = g.player.x, py = g.player.y - 128 * g.player.scale;

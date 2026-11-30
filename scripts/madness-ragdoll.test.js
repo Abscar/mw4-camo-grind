@@ -186,7 +186,7 @@ test('in the game: grab a body with E, carry it, throw it into an enemy; a carri
 	// (stand still a moment: the walk ended in a sprint, which keeps the arm down)
 	step(0.5, aimB);
 	// hold THROW and swing the mouse over your head (the body swings with your hand), let go to throw
-	swingThrow(g, NO_INPUT, 'throw', 0);
+	swingThrow(g, NO_INPUT, 'pick', 0);
 	assert.equal(g.carry, null, 'let go');
 	step(1, aimB);
 	assert.ok(b.hp <= 0, 'the thrown body bowled the enemy over');

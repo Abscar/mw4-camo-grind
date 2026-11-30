@@ -23,6 +23,22 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-hold-e-throw',
+		date: '2026-11-30',
+		kind: 'update',
+		title: 'Madness: hold E, swing, let go',
+		text: 'Throwing is all on E now: hold it, swing the mouse and let go. It flies where you point, no timing. A tap puts a body down. Q is gone.',
+		tab: 'madness'
+	},
+	{
+		id: 'madness-abscar-parts',
+		date: '2026-11-30',
+		kind: 'update',
+		title: "Madness: Abscar's new body, done right",
+		text: "Abscar is now built from his own new parts drawings, so he looks right when he walks, jumps and aims. Barbershop colours work on him too.",
+		tab: 'madness'
+	},
+	{
 		id: 'madness-abscar-new-model',
 		date: '2026-11-30',
 		kind: 'update',
