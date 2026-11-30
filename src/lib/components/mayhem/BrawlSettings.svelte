@@ -6,7 +6,7 @@
 	 */
 	import { FIGHT_TEXT as T } from '#lib/i18n/mayhem.ts';
 	import { BRAWL_DIFFS, ROUND_TIMES } from '#lib/mayhem/fight.ts';
-	import type { BrawlSettings } from '#lib/mayhem/controls.ts';
+	import { ATK_RESERVED, bindAtk, BRAWL_BTNS, DEFAULT_ATK, keyLabel, type BrawlBtn, type BrawlSettings } from '#lib/mayhem/controls.ts';
 
 	interface Props {
 		value: BrawlSettings;
@@ -16,6 +16,31 @@
 	}
 	let { value, onchange, live = false }: Props = $props();
 	const set = (part: Partial<BrawlSettings>) => onchange({ ...value, ...part });
+
+	// ---------- attack keys: click one, press the new key ----------
+	let wait = $state<BrawlBtn | null>(null);
+	const atkChanged = $derived(BRAWL_BTNS.some((b) => value.atk[b] !== DEFAULT_ATK[b]));
+	$effect(() => {
+		if (!wait) return;
+		const b = wait;
+		// capture on the window: runs before the game's own key handling (which steps aside while a key is awaited)
+		const grab = (e: KeyboardEvent) => {
+			if (e.repeat) return;
+			e.preventDefault();
+			e.stopImmediatePropagation();
+			if (e.code !== 'Escape' && !ATK_RESERVED.has(e.code)) set({ atk: bindAtk(value.atk, b, e.code) });
+			wait = null;
+		};
+		const away = (e: PointerEvent) => {
+			if (!(e.target as HTMLElement).closest?.('[data-bind-wait]')) wait = null;
+		};
+		window.addEventListener('keydown', grab, true);
+		window.addEventListener('pointerdown', away, true);
+		return () => {
+			window.removeEventListener('keydown', grab, true);
+			window.removeEventListener('pointerdown', away, true);
+		};
+	});
 </script>
 
 <div class="bs">
@@ -32,6 +57,21 @@
 		<div class="bs-seg">
 			{#each ROUND_TIMES as s (s)}
 				<button type="button" role="radio" aria-checked={value.secs === s} class:on={value.secs === s} onclick={() => set({ secs: s })}>{s ? T.set.secs(s) : '∞'}</button>
+			{/each}
+		</div>
+	</div>
+	<div class="bs-row">
+		<span class="bs-head">
+			<span class="bs-l">{T.set.atk}<small>{T.set.atkHelp}</small></span>
+			{#if atkChanged}<button type="button" class="bs-reset" onclick={() => set({ atk: { ...DEFAULT_ATK } })}>{T.set.atkReset}</button>{/if}
+		</span>
+		<div class="bs-keys">
+			{#each BRAWL_BTNS as b (b)}
+				{@const on = wait === b}
+				<button type="button" class="bs-key" class:on data-b={b} data-bind-wait={on || undefined} aria-label={T.set.atkBind(T.touch[b], keyLabel(value.atk[b]))} onclick={() => (wait = on ? null : b)}>
+					<span class="cap" class:empty={!value.atk[b]}>{on ? T.set.atkPress : keyLabel(value.atk[b])}</span>
+					<span class="nm">{T.touch[b]}</span>
+				</button>
 			{/each}
 		</div>
 	</div>
@@ -135,5 +175,124 @@
 	.bs-check span {
 		flex: 1;
 		line-height: 1.3;
+	}
+	/* attack keys: four keycaps, each with its move under it */
+	.bs-head {
+		display: flex;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: 10px;
+	}
+	.bs-reset {
+		flex: none;
+		min-height: 44px;
+		padding: 0 12px;
+		border-radius: 10px;
+		border: 1px solid rgb(255 255 255 / 0.14);
+		background: linear-gradient(180deg, rgb(255 255 255 / 0.1), rgb(255 255 255 / 0.03));
+		box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12), 0 2px 5px rgb(0 0 0 / 0.4);
+		color: rgb(238 247 230 / 0.85);
+		font: 800 12px Bahnschrift, sans-serif;
+		cursor: pointer;
+	}
+	.bs-reset:hover {
+		color: #fff;
+		border-color: rgb(255 255 255 / 0.28);
+	}
+	.bs-keys {
+		display: grid;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		gap: 8px;
+		padding: 8px;
+		border-radius: 14px;
+		background: linear-gradient(180deg, rgb(0 0 0 / 0.42), rgb(0 0 0 / 0.26));
+		box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.5);
+	}
+	@media (max-width: 420px) {
+		.bs-keys {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+	}
+	.bs-key {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 6px;
+		min-height: 44px;
+		padding: 2px 0 4px;
+		background: none;
+		border: 0;
+		color: inherit;
+		cursor: pointer;
+	}
+	.bs-key .cap {
+		display: grid;
+		place-items: center;
+		width: 100%;
+		max-width: 76px;
+		min-height: 46px;
+		padding: 0 6px;
+		border-radius: 11px;
+		border: 1px solid rgb(255 255 255 / 0.2);
+		border-bottom-color: rgb(0 0 0 / 0.5);
+		background: linear-gradient(180deg, #4a4f58, #2c3038 55%, #23262d);
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.22),
+			inset 0 -3px 0 rgb(0 0 0 / 0.35),
+			0 3px 0 #15171b,
+			0 5px 9px rgb(0 0 0 / 0.5);
+		color: #fff;
+		font: 900 17px Bahnschrift, sans-serif;
+		text-shadow: 0 1px 0 rgb(0 0 0 / 0.6);
+		transition:
+			transform 0.1s,
+			box-shadow 0.1s,
+			background 0.15s;
+	}
+	/* each move keeps its colour: punches warm, kicks cool, heavies brighter */
+	.bs-key[data-b='p'] .cap { border-top-color: #ffb36b; }
+	.bs-key[data-b='h'] .cap { border-top-color: #ff5a4a; }
+	.bs-key[data-b='k'] .cap { border-top-color: #6fd0ff; }
+	.bs-key[data-b='x'] .cap { border-top-color: #4a7dff; }
+	.bs-key:hover .cap {
+		background: linear-gradient(180deg, #565c66, #343842 55%, #2a2d35);
+	}
+	.bs-key:active .cap {
+		transform: translateY(2px);
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.18),
+			inset 0 -2px 0 rgb(0 0 0 / 0.35),
+			0 1px 0 #15171b,
+			0 2px 5px rgb(0 0 0 / 0.5);
+	}
+	.bs-key .cap.empty {
+		color: rgb(255 255 255 / 0.35);
+	}
+	.bs-key.on .cap {
+		--c: var(--bs-on, #ff3a7a);
+		background: linear-gradient(180deg, color-mix(in srgb, var(--c) 55%, white), var(--c) 60%, color-mix(in srgb, var(--c) 80%, black));
+		color: var(--bs-on-ink, #fff);
+		font-size: 12px;
+		text-shadow: none;
+		animation: bs-blink 0.9s ease-in-out infinite;
+	}
+	@keyframes bs-blink {
+		50% {
+			filter: brightness(1.25);
+		}
+	}
+	.bs-key .nm {
+		font-size: 11px;
+		font-weight: 700;
+		line-height: 1.15;
+		text-align: center;
+		color: rgb(238 247 230 / 0.66);
+	}
+	.bs-key:focus-visible {
+		outline: none;
+	}
+	.bs-key:focus-visible .cap {
+		outline: 2px solid var(--bs-on, #ff3a7a);
+		outline-offset: 2px;
 	}
 </style>

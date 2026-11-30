@@ -21,11 +21,12 @@
  * on the floor are SVG on top (MayhemPage); every character is painted by painter.ts.
  */
 import { drawArrivingCar, drawCarRun, drawMunchHud } from './carRunArt.ts';
+import { drawSedanSide } from './sedanArt.ts';
 import { drawMadnessCard } from './madnessCardArt.ts';
 import { drawShowdownScreen, drawShowdownWorld } from './showdownArt.ts';
 import { drawDrift } from './driftArt.ts';
 import { drawBag, drawHomeBack, drawHomeHud, drawHomeProps, homeBlock, homeTable } from './homeArt.ts';
-import { bodyOf, BREACH_ARRIVE, CAR_ARRIVE, CEIL, CRUMBLE_T, CRUSHER_HEAD, FLOOR, H, PAD_W, SMOKE_ARRIVE, SPECIAL_DELAY, SPIKE_H, VH, VW, W, type Arena, type Corpse, type Fighter, type Mayhem, type Crumble, type Crusher, type Platform } from './engine.ts';
+import { bodyOf, BREACH_ARRIVE, PEE_T, CAR_ARRIVE, CEIL, CRUMBLE_T, CRUSHER_HEAD, FLOOR, H, PAD_W, SMOKE_ARRIVE, SPECIAL_DELAY, SPIKE_H, VH, VW, W, type Arena, type Corpse, type Fighter, type Mayhem, type Crumble, type Crusher, type Platform } from './engine.ts';
 import { gunOf, type GunKind } from './guns.ts';
 import { perkOf } from './perks.ts';
 import { BARRICADE_HP, DOOR_H, isWallDoor, type PortalStyle } from './levels.ts';
@@ -845,6 +846,63 @@ function holkCannon(c: Ctx, f: Fighter, t: number) {
 function drawPlayer(c: Ctx, f: Fighter, op: string, t: number, pic: GunPic | null, wind = 0, grow = 0) {
 	// the player's own scale (Munchies makes you bigger); your own look (myLook); the HQ gym (gym.ts) builds you up: bulkier and a bit taller, drawn only
 	paintBuilt(c, myLook(op), f.x, f.y, f.scale, poseOf(f, t, wind), 7, meleePic(f.held?.id) ?? pic, grow);
+}
+
+/** the secret pee (engine startPee): a golden stream arcing from the hips to the floor in front of you, wobbling a little,
+ *  starting thin, full in the middle, dribbling off at the end */
+function peeStream(c: Ctx, g: Mayhem) {
+	const p = g.player;
+	const s = p.scale;
+	const done = PEE_T - g.pee;
+	const flow = Math.min(1, done / 0.35, g.pee / 0.5);
+	if (flow <= 0.02) return;
+	const x0 = p.x + p.facing * 5 * s, y0 = p.y - 37 * s;
+	const end = g.peeSpot();
+	// a weak start and a dribbling end land short
+	const ex = x0 + (end.x - x0) * (0.35 + 0.65 * flow);
+	const wob = Math.sin(g.t * 9) * 3 * s + Math.sin(g.t * 23) * 1.2 * s;
+	const cx = (x0 + ex) / 2 + p.facing * 6 * s, cy = y0 - 10 * s * flow + wob;
+	c.save();
+	c.lineCap = 'round';
+	// a soft glow, the stream, a bright core
+	c.strokeStyle = 'rgba(255,220,80,0.25)';
+	c.lineWidth = 4.5 * s * flow;
+	c.beginPath();
+	c.moveTo(x0, y0);
+	c.quadraticCurveTo(cx, cy, ex, end.y);
+	c.stroke();
+	const sg = c.createLinearGradient(x0, y0, ex, end.y);
+	sg.addColorStop(0, '#f8de5a');
+	sg.addColorStop(1, '#e8b828');
+	c.strokeStyle = sg;
+	c.lineWidth = 2 * s * flow;
+	c.stroke();
+	c.strokeStyle = 'rgba(255,250,210,0.8)';
+	c.lineWidth = 0.7 * s;
+	c.stroke();
+	c.restore();
+}
+
+/** the secret pee's puddle: a flat golden ellipse with a light rim and a shine, drying up at the end */
+function peePuddle(c: Ctx, g: Mayhem) {
+	const q = g.puddle;
+	if (!q) return;
+	const a = q.t > 25 ? Math.max(0, 1 - (q.t - 25) / 5) : 1;
+	c.save();
+	c.globalAlpha = a;
+	const pg = c.createRadialGradient(q.x, q.y, 0, q.x, q.y, q.r);
+	pg.addColorStop(0, 'rgba(240,200,50,0.75)');
+	pg.addColorStop(0.8, 'rgba(225,180,40,0.6)');
+	pg.addColorStop(1, 'rgba(200,150,30,0.25)');
+	c.fillStyle = pg;
+	c.beginPath();
+	c.ellipse(q.x, q.y, q.r, q.r * 0.18 + 1, 0, 0, Math.PI * 2);
+	c.fill();
+	c.fillStyle = 'rgba(255,250,220,0.55)';
+	c.beginPath();
+	c.ellipse(q.x - q.r * 0.3, q.y - q.r * 0.04, q.r * 0.3, q.r * 0.05 + 0.4, 0, 0, Math.PI * 2);
+	c.fill();
+	c.restore();
 }
 
 function drawCorpse(c: Ctx, k: Corpse, op: string) {
@@ -1998,6 +2056,7 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 		c.ellipse(sp.x, sp.y - 0.5, sp.r, sp.r * 0.35, 0, 0, Math.PI * 2);
 		c.fill();
 	}
+	peePuddle(c, g);
 	for (const k of g.corpses) drawCorpse(c, k, v.op);
 	for (const k of g.pickups) if (k.heal > 0) burger(c, k.x, k.y, g.t);
 	for (const k of g.pickups) if (k.cash && inView(k.x - 14, k.x + 14)) cashBundle(c, k.x, k.y, g.t, k.spin, k.onGround, k.life);
@@ -2118,7 +2177,9 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 			}
 			c.stroke();
 		}
-	if ((g.special?.kind === 'car' || g.special?.kind === 'drift') && g.special.phase === 'arrive') drawArrivingCar(c, g.special.carX, g.player.y, g.special.t, g.special.t < CAR_ARRIVE);
+	// the car run picks you up in the boxy sedan, drawn to your size (gym + Munchies); the drift run in the coupé
+	if (g.special?.kind === 'car' && g.special.phase === 'arrive') drawSedanSide(c, g.special.carX, g.player.y, g.special.t, g.special.t < CAR_ARRIVE, g.carSize);
+	if (g.special?.kind === 'drift' && g.special.phase === 'arrive') drawArrivingCar(c, g.special.carX, g.player.y, g.special.t, g.special.t < CAR_ARRIVE);
 	if (g.special?.kind === 'breach' && g.special.phase === 'arrive') drawBreachDoor(c, g.special.carX, g.player.y, g.special.t, BREACH_ARRIVE);
 	for (const m of g.mates) drawMate(c, m, v.op, g.t, g.chutes.has(m.uid));
 	// the Showdown is seen in first person (2026-11-29, the user): no figure of you, a gun at the bottom of the screen instead
@@ -2133,6 +2194,7 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 			c.translate(-pv.x, -(pv.y - 45));
 		}
 		drawPlayer(c, pv, v.op, g.t, v.gun ?? null, g.windup >= 0 ? Math.max(0.05, g.windK()) : 0, g.gymGrow);
+		if (g.pee > 0) peeStream(c, g);
 		if (g.munchT > 0 && pv.hp > 0) holkCannon(c, pv, g.t);
 		if (g.home?.bag) drawBag(c, pv.x - pv.facing * 10, pv.y - 34 + Math.sin(pv.walk * 3) * 2);
 		if (flip) c.restore();
@@ -2391,6 +2453,12 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 			c.arc(q.x, q.y, q.r * 1.6, 0, Math.PI * 2);
 			c.fill();
 			c.restore();
+		} else if (q.kind === 'pee') {
+			// a splash drop off the secret pee
+			c.fillStyle = `rgba(246,214,64,${0.85 * k})`;
+			c.beginPath();
+			c.arc(q.x, q.y, q.r, 0, Math.PI * 2);
+			c.fill();
 		} else if (q.kind === 'glitter') {
 			// a coloured spark that twinkles as it falls
 			const tw = 0.55 + 0.45 * Math.sin(q.life * 40 + q.x);

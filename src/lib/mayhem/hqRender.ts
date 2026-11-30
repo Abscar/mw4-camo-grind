@@ -180,7 +180,7 @@ export function drawHq(c: Ctx, hq: Hq, o: HqDrawOpts) {
 			p.x,
 			p.y,
 			1,
-			{ facing: p.facing, aim: p.facing > 0 ? aim : Math.PI - aim, walk: p.walk, onGround: p.onGround, vx: p.vx, recoil: 0, gun: o.gunKind, punch: 0, t: hq.t },
+			{ facing: p.facing, aim: p.facing > 0 ? aim : Math.PI - aim, walk: p.walk, onGround: p.onGround, vx: p.vx, recoil: 0, gun: o.gunKind, punch: 0, t: hq.t, pose: hq.pose || undefined },
 			7,
 			o.gun,
 			o.grow ?? 0
@@ -2824,7 +2824,7 @@ function holoTable(c: Ctx, x: number, bot: number, t: number, o: HqDrawOpts) {
  * The Helipad's chopper (redrawn 2026-11-30, the user: "en riktigt mycket större, fetare sån här cargo chopper med
  * dubbla rotorblad"): a big tandem-rotor cargo helicopter, nose right. Long boxy body with portholes, fuel sponsons,
  * a tall rear rotor tower + a low front one, four wheels, the rear ramp lowered with warm light from inside.
- * Our own generic drawing. Paint (heliPaint: body colour, rocket pods, stripe, plates, gold) still applies.
+ * Our own generic drawing. Always this green cargo look; only the gold luxury item repaints it (heliPaint).
  */
 function helicopter(c: Ctx, x: number, bot: number, t: number, on: boolean) {
 	const hp = heliPaint(deco);

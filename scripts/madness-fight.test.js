@@ -288,3 +288,44 @@ test('difficulty and round time settings', () => {
 	assert.equal(nc.phase, 'fight');
 	assert.equal(fightAgainst('random', 'normal', 30).state.timer, 30 * FPS);
 });
+
+test('a low kick on someone just knocked down is a ground hit that keeps the combo (once per knockdown)', () => {
+	const st = newFight();
+	skipIntro(st);
+	close(st);
+	const lowK = (i) => (i < 6 ? { ...NO_FIN, down: true, k: i === 0 } : idle);
+	// sweep them off their feet
+	run(st, (i) => (i < 6 ? { ...NO_FIN, down: true, x: i === 0 } : idle), idle, 6);
+	let n = 0;
+	while (st.f[1].state !== 'down' && n++ < 200) fightStep(st, idle, idle);
+	assert.equal(st.f[1].state, 'down');
+	assert.equal(st.f[1].combo, 1);
+	const hp = st.f[1].hp;
+	// straight after the sweep's recovery, from where the sweep left you (no stepping in)
+	n = 0;
+	while (st.f[0].state !== 'idle' && n++ < 60) fightStep(st, idle, idle);
+	assert.equal(st.f[1].state, 'down');
+	const ev = run(st, lowK, idle, 14);
+	assert.ok(ev.some((e) => e.t === 'hit' && e.by === 0), 'the ground hit lands');
+	assert.ok(st.f[1].hp < hp);
+	assert.equal(st.f[1].combo, 2, 'still the same combo');
+	assert.ok(st.callouts.some((c) => c.text === 'GROUND HIT!'));
+	// they land and lie down again: a second ground hit on the same knockdown whiffs
+	n = 0;
+	while (st.f[1].state !== 'down' && n++ < 200) fightStep(st, idle, idle);
+	st.f[0].x = st.f[1].x - 40;
+	const hp2 = st.f[1].hp;
+	run(st, lowK, idle, 14);
+	assert.equal(st.f[1].hp, hp2, 'only one ground hit per knockdown');
+	// a mid on the floor never connects
+	const st2 = newFight();
+	skipIntro(st2);
+	close(st2);
+	run(st2, (i) => (i < 6 ? { ...NO_FIN, down: true, x: i === 0 } : idle), idle, 6);
+	n = 0;
+	while (st2.f[1].state !== 'down' && n++ < 200) fightStep(st2, idle, idle);
+	st2.f[0].x = st2.f[1].x - 40;
+	const hp3 = st2.f[1].hp;
+	run(st2, tap({ k: true }), idle, 14);
+	assert.equal(st2.f[1].hp, hp3);
+});

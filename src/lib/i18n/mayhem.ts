@@ -117,7 +117,7 @@ export const mayhemText = {
 		['Z', 'dive in slow motion, shooting as you fly · away from where you aim = backwards dive · into an enemy = wrestling takedown'],
 		['Mouse', 'aim'],
 		['Click', 'shoot · punch · hold on an empty gun to wind up, let go to throw · behind an unaware enemy: takedown'],
-		['No gun', 'walk into an enemy: Madness Brawl, a one-round fight (U / I light / heavy punch · J / K light / heavy kick · hold back = block)'],
+		['No gun', 'walk into an enemy: Madness Brawl, a one-round fight (H / U light / heavy punch · J / K light / heavy kick · hold back = block; change the keys in Settings → Madness Brawl)'],
 		['F', 'throwing knife (silent; a headshot or an unaware enemy = dead) · walk over it to pick it up'],
 		['E / right click', 'pick up a gun · flip a switch · grab a body (carry it as a shield, E again drops it)'],
 		['Q', 'hold to wind up (pull back), let go to throw your gun or the body you carry · longer = harder (a hard-thrown body bowls enemies over)'],
@@ -207,7 +207,9 @@ export const mayhemText = {
 		travel: (room: string, what: string) => `Go to the ${room}${what ? ` (${what})` : ''}`,
 		unknown: 'Not found yet',
 		down: 'Down a ladder or ledge',
-		hint: (use: string) => `A/D walk · Space jump (twice in the air) · C dash · W/S ladders · ${use} use · click to walk there`,
+		hint: (use: string, pose: string) => `A/D walk · Space jump (twice in the air) · C dash · W/S ladders · ${use} use${pose ? ` · ${pose} pose` : ''} · click to walk there`,
+		pose: 'POSE',
+		poseLabel: 'Pose: stand straight with the gun down',
 		secret: 'Secret stash found! Abscar’s golden holk, hidden in the vent. Nobody saw nothing.',
 		ready: 'Ready to go',
 		deployNote: 'Pick another mission at the mission table in the War room.',
@@ -403,7 +405,7 @@ export const mayhemText = {
 
 /** Madness Brawl (fight.ts / MadnessFight.svelte): the fighting-game duel when you walk unarmed into an enemy */
 export const FIGHT_TEXT = {
-	label: (tag: string) => `Madness Brawl against ${tag}: U light punch, I heavy punch, J light kick, K heavy kick, hold back to block, Esc pauses`,
+	label: (tag: string, k: { p: string; h: string; k: string; x: string }) => `Madness Brawl against ${tag}: ${k.p} light punch, ${k.h} heavy punch, ${k.k} light kick, ${k.x} heavy kick, hold back to block, Esc pauses`,
 	round: 'ROUND 1',
 	fight: 'FIGHT!',
 	vs: 'VS',
@@ -430,14 +432,14 @@ export const FIGHT_TEXT = {
 	pause: 'Pause the brawl',
 	resume: 'Fight on',
 	keys: [
-		['U', 'Light punch'],
-		['I', 'Heavy punch'],
-		['J', 'Light kick'],
-		['K', 'Heavy kick'],
-		['◀', 'Block'],
-		['▼+K', 'Sweep'],
-		['▼+I', 'Uppercut'],
-		['U+J', 'Throw']
+		['P', 'Light punch'],
+		['H', 'Heavy punch'],
+		['K', 'Light kick'],
+		['X', 'Heavy kick'],
+		['B', 'Block'],
+		['D+X', 'Sweep'],
+		['D+H', 'Uppercut'],
+		['P+K', 'Throw']
 	] as [string, string][],
 	/**
 	 * The "how to fight" guide (the user, 2026-11-29: "blev inslängd i en ring och fattade ingenting"): a Moves button
@@ -462,7 +464,7 @@ export const FIGHT_TEXT = {
 		later: 'Open this again any time with MOVES at the top right.',
 		then: 'then',
 		tabs: { basics: 'Basics', combos: 'Combos', specials: 'Specials', tips: 'How it works' },
-		legendKeys: 'U light punch · I heavy punch · J light kick · K heavy kick (like Tekken’s 1 2 / 3 4)',
+		legendKeys: (k: { p: string; h: string; k: string; x: string }) => `${k.p} light punch · ${k.h} heavy punch · ${k.k} light kick · ${k.x} heavy kick (change them under ⚙ settings)`,
 		legendTouch: 'P / H = light / heavy punch · K / X = light / heavy kick',
 		basics: [
 			{ k: 'P', t: 'Light punch', n: 'Your fastest move. Little damage, chains into more. High' },
@@ -512,6 +514,7 @@ export const FIGHT_TEXT = {
 	set: {
 		title: 'Madness Brawl',
 		open: 'Brawl settings',
+		short: 'Settings',
 		heading: 'BRAWL SETTINGS',
 		diff: 'Difficulty',
 		diffs: { easy: 'Easy', normal: 'Normal', hard: 'Hard', brutal: 'Brutal' },
@@ -527,8 +530,15 @@ export const FIGHT_TEXT = {
 		secs: (n: number) => `${n} s`,
 		strip: 'Show the key strip at the bottom',
 		on: 'Start a brawl when you walk into an enemy empty-handed',
-		onHelp: 'Off = you just punch like before'
+		onHelp: 'Off = you just punch like before',
+		atk: 'Attack keys',
+		atkHelp: 'Click a key, then press the new one (Esc cancels). Two attacks on one key swap places. Num 4 5 1 2 always work too.',
+		atkReset: 'Reset to H U J K',
+		atkPress: 'Press…',
+		atkBind: (name: string, key: string) => `${name}: ${key}. Click to change`
 	},
+	/** the settings tabs (pause menu, Comms room and inside a brawl) */
+	setTabs: { game: 'Game', brawl: 'Madness Brawl' },
 	/** the HUD line when you're empty-handed */
 	hint: 'Fists only: walk into an enemy to start a Madness Brawl'
 } as const;

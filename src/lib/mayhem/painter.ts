@@ -201,6 +201,11 @@ export interface Pose {
 	 * take turns on the rungs (front hand with back foot), each grips one rung while the body moves past it.
 	 */
 	climb?: number;
+	/**
+	 * the HQ pose (hq.ts, 2026-11-30), 0 … 1: standing to attention, feet together, chest out, the gun held low
+	 * and pointing at the floor in front (empty hands hang straight down by the sides)
+	 */
+	pose?: number;
 }
 
 /** the HQ ladders' rung spacing */
@@ -303,7 +308,7 @@ function legTargets(p: Pose, s: 1 | -1): P {
 	// crouching: feet wider apart, short steps
 	if (p.drop && !p.strut) return [Math.sin(ph) * 6 * moving + s * 9, -Math.max(0, Math.cos(ph)) * 3 * moving];
 	const stride = 13 * Math.max(1, Math.abs(p.vx) / 280);
-	const fx = Math.sin(ph) * stride * moving + s * 6 * (1 - moving);
+	const fx = Math.sin(ph) * stride * moving + s * (6 - 4.2 * (p.pose ?? 0)) * (1 - moving);
 	const lift = Math.max(0, Math.cos(ph)) * 6 * moving;
 	return [fx, -lift];
 }
@@ -1265,9 +1270,20 @@ export interface GunPic {
 }
 
 /** Paint a whole character at (x, y) (feet), scale s. `pic` = the player's gun picture. */
+/** the aim blended towards the posing angle `down` (radians below level, ahead; a long gun less steep so it clears the floor) */
+function poseAim(aim: number, facing: 1 | -1, k: number, down: number) {
+	const want = facing > 0 ? down : Math.PI - down;
+	let d = want - aim;
+	d = Math.atan2(Math.sin(d), Math.cos(d));
+	return aim + d * k;
+}
+
 export function paintFigure(c: Ctx, L: Look, x: number, y: number, s: number, p0: Pose, seed = 1, pic: GunPic | null = null) {
 	const climbing = p0.climb !== undefined && !p0.limp;
-	const p = climbing ? { ...p0, gun: null, punch: 0, vx: 0, onGround: true, strike: climbStrike(p0.climb!) } : strutPose(L, p0);
+	const p1 = climbing ? { ...p0, gun: null, punch: 0, vx: 0, onGround: true, strike: climbStrike(p0.climb!) } : strutPose(L, p0);
+	const pk = climbing || p1.limp ? 0 : (p1.pose ?? 0);
+	// posing: straight up, the chest a touch out (a small tip backwards round the hip), the gun swung down
+	const p = pk > 0 ? { ...p1, lean: (p1.lean ?? 0) - 0.045 * pk, aim: poseAim(p1.aim, p1.facing, pk, p1.gun === 'pistol' || p1.gun === 'melee' ? 1.32 : 0.92) } : p1;
 	endoTint(L);
 	c.save();
 	c.translate(x, y);
@@ -1321,8 +1337,8 @@ export function paintFigure(c: Ctx, L: Look, x: number, y: number, s: number, p0
 		handF = p.strike.hf;
 		handB = p.strike.hb ?? [shB[0] + 4, shB[1] + 17];
 	} else if (!p.gun) {
-		handF = p.punch > 0 ? [shF[0] + 25, shF[1] + 1] : [shF[0] + 9, shF[1] + 15];
-		handB = [shB[0] + 4, shB[1] + 17];
+		handF = p.punch > 0 ? [shF[0] + 25, shF[1] + 1] : [shF[0] + 9 - 7 * pk, shF[1] + 15 + 7 * pk];
+		handB = [shB[0] + 4 + 1.5 * pk, shB[1] + 17 + 5 * pk];
 		if (p.strut && p.punch <= 0) {
 			// big, slow, cocky arm swings: the hand swinging forward rides up in an arc, held a little out from the body
 			handF = [shF[0] + 4 - sw * 21, shF[1] + 18 - Math.max(0, -sw) * 7 - Math.abs(sw) * 1.5];
@@ -1333,6 +1349,14 @@ export function paintFigure(c: Ctx, L: Look, x: number, y: number, s: number, p0
 		if (p.gun === 'melee') handB = [shB[0] - 1, shB[1] + 24];
 		else if (p.gun === 'pistol') handB = [handF[0] - dx * 1.6, handF[1] + 1.8];
 		else handB = [shF[0] + dx * (29 - back), shF[1] + dy * (29 - back) + 1];
+		if (pk > 0) {
+			// posing: the arm hangs, the grip hand down by the hip, the other hand on the handguard (or cupping a pistol)
+			const short = p.gun === 'pistol' || p.gun === 'melee';
+			const pf: P = [shF[0] + (short ? 3 : 2), shF[1] + (short ? 25 : 21)];
+			const pb: P = p.gun === 'melee' ? [shB[0] + 2, shB[1] + 23] : p.gun === 'pistol' ? [pf[0] - 1.4, pf[1] + 1.8] : [pf[0] + dx * 15, pf[1] + dy * 15 + 1];
+			handF = [handF[0] + (pf[0] - handF[0]) * pk, handF[1] + (pf[1] - handF[1]) * pk];
+			handB = [handB[0] + (pb[0] - handB[0]) * pk, handB[1] + (pb[1] - handB[1]) * pk];
+		}
 	}
 	if (L.gear) paintGear(c, L, 'back', p);
 	capeBack(c, L, p);

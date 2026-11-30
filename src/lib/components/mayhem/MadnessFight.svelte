@@ -5,7 +5,7 @@
 	 * Keys: the game's own move keys (left / right / jump / down) + J punch · K kick · L heavy (also U I O, or the mouse:
 	 * left = punch, right = kick). Esc pauses. Touch: a stick on the left, P K H + THROW (+ RAGE) on the right.
 	 */
-	import { onDestroy, onMount, untrack } from 'svelte';
+	import { onDestroy, onMount, untrack, type Snippet } from 'svelte';
 	import { FIGHT_TEXT as T } from '#lib/i18n/mayhem.ts';
 	import { DUMMY_MODES, FightAi, FLOOR_Y, FPS, MOVES, NO_FIN, STAGE_H, STAGE_W, dummyInput, fightStep, newFight, newPractice, withDiff, type DummyMode, type FFighter, type FIn, type FightState, type Spark } from '#lib/mayhem/fight.ts';
 	import BrawlSettingsBox from './BrawlSettings.svelte';
@@ -30,8 +30,12 @@
 		onend: (won: boolean, perfect: boolean) => void;
 		/** practice mode (the Simulation room): a dummy that never hits back or blocks, no clock; onend = leave */
 		practice?: { dummy: DummyMode; foe: string; refill: boolean; rage: boolean } | null;
+		/** the game's own settings (keys, sound …), drawn by the page: a second tab in the brawl's settings */
+		gameSettings?: Snippet;
 	}
-	let { op, name, kind, tag, keys, sfx, touchy, shake, opts, onopts, onend, practice = null }: Props = $props();
+	let { op, name, kind, tag, keys, sfx, touchy, shake, opts, onopts, onend, practice = null, gameSettings }: Props = $props();
+	/** the settings cover's two halves (2026-11-30, the user: "välja mellan vanliga inställningar och Madness Brawl-inställningar") */
+	let setTab = $state<'brawl' | 'game'>('brawl');
 
 	// a brawl is set up once from who you are and who you walked into (the page makes a new one for the next brawl)
 	const prac = untrack(() => (practice ? { ...practice } : null));
@@ -132,18 +136,23 @@
 		for (const k of [...dir('right'), 'ArrowRight']) m.set(k, 'right');
 		for (const k of [...dir('jump'), 'ArrowUp']) m.set(k, 'up');
 		for (const k of [...dir('down'), 'ArrowDown']) m.set(k, 'down');
-		// four attack buttons laid out like Tekken's 1 2 / 3 4: punches on top (U I), kicks below (J K); light on the left
-		for (const k of ['KeyU', 'Numpad4']) m.set(k, 'p');
-		for (const k of ['KeyI', 'Numpad5']) m.set(k, 'h');
-		for (const k of ['KeyJ', 'Numpad1']) m.set(k, 'k');
-		for (const k of ['KeyK', 'Numpad2']) m.set(k, 'x');
+		// four attack buttons, set in the brawl settings (H U J K by default: the WASD shape for the right hand); the
+		// number pad's 4 5 / 1 2 always work too. Set after the moves, so an attack key wins over a move key
+		const A = opts.atk;
+		for (const k of [A.p, 'Numpad4']) if (k) m.set(k, 'p');
+		for (const k of [A.h, 'Numpad5']) if (k) m.set(k, 'h');
+		for (const k of [A.k, 'Numpad1']) if (k) m.set(k, 'k');
+		for (const k of [A.x, 'Numpad2']) if (k) m.set(k, 'x');
 		return m;
 	});
 	function press(k: keyof FIn, on: boolean) {
 		you[k] = on;
 		if (on) tapped[k] = true;
 	}
+	/** a settings screen is waiting for a new key: leave the key to it */
+	const binding = () => !!document.querySelector('[data-bind-wait]');
 	function keydown(e: KeyboardEvent) {
+		if (binding()) return;
 		if (e.code === 'Escape' || e.code === 'KeyP') {
 			e.preventDefault();
 			e.stopPropagation();
@@ -160,6 +169,7 @@
 		if (!e.repeat && !paused) press(k, true);
 	}
 	function keyup(e: KeyboardEvent) {
+		if (binding()) return;
 		const k = keyOf.get(e.code);
 		if (!k) return;
 		e.stopPropagation();
@@ -185,11 +195,14 @@
 		last = 0;
 		wrap?.focus();
 	}
+	const atkL = $derived({ p: keyLabel(opts.atk.p), h: keyLabel(opts.atk.h), k: keyLabel(opts.atk.k), x: keyLabel(opts.atk.x) });
+	/** a key strip token → its key (back / down as arrows, short) */
+	const stripKey = (tok: string) => tok.split('+').map((t) => (t === 'B' ? '◀' : t === 'D' ? '▼' : cap(t).t)).join('+');
 	/** a key token in the guide → what to press on this device */
 	function cap(tok: string): { t: string; c: string } {
 		if (touchy) return { t: ({ F: '▶', B: '◀', U: '▲', D: '▼', P: 'LP', H: 'HP', K: 'LK', X: 'HK' } as Record<string, string>)[tok] ?? tok, c: tok.toLowerCase() };
 		const L = (a: 'left' | 'right' | 'jump' | 'down', arrow: string) => (keys[a][0] ? `${keyLabel(keys[a][0])} ${arrow}` : arrow);
-		const m: Record<string, string> = { F: L('right', '▶'), B: L('left', '◀'), U: L('jump', '▲'), D: L('down', '▼'), P: 'U', H: 'I', K: 'J', X: 'K' };
+		const m: Record<string, string> = { F: L('right', '▶'), B: L('left', '◀'), U: L('jump', '▲'), D: L('down', '▼'), P: atkL.p, H: atkL.h, K: atkL.k, X: atkL.x };
 		return { t: m[tok] ?? tok, c: tok.toLowerCase() };
 	}
 	/** 'D+H P P K' → groups of keys pressed together, one after the other */
@@ -905,7 +918,7 @@
 	class="mf"
 	bind:this={wrap}
 	role="application"
-	aria-label={T.label(tag)}
+	aria-label={T.label(tag, atkL)}
 	tabindex="0"
 	onpointerdown={mouse}
 	oncontextmenu={(e) => e.preventDefault()}
@@ -915,7 +928,7 @@
 
 	{#if !touchy && opts.strip && (phase === 'intro' || phase === 'fight')}
 		<p class="mf-keys" aria-hidden="true">
-			{#each T.keys as k (k[0])}<span><b>{k[0]}</b> {k[1]}</span>{/each}
+			{#each T.keys as k (k[0])}<span><b>{stripKey(k[0])}</b> {k[1]}</span>{/each}
 		</p>
 	{/if}
 
@@ -963,7 +976,8 @@
 			{T.guide.open}
 		</button>
 		{#if prac}
-			<div class="mf-prac">
+			<!-- hidden under an open menu (they'd sit on top of it) -->
+			<div class="mf-prac" hidden={!!cover}>
 				<button type="button" class="mf-pb" onclick={nextDummy} aria-label={T.practice.dummyLabel(T.practice.modes[dummyMode])}>🎯 {T.practice.short[dummyMode]}</button>
 				<button type="button" class="mf-pb" onclick={resetSpots} aria-label={T.practice.reset} title={T.practice.reset}>↺</button>
 				<button type="button" class="mf-pb leave" onclick={leave} aria-label={T.practice.leave}>✕ {T.practice.leaveShort}</button>
@@ -978,12 +992,21 @@
 
 	{#if cover}
 		<div class="mf-cover" class:first={cover === 'first'} role="dialog" aria-modal="true" aria-labelledby="mf-guide-h">
-			<div class="mf-guide">
+			<div class="mf-guide" class:wide={cover === 'settings' && setTab === 'game'}>
 				{#if cover === 'settings'}
-					<h2 id="mf-guide-h" class="mf-cover-t">{T.set.heading}</h2>
-					<div class="mf-panel mf-set">
+					<h2 id="mf-guide-h" class="mf-cover-t">{setTab === 'brawl' ? T.set.heading : T.setTabs.game.toUpperCase()}</h2>
+					{#if gameSettings}
+						<div class="mf-tabs" role="tablist">
+							<button type="button" role="tab" class="mf-tab" aria-selected={setTab === 'brawl'} onclick={() => (setTab = 'brawl')}>{T.setTabs.brawl}</button>
+							<button type="button" role="tab" class="mf-tab" aria-selected={setTab === 'game'} onclick={() => (setTab = 'game')}>{T.setTabs.game}</button>
+						</div>
+					{/if}
+					<div class="mf-panel mf-set" hidden={setTab !== 'brawl'}>
 						<BrawlSettingsBox value={opts} onchange={setOpts} live />
 					</div>
+					{#if gameSettings}
+						<div class="mf-panel mf-set game" hidden={setTab !== 'game'}>{@render gameSettings()}</div>
+					{/if}
 					<button type="button" class="mf-btn" bind:this={coverBtn} onclick={closeCover}>{T.guide.back}</button>
 				{:else}
 				{#if cover === 'first'}
@@ -998,12 +1021,18 @@
 						<button type="button" role="tab" class="mf-tab" aria-selected={tab === id} onclick={() => (tab = id)}>{T.guide.tabs[id]}</button>
 					{/each}
 				</div>
-				<p class="mf-legend">{touchy ? T.guide.legendTouch : T.guide.legendKeys}</p>
+				<p class="mf-legend">{touchy ? T.guide.legendTouch : T.guide.legendKeys(atkL)}</p>
 				<div class="mf-panel" role="tabpanel">
 					{@render moveList(tab)}
 				</div>
 				<div class="mf-btns">
 					<button type="button" class="mf-btn" bind:this={coverBtn} onclick={closeCover}>{cover === 'first' ? T.guide.go : T.guide.back}</button>
+					{#if cover === 'pause'}
+						<button type="button" class="mf-btn ghost" onclick={() => openCover('settings')}>
+							<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-1.7-1L15 3.5h-4L10.7 6a7.6 7.6 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 1.7 1l.3 2.5h4l.3-2.5a7.6 7.6 0 0 0 1.7-1l2.4 1 2-3.4zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z" /></svg>
+							{T.set.short}
+						</button>
+					{/if}
 					{#if cover !== 'first' && roomy}
 						<button type="button" class="mf-btn ghost" onclick={pinNow} aria-label={T.guide.pinLabel} title={T.guide.pinLabel}>
 							<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3l6 6-2 1-3.5 3.5L16 18l-2 2-4-4-5 5H4v-1l5-5-4-4 2-2 4.5.5L15 6z" /></svg>
@@ -1200,6 +1229,9 @@
 		max-width: 48%;
 		z-index: 3;
 	}
+	.mf-prac[hidden] {
+		display: none;
+	}
 	.mf-pb {
 		min-height: 44px;
 		min-width: 44px;
@@ -1245,6 +1277,18 @@
 	}
 	.mf-set {
 		color: #fff;
+		padding-top: 6px;
+	}
+	.mf-set[hidden] {
+		display: none;
+	}
+	/* the game's settings are wide (keys + options side by side) */
+	.mf-guide.wide {
+		width: min(1040px, 100%);
+	}
+	.mf-set.game {
+		overflow-y: auto;
+		overscroll-behavior: contain;
 	}
 	.mf-legend {
 		margin: 0;

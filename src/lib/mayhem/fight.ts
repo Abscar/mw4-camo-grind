@@ -154,6 +154,8 @@ export interface FFighter {
 	serial: number;
 	/** frames left in which a throw on you gets broken (a punch was just pressed) */
 	brk: number;
+	/** already taken this knockdown's one ground hit (cleared when they get up) */
+	otg?: boolean;
 }
 
 export interface Spark {
@@ -462,7 +464,49 @@ function landHit(st: FightState, ai: 0 | 1) {
 	const d = st.f[1 - ai];
 	const m = MOVES[a.move!];
 	const dx = (d.x - a.x) * a.facing;
-	if (dx < -6 || dx > m.reach + BODY * 0.6) return;
+	// someone lying down is stretched out along the floor: a low reaches them a bit further away
+	if (dx < -6 || dx > m.reach + BODY * 0.6 + (d.state === 'down' && m.level === 'low' ? 18 : 0)) return;
+	// a ground hit (2026-11-30, the user: "om man tajmar det att man sparkar dem inom en sekund efter att de har ramlat
+	// omkull, så blir det liksom en träff"): a low move on someone lying on the floor still connects, once per knockdown,
+	// pops them a little off the floor and keeps the combo going
+	if (d.state === 'down' && m.level === 'low' && !d.otg && d.hp > 0) {
+		a.hitDone = true;
+		d.otg = true;
+		const scale = Math.max(0.4, 1 - Math.max(0, d.combo - 1) * 0.12) * 0.7;
+		const dmg = Math.max(1, Math.round(m.dmg * a.dmgMult * scale));
+		d.hp = Math.max(0, d.hp - dmg);
+		if (st.practice?.refill && ai === 0) d.hp = Math.max(1, d.hp);
+		d.combo++;
+		d.comboDmg += dmg;
+		d.flash = 6;
+		if (ai === 0) {
+			st.stats.hits++;
+			st.stats.best = Math.max(st.stats.best, d.combo);
+		}
+		const gx = (a.x + d.x) / 2;
+		st.sparks.push({ x: gx, y: FLOOR_Y - 10, t: 0, kind: 'hit' });
+		st.events.push({ t: 'hit', by: ai, heavy: false, counter: false, combo: d.combo } as FEvent);
+		st.stop = 5;
+		st.shake = Math.max(st.shake, 3);
+		const old = st.callouts.findIndex((c) => c.tone === 'combo' && c.side === ai);
+		const c: Callout = d.combo >= 3 ? { text: `${d.combo} HITS`, side: ai, t: 0, tone: 'combo', sub: `GROUND HIT · ${d.comboDmg} DMG` } : { text: 'GROUND HIT!', side: ai, t: 0, tone: 'combo' };
+		if (old >= 0) st.callouts[old] = c;
+		else st.callouts.push(c);
+		if (!d.rageUsed && d.hp > 0 && d.hp <= d.maxHp * RAGE_AT && !d.rage) {
+			d.rage = true;
+			st.callouts.push({ text: 'RAGE READY', side: (1 - ai) as 0 | 1, t: 0, tone: 'rage' });
+		}
+		// a little bounce off the floor; they land and lie down again (a knock-out flies a bit further)
+		setState(d, 'air');
+		d.vy = d.hp <= 0 ? 6 : 3.6;
+		d.vx = (d.hp <= 0 ? 3 : 0.8) * a.facing;
+		d.y = 0.01;
+		if (d.hp <= 0) {
+			st.slow = 70;
+			st.stop = 14;
+		}
+		return;
+	}
 	// on the floor / getting up / already beaten: nothing connects
 	if (d.state === 'down' || d.state === 'getup' || d.state === 'ko') return;
 	const airborne = d.y > 0;
@@ -652,6 +696,7 @@ function physics(st: FightState, i: 0 | 1) {
 			if (f.t >= DOWN_F) setState(f, 'getup');
 			break;
 		case 'getup':
+			f.otg = false;
 			if (f.t >= GETUP_F) {
 				setState(f, 'idle');
 			}
@@ -938,6 +983,11 @@ export class FightAi {
 			return out;
 		}
 		if (you.state === 'down' || you.state === 'getup') {
+			// a ground hit on you while you lie there (only fresh off the floor, once)
+			if (you.state === 'down' && !you.otg && you.t < 30 && d < 62 && r() < S.combo * 0.7) {
+				this.#go('lowkick');
+				return out;
+			}
 			Object.assign(out, this.#dir(me, d < 80 ? false : true));
 			return out;
 		}

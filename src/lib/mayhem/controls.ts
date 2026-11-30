@@ -7,7 +7,7 @@
 import type { Input } from './engine.ts';
 import { BRAWL_DIFFS, ROUND_TIMES, type BrawlDiff, type RoundTime } from './fight.ts';
 
-export type Action = 'left' | 'right' | 'jump' | 'down' | 'slide' | 'sprint' | 'dive' | 'pick' | 'throw' | 'knife' | 'gadget' | 'dash' | 'nade' | 'holk' | 'call' | 'pause';
+export type Action = 'left' | 'right' | 'jump' | 'down' | 'slide' | 'sprint' | 'dive' | 'pick' | 'throw' | 'knife' | 'gadget' | 'dash' | 'nade' | 'holk' | 'call' | 'emote' | 'pause';
 export const ACTIONS: { a: Action; name: string }[] = [
 	{ a: 'left', name: 'Run left' },
 	{ a: 'right', name: 'Run right' },
@@ -24,6 +24,7 @@ export const ACTIONS: { a: Action; name: string }[] = [
 	{ a: 'gadget', name: 'Gadget (the crazy stuff in the glowing crates)' },
 	{ a: 'holk', name: 'Holk Time' },
 	{ a: 'call', name: 'Call the squad (a mate fights with you for 10 s)' },
+	{ a: 'emote', name: 'Pose in the HQ (stand straight, gun down)' },
 	{ a: 'pause', name: 'Pause' }
 ];
 export type Keys = Record<Action, [string, string]>;
@@ -43,6 +44,8 @@ export const DEFAULT_KEYS: Keys = {
 	gadget: ['KeyT', ''],
 	holk: ['KeyV', 'KeyX'],
 	call: ['KeyB', ''],
+	/** 2026-11-30, the user: a button in the HQ that makes you stand straight with the gun down (an emote wheel may come later) */
+	emote: ['KeyY', ''],
 	pause: ['KeyP', '']
 };
 /** Holk Time sat on Shift until sprint arrived (2026-11-28) */
@@ -66,15 +69,50 @@ export interface BrawlSettings {
 	diff: BrawlDiff;
 	secs: RoundTime;
 	strip: boolean;
+	/** the four attack keys (2026-11-30, the user: "precis som WASD … likadant 2 steg bort, H U J K som attackknappar") */
+	atk: BrawlKeys;
 }
-export const DEFAULT_BRAWL: BrawlSettings = { on: true, diff: 'normal', secs: 60, strip: true };
+/** p light punch · h heavy punch · k light kick · x heavy kick (fight.ts FBtn) */
+export type BrawlBtn = 'p' | 'h' | 'k' | 'x';
+export type BrawlKeys = Record<BrawlBtn, string>;
+export const BRAWL_BTNS: readonly BrawlBtn[] = ['p', 'h', 'k', 'x'];
+/** the WASD shape moved over to the right hand: U on top, H J K below */
+export const DEFAULT_ATK: BrawlKeys = { p: 'KeyH', h: 'KeyU', k: 'KeyJ', x: 'KeyK' };
+/** keys an attack can't take: Esc and P pause the brawl, the arrows move */
+export const ATK_RESERVED = new Set(['Escape', 'KeyP', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
+export const DEFAULT_BRAWL: BrawlSettings = { on: true, diff: 'normal', secs: 60, strip: true, atk: DEFAULT_ATK };
+/** puts `code` on attack `b`; the attack that had it gets `b`'s old key (a swap, never two on one key) */
+export function bindAtk(atk: BrawlKeys, b: BrawlBtn, code: string): BrawlKeys {
+	if (ATK_RESERVED.has(code) || !CODE.test(code)) return atk;
+	const out = { ...atk };
+	const other = BRAWL_BTNS.find((o) => o !== b && atk[o] === code);
+	if (other) out[other] = atk[b];
+	out[b] = code;
+	return out;
+}
+function cleanAtk(v: unknown): BrawlKeys {
+	const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+	const out = { ...DEFAULT_ATK };
+	const used = new Set<string>();
+	// a saved key goes first; a default that clashes with one bound by hand is left empty
+	for (const b of BRAWL_BTNS) {
+		const k = o[b];
+		if (typeof k === 'string' && CODE.test(k) && !ATK_RESERVED.has(k) && !used.has(k)) {
+			out[b] = k;
+			used.add(k);
+		} else out[b] = '';
+	}
+	for (const b of BRAWL_BTNS) if (!out[b] && !used.has(DEFAULT_ATK[b])) used.add((out[b] = DEFAULT_ATK[b]));
+	return out;
+}
 export function cleanBrawl(v: unknown): BrawlSettings {
 	const o = (v && typeof v === 'object' ? v : {}) as Partial<Record<keyof BrawlSettings, unknown>>;
 	return {
 		on: typeof o.on === 'boolean' ? o.on : DEFAULT_BRAWL.on,
 		diff: BRAWL_DIFFS.includes(o.diff as BrawlDiff) ? (o.diff as BrawlDiff) : DEFAULT_BRAWL.diff,
 		secs: (ROUND_TIMES as readonly number[]).includes(o.secs as number) ? (o.secs as RoundTime) : DEFAULT_BRAWL.secs,
-		strip: typeof o.strip === 'boolean' ? o.strip : DEFAULT_BRAWL.strip
+		strip: typeof o.strip === 'boolean' ? o.strip : DEFAULT_BRAWL.strip,
+		atk: cleanAtk(o.atk)
 	};
 }
 export type Speed = 'slow' | 'calm' | 'fast';
@@ -132,8 +170,8 @@ export function keyMap(keys: Keys): Map<string, Action> {
 	return m;
 }
 
-/** the actions that are Input fields (pause isn't) */
-export const inputOf = (a: Action): keyof Input | null => (a === 'pause' ? null : a);
+/** the actions that are Input fields (pause and the HQ pose aren't) */
+export const inputOf = (a: Action): keyof Input | null => (a === 'pause' || a === 'emote' ? null : a);
 
 const NAMES: Record<string, string> = {
 	Space: 'Space',

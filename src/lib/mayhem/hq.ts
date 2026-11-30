@@ -153,6 +153,12 @@ export class Hq {
 	lift: { t: number; n: number } | null = null;
 	/** seconds per rep (gym.ts REP_T; set by the page) */
 	repT = 1.5;
+	/**
+	 * Posing (2026-11-30, the user: "en knapp i headquartersen som gör att jag … ställer mig raklång … med vapnet neråt"):
+	 * `posing` = you asked for it, `pose` eases 0 … 1 so the body glides into it and back. Any move key or a tap to walk ends it.
+	 */
+	posing = false;
+	pose = 0;
 	#prev: HqInput = { ...HQ_NO_INPUT };
 
 	constructor(at: RoomId = 'locker') {
@@ -217,6 +223,17 @@ export class Hq {
 		this.lift = { t: 0, n: 0 };
 		return true;
 	}
+	/** start / stop posing (only standing on the ground, not training or on a ladder) */
+	togglePose(): boolean {
+		const p = this.p;
+		if (this.posing) this.posing = false;
+		else if (p.onGround && p.climbing === null && !this.lift) {
+			this.posing = true;
+			this.target = null;
+			p.dashT = 0;
+		}
+		return this.posing;
+	}
 	stopLift() {
 		if (!this.lift) return;
 		this.lift = null;
@@ -231,6 +248,8 @@ export class Hq {
 		const press = (k: keyof HqInput) => inp[k] && !this.#prev[k];
 		const manual = inp.left || inp.right || inp.jump || inp.down || inp.dash;
 		if (manual) this.target = null;
+		if (this.posing && (manual || this.target || this.lift || !p.onGround)) this.posing = false;
+		this.pose = this.posing ? Math.min(1, this.pose + dt * 4) : Math.max(0, this.pose - dt * 6);
 		// training: any move key puts the bar down, else a rep every repT seconds
 		if (this.lift) {
 			if (press('left') || press('right') || press('jump') || press('down') || press('dash')) this.stopLift();

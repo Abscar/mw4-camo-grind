@@ -1,12 +1,15 @@
 /**
  * Abscars Madness: drawings for the car run (carRun.ts), our own:
- * - `drawArrivingCar`: a Japanese-style drift coupé that slides in from the side in the level (side view);
+ * - `drawArrivingCar`: a Japanese-style drift coupé that slides in from the side in the level before the drift run
+ *   (side view; the car run itself picks you up in the sedan, sedanArt.ts);
  * - `drawCarRun`: the road dash seen from behind the car: a night highway into a city skyline (pseudo-3D rows,
  *   bending road, red/white kerbs, lane dashes), parked cars / barrel stacks / concrete barriers / cash in the
- *   lanes, the car from behind with Abscar's red eyes in the rear window, a progress strip, GO / CRASHED / FINISH.
+ *   lanes, the car from behind (the boxy sedan from sedanArt.ts since 2026-11-30) with Abscar's red eyes in the rear
+ *   window, a progress strip, GO / CRASHED / FINISH.
  * Everything in `drawCarRun` is in canvas pixels (it fills the whole canvas).
  */
 import { bendAt, CarRun, RUN_LENGTH, VMAX, type Blocker } from './carRun.ts';
+import { drawSedanBack, SEDAN_BACK_H } from './sedanArt.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -523,10 +526,10 @@ function parkedCar(c: Ctx, w: number, tone: number) {
 	c.fillRect(-w * 0.44, -h * 0.12, w * 0.88, h * 0.05);
 }
 
-/** the car from behind: a white drift coupé with a big wing, quad round tail lights, cambered wheels, a fat exhaust,
- * Abscar's red eyes in the rear window and a katakana banner over it; tyre smoke pours off when you steer hard */
+/** the car from behind: the boxy red sedan (sedanArt.ts) with Abscar's red eyes in the rear window, one exhaust with
+ * a flame; tyre smoke pours off when you steer hard, smoke and fire after a crash */
 function carBack(c: Ctx, x: number, y: number, w: number, run: CarRun) {
-	const h = w * 0.5;
+	const h = w * SEDAN_BACK_H;
 	const tilt = run.crashed ? 0 : Math.max(-0.12, Math.min(0.12, run.vx * 0.03));
 	c.save();
 	c.translate(x, y);
@@ -538,110 +541,49 @@ function carBack(c: Ctx, x: number, y: number, w: number, run: CarRun) {
 			const side = i % 2 ? 1 : -1;
 			c.fillStyle = `rgba(230,230,236,${0.4 * slide * (1 - k)})`;
 			c.beginPath();
-			c.arc(side * w * (0.45 + k * 0.25) - run.vx * w * 0.05 * k, -h * (0.05 + k * 0.6), w * (0.08 + k * 0.22), 0, Math.PI * 2);
+			c.arc(side * w * (0.45 + k * 0.25) - run.vx * w * 0.05 * k, -h * (0.05 + k * 0.5), w * (0.08 + k * 0.22), 0, Math.PI * 2);
 			c.fill();
 		}
 	c.rotate(tilt);
-	c.fillStyle = 'rgba(0,0,0,0.45)';
+	const sh = c.createRadialGradient(0, 0, w * 0.1, 0, 0, w * 0.62);
+	sh.addColorStop(0, 'rgba(0,0,0,0.55)');
+	sh.addColorStop(1, 'rgba(0,0,0,0)');
+	c.fillStyle = sh;
 	c.beginPath();
-	c.ellipse(0, 0, w * 0.58, w * 0.06, 0, 0, Math.PI * 2);
+	c.ellipse(0, 0, w * 0.62, w * 0.07, 0, 0, Math.PI * 2);
 	c.fill();
-	// cambered tyres in wide arches
-	c.fillStyle = '#060606';
-	for (const s of [-1, 1]) {
-		c.save();
-		c.translate(s * w * 0.42, -h * 0.13);
-		c.rotate(s * -0.2);
-		c.fillRect(-w * 0.085, -h * 0.17, w * 0.17, h * 0.32);
-		c.restore();
-	}
-	// body: wide at the arches, low roof
-	const body = c.createLinearGradient(0, -h, 0, 0);
-	body.addColorStop(0, '#ffffff');
-	body.addColorStop(0.5, '#dfe2e6');
-	body.addColorStop(1, '#9ea3aa');
-	c.fillStyle = body;
+	drawSedanBack(c, w, run.crashed);
+	// Abscar at the wheel, seen through the rear window: a dark head, the red eyes
+	c.fillStyle = 'rgba(6,6,8,0.85)';
 	c.beginPath();
-	c.moveTo(-w * 0.52, -h * 0.12);
-	c.lineTo(-w * 0.53, -h * 0.42);
-	c.lineTo(-w * 0.4, -h * 0.58);
-	c.lineTo(-w * 0.27, -h * 0.9);
-	c.lineTo(w * 0.27, -h * 0.9);
-	c.lineTo(w * 0.4, -h * 0.58);
-	c.lineTo(w * 0.53, -h * 0.42);
-	c.lineTo(w * 0.52, -h * 0.12);
-	c.closePath();
+	c.ellipse(-w * 0.1, -h * 0.72, w * 0.075, h * 0.1, 0, 0, Math.PI * 2);
 	c.fill();
-	// a pink stripe up the middle
-	c.fillStyle = '#ff2a8a';
-	c.fillRect(-w * 0.05, -h * 0.9, w * 0.1, h * 0.3);
-	c.fillRect(-w * 0.05, -h * 0.42, w * 0.1, h * 0.12);
-	// rear window: the katakana banner along the top, Abscar's head under it
-	c.fillStyle = '#1a2533';
-	c.beginPath();
-	c.moveTo(-w * 0.33, -h * 0.6);
-	c.lineTo(-w * 0.24, -h * 0.86);
-	c.lineTo(w * 0.24, -h * 0.86);
-	c.lineTo(w * 0.33, -h * 0.6);
-	c.closePath();
-	c.fill();
-	c.fillStyle = '#ff2a8a';
-	c.fillRect(-w * 0.24, -h * 0.86, w * 0.48, h * 0.08);
-	c.fillStyle = '#fff';
-	c.font = `700 ${h * 0.065}px "Yu Gothic", "Meiryo", "MS Gothic", sans-serif`;
-	c.textAlign = 'center';
-	c.fillText('アブスカー', 0, -h * 0.8);
-	c.fillStyle = '#0a0a0c';
-	c.beginPath();
-	c.ellipse(-w * 0.04, -h * 0.68, w * 0.08, h * 0.12, 0, 0, Math.PI * 2);
-	c.fill();
+	c.fillRect(-w * 0.2, -h * 0.66, w * 0.2, h * 0.03);
 	c.fillStyle = '#ff1a1a';
 	c.shadowColor = '#ff1a1a';
 	c.shadowBlur = w * 0.04;
-	c.fillRect(-w * 0.085, -h * 0.72, w * 0.03, h * 0.035);
-	c.fillRect(-w * 0.025, -h * 0.72, w * 0.03, h * 0.035);
+	c.fillRect(-w * 0.14, -h * 0.75, w * 0.028, h * 0.025);
+	c.fillRect(-w * 0.085, -h * 0.75, w * 0.028, h * 0.025);
 	c.shadowBlur = 0;
-	// the big wing on two stilts
-	c.fillStyle = '#121214';
-	c.fillRect(-w * 0.3, -h * 0.74, w * 0.03, h * 0.18);
-	c.fillRect(w * 0.27, -h * 0.74, w * 0.03, h * 0.18);
-	c.fillRect(-w * 0.52, -h * 0.8, w * 1.04, h * 0.07);
-	c.fillRect(-w * 0.53, -h * 0.86, w * 0.03, h * 0.14);
-	c.fillRect(w * 0.5, -h * 0.86, w * 0.03, h * 0.14);
-	// quad round tail lights (brighter on the crash)
-	c.fillStyle = '#ff2020';
-	c.shadowColor = '#ff2020';
-	c.shadowBlur = w * (run.crashed ? 0.12 : 0.05);
-	for (const s of [-1, 1])
-		for (const k of [0.4, 0.27]) {
-			c.beginPath();
-			c.arc(s * w * k, -h * 0.4, w * 0.05, 0, Math.PI * 2);
-			c.fill();
-		}
-	c.shadowBlur = 0;
-	// plate + diffuser
-	c.fillStyle = '#f2e6b0';
-	c.fillRect(-w * 0.12, -h * 0.28, w * 0.24, h * 0.11);
-	c.fillStyle = '#111';
-	c.font = `900 ${h * 0.085}px Bahnschrift, Arial Black, sans-serif`;
-	c.fillText('ABSCAR', 0, -h * 0.195);
-	c.fillStyle = '#18181b';
-	c.fillRect(-w * 0.4, -h * 0.13, w * 0.8, h * 0.06);
-	for (let i = -3; i <= 3; i++) c.fillRect(i * w * 0.1 - w * 0.008, -h * 0.13, w * 0.016, h * 0.1);
-	// one fat exhaust on the right: flames while driving, smoke + fire after a crash
+	// one exhaust under the bumper on the left: a flame while driving, smoke + fire after a crash
+	const ex = -w * 0.3, ey = -h * 0.12;
 	c.fillStyle = '#8a8f96';
 	c.beginPath();
-	c.arc(w * 0.3, -h * 0.09, w * 0.045, 0, Math.PI * 2);
+	c.ellipse(ex, ey, w * 0.035, w * 0.025, 0, 0, Math.PI * 2);
+	c.fill();
+	c.fillStyle = '#1a1b1e';
+	c.beginPath();
+	c.ellipse(ex, ey, w * 0.022, w * 0.015, 0, 0, Math.PI * 2);
 	c.fill();
 	if (!run.crashed) {
 		const f = 0.6 + Math.random() * 0.7;
-		const fl = c.createRadialGradient(w * 0.3, -h * 0.09, 0, w * 0.3, -h * 0.09, w * 0.09 * f);
+		const fl = c.createRadialGradient(ex, ey, 0, ex, ey, w * 0.08 * f);
 		fl.addColorStop(0, 'rgba(200,230,255,0.95)');
 		fl.addColorStop(0.45, 'rgba(90,140,255,0.8)');
 		fl.addColorStop(1, 'rgba(255,60,0,0)');
 		c.fillStyle = fl;
 		c.beginPath();
-		c.arc(w * 0.3, -h * 0.09, w * 0.09 * f, 0, Math.PI * 2);
+		c.arc(ex, ey, w * 0.08 * f, 0, Math.PI * 2);
 		c.fill();
 	} else {
 		for (let i = 0; i < 6; i++) {
@@ -654,8 +596,8 @@ function carBack(c: Ctx, x: number, y: number, w: number, run: CarRun) {
 		c.fillStyle = `rgba(255,${120 + Math.floor(Math.random() * 80)},20,0.85)`;
 		c.beginPath();
 		c.moveTo(-w * 0.2, -h * 0.6);
-		c.quadraticCurveTo(-w * 0.1, -h * (1.1 + Math.random() * 0.2), 0, -h * 0.6);
-		c.quadraticCurveTo(w * 0.1, -h * (1.2 + Math.random() * 0.2), w * 0.2, -h * 0.6);
+		c.quadraticCurveTo(-w * 0.1, -h * (1.05 + Math.random() * 0.15), 0, -h * 0.6);
+		c.quadraticCurveTo(w * 0.1, -h * (1.1 + Math.random() * 0.15), w * 0.2, -h * 0.6);
 		c.closePath();
 		c.fill();
 	}

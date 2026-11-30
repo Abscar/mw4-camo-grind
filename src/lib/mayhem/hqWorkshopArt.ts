@@ -1822,13 +1822,14 @@ export function liveRoomExtras(c: Ctx, r: Room, t: number, d: WsDeco | null) {
 	}
 }
 
-/** the helicopter's paint: the helipad upgrade, or solid gold */
+/**
+ * the helicopter's paint: always the green cargo chopper, or solid gold (the luxury item).
+ * 2026-11-30, the user: "sätt så att helikoptern alltid är där oavsett vilken upgrade man har": the Helipad upgrade
+ * (`up-heli`) only gives HP now, it no longer repaints the chopper (it used to turn grey / black with a red stripe).
+ */
 export function heliPaint(d: WsDeco | null): { body: string; pods: boolean; gold: boolean; stripe: string | null; plates: boolean } {
 	if (has(d, 'lx-jet')) return { body: '#c8a030', pods: true, gold: true, stripe: '#fff3c8', plates: false };
-	const n = lv(d, 'up-heli');
-	if (n >= 3) return { body: '#1c1f25', pods: true, gold: false, stripe: '#ff3b2f', plates: false };
-	if (n >= 2) return { body: '#4a5058', pods: true, gold: false, stripe: null, plates: false };
-	return { body: '#3a4630', pods: false, gold: false, stripe: null, plates: n >= 1 };
+	return { body: '#3a4630', pods: false, gold: false, stripe: null, plates: false };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

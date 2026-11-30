@@ -23,6 +23,62 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-boxy-sedan',
+		date: '2026-11-30',
+		kind: 'update',
+		title: 'Madness: a boxy 80s sedan',
+		text: 'The Madness car run now picks you up in a big boxy red 80s sedan, built to your size. Hit the gym and it grows with you.',
+		tab: 'madness'
+	},
+	{
+		id: 'madness-hq-pose',
+		date: '2026-11-30',
+		kind: 'new',
+		title: 'Strike a pose in the HQ',
+		text: 'Press Y in the HQ (or tap POSE) and Abscar stands up straight with the gun pointing down. Move to snap out of it. Rebind it in Settings.',
+		tab: 'madness'
+	},
+	{
+		id: 'madness-desktop-rage-quit',
+		date: '2026-11-30',
+		kind: 'update',
+		title: 'Madness desktop: full screen + rage quit',
+		text: 'The desktop game goes full screen on your first click, and the title menu has a Rage quit button that closes the game.',
+		tab: 'madness'
+	},
+	{
+		id: 'madness-brawl-keys',
+		date: '2026-11-30',
+		kind: 'update',
+		title: 'Madness Brawl: your own keys',
+		text: 'Settings now have a Madness Brawl tab, also in every pause menu. Attacks sit on H U J K by default and you can change them.',
+		tab: 'madness'
+	},
+	{
+		id: 'madness-brawl-ground-hit',
+		date: '2026-11-30',
+		kind: 'update',
+		title: 'Madness: kick them while they are down',
+		text: 'In a brawl, a low kick or sweep right after you knock someone over still hits (once per fall) and keeps your combo going.',
+		tab: 'madness'
+	},
+	{
+		id: 'madness-secret-family',
+		date: '2026-11-30',
+		kind: 'new',
+		title: 'Madness: a little family secret',
+		text: 'Somewhere in Abscars Madness a secret is hiding. Ask about a cousin, type it in a level and see what Abscar does.',
+		tab: 'madness'
+	},
+	{
+		id: 'madness-chopper-stays',
+		date: '2026-11-30',
+		kind: 'fix',
+		title: 'Madness: the cargo chopper stays',
+		text: 'The Helipad upgrade no longer repaints the big cargo chopper. It keeps its green look at every level and still gives you more HP.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-sprint-hop-fix',
 		date: '2026-11-30',
 		kind: 'fix',

@@ -60,6 +60,36 @@
 		else goFull();
 	}
 
+	/* Starts full screen (the user, 2026-11-30: "att spelet startar fullscreen varje gång"). The desktop shortcut passes
+	   --start-fullscreen, but Edge ignores that when it is already running, and a page may only go full screen after a
+	   click or key press: so the first click / key on the title does it (once; the Full screen button still turns it off).
+	   Tested 2026-11-30 in a real Edge app window: cold start = full at once; Edge already open = full on the first click. */
+	let autoFull = true;
+	function firstTouch(e: Event) {
+		if (!autoFull || open) return;
+		if (e instanceof KeyboardEvent && (e.key === 'Escape' || e.key === 'F11')) return;
+		autoFull = false;
+		// the menu buttons do their own thing (PLAY goes full itself; jumping to full screen under Rage quit made it miss)
+		if (e.target instanceof Element && e.target.closest('button')) return;
+		goFull();
+	}
+
+	/* Rage quit (the user, 2026-11-30): a short red slam, then the window closes. Saves are already written as you play.
+	   window.close() works in the desktop shortcut's app window; anywhere it can't, a hint says how instead. */
+	let raging = $state(false);
+	let quitHint = $state(false);
+	function rageQuit() {
+		if (raging) return;
+		raging = true;
+		setTimeout(() => {
+			window.close();
+			setTimeout(() => {
+				raging = false;
+				quitHint = true;
+			}, 400);
+		}, 650);
+	}
+
 	$effect(() => {
 		// fetch the game while the intro plays, so PLAY opens it at once
 		const t = setTimeout(() => void load(), 900);
@@ -132,11 +162,11 @@
 	<title>Abscars Madness</title>
 </svelte:head>
 
-<svelte:window onkeydown={onKey} onpointermove={onMove} />
+<svelte:window onkeydowncapture={firstTouch} onpointerdowncapture={firstTouch} onkeydown={onKey} onpointermove={onMove} />
 
 <!-- data-fx-smooth: app.html's frame cap leaves these alone (it froze embers that left the screen); the title is the
      only thing on screen, and it's display: none (no animations at all) while the game is open -->
-<main class="ts" data-fx-smooth style:--mx={mx} style:--my={my}>
+<main class="ts" class:ts-raging={raging} data-fx-smooth style:--mx={mx} style:--my={my}>
 	<div class="ts-stage" aria-hidden="true">
 		<div class="ts-pic">
 			<img src={picture} alt="" width="1672" height="941" decoding="async" draggable="false" />
@@ -204,7 +234,7 @@
 				<span class="ts-btn-txt">{M.launch.play}</span>
 				<span class="ts-key" aria-hidden="true">ENTER</span>
 			</button>
-			<button type="button" class="ts-btn" onclick={toggleFull} aria-pressed={full}>
+			<button type="button" class="ts-btn ts-full" onclick={toggleFull} aria-pressed={full}>
 				<span class="ts-ico" aria-hidden="true">
 					<svg viewBox="0 0 24 24">
 						{#if full}<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />{:else}<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />{/if}
@@ -213,8 +243,19 @@
 				<span class="ts-btn-txt">{full ? 'Exit full screen' : 'Full screen'}</span>
 				<span class="ts-key" aria-hidden="true">F11</span>
 			</button>
+			<button type="button" class="ts-btn ts-quit" onclick={rageQuit} disabled={raging}>
+				<span class="ts-ico" aria-hidden="true">
+					<svg viewBox="0 0 24 24"><path d="M12 3.5v7.5M7 6.3a8 8 0 1 0 10 0" /></svg>
+				</span>
+				<span class="ts-btn-txt">Rage quit</span>
+				<span class="ts-key" aria-hidden="true">ALT+F4</span>
+			</button>
+			{#if quitHint}<p class="ts-hint" role="status">Close the window with Alt + F4</p>{/if}
 		</nav>
 	</div>
+	{#if raging}
+		<div class="ts-rage" aria-hidden="true"><span>RAGE QUIT</span></div>
+	{/if}
 </main>
 
 {#if open}
@@ -666,6 +707,118 @@
 	}
 	.ts-menu > :global(:nth-child(2)) {
 		animation-delay: 1.75s;
+	}
+	.ts-menu > :global(:nth-child(3)) {
+		animation-delay: 1.9s;
+	}
+	/* Rage quit: a dark red button that heats up on hover */
+	.ts-quit {
+		background: linear-gradient(180deg, rgb(70 8 6 / 0.85), rgb(26 3 2 / 0.85));
+		border-color: rgb(255 70 40 / 0.28);
+	}
+	.ts-quit:hover,
+	.ts-quit:focus-visible {
+		color: #ffd9cf;
+		border-color: rgb(255 60 30 / 0.85);
+		background: linear-gradient(180deg, rgb(130 14 8 / 0.9), rgb(46 4 2 / 0.9));
+	}
+	.ts-quit:hover .ts-ico {
+		animation: ts-jitter 0.18s linear infinite;
+	}
+	.ts-quit:disabled {
+		cursor: default;
+	}
+	@keyframes ts-jitter {
+		0%,
+		100% {
+			translate: 0 0;
+		}
+		25% {
+			translate: -1px 1px;
+		}
+		75% {
+			translate: 1px -1px;
+		}
+	}
+	.ts-hint {
+		margin: 2px 0 0 4px;
+		font: 600 13px/1.3 Bahnschrift, 'Segoe UI', sans-serif;
+		letter-spacing: 0.06em;
+		color: rgb(255 210 190 / 0.8);
+	}
+	/* the slam: the screen shakes, goes red and dark, the words punch in */
+	.ts-raging {
+		animation: ts-rage-shake 0.36s linear 2 !important;
+	}
+	@keyframes ts-rage-shake {
+		0%,
+		100% {
+			translate: 0 0;
+		}
+		20% {
+			translate: -9px 5px;
+		}
+		40% {
+			translate: 8px -6px;
+		}
+		60% {
+			translate: -6px -4px;
+		}
+		80% {
+			translate: 5px 6px;
+		}
+	}
+	.ts-rage {
+		position: absolute;
+		inset: 0;
+		z-index: 5;
+		display: grid;
+		place-items: center;
+		pointer-events: none;
+		background: radial-gradient(ellipse at center, rgb(200 10 0 / 0.35), rgb(20 0 0 / 0.92) 75%);
+		animation: ts-rage-in 0.65s ease-in both;
+	}
+	.ts-rage span {
+		font-family: Bahnschrift, Impact, 'Arial Black', sans-serif;
+		font-size: clamp(48px, 9vw, 150px);
+		font-weight: 900;
+		font-stretch: condensed;
+		line-height: 1;
+		letter-spacing: 0.04em;
+		color: #ff3a1f;
+		text-shadow:
+			0 0 30px rgb(255 40 10 / 0.9),
+			0 6px 0 #4a0402;
+		animation: ts-rage-word 0.65s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+	}
+	@keyframes ts-rage-in {
+		0% {
+			opacity: 0;
+		}
+		25% {
+			opacity: 1;
+		}
+		100% {
+			opacity: 1;
+			background-color: #000;
+		}
+	}
+	@keyframes ts-rage-word {
+		from {
+			scale: 2.6;
+			opacity: 0;
+			rotate: -6deg;
+		}
+		40% {
+			scale: 1;
+			opacity: 1;
+			rotate: -3deg;
+		}
+		to {
+			scale: 1.08;
+			opacity: 1;
+			rotate: -3deg;
+		}
 	}
 	.ts-btn {
 		position: relative;

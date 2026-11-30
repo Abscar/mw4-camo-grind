@@ -48,6 +48,8 @@ import { SmokeOff } from './smokeOff.ts';
 import { makeMini, type AnyMini, type MiniKind, type Prize } from './madMinis.ts';
 import { ARC_KINDS, makeArc, type ArcGame, type ArcKind } from './madArcade.ts';
 import type { LabSettings } from './simLab.ts';
+import { growSize } from './gym.ts';
+import { SEDAN_HALF } from './sedanArt.ts';
 
 export { FLOOR, CEIL };
 /** the background tile width (render.ts repeats the arena picture every W) */
@@ -83,6 +85,8 @@ export const SPRINT = 1.45;
 export const TAP_SPRINT = 0.28;
 export const CROUCH = 0.45;
 export const SLIDE_T = 0.55;
+/** the secret pee (startPee): how long it lasts, in seconds */
+export const PEE_T = 4.2;
 const SLIDE_COOL = 0.4;
 const READY_T = 0.18;
 /** how tall a fighter is while low, as a share of standing (hitbox, head, where enemies aim) */
@@ -540,7 +544,7 @@ export interface Particle {
 	vy: number;
 	life: number;
 	max: number;
-	kind: 'spark' | 'ketchup' | 'smoke' | 'shell' | 'flash' | 'boom' | 'debris' | 'ring' | 'ghost' | 'flame' | 'glitter';
+	kind: 'spark' | 'ketchup' | 'smoke' | 'shell' | 'flash' | 'boom' | 'debris' | 'ring' | 'ghost' | 'flame' | 'glitter' | 'pee';
 	r: number;
 	/** a colour of its own (fireworks glitter, gold sparks) */
 	c?: string;
@@ -871,6 +875,11 @@ export class Mayhem {
 	munchT = 0;
 	/** Holk Haze: seconds left */
 	hazeT = 0;
+	/** a secret (the user, 2026-11-30): type "cousins favorite color" and you turn round and pee where you stand.
+	 *  Seconds of peeing left, which way you face while at it, and the puddle it leaves (fades away) */
+	pee = 0;
+	peeFace: 1 | -1 = 1;
+	puddle: { x: number; y: number; r: number; t: number } | null = null;
 	/** squad mates fighting with you, squad calls left, and the operator you play (never called in) */
 	allies: Fighter[] = [];
 	calls: number = SQUAD_CALL.calls;
@@ -1844,6 +1853,22 @@ export class Mayhem {
 			p.vx *= 0.9;
 			return;
 		}
+		// the secret pee: you stand still with your back to where you were looking, gun lowered, until it's done
+		if (this.pee > 0) {
+			this.pee = Math.max(0, this.pee - dt);
+			p.facing = this.peeFace;
+			p.aim = p.facing > 0 ? 1.25 : Math.PI - 1.25;
+			p.vx *= 0.75;
+			p.stance = 'stand';
+			const at = this.peeSpot();
+			const k = PEE_T - this.pee;
+			if (k > 0.35 && this.pee > 0.3) {
+				if (!this.puddle) this.puddle = { x: at.x, y: at.y, r: 2, t: 0 };
+				this.puddle.r = Math.min(22, this.puddle.r + dt * 7);
+				if (this.r() < 0.5) this.parts.push({ x: at.x, y: at.y - 1, vx: (this.r() - 0.5) * 70, vy: -30 - this.r() * 50, life: 0.3, max: 0.3, kind: 'pee', r: 1 + this.r() });
+			}
+			return;
+		}
 		const s = this.#shoulder(p);
 		p.aim = Math.atan2(inp.aimY - s.y, inp.aimX - s.x);
 		p.facing = inp.aimX < p.x ? -1 : 1;
@@ -2345,6 +2370,10 @@ export class Mayhem {
 	/** the HQ gym (gym.ts): extra melee damage share, and how built you look (drawn only, hit boxes stay) */
 	gymPower = 0;
 	gymGrow = 0;
+	/** how big the car run's sedan is drawn: your own drawn size (Munchies × the gym's growth), so it stays in scale */
+	get carSize(): number {
+		return this.player.scale * growSize(this.gymGrow);
+	}
 	get knivesMax() {
 		return KNIVES_MAX + (this.skills.has('knives') ? 2 : 0) + this.bonusKnives;
 	}
@@ -3635,6 +3664,25 @@ export class Mayhem {
 		if (!this.nextSpecial) this.nextSpecial = this.#pickSpecial();
 	}
 
+	/** the secret: turn round and pee on the spot; false when you can't right now (in the air, a special, dead…) */
+	startPee(): boolean {
+		const p = this.player;
+		if (this.pee > 0 || this.over || this.complete || this.special || this.brawl || this.inCar || p.hp <= 0 || !p.onGround || p.stance === 'dive' || p.stance === 'prone') return false;
+		this.pee = PEE_T;
+		this.peeFace = -p.facing as 1 | -1;
+		p.sprint = false;
+		p.slideT = 0;
+		p.stance = 'stand';
+		this.puddle = null;
+		this.popups.push({ x: p.x, y: p.y - 108, text: 'AHHH…', t: 0, tone: 'info' });
+		return true;
+	}
+	/** where the stream lands while peeing (the puddle grows there) */
+	peeSpot() {
+		const p = this.player;
+		return { x: p.x + this.peeFace * 30 * p.scale, y: p.y };
+	}
+
 	// ---------- test hooks (used by local test tools): start a special, clear the enemies, finish the level ----------
 	/** fill the bar and set a special off now (`kind` null = a random one); false when one can't start right now */
 	adminSpecial(kind: SpecialKind | null): boolean {
@@ -4199,9 +4247,11 @@ export class Mayhem {
 			p.safeT = Math.max(p.safeT, 0.5);
 			this.#physics(p, dt);
 			const k = Math.min(1, s.t / CAR_ARRIVE);
-			const from = Math.min(p.x - 60, this.cam.x - 90);
+			// the car run's sedan is drawn to your size (carSize) and starts just off screen; the drift coupé is small
+			const half = s.kind === 'car' ? SEDAN_HALF * this.carSize : 50;
+			const from = Math.min(p.x - 60, this.cam.x - half - 30);
 			s.carX = from + (p.x - from) * (1 - (1 - k) ** 3);
-			if (this.r() < 0.6) this.parts.push({ x: s.carX - 40, y: p.y - 6, vx: -60 - this.r() * 60, vy: -20 - this.r() * 30, life: 0.5, max: 0.5, kind: 'smoke', r: 3 + this.r() * 3 });
+			if (this.r() < 0.6) this.parts.push({ x: s.carX - half * 0.8, y: p.y - 6, vx: -60 - this.r() * 60, vy: -20 - this.r() * 30, life: 0.5, max: 0.5, kind: 'smoke', r: 3 + this.r() * 3 });
 			for (let i = this.parts.length - 1; i >= 0; i--) {
 				const q = this.parts[i];
 				q.x += q.vx * dt;
@@ -4366,6 +4416,8 @@ export class Mayhem {
 	}
 
 	#world(dt: number, pdt: number) {
+		// the secret pee's puddle dries up after a while
+		if (this.puddle && this.pee <= 0 && (this.puddle.t += dt) > 30) this.puddle = null;
 		const fighters = [this.player, ...this.enemies];
 		const sol = this.solids();
 		const inSolid = (x: number, y: number) => {

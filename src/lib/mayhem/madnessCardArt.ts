@@ -9,6 +9,7 @@
  * before the hack. All drawings our own.
  */
 import { drawArrivingCar, drawBigBurger } from './carRunArt.ts';
+import { drawSedanSide, SEDAN_HALF } from './sedanArt.ts';
 import { cardWords, type CardStyle } from './madnessCard.ts';
 import { drawRevolver } from './showdownArt.ts';
 
@@ -110,6 +111,7 @@ export function drawMadnessCard(c: Ctx, t: number, vw: number, vh: number, total
 		c.textAlign = 'center';
 		c.textBaseline = 'middle';
 		c.lineWidth = 6;
+		c.lineJoin = 'round';
 		c.strokeStyle = P.outline;
 		c.strokeText(txt, 0, 0);
 		c.fillStyle = fill;
@@ -128,7 +130,7 @@ export function drawMadnessCard(c: Ctx, t: number, vw: number, vh: number, total
 	c.restore();
 	// the thing that tears across the screen
 	const ct = (t - 0.95) / 0.85;
-	across(c, style, t, ct, vw, vh, bar);
+	across(c, style, t, ct, vw, vh, bar, kind);
 	// the first flash
 	if (t < 0.16) {
 		c.globalAlpha = (1 - t / 0.16) * 0.85 * fadeOut;
@@ -249,18 +251,26 @@ function glitch(c: Ctx, txt: string, y: number, size: number, from: number, t: n
 }
 
 /** the big thing crossing the screen; ct = 0 … 1 (and a bit) while it crosses */
-function across(c: Ctx, style: CardStyle, t: number, ct: number, vw: number, vh: number, bar: number) {
+function across(c: Ctx, style: CardStyle, t: number, ct: number, vw: number, vh: number, bar: number, kind: string | null) {
 	if (style === 'road') {
 		if (ct <= 0 || ct >= 1.2) return;
-		const x = -200 + (vw + 400) * ct;
+		// the car run: the boxy sedan you'll ride in (sedanArt.ts); the drift run: the drift coupé
+		const sedan = kind === 'car';
+		const sc = sedan ? 1.55 : 3.4;
+		const half = sedan ? SEDAN_HALF * sc : 200;
+		const x = -half + (vw + half * 2) * ct;
 		const y = vh - bar + 4;
-		speedLines(c, x, y);
-		c.save();
-		c.translate(x, y);
-		c.scale(3.4, 3.4);
-		drawArrivingCar(c, 0, 0, t, true);
-		c.restore();
-		flames(c, x, y);
+		const back = sedan ? half - 170 : 0;
+		speedLines(c, x - back, y);
+		if (sedan) drawSedanSide(c, x, y, t, true, sc);
+		else {
+			c.save();
+			c.translate(x, y);
+			c.scale(sc, sc);
+			drawArrivingCar(c, 0, 0, t, true);
+			c.restore();
+		}
+		flames(c, x - back, y);
 	} else if (style === 'west') {
 		if (ct <= 0 || ct >= 1.2) return;
 		// the six-shooter spins across, a tumbleweed bounces along the bottom

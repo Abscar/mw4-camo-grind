@@ -517,6 +517,8 @@
 	let listening = $state<{ a: Action; slot: 0 | 1 } | null>(null);
 	/** the settings opened from the pause screen */
 	let pauseSettings = $state(false);
+	/** which half of the settings shows: the game's own or Madness Brawl's (2026-11-30) */
+	let setTab = $state<'game' | 'brawl'>('game');
 	function saveSettings(s: Settings) {
 		settings = s;
 		saved = { ...saved, settings: s };
@@ -1123,7 +1125,12 @@
 	function arcKey(code: string): keyof Input | null {
 		return code === 'ArrowUp' && !keymap.get(code) && (game?.special?.arc || game?.special?.mini) ? 'jump' : null;
 	}
+	/** the last letters typed in a level, for the secret pee */
+	const SECRET = 'cousinsfavoritecolor';
+	let secret = '';
 	function keydown(e: KeyboardEvent) {
+		// the brawl settings are waiting for a new attack key: that key (Esc too) is theirs
+		if (!listening && document.querySelector('[data-bind-wait]')) return;
 		if (!active) return;
 		// waiting for a new key in the settings
 		if (listening) {
@@ -1149,6 +1156,11 @@
 		}
 		// the brawl screen reads its own keys
 		if (brawl) return;
+		// a secret (the user, 2026-11-30): type "cousins favorite color" (letters only, spaces don't matter) and you pee
+		if (/^[a-z]$/i.test(e.key)) {
+			secret = (secret + e.key.toLowerCase()).slice(-SECRET.length);
+			if (secret === SECRET && !paused && game?.startPee()) secret = '';
+		}
 		const act = keymap.get(e.code);
 		// the cave's camp / map screens, H to eat, M for the map
 		if (caveScreen) {
@@ -1305,6 +1317,27 @@
 </script>
 
 {#snippet settingsUi()}
+	<div class="mh-settabs" role="tablist" aria-label={M.tabs.settings}>
+		<button type="button" role="tab" aria-selected={setTab === 'game'} class:on={setTab === 'game'} onclick={() => (setTab = 'game')}>
+			<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-1.7-1L15 3.5h-4L10.7 6a7.6 7.6 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 1.7 1l.3 2.5h4l.3-2.5a7.6 7.6 0 0 0 1.7-1l2.4 1 2-3.4zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z" /></svg>
+			{FIGHT_TEXT.setTabs.game}
+		</button>
+		<button type="button" role="tab" aria-selected={setTab === 'brawl'} class:on={setTab === 'brawl'} class="brawl" onclick={() => (setTab = 'brawl')}>
+			<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V6.5a1.5 1.5 0 0 1 3 0V10m0-1V5.5a1.5 1.5 0 0 1 3 0V10m0-1V6.5a1.5 1.5 0 0 1 3 0V11m0-2a1.5 1.5 0 0 1 3 0v4.5a6.5 6.5 0 0 1-6.5 6.5h-1A6.5 6.5 0 0 1 5 13.5V11a1.5 1.5 0 0 1 2-1.4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" /></svg>
+			{FIGHT_TEXT.setTabs.brawl}
+		</button>
+	</div>
+	<div class="mh-set-game" hidden={setTab !== 'game'}>{@render gameSet()}</div>
+	<div class="mh-set-brawl" hidden={setTab !== 'brawl'}>
+		<h3 class="mh-h3 font-head">{FIGHT_TEXT.set.title}</h3>
+		<div style="--bs-on: #ff3a7a">
+			<BrawlSettingsBox value={settings.brawl} onchange={(b) => saveSettings({ ...settings, brawl: b })} />
+		</div>
+		<p class="mh-note">{M.set.saved}</p>
+	</div>
+{/snippet}
+
+{#snippet gameSet()}
 	<div class="mh-set">
 		<div class="mh-set-keys">
 			<div class="mh-set-head">
@@ -1325,6 +1358,7 @@
 									class="mh-keybtn"
 									class:wait
 									class:empty={!k}
+									data-bind-wait={wait || undefined}
 									aria-label={M.set.bindLabel(act.name, slot + 1, keyLabel(k))}
 									onclick={() => (listening = wait ? null : { a: act.a, slot })}
 								>
@@ -1371,10 +1405,6 @@
 				<input type="checkbox" checked={settings.hints} onchange={(e) => saveSettings({ ...settings, hints: e.currentTarget.checked })} />
 				<span>{M.set.hints}</span>
 			</label>
-			<h3 class="mh-h3 font-head">{FIGHT_TEXT.set.title}</h3>
-			<div style="--bs-on: #ff6a1a; --bs-on-ink: #160a02">
-				<BrawlSettingsBox value={settings.brawl} onchange={(b) => saveSettings({ ...settings, brawl: b })} />
-			</div>
 			<p class="mh-note">{M.set.saved}</p>
 		</div>
 	</div>
@@ -1518,7 +1548,7 @@
 
 				{#if brawl}
 					{#key brawl.n}
-						<MadnessFight op={op} name={OP_NAMES[op] ?? op} kind={brawl.kind} tag={brawl.tag} keys={settings.keys} {sfx} {touchy} shake={settings.shake} opts={settings.brawl} onopts={(b) => saveSettings({ ...settings, brawl: b })} onend={endBrawl} />
+						<MadnessFight op={op} name={OP_NAMES[op] ?? op} kind={brawl.kind} tag={brawl.tag} keys={settings.keys} {sfx} {touchy} shake={settings.shake} opts={settings.brawl} onopts={(b) => saveSettings({ ...settings, brawl: b })} gameSettings={gameSet} onend={endBrawl} />
 					{/key}
 				{/if}
 
@@ -2064,7 +2094,7 @@
 		{#key practice.n}
 			<div class="mh-practice">
 				<div class="mh-practice-box">
-					<MadnessFight op={op} name={OP_NAMES[op] ?? op} kind={practice.foe} tag={FIGHT_TEXT.practice.tag} keys={settings.keys} {sfx} {touchy} shake={settings.shake} opts={settings.brawl} onopts={(b) => saveSettings({ ...settings, brawl: b })} {practice} onend={() => (practice = null)} />
+					<MadnessFight op={op} name={OP_NAMES[op] ?? op} kind={practice.foe} tag={FIGHT_TEXT.practice.tag} keys={settings.keys} {sfx} {touchy} shake={settings.shake} opts={settings.brawl} onopts={(b) => saveSettings({ ...settings, brawl: b })} gameSettings={gameSet} {practice} onend={() => (practice = null)} />
 				</div>
 			</div>
 		{/key}
@@ -3064,6 +3094,94 @@
 	.mh-setwrap {
 		max-width: 1100px;
 		margin: 10px auto 0;
+	}
+	/* the two halves of the settings: a sunken track, the picked one a raised pill */
+	.mh-settabs {
+		display: flex;
+		gap: 4px;
+		width: min(100%, 460px);
+		margin: 0 auto 12px;
+		padding: 4px;
+		border-radius: 14px;
+		background: var(--mx-well);
+		box-shadow:
+			inset 0 2px 6px rgb(0 0 0 / 0.55),
+			0 1px 0 rgb(255 255 255 / 0.05);
+	}
+	.mh-settabs button {
+		flex: 1 1 0;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 8px;
+		min-height: 46px;
+		padding: 0 14px;
+		border-radius: 10px;
+		color: var(--mx-dim);
+		font: 800 14px Bahnschrift, sans-serif;
+		letter-spacing: 0.02em;
+		background: transparent;
+		cursor: pointer;
+		transition:
+			background 0.15s,
+			color 0.15s,
+			box-shadow 0.15s;
+	}
+	.mh-settabs svg {
+		width: 18px;
+		height: 18px;
+		fill: currentColor;
+	}
+	.mh-settabs button.brawl svg {
+		fill: none;
+	}
+	.mh-settabs button:hover {
+		color: #fff;
+		background: rgb(255 255 255 / 0.05);
+	}
+	.mh-settabs button:active {
+		transform: translateY(1px);
+	}
+	.mh-settabs button.on {
+		color: #1a0a02;
+		background: linear-gradient(180deg, #ffa46a, var(--mx-orange) 60%, #e0560c);
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.45),
+			0 2px 6px rgb(0 0 0 / 0.5),
+			0 0 16px -2px rgb(255 106 26 / 0.6);
+	}
+	.mh-settabs button.brawl.on {
+		color: #fff;
+		text-shadow: 0 1px 0 rgb(0 0 0 / 0.35);
+		background: linear-gradient(180deg, #ff7aa6, #ff3a7a 60%, #d0185a);
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.45),
+			0 2px 6px rgb(0 0 0 / 0.5),
+			0 0 16px -2px rgb(255 58 122 / 0.6);
+	}
+	.mh-settabs button:focus-visible {
+		outline: 2px solid #fff;
+		outline-offset: 1px;
+	}
+	.mh-set-brawl {
+		width: min(100%, 620px);
+		margin: 0 auto;
+		padding: 14px 16px 16px;
+		text-align: left;
+		border-radius: var(--mx-r);
+		border: 1px solid var(--mx-line);
+		background: var(--mx-card);
+		box-shadow: var(--mx-hi), var(--mx-shadow);
+	}
+	.mh-set-game {
+		width: 100%;
+	}
+	.mh-set-game[hidden],
+	.mh-set-brawl[hidden] {
+		display: none;
+	}
+	.mh-set-brawl > .mh-h3 {
+		margin-top: 0;
 	}
 	.mh-set {
 		display: grid;

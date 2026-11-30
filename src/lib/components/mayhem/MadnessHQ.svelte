@@ -11,7 +11,7 @@
 	import { drawHq } from '#lib/mayhem/hqRender.ts';
 	import type { GunKind } from '#lib/mayhem/guns.ts';
 	import type { GunPic, Look } from '#lib/mayhem/painter.ts';
-	import type { Action } from '#lib/mayhem/controls.ts';
+	import { keyLabel, type Action } from '#lib/mayhem/controls.ts';
 	import type { WsDeco } from '#lib/mayhem/workshop.ts';
 	import type { HqMate } from '#lib/mayhem/hqWorkshopArt.ts';
 	import { mayhemText as M } from '#lib/i18n/mayhem.ts';
@@ -82,6 +82,9 @@
 	};
 	hq.repT = REP_T;
 	let lifting = $state(false);
+	/** standing to attention (hq.ts togglePose) */
+	let posing = $state(false);
+	const poseLabel = $derived(keyLabel([...keys].find(([, a]) => a === 'emote')?.[0] ?? ''));
 	let pops = $state<{ id: number; text: string; tone: 'gain' | 'cooked' | 'lv' }[]>([]);
 	let popN = 0;
 	function pop(text: string, tone: 'gain' | 'cooked' | 'lv') {
@@ -221,6 +224,7 @@
 			over: holk.over
 		});
 		if (lifting !== !!hq.lift) lifting = !!hq.lift;
+		if (posing !== hq.posing) posing = hq.posing;
 	}
 
 	function resize() {
@@ -293,6 +297,11 @@
 			if (e.repeat) return;
 			e.preventDefault();
 			use();
+			return;
+		}
+		if (a === 'emote') {
+			e.preventDefault();
+			if (!e.repeat) posing = hq.togglePose();
 			return;
 		}
 		if (a === 'left' || a === 'right' || a === 'jump' || a === 'down' || a === 'dash') {
@@ -434,12 +443,22 @@
 				<button type="button" class="hq-tb" aria-label={M.touch.right} {...hold('right')}>▶</button>
 			</div>
 			<div class="hq-pad">
+				<button
+					type="button"
+					class="hq-tb hq-pose font-head"
+					class:on={posing}
+					aria-label={M.hq.poseLabel}
+					aria-pressed={posing}
+					disabled={lifting}
+					onpointerdown={(e) => e.stopPropagation()}
+					onclick={() => (posing = hq.togglePose())}>{M.hq.pose}</button
+				>
 				<button type="button" class="hq-tb" aria-label={M.hq.down} {...hold('down')}>▼</button>
 				<button type="button" class="hq-tb" aria-label={M.touch.jump} {...hold('jump')}>▲</button>
 			</div>
 		</div>
 	{:else}
-		<p class="hq-hint">{M.hq.hint(pickLabel)}</p>
+		<p class="hq-hint">{M.hq.hint(pickLabel, poseLabel)}</p>
 	{/if}
 </div>
 
@@ -859,6 +878,35 @@
 		color: #e9fbd8;
 		font-size: 18px;
 		touch-action: none;
+	}
+	.hq-pose {
+		width: auto;
+		min-width: 58px;
+		padding: 0 12px;
+		border-radius: 24px;
+		font-size: 12px;
+		letter-spacing: 0.12em;
+		background: linear-gradient(180deg, rgba(40, 52, 30, 0.75), rgba(0, 0, 0, 0.6));
+		box-shadow:
+			inset 0 1px 0 rgba(233, 251, 216, 0.18),
+			0 3px 10px rgba(0, 0, 0, 0.45);
+		transition:
+			background 0.15s,
+			transform 0.1s;
+	}
+	.hq-pose:active {
+		transform: scale(0.95);
+	}
+	.hq-pose.on {
+		color: #0b1406;
+		background: linear-gradient(180deg, #c8ff7a, #7fd61c);
+		border-color: #d8ffa0;
+		box-shadow:
+			inset 0 1px 0 rgba(255, 255, 255, 0.5),
+			0 0 14px rgba(157, 255, 46, 0.5);
+	}
+	.hq-pose:disabled {
+		opacity: 0.4;
 	}
 	/* narrow: the room name goes top left, clear of the map */
 	.hq {
