@@ -9,7 +9,7 @@
  * Most of this draws every frame: gradients are built once per size / colour in local coordinates (`memoGrad` +
  * translate) and glows are one cached unit gradient scaled into place; no shadowBlur.
  */
-import { WF, WF_FONT, alpha, flame, litCol, memoGrad, mix, shadeCol, toneOf } from './warfilm.ts';
+import { WF, WF_FONT, alpha, baked, flame, litCol, memoGrad, mix, shadeCol, toneOf } from './warfilm.ts';
 import { CRUMBLE_T, CRUSHER_HEAD, FLOOR, H, PAD_W, SPIKE_H, type Arena, type Crumble, type Crusher, type Fighter, type Platform } from './engine.ts';
 import { DOOR_H, type PortalStyle } from './levels.ts';
 
@@ -107,22 +107,76 @@ function stencil(c: Ctx, text: string, x: number, y: number, size: number, col: 
 	c.fillStyle = col;
 	c.fillText(text, x, y);
 }
+/** text widths per font size (measureText every frame for the same few signs is wasted work) */
+const TEXT_W = new Map<string, number>();
+function textW(c: Ctx, text: string, size: number, weight = 800): number {
+	const key = `${weight}|${size}|${text}`;
+	let w = TEXT_W.get(key);
+	if (w === undefined) {
+		c.font = `${weight} ${size}px ${WF_FONT}`;
+		w = c.measureText(text).width;
+		TEXT_W.set(key, w);
+	}
+	return w;
+}
 /**
- * A sign over a doorway: a dark recessed metal plate with the word glowing in the lock colour and a lamp at each end
- * (replaces the flat neon slab). cx = centre, y = top, w × h.
+ * A sign over a doorway: a steel frame holding a backlit lightbox in the lock colour with the word stencilled dark on
+ * it (as bright and readable as the old neon slab), a signal lamp on the frame at each end when there is room.
+ * cx = centre, y = top, w × h is the plate's usual size; it grows up to `maxW` to fit the word (a long word on a narrow
+ * wall), then drops the lamps, then shrinks the letters, so the word always fits inside the light and the lamps never
+ * sit on a letter (fix-lvl 2026-11-30: "CLEAR AREA" used to read "•LEAR ARE•").
  */
-function signPlate(c: Ctx, cx: number, y: number, w: number, h: number, text: string, col: string, t: number, size = 6) {
-	box(c, cx - w / 2, y, w, h, 1.6, '#34383a');
-	c.fillStyle = 'rgba(6,8,8,0.62)';
+function signPlate(c: Ctx, cx: number, y: number, w: number, h: number, text: string, col: string, t: number, size = 6, maxW = w + 10) {
+	const FRAME = 1.3, PAD = 2.2, LAMP = 4.6;
+	let fs = size;
+	let tw = textW(c, text, fs);
+	let lamps = true;
+	let need = tw + PAD * 2 + FRAME * 2 + LAMP * 2;
+	if (need > maxW) {
+		lamps = false;
+		need = tw + PAD * 2 + FRAME * 2;
+	}
+	if (need > maxW) {
+		fs = Math.max(4, Math.floor(size * ((maxW - PAD * 2 - FRAME * 2) / tw) * 4) / 4);
+		tw = textW(c, text, fs);
+		need = maxW;
+	}
+	const pw = Math.ceil(Math.max(w, need) * 2) / 2;
+	const x0 = cx - pw / 2;
+	const pulse = 0.88 + 0.12 * Math.sin(t * 5);
+	// the light spilling onto the wall round the sign
+	glow(c, cx, y + h / 2, pw * 0.7, h * 1.5, col, 0.5 * pulse);
+	box(c, x0, y, pw, h, 1.6, '#30353a');
+	// the lightbox: lit from inside, a touch brighter at the top, the colour kept strong (it's the lock's meaning)
+	const lx = lamps ? x0 + FRAME + LAMP : x0 + FRAME, lw = lamps ? pw - (FRAME + LAMP) * 2 : pw - FRAME * 2;
+	const lh = h - FRAME * 2;
+	c.save();
+	c.translate(lx, y + FRAME);
+	c.fillStyle = memoGrad(c, `lp-signbox|${col}|${lh}`, () => {
+		const g = c.createLinearGradient(0, 0, 0, lh);
+		g.addColorStop(0, mix(col, '#fff2dc', 0.32));
+		g.addColorStop(0.45, mix(col, '#ffd8b0', 0.08));
+		g.addColorStop(1, mix(col, '#1a0806', 0.32));
+		return g;
+	});
+	c.globalAlpha = pulse;
 	c.beginPath();
-	c.roundRect(cx - w / 2 + 1.4, y + 1.4, w - 2.8, h - 2.8, 1);
+	c.roundRect(0, 0, lw, lh, 0.8);
 	c.fill();
-	const pulse = 0.85 + 0.15 * Math.sin(t * 5);
-	glow(c, cx, y + h / 2, w * 0.42, h * 0.9, col, 0.45 * pulse);
-	stencil(c, text, cx, y + h / 2 + size * 0.36, size, mix(col, '#ffffff', 0.3));
-	if (w > 26) {
-		lamp(c, cx - w / 2 + 3.2, y + h / 2, col, pulse, 1.2);
-		lamp(c, cx + w / 2 - 3.2, y + h / 2, col, pulse, 1.2);
+	c.globalAlpha = 1;
+	// a thin bright tube line along the top inside edge, a soft shade at the foot
+	c.fillStyle = 'rgba(255,250,235,0.45)';
+	c.fillRect(0.6, 0.35, lw - 1.2, 0.5);
+	c.fillStyle = 'rgba(10,6,4,0.22)';
+	c.fillRect(0, lh - 1, lw, 1);
+	c.restore();
+	// the word: dark stencil on the light, a faint lit lip under each letter so it sits in the glass
+	const ty = y + h / 2 + fs * 0.36;
+	stencil(c, text, cx, ty + 0.35, fs, alpha(mix(col, '#ffffff', 0.6), 0.45));
+	stencil(c, text, cx, ty, fs, '#1a1010');
+	if (lamps) {
+		lamp(c, x0 + FRAME + LAMP / 2, y + h / 2, col, pulse, 1.15);
+		lamp(c, x0 + pw - FRAME - LAMP / 2, y + h / 2, col, pulse, 1.15);
 	}
 }
 /** warning stripes in muted war-film paint (worn ochre and soot instead of bright yellow and black) */
@@ -364,40 +418,71 @@ export function moverDeco(c: Ctx, m: Platform, t: number) {
 
 // ---------- pits, walls ----------
 
+/**
+ * A gap in the ground. Its danger has to read right at the floor line, above the HUD's bottom film bar (≈ FLOOR+22
+ * at the floor camera; fix-lvl 2026-11-30, QA #3b): the docks get harbour water a little below the pier with a lit
+ * surface line, moving glints and the posts' dark reflections; other pits a lit broken lip, worn warning paint on the
+ * edge faces and a faint glow from the deep. Per frame, cheap: cached gradients, a handful of rects.
+ */
 export function pit(c: Ctx, x0: number, x1: number, theme?: Theme, t = 0) {
+	const w = x1 - x0;
 	if (theme === 'docks') {
-		// dark harbour water, a warm sheen of the low sun on its swell, posts at the edges
-		const w = memoGrad(c, 'lp-water', () => {
-			const g = c.createLinearGradient(0, FLOOR, 0, H);
-			g.addColorStop(0, '#16262a');
+		const SURF = FLOOR + 5;
+		// the shadow under the planks' cut ends, then the water
+		c.fillStyle = '#080d0e';
+		c.fillRect(x0, FLOOR - 1, w, SURF - FLOOR + 1);
+		c.fillStyle = memoGrad(c, 'lp-water2', () => {
+			const g = c.createLinearGradient(0, SURF, 0, H);
+			g.addColorStop(0, '#34484a');
+			g.addColorStop(0.12, '#1c2e31');
 			g.addColorStop(0.5, '#0c1618');
 			g.addColorStop(1, '#040809');
 			return g;
 		});
-		c.fillStyle = w;
-		c.fillRect(x0, FLOOR - 1, x1 - x0, H - FLOOR + 2);
-		for (let x = x0 + 4; x < x1 - 8; x += 26) {
-			const sx = x + Math.sin(t * 2 + x) * 6, sy = FLOOR + 30 + ((x * 7) % 18);
-			c.fillStyle = x % 3 ? 'rgba(255,190,120,0.22)' : 'rgba(140,190,190,0.2)';
-			c.fillRect(sx, sy, 12, 1.2);
+		c.fillRect(x0, SURF, w, H - SURF);
+		// the warm dusk on the surface, a lit surface line
+		c.fillStyle = 'rgba(214,150,90,0.18)';
+		c.fillRect(x0, SURF, w, 3);
+		c.fillStyle = 'rgba(232,226,206,0.5)';
+		c.fillRect(x0, SURF, w, 0.8);
+		// glints rocking on the swell (warm from the fires, cool from the sky), all in the first 16 units
+		for (let x = x0 + 6, i = 0; x < x1 - 12; x += 17, i++) {
+			const k = ((x * 0.137) % 1 + 1) % 1;
+			const sx = x + Math.sin(t * 1.6 + x) * 4, sy = SURF + 2.5 + ((i * 5) % 13);
+			c.fillStyle = i % 3 ? 'rgba(255,192,124,0.34)' : 'rgba(160,206,204,0.3)';
+			c.fillRect(sx, sy, 6 + k * 9, 0.9);
 		}
-		for (const x of [x0 - 2, x1 - 8]) box(c, x, FLOOR - 4, 10, H - FLOOR + 4, 1.5, '#3e2c1c');
+		// the pier posts at the edges, lit on top, their dark reflections on the water
+		for (const x of [x0 - 2, x1 - 8]) {
+			box(c, x, FLOOR - 4, 10, H - FLOOR + 4, 1.5, '#3e2c1c');
+			warmEdge(c, x, FLOOR - 4, 10, 0.45);
+			c.fillStyle = 'rgba(4,8,9,0.45)';
+			c.fillRect(x + (x === x0 - 2 ? 10 : -6), SURF + 1, 6, 14);
+		}
 		return;
 	}
-	const g = memoGrad(c, 'lp-pit', () => {
+	c.fillStyle = memoGrad(c, 'lp-pit', () => {
 		const gr = c.createLinearGradient(0, FLOOR, 0, H);
 		gr.addColorStop(0, '#0c0e0d');
 		gr.addColorStop(0.5, '#060707');
 		gr.addColorStop(1, '#020202');
 		return gr;
 	});
-	c.fillStyle = g;
-	c.fillRect(x0, FLOOR - 1, x1 - x0, H - FLOOR + 2);
-	// broken concrete lips with rebar, worn warning paint on the edge faces
+	c.fillRect(x0, FLOOR - 1, w, H - FLOOR + 2);
+	// a faint warm glow far down: the drop reads as deep right under the lip
+	c.fillStyle = memoGrad(c, 'lp-pitglow', () => {
+		const gr = c.createLinearGradient(0, FLOOR + 4, 0, FLOOR + 30);
+		gr.addColorStop(0, 'rgba(255,90,30,0)');
+		gr.addColorStop(1, 'rgba(255,90,30,0.09)');
+		return gr;
+	});
+	c.fillRect(x0 + 6, FLOOR + 4, w - 12, 26);
+	// broken concrete lips with rebar, worn warning paint on the edge faces, the lip's top catching the light
 	for (const [x, side] of [[x0, 1], [x1 - 6, -1]] as const) {
 		stripes(c, x, FLOOR, 6, 22, 5);
 		c.fillStyle = side > 0 ? 'rgba(255,214,160,0.18)' : 'rgba(29,58,66,0.35)';
 		c.fillRect(x, FLOOR, 6, 22);
+		warmEdge(c, x, FLOOR + 0.4, 6, 0.6);
 		c.strokeStyle = 'rgba(120,70,40,0.7)';
 		c.lineWidth = 0.8;
 		c.beginPath();
@@ -409,36 +494,45 @@ export function pit(c: Ctx, x0: number, x1: number, theme?: Theme, t = 0) {
 	}
 	// a far fire glow deep down
 	c.fillStyle = 'rgba(255,90,30,0.08)';
-	c.fillRect(x0 + 6, H - 40, x1 - x0 - 12, 40);
+	c.fillRect(x0 + 6, H - 40, w - 12, 40);
 }
 
 const WALL: Partial<Record<Theme, string>> = { office: '#4e5552', diner: '#5a302a', tower: '#40464a', depths: '#2c3530', factory: '#43494c', docks: '#43382c', sim: '#2e3e44' };
 const CONTAINER = ['#7a3a2a', '#3a5260', '#4f5a3a', '#8a6a34', '#5a3e48'];
+
+/** a shipping container's face (w × h at the origin): faded paint, corrugation lit from the left, rust at the foot */
+function container(c: Ctx, w: number, h: number, col: string) {
+	c.fillStyle = hg(c, w, col);
+	c.fillRect(0, 0, w, h);
+	for (let x = 6; x < w - 4; x += 9) {
+		c.fillStyle = 'rgba(10,14,14,0.26)';
+		c.fillRect(x + 1.5, 5, 2, h - 10);
+		c.fillStyle = 'rgba(255,215,160,0.12)';
+		c.fillRect(x, 5, 1.2, h - 10);
+	}
+	c.fillStyle = vg(c, 4, toneOf(col, -0.2));
+	c.fillRect(0, 0, w, 4);
+	c.fillRect(0, h - 4, w, 4);
+	c.fillStyle = 'rgba(110,50,20,0.3)';
+	c.fillRect(0, h - 10, w, 6);
+	warmEdge(c, 0, 0, w, 0.35);
+	c.strokeStyle = EDGE;
+	c.lineWidth = 0.5;
+	c.strokeRect(0.25, 0.25, w - 0.5, h - 0.5);
+}
 
 export function wallBlock(c: Ctx, theme: Theme, b: { x: number; y: number; w: number; h: number; kind: string }) {
 	const w = Math.round(b.w), h = Math.round(b.h);
 	c.save();
 	c.translate(b.x, b.y);
 	if (theme === 'docks' && b.kind === 'wall' && b.w >= 60) {
-		// a shipping container in faded paint: corrugated, lit from the left, rust at the foot
+		// a shipping container in faded paint: corrugated, lit from the left, rust at the foot. Still, so it's baked
+		// once per size / colour / scale and stamped (fix-lvl perf: ~30 fills a container a frame before)
 		const col = CONTAINER[Math.abs(Math.round(b.x / 37 + b.y / 53)) % CONTAINER.length];
-		c.fillStyle = hg(c, w, col);
-		c.fillRect(0, 0, w, h);
-		for (let x = 6; x < w - 4; x += 9) {
-			c.fillStyle = 'rgba(10,14,14,0.26)';
-			c.fillRect(x + 1.5, 5, 2, h - 10);
-			c.fillStyle = 'rgba(255,215,160,0.12)';
-			c.fillRect(x, 5, 1.2, h - 10);
-		}
-		c.fillStyle = vg(c, 4, toneOf(col, -0.2));
-		c.fillRect(0, 0, w, 4);
-		c.fillRect(0, h - 4, w, 4);
-		c.fillStyle = 'rgba(110,50,20,0.3)';
-		c.fillRect(0, h - 10, w, 6);
-		warmEdge(c, 0, 0, w, 0.35);
-		c.strokeStyle = EDGE;
-		c.lineWidth = 0.5;
-		c.strokeRect(0.25, 0.25, w - 0.5, h - 0.5);
+		const sc = Math.min(3, Math.round(c.getTransform().a * 4) / 4);
+		const spr = baked(`lp-cont|${w}|${h}|${col}|${sc}`, w, h, sc, (d) => container(d, w, h, col));
+		if (spr) c.drawImage(spr, 0, 0, w, h);
+		else container(c, w, h, col);
 		c.restore();
 		return;
 	}
@@ -699,7 +793,7 @@ export function wallDoor(c: Ctx, theme: Theme, b: { x: number; y: number; w: num
 	}
 	frame(c, b.x - 4, dTop, b.w + 8, DOOR_H);
 	if (b.openT > 0.05) glow(c, b.x + b.w / 2, b.y + b.h - 1, b.w + 34, 7, over?.field ?? col, 0.45 * Math.min(1, b.openT * 1.5));
-	signPlate(c, b.x + b.w / 2, dTop - 23, ww - 4, 13, sign, col, t, 6);
+	signPlate(c, b.x + b.w / 2, dTop - 23, ww - 4, 13, sign, col, t, 6, ww + 12);
 }
 
 const PORTAL_COL: Record<PortalStyle, string> = { stash: '#3bff6a', vault: '#ffcf3b', back: '#b46bff' };
@@ -773,7 +867,7 @@ export function roomBack(c: Ctx, r: { x0: number; x1: number; top: number; name:
 		const top = r.top - 200;
 		c.save();
 		c.translate(r.x0, top);
-		c.fillStyle = vg(c, 40 - top, '#262c2c', 0.08, 0.3);
+		c.fillStyle = vg(c, 40 - top, '#2e2f2a', 0.12, 0.3);
 		c.fillRect(0, 0, rw, 40 - top);
 		c.restore();
 		c.fillStyle = 'rgba(10,14,14,0.3)';
@@ -799,7 +893,7 @@ export function roomBack(c: Ctx, r: { x0: number; x1: number; top: number; name:
 			c.translate(x, r.top + 42);
 			c.fillStyle = memoGrad(c, 'lp-cone', () => {
 				const g = c.createLinearGradient(0, 0, 0, 200);
-				g.addColorStop(0, 'rgba(255,200,130,0.2)');
+				g.addColorStop(0, 'rgba(255,200,130,0.26)');
 				g.addColorStop(1, 'rgba(255,200,130,0)');
 				return g;
 			});
@@ -1643,4 +1737,4 @@ export function onFire(c: Ctx, f: Fighter, t: number) {
 }
 
 // the effects live in fxArt.ts; re-exported so render.ts needs a single import line for this round
-export { drawAirDust, drawEnemyArrow, drawPart, drawRocket, drawSplat, drawTracer, popupFont } from './fxArt.ts';
+export { arrowSpot, drawAirDust, drawEnemyArrow, drawPart, drawRocket, drawSplat, drawTracer, popupFont } from './fxArt.ts';

@@ -235,34 +235,50 @@ export function drawRocket(c: Ctx, x: number, y: number, ang: number, t: number)
 	c.restore();
 }
 
-/** an arrow at the screen's edge pointing at an enemy off camera: a dark chevron with a red-hot core */
+const arrowShadeG = (c: Ctx) => unit(c, 'arrowshade', [[0, 'rgba(8,10,10,0.42)'], [0.6, 'rgba(8,10,10,0.16)'], [1, 'rgba(8,10,10,0)']]);
+/** where the off-screen arrows may sit on the VW × VH view: clear of the film bars (≈ 6.6 % of VH each) with a
+ * margin, out of the radar's top-left corner and above the HP meter at the bottom left */
+export function arrowSpot(ex: number, ey: number, vw: number, vh: number): [number, number] {
+	const bar = vh * 0.066;
+	const ax = Math.max(14, Math.min(vw - 14, ex));
+	let ay = Math.max(bar + 14, Math.min(vh - bar - 16, ey));
+	if (ax < 50 && ay < bar + 54) ay = bar + 54;
+	return [ax, ay];
+}
+/** an arrow at the screen's edge pointing at an enemy off camera: a red-orange chevron lit from its tip, a soft
+ * dark shade behind it and the thin soft edge (no black outline); the juggernaut's is bigger and hotter */
 export function drawEnemyArrow(c: Ctx, ax: number, ay: number, ang: number, big: boolean) {
 	c.save();
 	c.translate(ax, ay);
 	c.rotate(ang);
 	const s = big ? 1.2 : 1;
 	c.scale(s, s);
-	c.fillStyle = 'rgba(8,10,10,0.6)';
+	ball(c, arrowShadeG(c), 1.2, 1.2, 11, 9, 1);
 	c.beginPath();
-	c.moveTo(11, 0);
-	c.lineTo(-6, -8);
-	c.lineTo(-2.5, 0);
-	c.lineTo(-6, 8);
+	c.moveTo(9, 0);
+	c.lineTo(-4.5, -6);
+	c.lineTo(-1.4, 0);
+	c.lineTo(-4.5, 6);
 	c.closePath();
+	c.fillStyle = memoGrad(c, 'fx-arrow|' + big, () => {
+		const g = c.createLinearGradient(9, 0, -4.5, 0);
+		g.addColorStop(0, big ? '#ffc070' : '#ffb868');
+		g.addColorStop(0.45, big ? '#ff4a1c' : '#f0682a');
+		g.addColorStop(1, big ? '#a8200e' : '#a83a1a');
+		return g;
+	});
+	c.globalAlpha = big ? 0.95 : 0.88;
 	c.fill();
-	c.fillStyle = big ? 'rgba(255,58,24,0.95)' : 'rgba(255,110,60,0.8)';
+	c.globalAlpha = 1;
+	c.strokeStyle = 'rgba(10,14,14,0.5)';
+	c.lineWidth = 0.5;
+	c.stroke();
+	// the lit upper edge (light from above)
+	c.fillStyle = 'rgba(255,226,180,0.55)';
 	c.beginPath();
-	c.moveTo(8.5, 0);
-	c.lineTo(-4, -5.5);
-	c.lineTo(-1.2, 0);
-	c.lineTo(-4, 5.5);
-	c.closePath();
-	c.fill();
-	c.fillStyle = 'rgba(255,220,170,0.6)';
-	c.beginPath();
-	c.moveTo(8.5, 0);
-	c.lineTo(-4, -5.5);
-	c.lineTo(-3, -4);
+	c.moveTo(9, 0);
+	c.lineTo(-4.5, -6);
+	c.lineTo(-3.6, -4.7);
 	c.closePath();
 	c.fill();
 	c.restore();

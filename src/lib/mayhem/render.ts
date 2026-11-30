@@ -21,7 +21,7 @@
  * on the floor are SVG on top (MayhemPage); every character is painted by painter.ts.
  */
 import { drawArrivingCar, drawCarRun, drawMunchHud } from './carRunArt.ts';
-import { drawArenaFx, isTall, paintArena, paintUpper, UH } from './levelBackArt.ts';
+import { drawArenaFx, fireSpots, isTall, paintArena, paintUpper, UH } from './levelBackArt.ts';
 import { drawSedanSide } from './sedanArt.ts';
 import { drawMadnessCard } from './madnessCardArt.ts';
 import { drawShowdownScreen, drawShowdownWorld } from './showdownArt.ts';
@@ -43,8 +43,11 @@ import { contactShadow, gunPaint, LOOKS, paintFigure, paintRagdoll, RIG, type Gu
 import { myLook } from './myLook.ts';
 import { meleePose, type MeleeKit } from './melee.ts';
 import { drawMeleeFx, meleePic } from './meleeArt.ts';
-import { smokeBall, WF } from './warfilm.ts';
-import { barricade, belt, burger, cashBundle, crate, cracked, door, exitDoor, flag, glow, keyCard, laser, moverDeco, onFire, pad, pit, plank, platform, portalDoor, press, roomBack, roomExit, secretVent, sludge, spikes, switchBox, twinkle, wallBlock, wallDoor, barrel, drawAirDust, drawEnemyArrow, drawPart, drawRocket, drawSplat, drawTracer, popupFont } from './levelPropsArt.ts';
+import { alpha, smokeBall, WF } from './warfilm.ts';
+import { barricade, belt, burger, cashBundle, crate, cracked, door, exitDoor, flag, glow, keyCard, laser, moverDeco, onFire, pad, pit, plank, platform, portalDoor, press, roomBack, roomExit, secretVent, sludge, spikes, switchBox, twinkle, wallBlock, wallDoor, barrel, arrowSpot, drawAirDust, drawEnemyArrow, drawPart, drawRocket, drawSplat, drawTracer, popupFont } from './levelPropsArt.ts';
+
+/** friendly name tags (squad mates, hacked enemies): a muted war-film green that still reads as "on your side" */
+const FRIEND = '#a8cc8c';
 
 /** this frame's melee kit (the player's swing / guard pose) */
 let meleeKit: MeleeKit | null = null;
@@ -65,7 +68,7 @@ function upperTile(id: Arena['id'], scale: number): HTMLCanvasElement | null {
 	cv.width = Math.ceil(W * sc);
 	cv.height = Math.ceil(UH * sc);
 	const c = cv.getContext('2d')!;
-	c.setTransform(sc, 0, 0, sc, 0, 0);
+	c.setTransform(cv.width / W, 0, 0, cv.height / UH, 0, 0);
 	paintUpper(c, id);
 	bgCache.set(key, cv);
 	if (bgCache.size > 10) bgCache.delete(bgCache.keys().next().value!);
@@ -81,11 +84,52 @@ function background(a: Arena, scale: number): HTMLCanvasElement {
 	cv.width = Math.ceil(W * s);
 	cv.height = Math.ceil(H * s);
 	const c = cv.getContext('2d')!;
-	c.setTransform(s, 0, 0, s, 0, 0);
+	c.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0);
 	paintArena(c, a.id);
 	bgCache.set(key, cv);
 	if (bgCache.size > 8) bgCache.delete(bgCache.keys().next().value!);
 	return cv;
+}
+
+/** this level's burning-drum spots (levelBackArt fireSpots), worked out once per level: never where people stand or
+ * walk through (doors, gates, the EXIT, checkpoints, the start, portals, room doors, switches, props), never over a pit */
+const fireCache = new WeakMap<object, { L: unknown; spots: number[] }>();
+function firesOf(g: Mayhem): number[] {
+	const L = g.level;
+	const hit = fireCache.get(g);
+	if (hit && hit.L === L) return hit.spots;
+	const avoid: number[] = [];
+	const span = (a: number, b: number) => avoid.push(a, b);
+	const near = (x: number, r: number) => span(x - r, x + r);
+	near(L.start, 70);
+	near(L.exit, 70);
+	for (const cp of g.cps) near(cp.x + 10, 56);
+	for (const b of L.blocks) {
+		const doorway = b.kind === 'door' || b.kind === 'gate';
+		if (!doorway && b.y + b.h < FLOOR - 4) continue;
+		span(b.x - (doorway ? 52 : 18), b.x + b.w + (doorway ? 52 : 18));
+	}
+	for (const o of g.portals) near(o.x, 56);
+	for (const r of g.rooms) {
+		near(r.entry.x, 56);
+		near(r.exit.x, 56);
+	}
+	for (const s of L.switches) near(s.x, 30);
+	for (const l of L.lasers) near(l.x, 24);
+	for (const k of L.crushers ?? []) span(k.x - 16, k.x + k.w + 16);
+	for (const b of L.belts ?? []) if ((b.y ?? FLOOR) >= FLOOR - 1) span(b.x - 10, b.x + b.w + 10);
+	for (const p of L.pads ?? []) span(p.x - 16, p.x + PAD_W + 16);
+	for (const sp of L.spikes ?? []) if ((sp.y ?? FLOOR) >= FLOOR - 1) span(sp.x - 12, sp.x + sp.w + 12);
+	for (const k of L.crates) if ((k.y ?? FLOOR) >= FLOOR - 1) near(k.x + 12, 34);
+	for (const b of L.barrels) if ((b.y ?? FLOOR) >= FLOOR - 1) near(b.x, 28);
+	const onGround = (x: number) => L.ground.some(([a, b]) => x >= a && x <= b);
+	const blocked = (x: number) => {
+		for (let i = 0; i < avoid.length; i += 2) if (x > avoid[i] && x < avoid[i + 1]) return true;
+		return false;
+	};
+	const spots = fireSpots(g.arena.id, g.w, onGround, blocked);
+	fireCache.set(g, { L, spots });
+	return spots;
 }
 
 // ---------- characters (painter.ts) ----------
@@ -165,7 +209,7 @@ function drawMate(c: Ctx, m: Fighter, op: string, t: number, chute: boolean) {
 		}
 		c.stroke();
 		for (let i = 0; i < 6; i++) {
-			c.fillStyle = i % 2 ? '#ff2aa8' : '#f2efe6';
+			c.fillStyle = i % 2 ? '#a8503a' : '#d8cfbc';
 			c.beginPath();
 			c.moveTo(m.x, cy - 14);
 			c.arc(m.x, cy + 6, 34, Math.PI + (i * Math.PI) / 6, Math.PI + ((i + 1) * Math.PI) / 6);
@@ -177,9 +221,11 @@ function drawMate(c: Ctx, m: Fighter, op: string, t: number, chute: boolean) {
 	c.save();
 	c.font = popupFont(8);
 	c.textAlign = 'center';
-	c.fillStyle = '#5fd06a';
-	c.shadowColor = '#000';
-	c.shadowBlur = 3;
+	c.lineJoin = 'round';
+	c.lineWidth = 2.6;
+	c.strokeStyle = 'rgba(8,12,10,0.7)';
+	c.strokeText(MATE_NAMES[look] ?? look, m.x, m.y - 100);
+	c.fillStyle = FRIEND;
 	c.fillText(MATE_NAMES[look] ?? look, m.x, m.y - 100);
 	c.restore();
 }
@@ -483,15 +529,18 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	else if (g.home) drawHomeBack(c, g, cx, cy, VW, VH);
 	else {
 		const bg = background(g.arena, s);
-		for (let tx = Math.floor(cx / W) * W; tx < cx + VW; tx += W) c.drawImage(bg, tx, 0, W, H);
+		const ov = 1.5 / s;
+		for (let tx = Math.floor(cx / W) * W; tx < cx + VW; tx += W) c.drawImage(bg, tx, 0, W + ov, H);
 	}
 	// tall levels: the arena's tile keeps going up to the world's top
 	const up = g.top < 0 && cy < 40 && !g.cave ? upperTile(g.arena.id, s) : null;
-	if (up)
+	if (up) {
+		const ov = 1.5 / s;
 		for (let ty = 40 - UH; ty + UH > Math.max(cy, g.top - UH); ty -= UH)
-			for (let tx = Math.floor(cx / W) * W; tx < cx + VW; tx += W) c.drawImage(up, tx, ty, W, UH);
+			for (let tx = Math.floor(cx / W) * W; tx < cx + VW; tx += W) c.drawImage(up, tx, ty, W + ov, UH + ov);
+	}
 	// the arena's live bits over the baked picture: flames, smoke, sparks, dust, the searchlight chopper
-	if (!g.cave && !g.home) drawArenaFx(c, g.arena.id, cx, cy, VW, VH, g.t, v.shake !== false);
+	if (!g.cave && !g.home) drawArenaFx(c, g.arena.id, cx, cy, VW, VH, g.t, v.shake !== false, firesOf(g), Math.min(s, 3));
 	const L = g.level;
 	const inView = (x0: number, x1: number) => x1 > cx - 40 && x0 < cx + VW + 40;
 	if (g.cave) drawCaveRock(c, g, cx, cy, VW, VH, s);
@@ -560,11 +609,7 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 		c.translate(k.x, k.y - 4 + (k.onGround ? Math.sin(g.t * 4) * 1.5 : 0));
 		c.rotate(k.onGround ? -0.2 : g.t * k.spin);
 		c.globalCompositeOperation = 'lighter';
-		const hg = c.createRadialGradient(0, 0, 0, 0, 0, 18);
-		hg.addColorStop(0, 'rgba(120,255,120,0.45)');
-		hg.addColorStop(1, 'rgba(120,255,120,0)');
-		c.fillStyle = hg;
-		c.fillRect(-18, -18, 36, 36);
+		glow(c, 0, 0, 18, 18, '#8cc46a', 0.5);
 		c.globalCompositeOperation = 'source-over';
 		c.fillStyle = '#f2ead6';
 		c.beginPath();
@@ -629,11 +674,12 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 		c.font = popupFont(8);
 		c.textAlign = 'center';
 		c.lineWidth = 3;
-		c.strokeStyle = 'rgba(0,0,0,0.8)';
+		c.lineJoin = 'round';
+		c.strokeStyle = 'rgba(8,12,10,0.72)';
 		c.strokeText(a.tag, a.x, ty);
-		c.fillStyle = '#9dff7a';
+		c.fillStyle = FRIEND;
 		c.fillText(a.tag, a.x, ty);
-		c.strokeStyle = 'rgba(157,255,122,0.8)';
+		c.strokeStyle = alpha(FRIEND, 0.8);
 		c.lineWidth = 2;
 		c.beginPath();
 		c.arc(a.x, ty - 10, 4, -Math.PI / 2, -Math.PI / 2 + Math.max(0, (a.allyT ?? 0) / 10) * Math.PI * 2);
@@ -647,8 +693,8 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 		if (!e.hacked || e.hacked <= 0 || e.hp <= 0 || !inView(e.x - 30, e.x + 30)) continue;
 		c.font = popupFont(9);
 		c.lineWidth = 3;
-		c.strokeStyle = 'rgba(0,0,0,0.8)';
-		c.fillStyle = `rgba(0,255,110,${0.75 + Math.sin(g.t * 8) * 0.25})`;
+		c.strokeStyle = 'rgba(8,12,10,0.72)';
+		c.fillStyle = alpha(FRIEND, 0.78 + Math.sin(g.t * 8) * 0.22);
 		c.strokeText('HACKED', e.x, e.y - 118 * e.scale);
 		c.fillText('HACKED', e.x, e.y - 118 * e.scale);
 	}
@@ -943,7 +989,7 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 		c.font = popupFont(big ? 44 : u.tone === 'madness' ? 30 : u.screen ? 18 : u.tone === 'alert' ? 20 : u.tone === 'head' || u.tone === 'stealth' ? 13 : 11);
 		c.lineJoin = 'round';
 		c.fillStyle =
-			u.tone === 'head' || u.tone === 'alert' ? `rgba(255,70,50,${a})` : u.tone === 'stealth' ? `rgba(196,160,236,${a})` : u.tone === 'madness' ? fireText(c, y - u.t * 24, 30, a) : u.tone === 'combo' ? `rgba(255,214,60,${a})` : u.tone === 'heal' ? `rgba(110,255,120,${a})` : u.tone === 'cash' ? `rgba(255,214,80,${a})` : u.tone === 'gun' ? `rgba(196,218,226,${a})` : `rgba(255,255,255,${a})`;
+			u.tone === 'head' || u.tone === 'alert' ? `rgba(255,70,50,${a})` : u.tone === 'stealth' ? `rgba(196,160,236,${a})` : u.tone === 'madness' ? fireText(c, y - u.t * 24, 30, a) : u.tone === 'combo' ? `rgba(255,214,60,${a})` : u.tone === 'heal' ? `rgba(176,214,132,${a})` : u.tone === 'cash' ? `rgba(255,214,80,${a})` : u.tone === 'gun' ? `rgba(196,218,226,${a})` : `rgba(242,234,216,${a})`;
 		c.strokeStyle = `rgba(8,10,10,${a * 0.72})`;
 		c.lineWidth = big ? 6 : 3;
 		const yy = y - u.t * (big ? 8 : 24);
@@ -997,14 +1043,20 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	filmGrade(c, VW, VH, g.holkOn);
 	filmGrain(c, v.pw, v.ph, v.shake !== false);
 	c.setTransform(s, 0, 0, s, 0, 0);
-	for (const e of g.enemies) {
+	// several enemies in the same direction share one arrow (no pile of chevrons on the edge); the heavy ones first
+	const arrowsAt: number[] = [];
+	for (const e of [...g.enemies].sort((p, q) => +(q.kind === 'jugg') - +(p.kind === 'jugg'))) {
 		const ex = e.x - g.cam.x;
 		const ey = e.y - 46 - g.cam.y;
 		if (ex > -4 && ex < VW + 4 && ey > 0 && ey < VH) continue;
 		// the cave: only the ones after you, close by
 		if (g.cave && (e.asleep || Math.hypot(e.x - g.player.x, e.y - g.player.y) > 700)) continue;
-		const ax = Math.max(12, Math.min(VW - 12, ex));
-		const ay = Math.max(48, Math.min(VH - 20, ey));
+		// clamped inside the picture: clear of the film bars, the radar and the HP meter (fxArt arrowSpot)
+		const [ax, ay] = arrowSpot(ex, ey, VW, VH);
+		let near = false;
+		for (let i = 0; i < arrowsAt.length && !near; i += 2) near = Math.abs(arrowsAt[i] - ax) < 10 && Math.abs(arrowsAt[i + 1] - ay) < 12;
+		if (near) continue;
+		arrowsAt.push(ax, ay);
 		drawEnemyArrow(c, ax, ay, Math.atan2(ey - ay, ex - ax), e.kind === 'jugg');
 	}
 	for (const u of g.popups) if (u.screen) text(u, VW / 2, u.tone === 'wave' ? 120 : 160);
