@@ -2,11 +2,17 @@
  * Draws the HQ gym (2026-11-29, gym.ts) on the HQ canvas: the basement room past the Simulation room with a squat rack
  * (the station), a mirror wall, dumbbells, kettlebells, a punching bag, a neon sign and a chalkboard with your Strength
  * level, plus the plate you press while you train. Our own drawings.
+ * 2026-11-30, war-film look (ritningar/art-style/STILGUIDE.md): a caged work lamp over the mirror is the warm light from
+ * the left, the room keeps its red accent but muted (oxide rubber, oxblood leather), steel lit from the upper left,
+ * chrome only on the bar, the handles and the hubs. The grade is roomFilm.ts's roomGrade (from hqWorkshopArt's
+ * stillRoomExtras); the lamp's bulb glows over it (ROOM_GLOW).
  * hqRender.ts calls stillGym (into its cached room picture), liveGym every frame, and liftPose / drawPlate for you.
  */
 import { CEILS, FLOORS, ROOM_BY_ID } from './hq.ts';
 import { paintFigure, type GunPic, type Look, type Pose } from './painter.ts';
 import { growBulk, growSize, growWide } from './gym.ts';
+import { WF, WF_FONT, chromeGrad, CHROME_EDGE, flame, groundShadow, lightGrad, litBox, memoGrad } from './warfilm.ts';
+import { ROOM_GLOW, cageLamp, chromeBar, liveLampGlow, stencilWF } from './roomFilm.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -17,6 +23,8 @@ const TOP = CEILS[1];
 const BOT = FLOORS[1];
 /** the squat rack (the station) */
 const RACK = R.sx;
+/** the caged work lamp over the mirror: the room's warm light */
+const LAMP: [number, number] = [X0 + 73, TOP + 26];
 
 /** what the gym drawing needs from the page */
 export interface GymDraw {
@@ -48,51 +56,61 @@ function hgrad(c: Ctx, x0: number, x1: number, stops: [number, string][]) {
 	for (const [s, col] of stops) g.addColorStop(s, col);
 	return g;
 }
-function box(c: Ctx, x: number, y: number, w: number, h: number, fill: string | CanvasGradient, edge?: string) {
-	c.fillStyle = fill;
-	c.fillRect(x, y, w, h);
-	if (edge) {
-		c.strokeStyle = edge;
-		c.lineWidth = 1;
-		c.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
-	}
-}
-function stencil(c: Ctx, text: string, x: number, y: number, size: number, col: string, align: CanvasTextAlign = 'left') {
-	c.font = `900 ${size}px "Bahnschrift", "Arial Narrow", sans-serif`;
-	c.textAlign = align;
-	c.fillStyle = col;
-	c.fillText(text, x, y);
-	c.textAlign = 'left';
-}
-/** a weight plate seen from the side of the bar: a disc with a rim and a hole */
-export function drawPlate(c: Ctx, x: number, y: number, r: number, col = '#24262b') {
-	c.fillStyle = col;
+/** a rubber bumper plate seen from the side of the bar: lit from the upper left, a raised rim, a muted red ring, a chrome hub */
+export function drawPlate(c: Ctx, x: number, y: number, r: number, col = '#26282a') {
+	const g = c.createRadialGradient(x - r * 0.45, y - r * 0.5, r * 0.1, x, y, r * 1.05);
+	g.addColorStop(0, litPlate(col));
+	g.addColorStop(0.55, col);
+	g.addColorStop(1, shadePlate(col));
+	c.fillStyle = g;
 	c.beginPath();
 	c.arc(x, y, r, 0, Math.PI * 2);
 	c.fill();
-	c.strokeStyle = 'rgba(255,255,255,0.18)';
-	c.lineWidth = 1.2;
-	c.beginPath();
-	c.arc(x, y, r - 2, 0, Math.PI * 2);
+	c.strokeStyle = 'rgba(10,14,14,0.55)';
+	c.lineWidth = 0.5;
 	c.stroke();
-	c.strokeStyle = '#e23a2a';
+	// the rim catches the light on the upper left, falls into shadow on the lower right
+	c.lineWidth = 1.1;
+	c.strokeStyle = 'rgba(255,220,180,0.28)';
+	c.beginPath();
+	c.arc(x, y, r - 1.8, Math.PI * 0.95, Math.PI * 1.75);
+	c.stroke();
+	c.strokeStyle = 'rgba(0,0,0,0.35)';
+	c.beginPath();
+	c.arc(x, y, r - 1.8, Math.PI * 0.05, Math.PI * 0.75);
+	c.stroke();
+	c.strokeStyle = '#8a3a2a';
+	c.lineWidth = 1.1;
 	c.beginPath();
 	c.arc(x, y, r * 0.55, 0, Math.PI * 2);
 	c.stroke();
-	c.fillStyle = '#c8ccd2';
+	const hr = Math.max(1.6, r * 0.18);
+	c.fillStyle = chromeGrad(c, y - hr, y + hr);
 	c.beginPath();
-	c.arc(x, y, Math.max(1.6, r * 0.18), 0, Math.PI * 2);
+	c.arc(x, y, hr, 0, Math.PI * 2);
 	c.fill();
+	c.strokeStyle = CHROME_EDGE;
+	c.lineWidth = 0.4;
+	c.stroke();
 	c.lineWidth = 1;
 }
+const MIXED = new Map<string, string>();
+function mixHex(a: string, b: string, k: number) {
+	const key = a + b + k;
+	let v = MIXED.get(key);
+	if (!v) {
+		const A = parseInt(a.slice(1), 16), B = parseInt(b.slice(1), 16);
+		const ch = (sh: number) => Math.round(((A >> sh) & 255) + (((B >> sh) & 255) - ((A >> sh) & 255)) * k);
+		MIXED.set(key, (v = `rgb(${ch(16)},${ch(8)},${ch(0)})`));
+	}
+	return v;
+}
+const litPlate = (col: string) => mixHex(col, WF.warm, 0.22);
+const shadePlate = (col: string) => mixHex(col, WF.cool, 0.4);
 /** a hex dumbbell seen from the front: rubber hex heads with a number, a chrome knurled handle (2026-11-30 redraw) */
 function dumbbell(c: Ctx, x: number, y: number, w: number, r: number, kg: number) {
 	// the handle
-	c.fillStyle = grad(c, y - 1.4, y + 1.4, [
-		[0, '#f2f5f8'],
-		[0.5, '#9aa2aa'],
-		[1, '#4a525a']
-	]);
+	c.fillStyle = chromeGrad(c, y - 1.4, y + 1.4);
 	c.fillRect(x - w / 2, y - 1.3, w, 2.6);
 	c.fillStyle = 'rgba(0,0,0,0.35)';
 	for (let i = 1; i < w / 1.4 - 1; i++) c.fillRect(x - w / 2 + i * 1.4, y - 1.3, 0.4, 2.6);
@@ -100,9 +118,9 @@ function dumbbell(c: Ctx, x: number, y: number, w: number, r: number, kg: number
 	const hw = 2.6 + r * 0.22;
 	for (const hx of [x - w / 2 - hw, x + w / 2 + hw]) {
 		c.fillStyle = grad(c, y - r, y + r, [
-			[0, '#4a4e56'],
-			[0.35, '#24262b'],
-			[1, '#0e0f11']
+			[0, '#54524c'],
+			[0.35, '#26272a'],
+			[1, '#0e1214']
 		]);
 		c.beginPath();
 		c.moveTo(hx - hw, y - r * 0.5);
@@ -121,9 +139,9 @@ function dumbbell(c: Ctx, x: number, y: number, w: number, r: number, kg: number
 		c.fillRect(hx - hw, y - r * 0.5, 0.6, r);
 	}
 	// the weight painted on the right head
-	c.font = `900 ${Math.max(2.6, r * 0.62)}px "Bahnschrift", "Arial Narrow", sans-serif`;
+	c.font = `700 ${Math.max(2.6, r * 0.62)}px ${WF_FONT}`;
 	c.textAlign = 'center';
-	c.fillStyle = '#e8463a';
+	c.fillStyle = '#c8603e';
 	c.fillText(String(kg), x + w / 2 + hw, y + r * 0.3);
 	c.textAlign = 'left';
 }
@@ -131,16 +149,13 @@ function dumbbell(c: Ctx, x: number, y: number, w: number, r: number, kg: number
 function dumbbellRack(c: Ctx) {
 	const x0 = X0 + 20;
 	const x1 = X0 + 150;
-	c.fillStyle = 'rgba(0,0,0,0.35)';
-	c.beginPath();
-	c.ellipse((x0 + x1) / 2, BOT, (x1 - x0) / 2 + 6, 2, 0, 0, Math.PI * 2);
-	c.fill();
+	groundShadow(c, (x0 + x1) / 2, BOT, (x1 - x0) / 2 + 8, 0.5);
 	// uprights (box steel, lit edge) and feet
 	for (const ux of [x0 + 2, x1 - 6]) {
 		c.fillStyle = hgrad(c, ux, ux + 4, [
-			[0, '#5a6068'],
-			[0.4, '#33373d'],
-			[1, '#1a1c1f']
+			[0, '#6a6a5e'],
+			[0.4, '#3a3c38'],
+			[1, '#1a1c1c']
 		]);
 		c.fillRect(ux, BOT - 42, 4, 42);
 		c.fillStyle = '#16181b';
@@ -149,8 +164,8 @@ function dumbbellRack(c: Ctx) {
 	// the saddles: a tray that tips toward you, with a rubber lip
 	for (const ty of [BOT - 40, BOT - 20]) {
 		c.fillStyle = grad(c, ty - 1, ty + 4, [
-			[0, '#6a7078'],
-			[1, '#2a2d32']
+			[0, '#6a6a5e'],
+			[1, '#2a2c2a']
 		]);
 		c.beginPath();
 		c.moveTo(x0, ty);
@@ -161,7 +176,7 @@ function dumbbellRack(c: Ctx) {
 		c.fill();
 		c.fillStyle = 'rgba(255,255,255,0.35)';
 		c.fillRect(x0, ty, x1 - x0, 0.6);
-		c.fillStyle = '#c8261a';
+		c.fillStyle = '#7a3024';
 		c.fillRect(x0, ty + 3.2, x1 - x0, 0.8);
 	}
 	for (let i = 0; i < 5; i++) {
@@ -170,8 +185,8 @@ function dumbbellRack(c: Ctx) {
 	}
 	// a towel hung over the left upright
 	c.fillStyle = grad(c, BOT - 42, BOT - 24, [
-		[0, '#e8e4dc'],
-		[1, '#9a968e']
+		[0, '#d8d0bc'],
+		[1, '#8a8474']
 	]);
 	c.beginPath();
 	c.moveTo(x0 - 1, BOT - 42);
@@ -181,18 +196,15 @@ function dumbbellRack(c: Ctx) {
 	c.lineTo(x0 - 1.6, BOT - 27);
 	c.closePath();
 	c.fill();
-	c.fillStyle = '#e23a2a';
+	c.fillStyle = '#8a3a2a';
 	c.fillRect(x0 - 1.4, BOT - 29.5, 9, 0.8);
 	// kettlebells: round iron, a flat base, a handle, a number
 	for (let i = 0; i < 3; i++) {
 		const kx = X0 + 160 + i * 14;
 		const kr = 4.5 + i * 1.2;
 		const ky = BOT - kr;
-		c.fillStyle = 'rgba(0,0,0,0.4)';
-		c.beginPath();
-		c.ellipse(kx, BOT, kr + 1, 1, 0, 0, Math.PI * 2);
-		c.fill();
-		c.strokeStyle = '#2a2c30';
+		groundShadow(c, kx, BOT, kr + 3, 0.5);
+		c.strokeStyle = '#2a2c2c';
 		c.lineWidth = 1.8;
 		c.beginPath();
 		c.arc(kx, ky - kr * 0.85, kr * 0.62, Math.PI * 1.05, Math.PI * 1.95);
@@ -204,15 +216,15 @@ function dumbbellRack(c: Ctx) {
 		c.stroke();
 		c.lineWidth = 1;
 		const g = c.createRadialGradient(kx - kr * 0.4, ky - kr * 0.4, 0.5, kx, ky, kr);
-		g.addColorStop(0, '#5a5e66');
-		g.addColorStop(0.5, '#25272c');
-		g.addColorStop(1, '#0c0d0f');
+		g.addColorStop(0, '#6a665a');
+		g.addColorStop(0.5, '#2a2a28');
+		g.addColorStop(1, '#0c1214');
 		c.fillStyle = g;
 		c.beginPath();
 		c.arc(kx, ky, kr, Math.PI * 0.25, Math.PI * 0.75, true);
 		c.closePath();
 		c.fill();
-		c.fillStyle = ['#ffcf40', '#3ac860', '#e8463a'][i];
+		c.fillStyle = ['#b8963a', '#5c6a44', '#8a3a2a'][i];
 		c.fillRect(kx - 1.6, ky - 0.6, 3.2, 1.6);
 	}
 }
@@ -221,14 +233,11 @@ function waterCooler(c: Ctx, x: number) {
 	const w = 22;
 	const x0 = x - w / 2;
 	const top = BOT - 54;
-	c.fillStyle = 'rgba(0,0,0,0.35)';
-	c.beginPath();
-	c.ellipse(x + 1, BOT, w / 2 + 3, 1.6, 0, 0, Math.PI * 2);
-	c.fill();
+	groundShadow(c, x, BOT, w / 2 + 6, 0.55);
 	// the bottle: blue water inside clear plastic, ribs, a few bubbles, a shine
 	c.fillStyle = grad(c, top - 26, top, [
-		[0, 'rgba(120,190,255,0.55)'],
-		[1, 'rgba(40,120,220,0.75)']
+		[0, 'rgba(130,175,195,0.5)'],
+		[1, 'rgba(50,100,130,0.72)']
 	]);
 	c.beginPath();
 	c.moveTo(x0 + 2, top - 4);
@@ -241,9 +250,9 @@ function waterCooler(c: Ctx, x: number) {
 	c.lineTo(x - 3, top);
 	c.closePath();
 	c.fill();
-	c.fillStyle = 'rgba(160,215,255,0.5)';
+	c.fillStyle = 'rgba(170,205,215,0.45)';
 	c.fillRect(x0 + 2, top - 20, w - 4, 1);
-	c.fillStyle = 'rgba(20,70,150,0.35)';
+	c.fillStyle = 'rgba(20,60,90,0.35)';
 	for (const ry of [top - 16, top - 10]) c.fillRect(x0 + 2, ry, w - 4, 0.8);
 	c.fillStyle = 'rgba(255,255,255,0.7)';
 	c.fillRect(x0 + 4, top - 23, 1.2, 17);
@@ -258,15 +267,19 @@ function waterCooler(c: Ctx, x: number) {
 	}
 	// the cabinet
 	c.fillStyle = hgrad(c, x0, x0 + w, [
-		[0, '#f4f6f8'],
-		[0.5, '#d4d8de'],
-		[1, '#8a9098']
+		[0, '#d8d2c0'],
+		[0.5, '#aaa494'],
+		[1, '#5a6460']
 	]);
 	round(c, x0, top, w, 54, 2);
 	c.fill();
-	c.fillStyle = '#b8bec6';
+	c.strokeStyle = 'rgba(10,14,14,0.5)';
+	c.lineWidth = 0.5;
+	c.stroke();
+	c.lineWidth = 1;
+	c.fillStyle = '#9a9484';
 	c.fillRect(x0, top, w, 3);
-	c.fillStyle = 'rgba(255,255,255,0.8)';
+	c.fillStyle = 'rgba(255,240,215,0.6)';
 	c.fillRect(x0 + 1, top + 0.4, w - 2, 0.6);
 	// the recess with two taps and a drip tray
 	c.fillStyle = grad(c, top + 8, top + 24, [
@@ -276,8 +289,8 @@ function waterCooler(c: Ctx, x: number) {
 	round(c, x0 + 3, top + 8, w - 6, 17, 1.5);
 	c.fill();
 	for (const [tx, col] of [
-		[x - 4, '#3a8ad0'],
-		[x + 4, '#e0362a']
+		[x - 4, '#46708a'],
+		[x + 4, '#9a3a2a']
 	] as const) {
 		c.fillStyle = col;
 		round(c, tx - 2, top + 9.5, 4, 4, 1);
@@ -297,7 +310,7 @@ function waterCooler(c: Ctx, x: number) {
 	c.strokeRect(x0 + 3.5, top + 28.5, w - 7, 23);
 	c.fillStyle = 'rgba(0,0,0,0.25)';
 	for (let i = 0; i < 4; i++) c.fillRect(x0 + 6, top + 42 + i * 2, w - 12, 0.8);
-	c.fillStyle = '#2a6aa0';
+	c.fillStyle = '#46607a';
 	round(c, x - 4, top + 32, 8, 3, 1);
 	c.fill();
 	// the paper cup holder on the side, a cup at its mouth
@@ -306,7 +319,7 @@ function waterCooler(c: Ctx, x: number) {
 		[1, '#6a7078']
 	]);
 	c.fillRect(x0 + w, top + 6, 3.4, 16);
-	c.fillStyle = '#f4f2ea';
+	c.fillStyle = '#d8d2c0';
 	c.beginPath();
 	c.moveTo(x0 + w + 0.2, top + 22);
 	c.lineTo(x0 + w + 3.2, top + 22);
@@ -323,9 +336,9 @@ function chalkBucket(c: Ctx, x: number) {
 	c.ellipse(x, BOT - 0.5, w / 2 + 6, 1.6, 0, 0, Math.PI * 2);
 	c.fill();
 	c.fillStyle = hgrad(c, x0, x0 + w, [
-		[0, '#e8e4d8'],
-		[0.4, '#c8c4b8'],
-		[1, '#7a766a']
+		[0, '#d8d2c0'],
+		[0.4, '#b0aa98'],
+		[1, '#5a6058']
 	]);
 	c.beginPath();
 	c.moveTo(x0, BOT - 15);
@@ -350,11 +363,11 @@ function chalkBucket(c: Ctx, x: number) {
 	c.fillRect(x + 2.6, BOT - 20, 1.4, 4);
 	c.fillStyle = 'rgba(255,255,255,0.7)';
 	for (let i = 0; i < 7; i++) c.fillRect(x0 + (i * 2.3) % w, BOT - 14 + ((i * 5) % 9), 0.8, 0.8);
-	c.fillStyle = '#e23a2a';
+	c.fillStyle = '#8a3a2a';
 	c.fillRect(x0 + 2, BOT - 9, w - 4, 2.2);
-	c.font = '900 2.4px "Bahnschrift", "Arial Narrow", sans-serif';
+	c.font = `700 2.4px ${WF_FONT}`;
 	c.textAlign = 'center';
-	c.fillStyle = '#fff';
+	c.fillStyle = '#e8e0cc';
 	c.fillText('CHALK', x, BOT - 7.2);
 	c.textAlign = 'left';
 }
@@ -368,35 +381,58 @@ function round(c: Ctx, x: number, y: number, w: number, h: number, r: number) {
 
 export function stillGym(c: Ctx) {
 	const rw = X1 - X0;
-	// walls: dark brick with a red rubber wainscot
+	// walls: old brick, each one lit from the upper left, the mortar dark
 	c.fillStyle = grad(c, TOP, BOT, [
-		[0, '#2b2224'],
-		[1, '#151012']
+		[0, '#2a2422'],
+		[1, '#141110']
 	]);
 	c.fillRect(X0, TOP, rw, BOT - TOP);
-	c.fillStyle = 'rgba(0,0,0,0.28)';
-	for (let y = TOP + 14, row = 0; y < BOT - 60; y += 12, row++) {
-		c.fillRect(X0, y, rw, 1);
-		for (let x = X0 + (row % 2 ? 0 : 14); x < X1; x += 28) c.fillRect(x, y - 11, 1, 11);
-	}
+	for (let y = TOP + 3, row = 0; y < BOT - 60; y += 12, row++)
+		for (let x = X0 + (row % 2 ? -14 : 0); x < X1; x += 28) {
+			const k = Math.abs(Math.sin(x * 0.37 + y * 1.3)) % 1;
+			const base = k > 0.6 ? '#46362e' : k > 0.3 ? '#3e302a' : '#362a25';
+			c.fillStyle = grad(c, y + 1, y + 11, [
+				[0, litPlate(base)],
+				[0.5, base],
+				[1, shadePlate(base)]
+			]);
+			c.fillRect(x + 1, y + 1, 26, 10);
+			c.fillStyle = 'rgba(255,210,160,0.08)';
+			c.fillRect(x + 1, y + 1, 26, 0.6);
+		}
+	// the rubber wainscot: oxide red, scuffed, with a rail on top
 	c.fillStyle = grad(c, BOT - 60, BOT, [
-		[0, '#5a1c1a'],
-		[1, '#2a0e0d']
+		[0, '#4a2622'],
+		[1, '#1e100e']
 	]);
 	c.fillRect(X0, BOT - 60, rw, 60);
-	c.fillStyle = '#e23a2a';
-	c.fillRect(X0, BOT - 61, rw, 2);
+	c.fillStyle = 'rgba(10,6,6,0.3)';
+	for (let i = 0; i < 18; i++) c.fillRect(X0 + Math.abs(Math.sin(i * 7.1)) * rw, BOT - 50 + Math.abs(Math.sin(i * 3.3)) * 40, 5 + (i % 4) * 4, 0.6);
+	c.fillStyle = grad(c, BOT - 62, BOT - 58, [
+		[0, '#9a4a36'],
+		[1, '#4a2018']
+	]);
+	c.fillRect(X0, BOT - 62, rw, 3);
+	c.fillStyle = 'rgba(255,200,150,0.3)';
+	c.fillRect(X0, BOT - 62, rw, 0.6);
 
-	// the mirror wall on the left
+	// the mirror wall on the left: a steel frame, the room reflected dim and teal, the lamp's warmth on the glass
 	const mx = X0 + 24;
 	const mw = 98;
-	box(c, mx - 3, TOP + 40, mw + 6, 118, '#4a4e55');
+	c.fillStyle = 'rgba(6,8,8,0.45)';
+	c.fillRect(mx - 1, TOP + 42, mw + 6, 120);
+	litBox(c, mx - 3, TOP + 40, mw + 6, 118, 1.5, '#4a4a42');
 	c.fillStyle = grad(c, TOP + 43, TOP + 155, [
-		[0, '#3a4a58'],
-		[1, '#1a222a']
+		[0, '#3a4644'],
+		[1, '#161c1c']
 	]);
 	c.fillRect(mx, TOP + 43, mw, 112);
-	c.fillStyle = 'rgba(255,255,255,0.12)';
+	const mg = c.createRadialGradient(mx + 49, TOP + 40, 2, mx + 49, TOP + 40, 90);
+	mg.addColorStop(0, 'rgba(255,190,120,0.2)');
+	mg.addColorStop(1, 'rgba(255,190,120,0)');
+	c.fillStyle = mg;
+	c.fillRect(mx, TOP + 43, mw, 112);
+	c.fillStyle = 'rgba(255,240,220,0.09)';
 	for (const k of [0.15, 0.55]) {
 		c.beginPath();
 		c.moveTo(mx + mw * k, TOP + 43);
@@ -408,12 +444,15 @@ export function stillGym(c: Ctx) {
 	}
 
 	// plates leaning on the wall, bottom right
-	drawPlate(c, X0 + 396, BOT - 13, 13, '#2a2c32');
-	drawPlate(c, X0 + 410, BOT - 10, 10, '#1c1e22');
+	groundShadow(c, X0 + 403, BOT, 22, 0.5);
+	drawPlate(c, X0 + 396, BOT - 13, 13, '#2a2c2c');
+	drawPlate(c, X0 + 410, BOT - 10, 10, '#1e2022');
 
-	// the poster: a flexed arm (our own drawing) and NO DAYS OFF
-	box(c, X0 + 330, TOP + 34, 64, 84, '#1a1414', '#4a2a22');
-	c.fillStyle = '#e23a2a';
+	// the poster: a flexed arm (our own drawing) and NO DAYS OFF, on dark card
+	c.fillStyle = 'rgba(6,8,8,0.4)';
+	c.fillRect(X0 + 332, TOP + 37, 64, 84);
+	litBox(c, X0 + 330, TOP + 34, 64, 84, 1, '#241c1a');
+	c.fillStyle = lightGrad(c, X0 + 342, TOP + 54, 44, 44, '#8a3428');
 	c.beginPath();
 	c.moveTo(X0 + 342, TOP + 98);
 	c.quadraticCurveTo(X0 + 344, TOP + 70, X0 + 362, TOP + 66);
@@ -425,101 +464,171 @@ export function stillGym(c: Ctx) {
 	c.beginPath();
 	c.arc(X0 + 380, TOP + 60, 6, 0, Math.PI * 2);
 	c.fill();
-	stencil(c, 'NO DAYS', X0 + 362, TOP + 108, 8, '#ffd8c0', 'center');
-	stencil(c, 'OFF', X0 + 362, TOP + 116, 7, '#ffd8c0', 'center');
+	// a strip of tape holding it up
+	c.fillStyle = 'rgba(200,190,160,0.35)';
+	c.fillRect(X0 + 356, TOP + 31, 12, 5);
 
-	// the chalkboard frame (its text is live)
-	box(c, X0 + 130, TOP + 40, 66, 74, '#5a3c22');
-	box(c, X0 + 133, TOP + 43, 60, 68, '#1c2a22');
+	// the chalkboard frame (its text is live): wood lit from the upper left, slate with old chalk smudges
+	c.fillStyle = 'rgba(6,8,8,0.4)';
+	c.fillRect(X0 + 132, TOP + 43, 66, 74);
+	litBox(c, X0 + 130, TOP + 40, 66, 74, 2, '#5a4028');
+	c.fillStyle = grad(c, TOP + 43, TOP + 111, [
+		[0, '#26302a'],
+		[1, '#161e1a']
+	]);
+	c.fillRect(X0 + 133, TOP + 43, 60, 68);
+	c.fillStyle = 'rgba(220,225,210,0.05)';
+	for (let i = 0; i < 5; i++) c.fillRect(X0 + 136 + i * 11, TOP + 48 + (i % 3) * 18, 14, 6);
+	c.fillStyle = grad(c, TOP + 108, TOP + 111, [
+		[0, '#6a5034'],
+		[1, '#2e2216']
+	]);
+	c.fillRect(X0 + 133, TOP + 108, 60, 3);
+	c.fillStyle = '#d8d2c0';
+	c.fillRect(X0 + 140, TOP + 107, 6, 1.4);
 
 	dumbbellRack(c);
 
-	// the squat rack (the station): two uprights, safety arms, a base plate
-	c.fillStyle = '#1e2024';
+	// the squat rack (the station): two uprights, safety arms, a base plate, a rubber mat
+	c.fillStyle = 'rgba(8,8,8,0.35)';
+	c.fillRect(RACK - 70, BOT - 2, 140, 2);
+	groundShadow(c, RACK, BOT, 60, 0.5);
+	c.fillStyle = grad(c, BOT - 4, BOT, [
+		[0, '#3a3c38'],
+		[1, '#161816']
+	]);
 	c.fillRect(RACK - 48, BOT - 4, 96, 4);
 	for (const ux of [RACK - 44, RACK + 38]) {
 		c.fillStyle = hgrad(c, ux, ux + 6, [
-			[0, '#2a2d32'],
-			[0.5, '#5a6068'],
-			[1, '#1e2024']
+			[0, '#6a6a5e'],
+			[0.4, '#45463e'],
+			[1, '#1a1c1a']
 		]);
 		c.fillRect(ux, BOT - 150, 6, 150);
-		c.fillStyle = 'rgba(0,0,0,0.5)';
+		c.fillStyle = 'rgba(8,10,10,0.55)';
 		for (let y = BOT - 145; y < BOT - 10; y += 8) c.fillRect(ux + 2, y, 2, 2);
+		c.fillStyle = 'rgba(255,215,160,0.22)';
+		c.fillRect(ux + 0.4, BOT - 150, 0.6, 150);
 	}
-	c.fillStyle = '#e23a2a';
-	c.fillRect(RACK - 52, BOT - 46, 22, 3);
-	c.fillRect(RACK + 30, BOT - 46, 22, 3);
-	c.fillStyle = '#2a2d32';
-	c.fillRect(RACK - 46, BOT - 152, 92, 5);
-	// a rubber mat under it
-	c.fillStyle = 'rgba(0,0,0,0.35)';
-	c.fillRect(RACK - 70, BOT - 2, 140, 2);
+	for (const ax of [RACK - 52, RACK + 30]) {
+		c.fillStyle = grad(c, BOT - 46, BOT - 43, [
+			[0, '#a8483a'],
+			[1, '#5a2018']
+		]);
+		c.fillRect(ax, BOT - 46, 22, 3);
+		c.fillStyle = 'rgba(255,200,160,0.3)';
+		c.fillRect(ax, BOT - 46, 22, 0.5);
+	}
+	litBox(c, RACK - 46, BOT - 152, 92, 5, 1, '#3a3c38', false);
 
 	waterCooler(c, RACK + 81);
 	chalkBucket(c, RACK + 108);
+	// the lamp
+	cageLamp(c, LAMP[0], LAMP[1]);
 }
 
+/** what glows over the grade: the lamp's bulb, the poster's words */
+ROOM_GLOW.gym = (c: Ctx) => {
+	const g = c.createRadialGradient(LAMP[0], LAMP[1] + 3, 0.5, LAMP[0], LAMP[1] + 3, 5);
+	g.addColorStop(0, '#fff6dc');
+	g.addColorStop(1, 'rgba(255,200,120,0)');
+	c.fillStyle = g;
+	c.fillRect(LAMP[0] - 5, LAMP[1] - 2, 10, 10);
+	stencilWF(c, 'NO DAYS', X0 + 362, TOP + 108, 8, '#d8c8b0');
+	stencilWF(c, 'OFF', X0 + 362, TOP + 116, 7, '#d8c8b0');
+};
+
 // ---------------------------------------------------------------------------------------------------------------------
-// every frame: the neon, the punching bag, the bar on its hooks, the chalkboard
+// every frame: the neon, the lamp, the punching bag, the bar on its hooks, the chalkboard
 
 export function liveGym(c: Ctx, t: number, g: GymDraw | null, lifting: boolean) {
-	// the neon sign over the rack: GAINS, a flicker now and then
+	// the neon sign over the rack: GAINS in a muted red-orange tube, a flicker now and then
 	const flick = Math.sin(t * 23) > 0.96 && Math.sin(t * 1.7) > 0.3 ? 0.35 : 1;
 	c.save();
 	c.globalCompositeOperation = 'lighter';
-	c.shadowColor = '#ff3a6a';
-	c.shadowBlur = 12;
-	stencil(c, 'GAINS', RACK, TOP + 34, 22, `rgba(255,70,120,${0.9 * flick})`, 'center');
+	c.shadowColor = '#ff4a2a';
+	c.shadowBlur = 10;
+	c.font = `800 22px ${WF_FONT}`;
+	c.textAlign = 'center';
+	c.fillStyle = `rgba(255,120,80,${0.85 * flick})`;
+	c.fillText('GAINS', RACK, TOP + 34);
+	c.textAlign = 'left';
 	c.shadowBlur = 0;
 	c.restore();
 
-	// the punching bag on the right, swinging gently
+	// the work lamp over the mirror
+	liveLampGlow(c, LAMP[0], LAMP[1], t, 44);
+
+	// the punching bag on the right, swinging gently: oxblood leather lit from the left, a chain, straps
 	const bx = X1 - 40;
 	const sw = Math.sin(t * 1.6) * 0.06;
 	c.save();
 	c.translate(bx, TOP + 6);
 	c.rotate(sw);
-	c.strokeStyle = '#8a8e94';
+	c.strokeStyle = '#6a6a62';
 	c.lineWidth = 1.5;
+	c.setLineDash([2, 1.2]);
 	c.beginPath();
 	c.moveTo(0, 0);
 	c.lineTo(0, 40);
 	c.stroke();
+	c.setLineDash([]);
 	c.lineWidth = 1;
-	c.fillStyle = hgrad(c, -15, 15, [
-		[0, '#3a0e0c'],
-		[0.4, '#a82a1e'],
-		[1, '#2a0a08']
-	]);
+	c.fillStyle = memoGrad(c, 'gym-bag', () =>
+		hgrad(c, -15, 15, [
+			[0, '#8a4a3c'],
+			[0.35, '#5e2a24'],
+			[1, '#22141a']
+		])
+	);
 	c.beginPath();
 	c.roundRect(-15, 40, 30, 96, 10);
 	c.fill();
-	c.fillStyle = 'rgba(0,0,0,0.4)';
+	c.strokeStyle = 'rgba(10,14,14,0.5)';
+	c.lineWidth = 0.5;
+	c.stroke();
+	c.fillStyle = 'rgba(14,8,8,0.45)';
 	c.fillRect(-15, 58, 30, 3);
 	c.fillRect(-15, 118, 30, 3);
+	c.fillStyle = 'rgba(255,210,180,0.18)';
+	c.fillRect(-11, 46, 1.4, 84);
 	c.restore();
 
 	// the bar resting on the hooks while nobody trains
 	if (!lifting) {
-		c.fillStyle = '#9aa0a8';
-		c.fillRect(RACK - 46, BOT - 112, 92, 3);
+		chromeBar(c, RACK - 46, BOT - 112, 92, 3, 1);
 		drawPlate(c, RACK - 30, BOT - 110, 13);
 		drawPlate(c, RACK + 30, BOT - 110, 13);
 	}
 
-	// the chalkboard: your Strength level, today's reps, the streak
+	// the chalkboard: your Strength level, today's reps, the streak, in chalk
 	if (g) {
 		const cx = X0 + 163;
-		stencil(c, 'STRENGTH', cx, TOP + 56, 8, '#e8f0e8', 'center');
-		stencil(c, `LV ${g.lv}`, cx, TOP + 74, 15, '#ffffff', 'center');
+		c.save();
+		c.textAlign = 'center';
+		c.fillStyle = '#d8dccc';
+		c.font = `700 8px ${WF_FONT}`;
+		c.fillText('STRENGTH', cx, TOP + 56);
+		c.fillStyle = '#ece8da';
+		c.font = `700 15px ${WF_FONT}`;
+		c.fillText(`LV ${g.lv}`, cx, TOP + 74);
 		const w = 50;
-		c.fillStyle = 'rgba(255,255,255,0.25)';
+		c.fillStyle = 'rgba(220,225,210,0.22)';
 		c.fillRect(cx - w / 2, TOP + 80, w, 3);
-		c.fillStyle = g.today >= g.cap ? '#ffcf40' : '#9dff6a';
+		c.fillStyle = g.today >= g.cap ? WF.gold : '#9ab872';
 		c.fillRect(cx - w / 2, TOP + 80, (w * Math.min(g.today, g.cap)) / g.cap, 3);
-		stencil(c, `${Math.min(g.today, g.cap)}/${g.cap}`, cx, TOP + 94, 8, '#d8e8d8', 'center');
-		stencil(c, g.streak > 0 ? `🔥 ${g.streak}` : '—', cx, TOP + 106, 8, '#ffb070', 'center');
+		c.fillStyle = '#c8ccbc';
+		c.font = `700 8px ${WF_FONT}`;
+		c.fillText(`${Math.min(g.today, g.cap)}/${g.cap}`, cx, TOP + 94);
+		c.fillStyle = '#ffb070';
+		if (g.streak > 0) {
+			// a little drawn flame, then the streak
+			flame(c, cx - 6, TOP + 106, 5, 8, t, 3);
+			c.fillStyle = '#ffb070';
+			c.textAlign = 'left';
+			c.fillText(String(g.streak), cx - 1, TOP + 106);
+		} else c.fillText('—', cx, TOP + 106);
+		c.restore();
 	}
 }
 

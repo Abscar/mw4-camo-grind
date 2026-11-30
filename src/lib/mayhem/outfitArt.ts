@@ -3,12 +3,16 @@
  * figure's own frame: feet at (0, 0), y up is negative, +x = the way they face; the head's middle is (1.2, -82), the
  * collar about y -71. Our own drawings after the BurgiShop / BurgiDrip vibe; no logos.
  * `part`: 'back' is painted behind the body, 'neck' over the chest (before the head), 'head' = hair, face, hat over the head.
+ * 2026-11-30, war-film look (ritningar/art-style/STILGUIDE.md), to match the figures (painter.ts): every piece is lit from
+ * the upper LEFT of the world (the warm side mixed towards the low sun, the far side into a teal shadow), whichever way
+ * the figure faces; a soft dark edge instead of a black outline; the gold, chains and blade get a chrome-like shine.
  */
 import type { Look, Pose } from './painter.ts';
+import { WF, WF_FONT, mix, toneOf } from './warfilm.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
-const EDGE = 'rgba(8,6,4,0.7)';
+const EDGE = 'rgba(10,14,14,0.45)';
 const CX = 1.2;
 const CY = -82;
 
@@ -23,11 +27,32 @@ function tone(h: string, k: number): string {
 	const f = (v: number) => Math.round(k >= 0 ? v + (255 - v) * k : v * (1 + k));
 	return `rgb(${f(r)},${f(g)},${f(b)})`;
 }
-function fillShade(c: Ctx, col: string, y0: number, y1: number, edge = true) {
-	const g = c.createLinearGradient(0, y0, 0, y1);
-	g.addColorStop(0, tone(col, 0.25));
-	g.addColorStop(0.5, col);
-	g.addColorStop(1, tone(col, -0.4));
+/** the piece's middle along x while it is painted (gradients are centred there): the head for hair, face and hats */
+let SX = CX;
+const litOf = (col: string) => mix(toneOf(col, 0.1), WF.warm, 0.3);
+const shadeOf = (col: string) => mix(toneOf(col, -0.14), WF.cool, 0.42);
+/** unit vector towards the light (the upper left of the WORLD) in the canvas's current local space, so a mirrored or
+ *  rotated piece is still lit from the world's left (same sum as painter.ts) */
+function lightDir(c: Ctx): [number, number] {
+	const m = c.getTransform();
+	const det = m.a * m.d - m.b * m.c || 1;
+	const wx = -1, wy = -0.5;
+	const lx = (m.d * wx - m.c * wy) / det, ly = (-m.b * wx + m.a * wy) / det;
+	const l = Math.hypot(lx, ly) || 1;
+	return [lx / l, ly / l];
+}
+/**
+ * Fill the current path lit from the light: warm side → base → teal side, across the piece (y0..y1 tall, centred on
+ * cx, about hw wide each way), then the soft edge.
+ */
+function fillShade(c: Ctx, col: string, y0: number, y1: number, edge = true, cx = SX, hw = 0) {
+	const [lx, ly] = lightDir(c);
+	const r = Math.max((y1 - y0) / 2, hw, 3);
+	const cy = (y0 + y1) / 2;
+	const g = c.createLinearGradient(cx + lx * r, cy + ly * r, cx - lx * r, cy - ly * r);
+	g.addColorStop(0, litOf(col));
+	g.addColorStop(0.45, col);
+	g.addColorStop(1, shadeOf(col));
 	c.fillStyle = g;
 	c.fill();
 	if (edge) {
@@ -35,6 +60,25 @@ function fillShade(c: Ctx, col: string, y0: number, y1: number, edge = true) {
 		c.lineWidth = 0.5;
 		c.stroke();
 	}
+}
+/** a thin shine on metal / gold: a light streak towards the light, a warm fire reflex on the far side */
+function shine(c: Ctx, x0: number, y0: number, x1: number, y1: number) {
+	const [lx, ly] = lightDir(c);
+	c.save();
+	c.lineCap = 'round';
+	c.strokeStyle = 'rgba(255,250,240,0.75)';
+	c.lineWidth = 0.45;
+	c.beginPath();
+	c.moveTo(x0 + lx * 0.6, y0 + ly * 0.6);
+	c.lineTo(x1 + lx * 0.6, y1 + ly * 0.6);
+	c.stroke();
+	c.strokeStyle = 'rgba(255,138,58,0.5)';
+	c.lineWidth = 0.35;
+	c.beginPath();
+	c.moveTo(x0 - lx * 0.9, y0 - ly * 0.9);
+	c.lineTo(x1 - lx * 0.9, y1 - ly * 0.9);
+	c.stroke();
+	c.restore();
 }
 function ell(c: Ctx, x: number, y: number, rx: number, ry: number, rot = 0) {
 	c.beginPath();
@@ -50,19 +94,19 @@ function burger(c: Ctx, x: number, y: number, w: number, bun = '#d08a3a') {
 	const h = w * 0.78;
 	// bottom bun
 	rr(c, x - w / 2, y + h * 0.18, w, h * 0.26, h * 0.12);
-	fillShade(c, bun, y + h * 0.18, y + h * 0.44);
+	fillShade(c, bun, y + h * 0.18, y + h * 0.44, true, x, w / 2);
 	// patty
 	rr(c, x - w * 0.53, y + h * 0.02, w * 1.06, h * 0.2, h * 0.1);
-	fillShade(c, '#5a3418', y, y + h * 0.22);
+	fillShade(c, '#5a3418', y, y + h * 0.22, true, x, w / 2);
 	// cheese drips + lettuce
-	c.fillStyle = '#ffb81e';
+	c.fillStyle = '#e0a83a';
 	c.beginPath();
 	c.moveTo(x - w * 0.5, y + h * 0.02);
 	for (let i = 0; i <= 4; i++) c.lineTo(x - w * 0.5 + (w * i) / 4, y + h * (i % 2 ? 0.14 : 0.02));
 	c.lineTo(x + w * 0.5, y - h * 0.02);
 	c.lineTo(x - w * 0.5, y - h * 0.02);
 	c.fill();
-	c.strokeStyle = '#5ad23a';
+	c.strokeStyle = '#6a9a3a';
 	c.lineWidth = Math.max(0.6, h * 0.08);
 	c.beginPath();
 	for (let i = 0; i <= 6; i++) c.lineTo(x - w * 0.54 + (w * 1.08 * i) / 6, y - h * 0.05 + (i % 2 ? h * 0.05 : 0));
@@ -73,8 +117,8 @@ function burger(c: Ctx, x: number, y: number, w: number, bun = '#d08a3a') {
 	c.quadraticCurveTo(x - w * 0.5, y - h * 0.62, x, y - h * 0.62);
 	c.quadraticCurveTo(x + w * 0.5, y - h * 0.62, x + w * 0.52, y - h * 0.08);
 	c.closePath();
-	fillShade(c, bun, y - h * 0.62, y - h * 0.08);
-	c.fillStyle = '#fff4d6';
+	fillShade(c, bun, y - h * 0.62, y - h * 0.08, true, x, w / 2);
+	c.fillStyle = '#f2e6c8';
 	for (const [sx, sy] of [[-0.22, -0.4], [0.05, -0.48], [0.25, -0.32], [-0.05, -0.26]] as const) ell(c, x + sx * w, y + sy * h, w * 0.04, h * 0.03, 0.4), c.fill();
 }
 
@@ -96,8 +140,8 @@ function hat(c: Ctx, id: string, col: string, t: number) {
 			fillShade(c, col, top - 4.4, top + 4.4);
 			rr(c, CX + 4.5, top + 3, 9.6, 1.6, 0.8);
 			fillShade(c, tone(col, -0.35), top + 3, top + 4.6);
-			c.fillStyle = '#ffffff';
-			c.font = 'bold 4.6px sans-serif';
+			c.fillStyle = '#ece4d2';
+						c.font = `700 4.6px ${WF_FONT}`;
 			c.textAlign = 'center';
 			c.fillText('B', CX + 3.4, top + 2.2);
 			c.fillStyle = tone(col, -0.5);
@@ -161,23 +205,25 @@ function hat(c: Ctx, id: string, col: string, t: number) {
 			fillShade(c, col, top - 7.6, top + 3.4);
 			rr(c, CX - 7.2, top + 0.6, 15.4, 2.8, 0.8);
 			fillShade(c, tone(col, -0.15), top + 0.6, top + 3.4);
-			for (const [x, gc] of [[-4.4, '#d8322b'], [0.6, '#3a78ac'], [5.4, '#d8322b']] as const) {
+			for (const [x, gc] of [[-4.4, '#a8322a'], [0.6, '#3a6a8a'], [5.4, '#a8322a']] as const) {
 				ell(c, CX + x, top + 2, 0.9, 0.9);
 				c.fillStyle = gc;
 				c.fill();
+				c.fillStyle = 'rgba(255,240,230,0.7)';
+				c.fillRect(CX + x - 0.5, top + 1.3, 0.4, 0.4);
 			}
+			shine(c, CX - 6, top + 1, CX + 7, top + 1);
 			leaf(c, CX + 1.2, top - 4.6, 4.2);
 			break;
 		}
 		case 'o-hat-fries': {
 			// a red fry box, fries sticking up out of it
-			c.fillStyle = '#ffcf3a';
 			for (const [x, h, a] of [[-4.6, 6, -0.25], [-2.6, 8, -0.1], [-0.4, 9, 0], [1.8, 8.4, 0.08], [4, 7.4, 0.2], [6, 5.6, 0.32]] as const) {
 				c.save();
 				c.translate(CX + x, top - 2);
 				c.rotate(a);
 				rr(c, -0.9, -h, 1.8, h + 2, 0.4);
-				fillShade(c, '#ffcf3a', -h, 2, false);
+				fillShade(c, '#e0b04a', -h, 2, false, 0, 1);
 				c.restore();
 			}
 			c.beginPath();
@@ -187,7 +233,7 @@ function hat(c: Ctx, id: string, col: string, t: number) {
 			c.lineTo(CX - 6.6, top + 4.4);
 			c.closePath();
 			fillShade(c, col, top - 3, top + 4.4);
-			c.fillStyle = 'rgba(255,255,255,0.85)';
+			c.fillStyle = 'rgba(236,228,210,0.85)';
 			c.beginPath();
 			c.moveTo(CX - 3, top + 4.4);
 			c.quadraticCurveTo(CX + 0.9, top - 2, CX + 4.8, top + 4.4);
@@ -244,10 +290,10 @@ function hat(c: Ctx, id: string, col: string, t: number) {
 			// a tall top hat with a ketchup-red band and a tiny burger pin
 			rr(c, CX - 5, top - 13, 12.4, 15, 1.2);
 			fillShade(c, col, top - 13, top + 2);
-			c.fillStyle = 'rgba(255,255,255,0.12)';
+			c.fillStyle = 'rgba(255,230,200,0.12)';
 			c.fillRect(CX - 3.6, top - 12, 1.4, 13);
 			rr(c, CX - 5, top - 2.6, 12.4, 2.6, 0.4);
-			c.fillStyle = '#d8322b';
+			c.fillStyle = '#8a2a22';
 			c.fill();
 			burger(c, CX + 4.6, top - 1.4, 3.2);
 			ell(c, CX + 1.2, top + 2.2, 10.4, 1.9);
@@ -270,7 +316,7 @@ function hat(c: Ctx, id: string, col: string, t: number) {
 }
 
 /** a seven-blade leaf, the BurgiShop's favourite plant */
-function leaf(c: Ctx, x: number, y: number, s: number, col = '#4fc23a') {
+function leaf(c: Ctx, x: number, y: number, s: number, col = '#5a9a3a') {
 	c.save();
 	c.translate(x, y);
 	c.fillStyle = col;
@@ -309,11 +355,14 @@ function face(c: Ctx, id: string, col: string, t: number) {
 			g.addColorStop(1, col);
 			c.fillStyle = g;
 			c.fill();
-			c.strokeStyle = '#000';
+			c.strokeStyle = EDGE;
 			c.lineWidth = 0.4;
 			c.stroke();
-			c.fillStyle = 'rgba(255,255,255,0.55)';
-			c.fillRect(CX + 4.6, ey - 1.8, 2.2, 0.6);
+			// the low sun in the lens, a warm fire reflex at its bottom
+			c.fillStyle = 'rgba(255,230,190,0.6)';
+			c.fillRect(CX + 0.4, ey - 1.8, 2.2, 0.6);
+			c.fillStyle = 'rgba(255,138,58,0.45)';
+			c.fillRect(CX + 4, ey + 0.2, 3, 0.45);
 			break;
 		}
 		case 'o-face-pixel': {
@@ -351,7 +400,7 @@ function face(c: Ctx, id: string, col: string, t: number) {
 			c.quadraticCurveTo(CX - 3.4, ey + 6.4, CX - 5.8, ey + 1.6);
 			c.closePath();
 			fillShade(c, col, ey + 1.4, ey + 9.4);
-			c.fillStyle = 'rgba(255,255,255,0.8)';
+			c.fillStyle = 'rgba(236,228,210,0.75)';
 			for (const [x, y] of [[0, 3.4], [4, 3.2], [2.2, 5.8], [-2.6, 3.6], [5.6, 5]] as const) {
 				ell(c, CX + x, ey + y, 0.5, 0.5);
 				c.fill();
@@ -375,9 +424,9 @@ function face(c: Ctx, id: string, col: string, t: number) {
 			fillShade(c, col, ey - 3.6, ey + 7.8);
 			// eye glass
 			ell(c, CX + 4.6, ey - 0.6, 2.2, 1.8);
-			c.fillStyle = 'rgba(160,220,230,0.75)';
+			c.fillStyle = 'rgba(150,190,190,0.7)';
 			c.fill();
-			c.strokeStyle = '#111';
+			c.strokeStyle = 'rgba(10,14,14,0.7)';
 			c.lineWidth = 0.5;
 			c.stroke();
 			// filter can
@@ -385,10 +434,10 @@ function face(c: Ctx, id: string, col: string, t: number) {
 			c.translate(CX + 8.4, ey + 5);
 			c.rotate(0.5);
 			rr(c, -1.6, -2.4, 4.4, 4.8, 1.2);
-			fillShade(c, tone(col, -0.25), -2.4, 2.4);
+			fillShade(c, tone(col, -0.25), -2.4, 2.4, true, 0.6);
 			c.restore();
 			// strap
-			c.strokeStyle = '#1a1a1a';
+			c.strokeStyle = '#1e1e1a';
 			c.lineWidth = 0.9;
 			c.beginPath();
 			c.moveTo(CX - 1, ey - 1);
@@ -489,6 +538,13 @@ function chain(c: Ctx, col: string, dip: number, w: number, thick: number) {
 	c.lineWidth = thick;
 	c.setLineDash(w ? [w, w * 0.5] : []);
 	c.stroke();
+	// the links catch the light on the top of the curve, the fire low on the far side
+	c.strokeStyle = 'rgba(255,250,235,0.55)';
+	c.lineWidth = Math.max(0.3, thick * 0.35);
+	c.beginPath();
+	c.moveTo(-5, NECK_Y - thick * 0.25);
+	c.quadraticCurveTo(-1.5, NECK_Y + dip * 2 - 2 - thick * 0.3, 1, NECK_Y + dip - 1);
+	c.stroke();
 	c.setLineDash([]);
 }
 
@@ -513,7 +569,7 @@ function neck(c: Ctx, id: string, col: string, t: number) {
 			c.lineTo(0, NECK_Y + 15);
 			c.lineTo(-2.6, NECK_Y + 11);
 			c.closePath();
-			fillShade(c, col, NECK_Y + 8.4, NECK_Y + 15);
+			fillShade(c, col, NECK_Y + 8.4, NECK_Y + 15, true, 0, 2.6);
 			c.fillStyle = 'rgba(255,255,255,0.8)';
 			c.fillRect(-0.4, NECK_Y + 9.6, 0.8, 2.6);
 			const spots = [[-3.6, 3.4], [3.2, 4.2], [1.6, 12]] as const;
@@ -538,7 +594,7 @@ function neck(c: Ctx, id: string, col: string, t: number) {
 		case 'o-neck-kicks': {
 			// two sneakers hung round the neck by their laces
 			const sway = Math.sin(t * 2) * 0.5;
-			c.strokeStyle = '#f4f4f4';
+			c.strokeStyle = '#d8d4c6';
 			c.lineWidth = 0.5;
 			c.beginPath();
 			c.moveTo(-5.4, NECK_Y);
@@ -553,24 +609,24 @@ function neck(c: Ctx, id: string, col: string, t: number) {
 				c.quadraticCurveTo(x + 3.6, y + 2, x + 3.4, y + 4.4);
 				c.lineTo(x - 2.8, y + 4.4);
 				c.closePath();
-				fillShade(c, col, y, y + 4.4);
-				c.fillStyle = '#f4f4f4';
+				fillShade(c, col, y, y + 4.4, true, x, 3);
+				c.fillStyle = '#e0dccf';
 				c.fillRect(x - 2.8, y + 3.4, 6.2, 1);
-				c.fillStyle = '#d8322b';
+				c.fillStyle = '#9a3a2a';
 				c.fillRect(x - 1.4, y + 1.4, 2.6, 0.7);
 			}
 			break;
 		}
 		case 'o-neck-scarf': {
 			rr(c, -6.6, NECK_Y - 3.4, 13.2, 4.4, 2);
-			fillShade(c, col, NECK_Y - 3.4, NECK_Y + 1);
+			fillShade(c, col, NECK_Y - 3.4, NECK_Y + 1, true, 0, 6.6);
 			c.beginPath();
 			c.moveTo(2, NECK_Y);
 			c.lineTo(5.8, NECK_Y);
 			c.lineTo(6.6 + Math.sin(t * 3) * 0.5, NECK_Y + 13);
 			c.lineTo(3, NECK_Y + 12.4);
 			c.closePath();
-			fillShade(c, tone(col, -0.08), NECK_Y, NECK_Y + 13);
+			fillShade(c, tone(col, -0.08), NECK_Y, NECK_Y + 13, true, 4.4, 2);
 			c.strokeStyle = tone(col, -0.4);
 			c.lineWidth = 0.4;
 			for (const y of [NECK_Y + 9, NECK_Y + 10.6]) {
@@ -599,7 +655,19 @@ function back(c: Ctx, id: string, col: string, p: Pose) {
 			c.quadraticCurveTo(0 + s, -24, -14 + s * 1.5, -28);
 			c.quadraticCurveTo(-13, -50, -10.5, -72);
 			c.closePath();
-			fillShade(c, tone(col, -0.15), -72, -26);
+			fillShade(c, tone(col, -0.15), -72, -26, true, 0, 14);
+			// the cloth's folds: a lit crease and a teal one
+			c.strokeStyle = 'rgba(255,215,160,0.18)';
+			c.lineWidth = 0.6;
+			c.beginPath();
+			c.moveTo(-5, -70);
+			c.quadraticCurveTo(-6 + s * 0.4, -50, -7 + s, -29);
+			c.stroke();
+			c.strokeStyle = 'rgba(14,34,40,0.3)';
+			c.beginPath();
+			c.moveTo(4, -70);
+			c.quadraticCurveTo(5 + s * 0.4, -50, 7 + s, -28);
+			c.stroke();
 			break;
 		}
 		case 'o-back-pack':
@@ -618,7 +686,14 @@ function back(c: Ctx, id: string, col: string, p: Pose) {
 				c.lineTo(x + 1.6, -46);
 				c.lineTo(x, -46 + fl);
 				c.closePath();
-				c.fillStyle = 'rgba(255,170,40,0.9)';
+				c.fillStyle = 'rgba(255,90,26,0.9)';
+				c.fill();
+				c.beginPath();
+				c.moveTo(x - 0.8, -46);
+				c.lineTo(x + 0.8, -46);
+				c.lineTo(x, -46 + fl * 0.6);
+				c.closePath();
+				c.fillStyle = 'rgba(255,216,90,0.95)';
 				c.fill();
 				c.beginPath();
 				c.moveTo(x - 2.8, -66);
@@ -626,12 +701,12 @@ function back(c: Ctx, id: string, col: string, p: Pose) {
 				c.lineTo(x + 2.2, -47);
 				c.lineTo(x - 2.2, -47);
 				c.closePath();
-				fillShade(c, col, -66, -47);
-				c.fillStyle = 'rgba(255,255,255,0.85)';
+				fillShade(c, col, -66, -47, true, x, 2.8);
+				c.fillStyle = 'rgba(236,228,210,0.85)';
 				c.fillRect(x - 2.6, -60, 5.1, 1.4);
 				rr(c, x - 3.2, -67.4, 6.4, 1.8, 0.8);
-				fillShade(c, '#f4f1ea', -67.4, -65.6);
-				c.strokeStyle = '#f2c02a';
+				fillShade(c, '#e8e2d2', -67.4, -65.6, true, x, 3.2);
+				c.strokeStyle = '#d8b048';
 				c.lineWidth = 0.9;
 				c.beginPath();
 				c.moveTo(x + 0.6, -67);
@@ -656,7 +731,7 @@ function back(c: Ctx, id: string, col: string, p: Pose) {
 				c.quadraticCurveTo(-12, 8, -10, 14);
 				c.quadraticCurveTo(-4, 8, 0, 0);
 				c.closePath();
-				fillShade(c, tone(col, dim), -24, 14);
+				fillShade(c, tone(col, dim), -24, 14, true, -15, 15);
 				c.strokeStyle = tone(col, -0.3);
 				c.lineWidth = 0.4;
 				for (const [x, y] of [[-26, -12], [-22, -2], [-17, 7]] as const) {
@@ -674,12 +749,13 @@ function back(c: Ctx, id: string, col: string, p: Pose) {
 			c.translate(-2, -62);
 			c.rotate(-0.85);
 			rr(c, -2, -1.6, 34, 3.2, 1.4);
-			fillShade(c, col, -1.6, 1.6);
-			c.fillStyle = '#c9a23a';
+			fillShade(c, col, -1.6, 1.6, true, 15, 17);
+			shine(c, 0, -0.9, 30, -0.9);
+			c.fillStyle = '#b8923a';
 			c.fillRect(-3.4, -3, 1.6, 6);
 			rr(c, -12, -1.2, 8.8, 2.4, 0.8);
-			fillShade(c, '#1a1210', -1.2, 1.2);
-			c.strokeStyle = '#c9a23a';
+			fillShade(c, '#1a1210', -1.2, 1.2, true, -7.6, 4.4);
+			c.strokeStyle = '#b8923a';
 			c.lineWidth = 0.4;
 			for (let x = -11; x < -4; x += 1.6) {
 				c.beginPath();
@@ -707,18 +783,18 @@ function back(c: Ctx, id: string, col: string, p: Pose) {
 			c.beginPath();
 			c.ellipse(0, 0, 7, 6, 0, 0, Math.PI);
 			c.closePath();
-			fillShade(c, col, 0, 6);
+			fillShade(c, col, 0, 6, true, 0, 7);
 			c.beginPath();
 			c.ellipse(0, -0.4, 7, 5.6, 0, Math.PI, Math.PI * 2);
 			c.closePath();
-			fillShade(c, tone(col, 0.12), -6, 0);
+			fillShade(c, tone(col, 0.12), -6, 0, true, 0, 7);
 			c.fillStyle = '#c8ccd2';
 			c.fillRect(-0.9, -7.6, 1.8, 1.6);
 			c.fillStyle = 'rgba(255,120,40,0.7)';
 			c.fillRect(-6, -0.8, 12, 0.9);
 			for (let i = 0; i < 3; i++) {
 				const k = (t * 0.6 + i / 3) % 1;
-				c.fillStyle = 'rgba(200,200,200,' + (0.35 * (1 - k)).toFixed(2) + ')';
+				c.fillStyle = 'rgba(70,66,60,' + (0.4 * (1 - k)).toFixed(2) + ')';
 				ell(c, Math.sin((t + i) * 2) * 1.6, -9 - k * 14, 1.4 + k * 2.4, 1.2 + k * 2);
 				c.fill();
 			}
@@ -729,14 +805,13 @@ function back(c: Ctx, id: string, col: string, p: Pose) {
 			c.save();
 			c.translate(-9, -56);
 			c.rotate(-0.35);
-			c.fillStyle = '#ffcf3a';
 			for (const [x, h] of [[-2.4, 7], [-0.8, 9], [0.8, 8], [2.4, 6.4]] as const) {
 				rr(c, x - 0.7, -14 - h, 1.4, h + 2, 0.3);
-				fillShade(c, '#ffcf3a', -14 - h, -12, false);
+				fillShade(c, '#e0b04a', -14 - h, -12, false, x, 0.7);
 			}
 			rr(c, -3.6, -14, 7.2, 22, 1.6);
-			fillShade(c, col, -14, 8);
-			c.fillStyle = 'rgba(255,255,255,0.8)';
+			fillShade(c, col, -14, 8, true, 0, 3.6);
+			c.fillStyle = 'rgba(236,228,210,0.8)';
 			c.fillRect(-3.4, -8, 6.8, 1.2);
 			c.restore();
 			break;
@@ -791,7 +866,7 @@ function hair(c: Ctx, id: string, col: string, t: number) {
 			c.quadraticCurveTo(CX - 1, CY - 7.6, CX + 6.8, CY - 4.6);
 			c.closePath();
 			fillShade(c, col, CY - 10.8, CY + 2);
-			c.strokeStyle = 'rgba(255,255,255,0.35)';
+			c.strokeStyle = 'rgba(255,235,205,0.3)';
 			c.lineWidth = 0.4;
 			for (const k of [0, 1.4, 2.8]) {
 				c.beginPath();
@@ -833,7 +908,7 @@ function hair(c: Ctx, id: string, col: string, t: number) {
 			crop(c, col, 1);
 			ell(c, CX - 2.2, CY - 11.6, 3.4, 3);
 			fillShade(c, col, CY - 14.6, CY - 8.6);
-			c.fillStyle = '#d8322b';
+			c.fillStyle = '#8a3a2a';
 			c.fillRect(CX - 3.8, CY - 9.6, 3.4, 1.1);
 			break;
 		}
@@ -893,8 +968,8 @@ function hair(c: Ctx, id: string, col: string, t: number) {
 			c.quadraticCurveTo(CX + 0.4, CY - 7, CX - 4.8, CY - 4);
 			c.lineTo(CX - 5, CY + 0.6);
 			c.closePath();
-			fillShade(c, col, CY - 15.6, CY);
-			c.fillStyle = 'rgba(255,255,255,0.55)';
+			fillShade(c, col, CY - 15.6, CY, true, CX, 6.6);
+			c.fillStyle = 'rgba(255,248,225,0.55)';
 			c.fillRect(CX - 5.4, CY - 15, 11, 0.8);
 			const k = (t * 0.5) % 1;
 			c.fillStyle = 'rgba(255,255,255,0.35)';
@@ -913,6 +988,7 @@ export function paintGear(c: Ctx, L: Look, part: 'back' | 'neck' | 'head', p: Po
 		if (!w) return;
 		c.save();
 		c.translate(w.x, w.y);
+		SX = slot === 'neck' || slot === 'back' ? 0 : CX;
 		draw(w.id, w.col);
 		c.restore();
 	};
