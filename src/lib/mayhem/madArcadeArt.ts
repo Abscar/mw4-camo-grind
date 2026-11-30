@@ -140,9 +140,11 @@ function drawHud(c: Ctx, pw: number, u: number) {
 	wfText(c, value, x + w - 10 * u, y + h / 2 + 0.5 * u, 9 * u, 'fire', { align: 'right', weight: 700, shadow: false });
 }
 
-/** reduced motion asked for: the grain stands still (render.ts doesn't pass the shake flag to the arcade) */
+/** reduced motion asked for (the browser setting, or the game's screen-shake setting passed by render.ts): the grain stands still */
 let still: boolean | undefined;
+let motionOn = true;
 function moving() {
+	if (!motionOn) return false;
 	if (still === undefined) {
 		try {
 			still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -236,7 +238,8 @@ function rays(c: Ctx, x: number, y: number, r: number, t: number, col: string) {
 	c.restore();
 }
 
-export function drawArc(c: Ctx, m: ArcGame, pw: number, ph: number) {
+export function drawArc(c: Ctx, m: ArcGame, pw: number, ph: number, motion = true) {
+	motionOn = motion;
 	const u = ph / 270;
 	c.setTransform(1, 0, 0, 1, 0, 0);
 	c.save();

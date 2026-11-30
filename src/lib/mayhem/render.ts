@@ -455,7 +455,7 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 		return;
 	}
 	if (g.special?.arc) {
-		drawArc(c, g.special.arc, v.pw, v.ph);
+		drawArc(c, g.special.arc, v.pw, v.ph, v.shake !== false);
 		return;
 	}
 	const s = v.scale;
