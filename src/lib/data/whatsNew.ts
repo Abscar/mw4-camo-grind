@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-brawl-club',
+		date: '2026-12-01',
+		kind: 'new',
+		title: 'Madness: the Brawl Club + story mode',
+		text: 'A boxing ring at the end of the HQ basement. Fight 5 tougher and tougher rivals for the Madness Belt. Fight practice lives here now.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-enemy-guns-painted',
 		date: '2026-12-01',
 		kind: 'update',

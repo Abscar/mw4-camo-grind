@@ -17,7 +17,7 @@ export const SIM_W = 960;
  * The top floor goes on past the helipad into the Workshop (2026-11-29, the user: "ett rum … edit headquarters, där du
  * kommer kunna köpa upgrades"): as wide as the Simulation room under it, the workbench on the left, the vault on the right.
  */
-export const FLOOR_W = [HQ_W + SIM_W + 480, HQ_W + SIM_W + 960 + 960] as const;
+export const FLOOR_W = [HQ_W + SIM_W + 480, HQ_W + SIM_W + 960 + 960 + 480] as const;
 /**
  * Your own private garage (2026-11-30, the user: "höger om workshopen … ett litet slitigt garage … vägg i vägg med
  * workshopen", later upgradable): one room past the Workshop's vault. The vault has no back door, so a solid wall stands
@@ -33,6 +33,12 @@ export const BARBER_X = GYM_X + 480;
  * cars (carModelsArt.ts). Two rooms with no wall between them. Where it starts.
  */
 export const CARS_X = BARBER_X + 480;
+/**
+ * The Brawl Club past the car hall, at the very end of the basement (2026-12-01, the user: "en boxningsring, ett gym eller
+ * någonting där man hänger för att göra allt som har med Madness Brawl att göra"): the ring is its station (story mode,
+ * fight practice, the brawl settings; brawlStory.ts, brawlClubArt.ts). Where it starts.
+ */
+export const CLUB_X = CARS_X + 960;
 /** the vault's door in the Workshop: you can't walk past it until the vault is bought (workshop.ts) */
 export const VAULT_X = 2040;
 /** the gold pile in the vault you can jump onto: its middle and width (its height comes from your wallet) */
@@ -44,8 +50,8 @@ export const FLOORS = [250, 500] as const;
 export const CEILS = [20, 282] as const;
 export const VIEW_H = 270;
 
-export type Station = 'operator' | 'levels' | 'deploy' | 'gun' | 'skills' | 'settings' | 'sim' | 'workshop' | 'cave' | 'gym' | 'barber' | 'dealer' | 'garage';
-export type RoomId = 'locker' | 'war' | 'heli' | 'armory' | 'lab' | 'comms' | 'sim' | 'workshop' | 'gym' | 'barber' | 'dealer' | 'garage' | 'pgarage';
+export type Station = 'operator' | 'levels' | 'deploy' | 'gun' | 'skills' | 'settings' | 'sim' | 'workshop' | 'cave' | 'gym' | 'barber' | 'dealer' | 'garage' | 'brawl';
+export type RoomId = 'locker' | 'war' | 'heli' | 'armory' | 'lab' | 'comms' | 'sim' | 'workshop' | 'gym' | 'barber' | 'dealer' | 'garage' | 'pgarage' | 'club';
 
 export interface Room {
 	id: RoomId;
@@ -70,7 +76,8 @@ export const ROOMS: Room[] = [
 	{ id: 'gym', floor: 1, x0: 2400, x1: 2880, station: 'gym', sx: 2650 },
 	{ id: 'barber', floor: 1, x0: 2880, x1: 3360, station: 'barber', sx: 3150 },
 	{ id: 'dealer', floor: 1, x0: 3360, x1: 3840, station: 'dealer', sx: 3470 },
-	{ id: 'garage', floor: 1, x0: 3840, x1: 4320, station: 'garage', sx: 3960 }
+	{ id: 'garage', floor: 1, x0: 3840, x1: 4320, station: 'garage', sx: 3960 },
+	{ id: 'club', floor: 1, x0: CLUB_X, x1: CLUB_X + 480, station: 'brawl', sx: CLUB_X + 250 }
 ];
 export const roomW = (r: Room) => r.x1 - r.x0;
 /** The Cave's way in (2026-11-29): a crack blown open in the Armory floor, a second station in that room */

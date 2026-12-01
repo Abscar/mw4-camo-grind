@@ -2,6 +2,8 @@
 	/**
 	 * The Simulation room's panel (simLab.ts): Zombie Waves, the Madness Lab and Run Home, each with a Start button, a
 	 * settings drawer (every knob is a row of choices) and saved presets that start the game with one tap.
+	 * Fight practice moved to the Brawl Club (2026-12-01, the user: "ta practicen som vi har i simulatorn och sätta den
+	 * där istället"): the club shows this panel with `games={['fight']}` and no Madness Bar card; its presets still work.
 	 */
 	import { SPECIALS } from '#lib/mayhem/engine.ts';
 	import { mayhemText as M } from '#lib/i18n/mayhem.ts';
@@ -19,7 +21,19 @@
 		type LabSettings
 	} from '#lib/mayhem/simLab.ts';
 
-	let { simBest, onstart }: { simBest: number; onstart: (game: LabGame, s: LabSettings | null, name?: string) => void } = $props();
+	let {
+		simBest = 0,
+		onstart,
+		games = ['zombies', 'madness', 'home'],
+		showBar = true
+	}: {
+		simBest?: number;
+		onstart: (game: LabGame, s: LabSettings | null, name?: string) => void;
+		/** which cards to show (the Simulation room: the three runs; the Brawl Club: fight practice) */
+		games?: LabGame[];
+		/** the Madness Bar card on top */
+		showBar?: boolean;
+	} = $props();
 
 	const L = M.sim.lab;
 	type Key = keyof LabSettings;
@@ -109,6 +123,7 @@
 	}
 </script>
 
+{#if showBar}
 <div class="mh-sim-card lab" data-lab="bar">
 	<p class="mh-sim-t font-head">🎰 {L.bar}</p>
 	<p class="mh-sim-x">{L.barText}</p>
@@ -118,15 +133,16 @@
 		{/each}
 	</div>
 </div>
+{/if}
 
-{#each CARDS as c (c.game)}
+{#each CARDS.filter((x) => games.includes(x.game)) as c (c.game)}
 	{@const mine = presets.filter((p) => p.game === c.game)}
 	<div class="mh-sim-card lab" data-lab={c.game}>
 		<p class="mh-sim-t font-head">{c.icon} {c.title}</p>
 		<p class="mh-sim-x">{c.text}</p>
 		{#if c.game === 'zombies'}<p class="mh-sim-best num">{M.sim.best(simBest)}</p>{/if}
 		<div class="lab-row">
-			<button type="button" class="mh-btn primary" onclick={() => go(c.game, labDefaults(c.game))}>{M.sim.start}</button>
+			<button type="button" class="mh-btn primary" onclick={() => go(c.game, labDefaults(c.game))}>{c.game === 'fight' ? L.fightStart : M.sim.start}</button>
 			<button type="button" class="mh-btn" aria-expanded={open === c.game} onclick={() => (open = open === c.game ? null : c.game)}>{open === c.game ? L.hide : L.tweak}</button>
 		</div>
 		{#if mine.length}

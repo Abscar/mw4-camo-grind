@@ -239,12 +239,12 @@ export const mayhemText = {
 		kicker: (no: string) => `Bonus level ${no}`
 	},
 	hq: {
-		rooms: { locker: 'Locker room', war: 'War room', heli: 'Helipad', armory: 'Armory', lab: 'Augment lab', comms: 'Comms room', sim: 'Simulation room', workshop: 'Workshop', gym: 'Gym', barber: 'Barbershop', dealer: 'Car dealer', garage: 'Garage', pgarage: 'Private garage' },
-		icon: { locker: '🪖', war: '🗺', heli: '🚁', armory: '🔫', lab: '🧪', comms: '⚙️', sim: '🧟', workshop: '🔧', gym: '🏋', barber: '💈', dealer: '🚗', garage: '🛠', pgarage: '🔑' },
+		rooms: { locker: 'Locker room', war: 'War room', heli: 'Helipad', armory: 'Armory', lab: 'Augment lab', comms: 'Comms room', sim: 'Simulation room', workshop: 'Workshop', gym: 'Gym', barber: 'Barbershop', dealer: 'Car dealer', garage: 'Garage', pgarage: 'Private garage', club: 'Brawl Club' },
+		icon: { locker: '🪖', war: '🗺', heli: '🚁', armory: '🔫', lab: '🧪', comms: '⚙️', sim: '🧟', workshop: '🔧', gym: '🏋', barber: '💈', dealer: '🚗', garage: '🛠', pgarage: '🔑', club: '🥊' },
 		floorName: ['HQ · TOP FLOOR', 'HQ · BASEMENT'],
-		stations: { operator: 'Locker room', levels: 'Missions', deploy: 'Deploy', gun: 'Guns & parts', skills: 'Skill tree', settings: 'Settings', sim: 'Simulations', workshop: 'Upgrade the HQ', cave: 'The Cave', gym: 'Train', barber: 'Get a fresh look', dealer: 'Buy a car', garage: 'Style your ride' },
+		stations: { operator: 'Locker room', levels: 'Missions', deploy: 'Deploy', gun: 'Guns & parts', skills: 'Skill tree', settings: 'Settings', sim: 'Simulations', workshop: 'Upgrade the HQ', cave: 'The Cave', gym: 'Train', barber: 'Get a fresh look', dealer: 'Buy a car', garage: 'Style your ride', brawl: 'Step into the ring' },
 		deployTo: (name: string) => `Deploy: ${name}`,
-		panel: { operator: 'Locker room', levels: 'War room · Missions', deploy: 'Helipad', gun: 'Armory · Guns & attachments', skills: 'Augment lab · Skill tree', settings: 'Comms room · Settings', sim: 'Simulation room', workshop: 'Workshop · Upgrade your HQ', cave: 'Armory · The crack in the floor', gym: 'Gym', barber: 'Barbershop · Customize your character', dealer: 'Burgi Motors · Buy a car', garage: 'Abscar Customs · Your garage' },
+		panel: { operator: 'Locker room', levels: 'War room · Missions', deploy: 'Helipad', gun: 'Armory · Guns & attachments', skills: 'Augment lab · Skill tree', settings: 'Comms room · Settings', sim: 'Simulation room', workshop: 'Workshop · Upgrade your HQ', cave: 'Armory · The crack in the floor', gym: 'Gym', barber: 'Barbershop · Customize your character', dealer: 'Burgi Motors · Buy a car', garage: 'Abscar Customs · Your garage', brawl: 'Brawl Club · The ring' },
 		back: 'Back to HQ',
 		map: 'MAP',
 		mapLabel: 'HQ map: tap a room you have seen to go there',
@@ -350,6 +350,8 @@ export const mayhemText = {
 		zombiesText: 'Zombies come from both sides, more and faster every wave. A big brute every 5th wave. One life. Between waves: +25 HP, your gun topped up, and every 3rd wave a gun drops from the ceiling.',
 		start: 'Start simulation',
 		best: (n: number) => (n > 0 ? `Your best: wave ${n}` : 'No run yet'),
+		fightMoved: 'Fight practice moved to the Brawl Club at the far end of the basement.',
+		toClub: 'Go to the Brawl Club',
 		soon: 'Tweak any simulation, save it as a preset, and start it again with one tap. Presets live on this device.',
 		lab: {
 			tweak: '⚙ Tweak',
@@ -392,6 +394,7 @@ export const mayhemText = {
 			dummy: { stand: 'Stands', crouch: 'Crouches', jump: 'Hops' } as Record<string, string>,
 			foe: { random: 'Regular', shotty: 'Shotty', camper: 'Camper', sweat: 'Sweat', jugg: 'Juggernaut (armour, 170 HP)' } as Record<string, string>,
 			fight: 'Fight practice',
+			fightStart: 'Start practice',
 			fightText: 'Madness Brawl against a dummy that takes hits, combos and juggles like a real fighter, but never hits back or blocks. No clock.',
 			bar: 'Madness Bar',
 			barText: 'Every Madness-bar minigame on its own. One tap starts it, and it comes back again and again (god mode on).',
@@ -448,6 +451,36 @@ export const mayhemText = {
 } as const;
 
 /** Madness Brawl (fight.ts / MadnessFight.svelte): the fighting-game duel when you walk unarmed into an enemy */
+/** the Brawl Club (2026-12-01): story mode, practice and settings for Madness Brawl (brawlStory.ts, BrawlStory.svelte) */
+export const BRAWL_TEXT = {
+	intro: 'The ring at the end of the basement: everything Madness Brawl lives here.',
+	story: 'Story mode',
+	storyText: (pay: number) => `Five fights in the underground circuit, each one tougher. Win them all for the Madness Belt. Pays $${pay.toLocaleString('en-US')} the first time through.`,
+	start: 'Start the story',
+	goOn: (name: string) => `Next: ${name}`,
+	replay: 'Already won: no cash this time, just glory.',
+	progress: (won: number, total: number) => `${won} of ${total} fights won`,
+	fightNo: (n: number, total: number) => `Fight ${n} / ${total}`,
+	locked: 'Win the fight before to open this one',
+	play: (name: string) => `Fight ${name}`,
+	again: 'Try again',
+	fight: 'FIGHT!',
+	back: 'Back to the club',
+	close: 'Close the story',
+	next: (name: string) => `Next: ${name} ▶`,
+	perfect: 'PERFECT K.O.',
+	youWin: 'YOU WIN',
+	youLose: 'YOU LOSE',
+	paid: (n: number) => `+$${n.toLocaleString('en-US')}`,
+	belt: 'Madness Belt champion',
+	beltText: 'You beat the whole circuit. Fight anyone again whenever you like.',
+	diff: { easy: 'Easy', normal: 'Normal', hard: 'Hard', brutal: 'Brutal' } as Record<string, string>,
+	practice: 'Fight practice',
+	practiceText: 'Madness Brawl against a dummy that takes hits, combos and juggles like a real fighter, but never hits back or blocks. No clock.',
+	settings: 'Brawl settings',
+	settingsText: 'Difficulty and round time for the brawls you walk into in the levels. Story fights keep their own.'
+} as const;
+
 export const FIGHT_TEXT = {
 	label: (tag: string, k: { p: string; h: string; k: string; x: string }) => `Madness Brawl against ${tag}: ${k.p} light punch, ${k.h} heavy punch, ${k.k} light kick, ${k.x} heavy kick, hold back to block, Esc pauses`,
 	round: 'ROUND 1',

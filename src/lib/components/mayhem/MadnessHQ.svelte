@@ -18,6 +18,7 @@
 	import { mayhemText as M } from '#lib/i18n/mayhem.ts';
 	import { REP_T } from '#lib/mayhem/gym.ts';
 	import type { GymInfo } from '#lib/mayhem/gymArt.ts';
+	import type { ClubDraw } from '#lib/mayhem/brawlClubArt.ts';
 	import { HolkRun } from '#lib/mayhem/holkQuestRun.svelte.ts';
 	import { STEPS as HOLK_STEPS } from '#lib/mayhem/holkQuest.ts';
 	import HolkQuest from './HolkQuest.svelte';
@@ -41,6 +42,7 @@
 		mates = [],
 		ride = null,
 		carsOwned = [],
+		club = null,
 		gym = null,
 		grow = 0,
 		onrep,
@@ -67,6 +69,8 @@
 		/** the car hall (garage.ts): your active car on the garage lift, the cars you own */
 		ride?: RideDraw | null;
 		carsOwned?: string[];
+		/** the Brawl Club's story ladder + belt (brawlStory.ts) */
+		club?: ClubDraw | null;
 		/** the gym's numbers, how big your operator is drawn, and one rep done (the page saves it and says what it gave; grow = how built up you look, 0 … 1) */
 		gym?: GymInfo | null;
 		grow?: number;
@@ -228,6 +232,7 @@
 			mates,
 			ride,
 			carsOwned,
+			club,
 			gym,
 			grow,
 			under: roofUnder,

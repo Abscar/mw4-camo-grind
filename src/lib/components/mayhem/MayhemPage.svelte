@@ -16,6 +16,9 @@
 	import BrawlSettingsBox from './BrawlSettings.svelte';
 	import MadnessWorkshop from './MadnessWorkshop.svelte';
 	import MadnessSimLab from './MadnessSimLab.svelte';
+	import MadnessBrawlClub from './MadnessBrawlClub.svelte';
+	import BrawlStory from './BrawlStory.svelte';
+	import { STORY, cleanBrawl, hasBelt, recordFight } from '#lib/mayhem/brawlStory.ts';
 	import { labDefaults, labHomeLevel, type LabGame, type LabSettings } from '#lib/mayhem/simLab.ts';
 	import { WS_TEXT } from '#lib/i18n/workshop.ts';
 	import { DAILY_CAP, MAX_LV as GYM_MAX_LV, addRep, cleanGym, gymPerks, liveStreak, repsLeft, strength, streakMult } from '#lib/mayhem/gym.ts';
@@ -73,7 +76,7 @@
 
 	const KEY = 'mw4-camo-grind:mayhem';
 	/** `cash` = every dollar ever looted on this device, `spent` = dollars spent on Armory attachments (wallet = cash − spent); `parts` = the old Gun Parts (no longer used) */
-	type Camp = { done?: Record<string, LevelRecord>; skills?: SkillId[]; tree?: number; armory?: unknown; parts?: number; cash?: number; spent?: number; found?: string[]; simBest?: number; kills?: number; ws?: unknown; cave?: CaveSave; homeBest?: number; gym?: unknown; barber?: unknown; garage?: unknown; respec?: number };
+	type Camp = { done?: Record<string, LevelRecord>; skills?: SkillId[]; tree?: number; armory?: unknown; parts?: number; cash?: number; spent?: number; found?: string[]; simBest?: number; kills?: number; ws?: unknown; cave?: CaveSave; homeBest?: number; gym?: unknown; barber?: unknown; garage?: unknown; respec?: number; brawl?: unknown };
 	type Saved = { op?: SquadOp; gun?: string; mute?: boolean; level?: string; camp?: Camp; settings?: unknown; hq?: { seen?: string[]; secret?: boolean }; reset?: number; czIntro?: number };
 	function readSaved(): Saved {
 		try {
@@ -226,6 +229,22 @@
 		if (r.levelUp) sfx.play({ t: 'switch' });
 		else if (!r.capped) sfx.play({ t: 'land', hard: false });
 		return r;
+	}
+	// the Brawl Club's story mode (brawlStory.ts): chapters won, the belt; each chapter pays once
+	const brawlSave = $derived(cleanBrawl(camp.brawl));
+	const clubDraw = $derived({ won: brawlSave.won.filter((id) => STORY.some((c) => c.id === id)).length, total: STORY.length, belt: hasBelt(brawlSave) });
+	/** the story on screen (BrawlStory, over everything like practice): which chapter it opened on */
+	let story = $state<{ n: number; at: number } | null>(null);
+	let storyN = 0;
+	function startStory(i: number) {
+		sfx.unlock();
+		story = { n: ++storyN, at: i };
+	}
+	function storyResult(id: string, won: boolean, perfect: boolean) {
+		const r = recordFight(brawlSave, id, won, perfect);
+		setCamp({ brawl: r.state, ...(r.pay ? { cash: looted + r.pay } : {}) });
+		if (r.pay) sfx.play({ t: 'switch' });
+		return { pay: r.pay, first: r.first, belt: r.belt };
 	}
 	// the HQ Barbershop (outfit.ts): pieces bought with looted cash come off the wallet too
 	const barber = $derived(cleanBarber(camp.barber));
@@ -522,6 +541,10 @@
 	function toBarber() {
 		closeStation();
 		goHq = { n: ++goN, id: 'barber' };
+	}
+	function toClub() {
+		closeStation();
+		goHq = { n: ++goN, id: 'club' };
 	}
 	const playerLook = $derived(applyOutfit(baseLook(op), outfits.by[op] ?? emptyOutfit()));
 	function readOutfits(): OutfitSave {
@@ -1193,7 +1216,7 @@
 	});
 	let wasBrawl = false;
 	$effect(() => {
-		const b = !!brawl || !!practice;
+		const b = !!brawl || !!practice || !!story;
 		if (!b && wasBrawl) untrack(autosave);
 		wasBrawl = b;
 	});
@@ -1976,6 +1999,7 @@
 					mates={hqMates}
 					{ride}
 					carsOwned={garage.own}
+					club={clubDraw}
 					seen={saved.hq?.seen ?? []}
 					secret={!!saved.hq?.secret}
 					onuse={openStation}
@@ -2165,6 +2189,12 @@
 				<p class="mh-note">{M.sim.intro}</p>
 				<p class="mh-note">{M.sim.soon}</p>
 				<MadnessSimLab {simBest} onstart={startLab} />
+				<div class="mh-row mh-moved">
+					<p class="mh-note">🥊 {M.sim.fightMoved}</p>
+					<button type="button" class="mh-btn sm" onclick={toClub}>{M.sim.toClub}</button>
+				</div>
+			{:else if station === 'brawl'}
+				<MadnessBrawlClub save={brawlSave} opts={settings.brawl} onopts={(b) => saveSettings({ ...settings, brawl: b })} onstory={startStory} onpractice={startLab} />
 			{:else if station === 'dealer'}
 				<MadnessCarDealer {garage} {wallet} onbuy={carBuy} ongarage={() => openStation('garage')} />
 			{:else if station === 'garage'}
@@ -2297,6 +2327,16 @@
 			<div class="mh-practice">
 				<div class="mh-practice-box">
 					<MadnessFight op={op} name={OP_NAMES[op] ?? op} kind={practice.foe} tag={FIGHT_TEXT.practice.tag} keys={settings.keys} {sfx} {touchy} shake={settings.shake} opts={settings.brawl} onopts={(b) => saveSettings({ ...settings, brawl: b })} gameSettings={gameSet} {practice} onend={() => (practice = null)} />
+				</div>
+			</div>
+		{/key}
+	{/if}
+	<!-- the Brawl Club's story mode (over everything, like practice) -->
+	{#if story}
+		{#key story.n}
+			<div class="mh-practice">
+				<div class="mh-practice-box">
+					<BrawlStory {op} name={OP_NAMES[op] ?? op} keys={settings.keys} {sfx} {touchy} shake={settings.shake} opts={settings.brawl} onopts={(b) => saveSettings({ ...settings, brawl: b })} gameSettings={gameSet} at={story.at} save={brawlSave} onresult={storyResult} onclose={() => (story = null)} />
 				</div>
 			</div>
 		{/key}
@@ -3312,6 +3352,14 @@
 		gap: 9px;
 		width: 100%;
 		margin-top: 6px;
+	}
+	.mh-moved {
+		align-items: center;
+		flex-wrap: wrap;
+		margin-top: 10px;
+	}
+	.mh-moved .mh-note {
+		margin: 0;
 	}
 	.mh-row.two {
 		display: grid;
@@ -5060,6 +5108,10 @@
 	.mh-station[data-station='garage'] {
 		--mx-acc: #e0954a;
 		--mx-acc-ink: #241000;
+	}
+	.mh-station[data-station='brawl'] {
+		--mx-acc: #d8643a;
+		--mx-acc-ink: #240a04;
 	}
 	@keyframes mh-st-in {
 		from {

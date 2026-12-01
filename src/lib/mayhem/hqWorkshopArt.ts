@@ -1816,7 +1816,8 @@ const GRADES: Partial<Record<Room['id'], Grade>> = {
 	gym: { lights: [{ x: 2473, y: 316, a: 0.9 }], mute: 0.34 },
 	barber: { lights: [{ x: 2902, y: 318, a: 0.9 }], mute: 0.3 },
 	dealer: { lights: HALL_LIGHTS, span: HALL, mute: 0.3, cool: 0.8 },
-	garage: { lights: HALL_LIGHTS, span: HALL, mute: 0.3, cool: 0.8 }
+	garage: { lights: HALL_LIGHTS, span: HALL, mute: 0.3, cool: 0.8 },
+	club: { lights: [{ x: 4342, y: 318, a: 0.9 }, { x: 4460, y: 440, a: 0.5, r: 160 }], mute: 0.3, cool: 0.8 }
 };
 
 export function stillRoomExtras(c: Ctx, r: Room, d: WsDeco | null) {

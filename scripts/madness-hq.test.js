@@ -13,9 +13,9 @@ const run = (hq, secs, inp = HQ_NO_INPUT) => {
 	return ev;
 };
 
-test('thirteen rooms, one station each (the private garage has none), inside their rooms and clear of the ladders', () => {
-	assert.equal(ROOMS.length, 13);
-	assert.deepEqual(ROOMS.filter((r) => r.station).map((r) => r.station).sort(), ['barber', 'dealer', 'deploy', 'garage', 'gun', 'gym', 'levels', 'operator', 'settings', 'sim', 'skills', 'workshop']);
+test('fourteen rooms, one station each (the private garage has none), inside their rooms and clear of the ladders', () => {
+	assert.equal(ROOMS.length, 14);
+	assert.deepEqual(ROOMS.filter((r) => r.station).map((r) => r.station).sort(), ['barber', 'brawl', 'dealer', 'deploy', 'garage', 'gun', 'gym', 'levels', 'operator', 'settings', 'sim', 'skills', 'workshop']);
 	for (const r of ROOMS) {
 		assert.ok(r.sx > r.x0 + 40 && r.sx < r.x1 - 40, r.id);
 		for (const lx of LADDERS) assert.ok(Math.abs(lx - r.sx) > 100, `${r.id} too near a ladder`);
@@ -186,7 +186,8 @@ test('the gym past the simulation room: walk there, train (a rep every repT), an
 test('the Barbershop sits past the gym, the car hall at the far end of the basement, and you can walk there', () => {
 	const r = ROOMS.find((x) => x.id === 'barber');
 	assert.ok(r && r.floor === 1 && r.x1 === ROOMS.find((x) => x.id === 'dealer').x0);
-	assert.equal(ROOMS.find((x) => x.id === 'garage').x1, FLOOR_W[1]);
+	assert.equal(ROOMS.find((x) => x.id === 'garage').x1, ROOMS.find((x) => x.id === 'club').x0);
+	assert.equal(ROOMS.find((x) => x.id === 'club').x1, FLOOR_W[1]);
 	const hq = new Hq('locker');
 	hq.goTo('barber');
 	let ev = [];
@@ -201,8 +202,8 @@ test('the Barbershop sits past the gym, the car hall at the far end of the basem
 	assert.equal(t.near()?.station, 'barber');
 });
 
-test('the car hall: dealer then garage at the far end of the basement, both reachable', () => {
-	for (const id of ['dealer', 'garage']) {
+test('the car hall (dealer, garage) and the Brawl Club past it at the far end of the basement, all reachable', () => {
+	for (const id of ['dealer', 'garage', 'brawl']) {
 		const hq = new Hq('locker');
 		hq.goTo(id);
 		let ev = [];
@@ -211,7 +212,7 @@ test('the car hall: dealer then garage at the far end of the basement, both reac
 			ev = hq.events;
 		}
 		assert.ok(ev.some((e) => e.t === 'arrive' && e.station === id), id);
-		assert.equal(hq.room, id);
+		assert.equal(hq.room, id === 'brawl' ? 'club' : id);
 	}
 });
 

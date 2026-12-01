@@ -10,7 +10,7 @@
 	 */
 	import { onDestroy, onMount, untrack, type Snippet } from 'svelte';
 	import { FIGHT_TEXT as T } from '#lib/i18n/mayhem.ts';
-	import { DUMMY_MODES, FightAi, FLOOR_Y, FPS, MOVES, NO_FIN, STAGE_H, STAGE_W, TAUNT_F, dummyInput, fightStep, newFight, newPractice, withDiff, type DummyMode, type FFighter, type FIn, type FightState, type Spark } from '#lib/mayhem/fight.ts';
+	import { DUMMY_MODES, FightAi, FLOOR_Y, FPS, MOVES, NO_FIN, STAGE_H, STAGE_W, TAUNT_F, dummyInput, fightStep, newFight, newPractice, withDiff, type DummyMode, type FFighter, type FIn, type FightState, type Spark, type BrawlDiff } from '#lib/mayhem/fight.ts';
 	import BrawlSettingsBox from './BrawlSettings.svelte';
 	import { rng } from '#lib/mayhem/engine.ts';
 	import { keyLabel, type BrawlSettings, type Keys } from '#lib/mayhem/controls.ts';
@@ -36,16 +36,19 @@
 		onend: (won: boolean, perfect: boolean) => void;
 		/** practice mode (the Simulation room): a dummy that never hits back or blocks, no clock; onend = leave */
 		practice?: { dummy: DummyMode; foe: string; refill: boolean; rage: boolean } | null;
+		/** story mode (the Brawl Club, brawlStory.ts): this fight's own difficulty + round time (the settings don't change them) */
+		story?: { diff: BrawlDiff; secs: number } | null;
 		/** the game's own settings (keys, sound …), drawn by the page: a second tab in the brawl's settings */
 		gameSettings?: Snippet;
 	}
-	let { op, name, kind, tag, keys, sfx, touchy, shake, opts, onopts, onend, practice = null, gameSettings }: Props = $props();
+	let { op, name, kind, tag, keys, sfx, touchy, shake, opts, onopts, onend, practice = null, story = null, gameSettings }: Props = $props();
 	/** the settings cover's two halves (2026-11-30, the user: "välja mellan vanliga inställningar och Madness Brawl-inställningar") */
 	let setTab = $state<'brawl' | 'game'>('brawl');
 
 	// a brawl is set up once from who you are and who you walked into (the page makes a new one for the next brawl)
 	const prac = untrack(() => (practice ? { ...practice } : null));
-	const start = untrack(() => ({ kind: prac ? prac.foe : kind, op, diff: prac ? ('normal' as const) : opts.diff, secs: prac ? 0 : opts.secs }));
+	const fixed = untrack(() => (story ? { ...story } : null));
+	const start = untrack(() => ({ kind: prac ? prac.foe : kind, op, diff: prac ? ('normal' as const) : (fixed?.diff ?? opts.diff), secs: prac ? 0 : (fixed?.secs ?? opts.secs) }));
 	const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 	const skill = withDiff(start.kind, start.diff);
 	const st: FightState = newFight({}, skill, start.secs);
@@ -92,7 +95,7 @@
 	let cover = $state<'first' | 'moves' | 'pause' | 'settings' | null>(null);
 	/** a new difficulty counts at once: the enemy's reactions and how hard it hits (its health stays) */
 	function setOpts(o: BrawlSettings) {
-		if (o.diff !== opts.diff) {
+		if (o.diff !== opts.diff && !fixed && !prac) {
 			const s2 = withDiff(start.kind, o.diff);
 			ai.skill = s2;
 			st.f[1].dmgMult = s2.dmg ?? 1;
