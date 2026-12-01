@@ -2,9 +2,9 @@
 	The desktop game file (2026-11-30, the user: "separated from the site, just a game on my computer"): built with
 	`npm run build:game` (vite.config.ts `--mode game`), the root layout shows only this instead of the site.
 	Title screen (2026-11-30, the user: "a title screen for Abscars Madness (the desktop one) … KAOS!", the picture
-	made by the user in GPT from our prompt, "kör på denna så som den är"): assets/mayhem/title.webp (1672 × 941) with
-	our own moving parts on top: smoke curling from the holk, pulsing red eyes + lens streak, flickering ember,
-	glowing nuke, rising embers, a slow drift + mouse parallax, then the burning title and the menu on the dark left.
+	made by the user in GPT from our prompt; 2026-12-01 replaced by TitleDrive.svelte, the user: "en rörande video som spelas
+	på repeat i menyn": Abscar in the lowered V70 on the motorway, see that file), then the burning title and the menu
+	on the dark left.
 	PLAY (or Enter) opens the game full screen; closing the game lands back here. The game's code starts loading as
 	soon as the title shows, so PLAY is instant.
 -->
@@ -12,7 +12,7 @@
 	import { mayhemText as M } from '#lib/i18n/mayhem.ts';
 	import { setGameMode } from '#lib/gameMode.svelte.ts';
 	import type { Component } from 'svelte';
-	import picture from '#lib/assets/mayhem/title.webp';
+	import TitleDrive from './TitleDrive.svelte';
 
 	type GameProps = { active: boolean; onclose: () => void };
 	let Game = $state<Component<GameProps> | null>(null);
@@ -122,67 +122,18 @@
 			play();
 		}
 	}
-
-	/* mouse parallax: the picture leans away from the pointer, the smoke and embers a bit more */
-	let mx = $state(0);
-	let my = $state(0);
-	function onMove(e: PointerEvent) {
-		if (e.pointerType !== 'mouse') return;
-		mx = (e.clientX / innerWidth - 0.5) * 2;
-		my = (e.clientY / innerHeight - 0.5) * 2;
-	}
-
-	/* where things are in the picture, in % of its width / height (measured on the 1672 × 941 file) */
-	const EYES = [
-		{ x: 75.25, y: 26.1 },
-		{ x: 78.85, y: 26.1 }
-	];
-	const EMBER = { x: 86.05, y: 36.75 };
-	const NUKE = { x: 28.8, y: 58 };
-
-	/* seeded decoration so every start looks the same */
-	const WISPS = Array.from({ length: 9 }, (_, i) => ({
-		d: -i * 1.15,
-		t: 9 + ((i * 7) % 5),
-		s: 2.2 + ((i * 13) % 7) / 4,
-		dx: -(5 + ((i * 11) % 9)),
-		dy: -(17 + ((i * 5) % 9)),
-		r: ((i * 47) % 60) - 30
-	}));
-	const SPARKS = Array.from({ length: 30 }, (_, i) => ({
-		x: (i * 37 + 7) % 100,
-		d: -((i * 0.83) % 9),
-		t: 7 + ((i * 13) % 9),
-		s: 2 + (i % 3) * 1.2,
-		w: ((i * 29) % 13) - 6
-	}));
 </script>
 
 <svelte:head>
 	<title>Abscars Madness</title>
 </svelte:head>
 
-<svelte:window onkeydowncapture={firstTouch} onpointerdowncapture={firstTouch} onkeydown={onKey} onpointermove={onMove} />
+<svelte:window onkeydowncapture={firstTouch} onpointerdowncapture={firstTouch} onkeydown={onKey} />
 
 <!-- data-fx-smooth: app.html's frame cap leaves these alone (it froze embers that left the screen); the title is the
      only thing on screen, and it's display: none (no animations at all) while the game is open -->
-<main class="ts" class:ts-raging={raging} data-fx-smooth style:--mx={mx} style:--my={my}>
-	<div class="ts-stage" aria-hidden="true">
-		<div class="ts-pic">
-			<img src={picture} alt="" width="1672" height="941" decoding="async" draggable="false" />
-			<i class="ts-nuke" style:left="{NUKE.x}%" style:top="{NUKE.y}%"></i>
-			{#each EYES as e, i (i)}<i class="ts-eye" style:left="{e.x}%" style:top="{e.y}%" style:--i={i}></i>{/each}
-			<i class="ts-streak" style:left="{(EYES[0].x + EYES[1].x) / 2}%" style:top="{EYES[0].y}%"></i>
-			<i class="ts-ember" style:left="{EMBER.x}%" style:top="{EMBER.y}%"></i>
-		</div>
-		<div class="ts-smoke" style:left="{EMBER.x}%" style:top="{EMBER.y}%">
-			{#each WISPS as w, i (i)}<i style:--d="{w.d}s" style:--t="{w.t}s" style:--s={w.s} style:--dx="{w.dx}vw" style:--dy="{w.dy}vw" style:--r="{w.r}deg"></i>{/each}
-		</div>
-	</div>
-
-	<div class="ts-sparks" aria-hidden="true">
-		{#each SPARKS as p, i (i)}<i style:left="{p.x}%" style:--d="{p.d}s" style:--t="{p.t}s" style:--s="{p.s}px" style:--w="{p.w}vw"></i>{/each}
-	</div>
+<main class="ts" class:ts-raging={raging} data-fx-smooth>
+	<div class="ts-stage" aria-hidden="true"><TitleDrive running={!open} /></div>
 	<div class="ts-shade" aria-hidden="true"></div>
 	<div class="ts-grain" aria-hidden="true"></div>
 
@@ -300,239 +251,10 @@
 		}
 	}
 
-	/* ---------- the picture: covers the window, the hero stays in view on narrow windows ---------- */
+	/* ---------- the drive (TitleDrive.svelte): a looping shot from the game, filling the window ---------- */
 	.ts-stage {
-		--w: max(100vw, calc(100vh * 1672 / 941));
-		--h: calc(var(--w) * 941 / 1672);
-		position: absolute;
-		width: var(--w);
-		height: var(--h);
-		left: calc((100vw - var(--w)) * 0.75);
-		top: calc((100vh - var(--h)) * 0.42);
-		translate: calc(var(--mx) * -0.7vw) calc(var(--my) * -0.6vh);
-		transition: translate 0.9s cubic-bezier(0.2, 0.7, 0.2, 1);
-	}
-	.ts-pic {
 		position: absolute;
 		inset: 0;
-		transform-origin: 72% 40%;
-		animation:
-			ts-zoom-in 3.2s cubic-bezier(0.15, 0.6, 0.2, 1) both,
-			ts-drift 34s 3.2s ease-in-out infinite alternate;
-	}
-	.ts-pic img {
-		display: block;
-		width: 100%;
-		height: 100%;
-		pointer-events: none;
-	}
-	@keyframes ts-zoom-in {
-		from {
-			scale: 1.09;
-		}
-		to {
-			scale: 1.03;
-		}
-	}
-	@keyframes ts-drift {
-		from {
-			scale: 1.03;
-			translate: 0 0;
-		}
-		to {
-			scale: 1.07;
-			translate: -0.8% 0.4%;
-		}
-	}
-	.ts-pic i {
-		position: absolute;
-		display: block;
-		translate: -50% -50%;
-		border-radius: 50%;
-		pointer-events: none;
-	}
-	/* the nuke breathes: a soft warm glow over the cloud */
-	.ts-nuke {
-		width: 34%;
-		aspect-ratio: 1;
-		background: radial-gradient(closest-side, rgb(255 170 60 / 0.42), rgb(255 80 20 / 0.16) 55%, transparent);
-		mix-blend-mode: screen;
-		animation: ts-nuke 5.5s ease-in-out infinite;
-	}
-	@keyframes ts-nuke {
-		0%,
-		100% {
-			opacity: 0.45;
-			scale: 0.94;
-		}
-		50% {
-			opacity: 1;
-			scale: 1.04;
-		}
-	}
-	/* red eyes: a hot core and a wide halo that pulse together */
-	.ts-eye {
-		width: 4.4%;
-		aspect-ratio: 1;
-		background: radial-gradient(closest-side, #fff 0 9%, rgb(255 60 40 / 0.95) 22%, rgb(255 20 10 / 0.38) 48%, transparent);
-		mix-blend-mode: screen;
-		animation: ts-eye 2.6s ease-in-out infinite;
-		animation-delay: calc(var(--i) * 0.07s);
-	}
-	@keyframes ts-eye {
-		0%,
-		100% {
-			opacity: 0.55;
-			scale: 0.85;
-		}
-		45% {
-			opacity: 1;
-			scale: 1.15;
-		}
-	}
-	/* now and then a thin red lens streak flares across the eyes */
-	.ts-streak {
-		width: 26%;
-		height: 0.55%;
-		border-radius: 999px !important;
-		background: linear-gradient(90deg, transparent, rgb(255 40 20 / 0.7) 30%, #fff 50%, rgb(255 40 20 / 0.7) 70%, transparent);
-		mix-blend-mode: screen;
-		filter: blur(1px);
-		opacity: 0;
-		animation: ts-streak 7s ease-out 2.4s infinite;
-	}
-	@keyframes ts-streak {
-		0%,
-		70%,
-		100% {
-			opacity: 0;
-			scale: 0.3 1;
-		}
-		76% {
-			opacity: 1;
-			scale: 1 1;
-		}
-		88% {
-			opacity: 0.25;
-			scale: 1.15 0.6;
-		}
-	}
-	/* the holk's ember flickers like it's being pulled on */
-	.ts-ember {
-		width: 3.4%;
-		aspect-ratio: 1;
-		background: radial-gradient(closest-side, #fff6d0 0 12%, rgb(255 150 40 / 0.95) 28%, rgb(255 70 10 / 0.35) 58%, transparent);
-		mix-blend-mode: screen;
-		animation: ts-ember 3.1s linear infinite;
-	}
-	@keyframes ts-ember {
-		0%,
-		100% {
-			opacity: 0.7;
-			scale: 0.9;
-		}
-		12% {
-			opacity: 1;
-			scale: 1.1;
-		}
-		18% {
-			opacity: 0.75;
-		}
-		34% {
-			opacity: 0.95;
-			scale: 1;
-		}
-		52% {
-			opacity: 0.6;
-			scale: 0.85;
-		}
-		61% {
-			opacity: 1;
-			scale: 1.3;
-		}
-		70% {
-			opacity: 0.85;
-			scale: 1.05;
-		}
-	}
-
-	/* ---------- smoke: soft puffs leave the ember, swell and drift up to the left ---------- */
-	.ts-smoke {
-		position: absolute;
-		width: 0;
-		height: 0;
-		translate: calc(var(--mx) * -0.5vw) calc(var(--my) * -0.4vh);
-		transition: translate 1.2s cubic-bezier(0.2, 0.7, 0.2, 1);
-		filter: blur(7px);
-		mix-blend-mode: screen;
-	}
-	.ts-smoke i {
-		position: absolute;
-		left: -1.6vw;
-		top: -1.6vw;
-		width: 3.2vw;
-		height: 3.2vw;
-		border-radius: 50%;
-		background: radial-gradient(closest-side, rgb(235 205 195 / 0.55), rgb(200 150 140 / 0.2) 60%, transparent);
-		opacity: 0;
-		animation: ts-puff var(--t) cubic-bezier(0.3, 0.2, 0.4, 1) var(--d) infinite;
-	}
-	@keyframes ts-puff {
-		0% {
-			opacity: 0;
-			transform: translate(0, 0) scale(0.35) rotate(0deg);
-		}
-		10% {
-			opacity: 0.55;
-		}
-		60% {
-			opacity: 0.32;
-		}
-		100% {
-			opacity: 0;
-			transform: translate(var(--dx), var(--dy)) scale(var(--s)) rotate(var(--r));
-		}
-	}
-
-	/* ---------- embers rising over everything ---------- */
-	.ts-sparks {
-		position: absolute;
-		inset: 0;
-		pointer-events: none;
-		translate: calc(var(--mx) * -1.4vw) calc(var(--my) * -1vh);
-		transition: translate 1.4s cubic-bezier(0.2, 0.7, 0.2, 1);
-	}
-	.ts-sparks i {
-		position: absolute;
-		bottom: -12px;
-		width: var(--s);
-		height: var(--s);
-		border-radius: 50%;
-		background: #ffb347;
-		box-shadow:
-			0 0 6px 1px rgb(255 120 30 / 0.9),
-			0 0 14px 3px rgb(255 60 10 / 0.35);
-		opacity: 0;
-		animation: ts-rise var(--t) linear var(--d) infinite;
-	}
-	@keyframes ts-rise {
-		0% {
-			opacity: 0;
-			transform: translate(0, 0);
-		}
-		8% {
-			opacity: 1;
-		}
-		50% {
-			transform: translate(calc(var(--w) * 0.6), -55vh);
-		}
-		85% {
-			opacity: 0.7;
-		}
-		100% {
-			opacity: 0;
-			transform: translate(var(--w), -105vh);
-		}
 	}
 
 	/* the left side darkens a little more so the menu reads; a vignette all round */
@@ -1005,10 +727,6 @@
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.ts,
-		.ts-pic,
-		.ts-smoke i,
-		.ts-sparks i,
-		.ts-streak,
 		.ts-grain,
 		.ts-top,
 		.ts-slam,
@@ -1016,10 +734,6 @@
 		.ts-menu > :global(*),
 		.ts-play::after {
 			animation: none !important;
-		}
-		.ts-smoke,
-		.ts-sparks {
-			display: none;
 		}
 	}
 </style>

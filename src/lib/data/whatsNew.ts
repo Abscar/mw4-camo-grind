@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-title-drive',
+		date: '2026-12-01',
+		kind: 'update',
+		title: 'Madness: the menu takes a night drive',
+		text: 'The desktop game\'s title screen is a moving scene now: Abscar in his slammed V70 on the motorway, bass thumping, sills spraying sparks.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-sim-holograms',
 		date: '2026-12-01',
 		kind: 'update',
