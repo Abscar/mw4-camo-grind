@@ -47,7 +47,7 @@ import { MeleeKit, meleeOf, type MeleeSound } from './melee.ts';
 import { BreachRoom, LootRush } from './breach.ts';
 import { withRooms, type PlacedRoom } from './rooms.ts';
 import { SmokeOff } from './smokeOff.ts';
-import { makeMini, type AnyMini, type MiniKind, type Prize } from './madMinis.ts';
+import { FreeSpins, freeSpinCash, makeMini, type AnyMini, type MiniKind, type Prize } from './madMinis.ts';
 import type { ClipName } from './soundMap.ts';
 import { ARC_KINDS, makeArc, type ArcGame, type ArcKind } from './madArcade.ts';
 import type { LabSettings } from './simLab.ts';
@@ -4123,7 +4123,7 @@ export class Mayhem {
 		}
 		if (MINIS.includes(kind)) {
 			this.special = { kind, phase: 'arrive', t: 0, carX: p.x, run: null, mini: null };
-			const title = kind === 'slot' ? 'MADNESS SLOT!' : 'WHO MEKKAR FASTEST?';
+			const title = kind === 'slot' ? 'MADNESS SLOT: 10 FREE SPINS!' : 'WHO MEKKAR FASTEST?';
 			this.popups.push({ x: 0, y: 0, text: title, t: 0, tone: 'madness', screen: true });
 			return;
 		}
@@ -4338,6 +4338,16 @@ export class Mayhem {
 		}
 		if (!m.ended) return;
 		s.mini = null;
+		if (m instanceof FreeSpins) {
+			// the 10 free spins on a BurgiCasino machine (MadnessFreeSpins.svelte): what they won, as cash
+			this.#endSpecial(false, '');
+			this.popups = this.popups.filter((u) => u.text !== '');
+			const n = freeSpinCash(m.burgers);
+			this.cash += n;
+			this.events.push({ t: 'cash', n });
+			this.popups.push({ x: 0, y: 0, text: `FREE SPINS: +${n.toLocaleString('en-US')}`, t: 0, tone: 'madness', screen: true });
+			return;
+		}
 		if (m.kind === 'slot') {
 			this.#endSpecial(false, '');
 			this.popups = this.popups.filter((u) => u.text !== '');

@@ -45,13 +45,23 @@
 	import { t } from '#lib/i18n/en.ts';
 	import { sound } from '#lib/sound.svelte.ts';
 	import { squad } from '#lib/squad.svelte.ts';
+	import type { FreePlay } from '#lib/freePlay.ts';
 	import { toast } from '#lib/toast.svelte.ts';
 	import { AutoSpin } from '#lib/autoSpin.svelte.ts';
 	import AutoSpinControls from './AutoSpinControls.svelte';
 	import StashSymbol from './StashSymbol.svelte';
 	import StashLogo from './StashLogo.svelte';
 
-	let { balance, hidden = $bindable(0), pending = $bindable(0) }: { balance: number; hidden?: number; pending?: number } = $props();
+	let { balance, hidden = $bindable(0), pending = $bindable(0), free }: { balance: number; hidden?: number; pending?: number; free?: FreePlay } = $props();
+	// played for free (the Madness Slot's free spins, freePlay.ts): spins left, what they've won
+	let freeLeft = $state(0);
+	let freeWon = 0;
+	$effect(() => {
+		if (free) {
+			freeLeft = free.spins;
+			bet = free.bet;
+		}
+	});
 	$effect(() => {
 		pending = hidden;
 	});
@@ -329,7 +339,7 @@
 
 	/** Book a paid spin or a bought bonus at once, then show it all. */
 	async function run(p: StashPlay) {
-		squad.recordGame(p.net);
+		if (!free) squad.recordGame(p.net);
 		cur = p;
 		gen += 1;
 		shownCents = 0;
@@ -352,14 +362,26 @@
 			celebrate = true;
 			sound.play(tier === 'epic' ? 'divergence' : 'maxed');
 			setTimeout(() => (celebrate = false), reduce() ? 2200 : 3400);
-			squad.casinoNews(t.casino.event.stash(p.win, tier));
+			if (!free) squad.casinoNews(t.casino.event.stash(p.win, tier));
 		}
 		busy = false;
 		skip = false;
 		cur = null;
 	}
 
+	/** a free spin: the plain odds at the fixed bet, nothing booked; the win goes to the Madness Slot */
+	async function freeSpin(fp: FreePlay) {
+		if (busy || freeLeft <= 0) return;
+		freeLeft--;
+		const p = play(bet, rand, false);
+		await run(p);
+		freeWon += p.win;
+		fp.onWin?.(p.win);
+		if (freeLeft <= 0) fp.onDone(freeWon);
+	}
+
 	async function spin() {
+		if (free) return freeSpin(free);
 		if (busy) return;
 		if (cost > shown) {
 			toast.show(t.casino.broke, undefined, 6000);
@@ -514,19 +536,20 @@
 
 		<!-- credits, bet, win, spin -->
 		<div class="st-panel">
-			<div class="st-led"><span>{s.credits}</span><b class="num" style:--n={shownText.length}>{shownText}</b></div>
+			<div class="st-led">{#if free}<span>{t.casino.freeSpinsLeft}</span><b class="num">{freeLeft}</b>{:else}<span>{s.credits}</span><b class="num" style:--n={shownText.length}>{shownText}</b>{/if}</div>
 			<div class="st-led st-bet">
 				<div class="st-bet-ctl">
-					<span class="st-bet-lbl">{ante ? s.betAnte(cost) : t.casino.bet}</span>
-					<button type="button" class="st-step minus" aria-label="−" disabled={busy || bet === STASH_BETS[0]} onclick={() => stepBet(-1)}>−</button>
+					<span class="st-bet-lbl">{ante && !free ? s.betAnte(cost) : t.casino.bet}</span>
+					<button type="button" class="st-step minus" aria-label="−" disabled={!!free || busy || bet === STASH_BETS[0]} onclick={() => stepBet(-1)}>−</button>
 					<b class="num" aria-live="polite" aria-label={t.casino.betLabel(bet)}>{bet.toLocaleString('en-US')}</b>
-					<button type="button" class="st-step plus" aria-label="+" disabled={busy || bet === STASH_BETS[STASH_BETS.length - 1]} onclick={() => stepBet(1)}>+</button>
+					<button type="button" class="st-step plus" aria-label="+" disabled={!!free || busy || bet === STASH_BETS[STASH_BETS.length - 1]} onclick={() => stepBet(1)}>+</button>
 				</div>
 			</div>
 			<div class="st-led win"><span>{s.lastWin}</span><b class="num" style:--n={winText.length}>{winText}</b></div>
 			<button type="button" class="st-spin font-head" bind:this={spinBtn} disabled={busy || auto.running} onclick={() => void spin()}>{busy ? '…' : s.spin}</button>
 		</div>
 
+		{#if !free}
 		<!-- Double chance -->
 		<button type="button" class="st-ante" aria-pressed={ante} disabled={busy || auto.running} onclick={toggleAnte}>
 			<span class="st-ante-ico" aria-hidden="true"><StashSymbol kind="holk" /></span>
@@ -568,6 +591,7 @@
 				</div>
 			{/if}
 		</div>
+		{/if}
 	</div>
 </div>
 

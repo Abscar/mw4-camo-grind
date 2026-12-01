@@ -59,6 +59,7 @@
 	import { t } from '#lib/i18n/en.ts';
 	import { sound } from '#lib/sound.svelte.ts';
 	import { squad } from '#lib/squad.svelte.ts';
+	import type { FreePlay } from '#lib/freePlay.ts';
 	import { toast } from '#lib/toast.svelte.ts';
 	import { AutoSpin } from '#lib/autoSpin.svelte.ts';
 	import AutoSpinControls from './AutoSpinControls.svelte';
@@ -66,7 +67,16 @@
 	import SlotSymbolView from './SlotSymbol.svelte';
 	import WinPose from './WinPose.svelte';
 
-	let { balance, hidden = $bindable(0), pending = $bindable(0) }: { balance: number; hidden?: number; pending?: number } = $props();
+	let { balance, hidden = $bindable(0), pending = $bindable(0), free }: { balance: number; hidden?: number; pending?: number; free?: FreePlay } = $props();
+	// played for free (the Madness Slot's free spins, freePlay.ts): spins left, what they've won
+	let freeLeft = $state(0);
+	let freeWon = 0;
+	$effect(() => {
+		if (free) {
+			freeLeft = free.spins;
+			bet = free.bet;
+		}
+	});
 	// here everything held back is a win not shown yet (the leaderboard waits for it too)
 	$effect(() => {
 		pending = hidden;
@@ -376,7 +386,7 @@
 	/** Book a paid spin or a bought feature at once, then show it all. */
 	async function run(p: Play) {
 		// booked now (closing the page changes nothing), shown below
-		squad.recordGame(p.net);
+		if (!free) squad.recordGame(p.net);
 		hidden = p.win;
 		spinning = true;
 		wins = [];
@@ -413,12 +423,24 @@
 			celebrate = true;
 			sound.play(tier === 'jackpot' ? 'divergence' : 'maxed');
 			setTimeout(() => (celebrate = false), reduce() ? 2200 : 3400);
-			squad.casinoNews(t.casino.event.slots(p.win, tier));
+			if (!free) squad.casinoNews(t.casino.event.slots(p.win, tier));
 		}
 		spinning = false;
 	}
 
+	/** a free spin: the plain odds at the fixed bet, nothing booked; the win goes to the Madness Slot */
+	async function freeSpin(fp: FreePlay) {
+		if (spinning || freeLeft <= 0) return;
+		freeLeft--;
+		const p = play(bet, rand);
+		await run(p);
+		freeWon += p.win;
+		fp.onWin?.(p.win);
+		if (freeLeft <= 0) fp.onDone(freeWon);
+	}
+
 	async function spin() {
+		if (free) return freeSpin(free);
 		if (spinning) return;
 		if (bet > shown) {
 			toast.show(t.casino.broke, undefined, 6000);
@@ -592,19 +614,20 @@
 
 		<!-- the panel: credits, bet, win, spin -->
 		<div class="panel">
-			<div class="led"><span>{s.credits}</span><b class="num">{shown.toLocaleString('en-US')}</b></div>
+			<div class="led">{#if free}<span>{t.casino.freeSpinsLeft}</span><b class="num">{freeLeft}</b>{:else}<span>{s.credits}</span><b class="num">{shown.toLocaleString('en-US')}</b>{/if}</div>
 			<div class="led bet">
 				<div class="bet-ctl">
 					<span class="bet-lbl">{t.casino.bet}</span>
-					<button type="button" class="stepper minus" aria-label="−" disabled={spinning || bet === SLOT_BETS[0]} onclick={() => stepBet(-1)}>−</button>
+					<button type="button" class="stepper minus" aria-label="−" disabled={!!free || spinning || bet === SLOT_BETS[0]} onclick={() => stepBet(-1)}>−</button>
 					<b class="num" aria-live="polite" aria-label={t.casino.betLabel(bet)}>{bet.toLocaleString('en-US')}</b>
-					<button type="button" class="stepper plus" aria-label="+" disabled={spinning || bet === SLOT_BETS[SLOT_BETS.length - 1]} onclick={() => stepBet(1)}>+</button>
+					<button type="button" class="stepper plus" aria-label="+" disabled={!!free || spinning || bet === SLOT_BETS[SLOT_BETS.length - 1]} onclick={() => stepBet(1)}>+</button>
 				</div>
 			</div>
 			<div class="led win"><span>{s.lastWin}</span><b class="num">{lastWin.toLocaleString('en-US')}</b></div>
 			<button type="button" class="spin font-head" bind:this={spinBtn} disabled={spinning || auto.running} onclick={() => void spin()}>{spinning ? '…' : s.spin}</button>
 		</div>
 
+		{#if !free}
 		<!-- auto spin: AUTO (it turns into STOP while running) + how many (10 · 25 · 50 · 100 · 1,000) -->
 		<AutoSpinControls {auto} blocked={spinning || bet > shown} onstart={() => void runAuto()} />
 
@@ -631,6 +654,7 @@
 				</div>
 			{/if}
 		</div>
+		{/if}
 
 		<!-- the Burger Box: open boxes until one says COLLECT (the prizes are worked out already) -->
 		{#if boxGame}

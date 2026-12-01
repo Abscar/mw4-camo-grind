@@ -13,6 +13,7 @@
 	import MadnessHQ from './MadnessHQ.svelte';
 	import MadnessGamble from './MadnessGamble.svelte';
 	import MadnessFight from './MadnessFight.svelte';
+	import { FreeSpins } from '#lib/mayhem/madMinis.ts';
 	import BrawlSettingsBox from './BrawlSettings.svelte';
 	import MadnessWorkshop from './MadnessWorkshop.svelte';
 	import MadnessSimLab from './MadnessSimLab.svelte';
@@ -878,6 +879,9 @@
 		cancelAnimationFrame(raf);
 	}
 
+	/** the Madness Slot's free spins (madMinis.ts FreeSpins): while set, MadnessFreeSpins plays a casino machine over the game */
+	let freeMini = $state.raw<FreeSpins | null>(null);
+
 	let raf = 0;
 	let last = 0;
 	let startersAsked = false;
@@ -906,6 +910,9 @@
 			if (game.cave) for (const e of game.cave.events.splice(0)) onCave(e);
 			if (game.home?.events.some((e) => e.t === 'late')) setTimeout(() => homeFinish(false), 1500);
 		}
+		const fm = game.special?.mini;
+		const wantFree = fm instanceof FreeSpins && !fm.done ? fm : null;
+		if (wantFree !== freeMini) freeMini = wantFree;
 		// the drift run's engine + tyre squeal follow the car (silent while paused)
 		const dr = game.special?.drift;
 		sfx.drift(!paused && !brawl && !caveScreen && dr && !dr.ended ? dr : null);
@@ -1347,6 +1354,8 @@
 		}
 		// the brawl screen reads its own keys
 		if (brawl) return;
+		// the Madness Slot's free spins read their own keys (MadnessFreeSpins); Esc still pauses
+		if (freeMini && e.code !== 'Escape' && keymap.get(e.code) !== 'pause') return;
 		// a secret (the user, 2026-11-30): type "cousins favorite color" (letters only, spaces don't matter) and you pee
 		if (/^[a-z]$/i.test(e.key)) {
 			secret = (secret + e.key.toLowerCase()).slice(-SECRET.length);
@@ -2388,6 +2397,15 @@
 				</div>
 			</div>
 		{/key}
+	{/if}
+	<!-- the Madness Slot: a wheel picks a BurgiCasino machine, then 10 free spins on it (hidden while paused) -->
+	{#if freeMini && screen === 'play'}
+		{@const fm = freeMini}
+		<div class="mh-free" hidden={paused}>
+			{#await import('./MadnessFreeSpins.svelte') then F}
+				{#key fm}<F.default machine={fm.machine} onfinish={(n: number) => fm.finish(n)} />{/key}
+			{/await}
+		</div>
 	{/if}
 	{#each extras as Extra, i (i)}<Extra api={extraApi} />{/each}
 </section>

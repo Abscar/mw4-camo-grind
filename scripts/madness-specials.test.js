@@ -2,7 +2,7 @@
 // "Who Mekkar Fastest?" (madMinis.ts) and the squad airdrop (engine.ts). Bots play each one with the real rules.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { RollRace, SEAL_MID, SlotSpin, SPOTS } from '../src/lib/mayhem/madMinis.ts';
+import { FREE_MACHINES, FREE_SPIN_MAX, FREE_SPIN_MIN, freeSpinCash, FreeSpins, RollRace, SEAL_MID, SlotSpin, SPOTS } from '../src/lib/mayhem/madMinis.ts';
 import { BOOST_T, FLOOR, MADNESS_COOLDOWN, MADNESS_MAX, Mayhem, NO_INPUT, SPECIAL_DELAY, SPECIALS, SQUAD_T } from '../src/lib/mayhem/engine.ts';
 import { STARTER } from '../src/lib/mayhem/guns.ts';
 
@@ -98,7 +98,10 @@ for (const kind of ['slot', 'roll'])
 		assert.ok(g.special?.mini && g.takeover, 'minigame on');
 		const m = g.special.mini;
 		const bot = kind === 'slot' ? (_, f) => ({ fire: f % 20 === 5 }) : roller;
+		const cash0 = g.cash;
 		for (let f = 0; f < 70 * 60 && g.special; f++) {
+			// the free spins are played by the page (MadnessFreeSpins.svelte): it hands the engine the burgers won
+			if (kind === 'slot' && f === 120) m.finish(340);
 			const b = { ...NONE, ...bot(m, f) };
 			g.step(1 / 60, { ...NO_INPUT, left: b.left, right: b.right, jump: b.up, down: b.down, fire: b.fire, aimX: g.cam.x + b.ax * 480, aimY: g.cam.y + b.ay * 270 });
 		}
@@ -106,7 +109,10 @@ for (const kind of ['slot', 'roll'])
 		assert.equal(g.madness, 0);
 		assert.ok(g.madnessCool > MADNESS_COOLDOWN - 1);
 		if (kind === 'roll') assert.ok(m.won && g.boostT > BOOST_T - 0.5 && g.holk === 100);
-		if (kind === 'slot') assert.ok(m.prize);
+		if (kind === 'slot') {
+			assert.ok(FREE_MACHINES.includes(m.machine), 'the wheel picks a casino machine');
+			assert.equal(g.cash - cash0, 340, 'burgers won = cash');
+		}
 	});
 
 test('slot prizes land: cash, a full heal, the boost, a secret gun, Holk, grenades', () => {
@@ -149,4 +155,14 @@ test('squad airdrop: three of the squad parachute in, fight with you, kills coun
 	assert.ok(foe.hp <= 0 && g.stats.kills > kills0, 'they shot it and the kill counts');
 	for (let i = 0; i < (SQUAD_T + 2) * 60; i++) g.step(1 / 60, NO_INPUT);
 	assert.equal(g.mates.length, 0, 'gone');
+});
+
+test('Madness Slot free spins: every casino slot machine can come up, the cash is clamped (never dropped)', () => {
+	const seen = new Set();
+	for (let seed = 1; seed < 400; seed++) seen.add(new FreeSpins(seed).machine);
+	assert.deepEqual([...seen].sort(), [...FREE_MACHINES].sort());
+	assert.equal(freeSpinCash(0), FREE_SPIN_MIN);
+	assert.equal(freeSpinCash(1234), 1234);
+	assert.equal(freeSpinCash(1e12), FREE_SPIN_MAX);
+	assert.equal(freeSpinCash(Number.NaN), FREE_SPIN_MIN);
 });

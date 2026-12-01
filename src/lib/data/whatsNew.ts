@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-slot-free-spins',
+		date: '2026-12-01',
+		kind: 'update',
+		title: 'Madness Slot: 10 free spins',
+		text: 'A full Madness bar can spin a wheel that picks one of the BurgiCasino slots. You get 10 free spins on it, and wins are paid as cash.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-painted-squad-enemies',
 		date: '2026-12-01',
 		kind: 'update',

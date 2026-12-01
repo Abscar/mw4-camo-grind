@@ -8,6 +8,10 @@
  * - `RollRace` ("Who Mekkar Fastest?"): roll one faster than a couch buddy: grind (alternate ◀ ▶), fill the paper
  *   (move ◀ ▶ and hold fire over the thin spots, don't spill), roll (press the arrows as shown), seal (hold, let go
  *   in the green). Finish before the buddy = a win.
+ * - `FreeSpins` (2026-12-01, replaced SlotSpin as the Madness Slot; the user: "10 free spins istället för ett snurr …
+ *   ta maskinerna från burgicasino"): a wheel picks one of BurgiCasino's six slot machines, then 10 free spins on it.
+ *   The page (MadnessFreeSpins.svelte) plays the real machine over the canvas and calls `finish(burgers)`; the engine
+ *   pays the burgers as cash (freeSpinCash). SlotSpin stays for the tests only.
  * Input comes as `MiniInput`: the arrows / jump as up, fire (click / tap), and the aim point as shares of the screen.
  */
 import { seeded } from './breach.ts';
@@ -136,6 +140,40 @@ export class SlotSpin extends Mini {
 		this.won = n >= 2;
 		this.phase = 'show';
 		this.sfx(n === 3 ? 'jackpot' : n === 2 ? 'win' : 'lose');
+	}
+}
+
+// ===================== Madness Slot: 10 free spins on a BurgiCasino machine =====================
+
+/** BurgiCasino's slot machines (casino game ids, never rename), in the wheel's order */
+export const FREE_MACHINES = ['slots', 'fortune2', 'book', 'kushburst', 'stash', 'skeddwood'] as const;
+export type FreeMachine = (typeof FREE_MACHINES)[number];
+export const FREE_SPINS_N = 10;
+/** the bet each free spin is played at (burgers; Book Of Skedd: the line bet × 10 lines) */
+export const FREE_SPIN_BET = 20;
+/** burgers won → Madness cash, 1:1; clamped (never dropped) at FREE_SPIN_MAX, at least FREE_SPIN_MIN */
+export const FREE_SPIN_MAX = 50_000;
+export const FREE_SPIN_MIN = 25;
+export const freeSpinCash = (burgers: number) => Math.round(Math.min(FREE_SPIN_MAX, Math.max(FREE_SPIN_MIN, Number.isFinite(burgers) ? burgers : 0)));
+
+export class FreeSpins extends Mini {
+	readonly kind = 'slot' as const;
+	/** the machine the wheel lands on (picked here, so it's seeded) */
+	machine: FreeMachine;
+	/** what the spins won (burgers), set by the page */
+	burgers = 0;
+	done = false;
+	constructor(seed: number) {
+		super(seed);
+		this.machine = FREE_MACHINES[Math.floor(this.r() * FREE_MACHINES.length)];
+	}
+	/** the page is through: the spins are played and the total shown */
+	finish(burgers: number) {
+		this.burgers = Math.max(0, burgers || 0);
+		this.done = true;
+	}
+	protected tick() {
+		if (this.done) this.ended = true;
 	}
 }
 
@@ -292,7 +330,7 @@ export class RollRace extends Mini {
 	}
 }
 
-export type AnyMini = SlotSpin | RollRace;
+export type AnyMini = FreeSpins | SlotSpin | RollRace;
 export function makeMini(kind: MiniKind, seed: number): AnyMini {
-	return kind === 'slot' ? new SlotSpin(seed) : new RollRace(seed);
+	return kind === 'slot' ? new FreeSpins(seed) : new RollRace(seed);
 }

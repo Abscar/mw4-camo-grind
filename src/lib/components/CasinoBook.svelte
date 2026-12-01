@@ -58,13 +58,24 @@
 	import { rankLabel, SUIT_SYMBOL, type Card, type Suit } from '#lib/squad-casino.ts';
 	import { sound } from '#lib/sound.svelte.ts';
 	import { squad } from '#lib/squad.svelte.ts';
+	import type { FreePlay } from '#lib/freePlay.ts';
 	import { toast } from '#lib/toast.svelte.ts';
 	import { AutoSpin } from '#lib/autoSpin.svelte.ts';
 	import AutoSpinControls from './AutoSpinControls.svelte';
 	import BookLogo from './BookLogo.svelte';
 	import BookSymbolView from './BookSymbol.svelte';
 
-	let { balance, hidden = $bindable(0), pending = $bindable(0) }: { balance: number; hidden?: number; pending?: number } = $props();
+	let { balance, hidden = $bindable(0), pending = $bindable(0), free }: { balance: number; hidden?: number; pending?: number; free?: FreePlay } = $props();
+	// played for free (the Madness Slot's free spins, freePlay.ts): spins left, what they've won
+	let freeLeft = $state(0);
+	let freeWon = 0;
+	$effect(() => {
+		if (free) {
+			freeLeft = free.spins;
+			lineBet = Math.max(1, Math.round(free.bet / MAX_LINES));
+			lines = MAX_LINES;
+		}
+	});
 	// everything held back here is a win not shown yet, or what's at stake in the gamble
 	$effect(() => {
 		pending = hidden;
@@ -253,7 +264,7 @@
 
 	/** Book a paid spin at once, then show it all. */
 	async function run(p: BookPlay) {
-		squad.recordGame(p.net);
+		if (!free) squad.recordGame(p.net);
 		hidden = p.win;
 		spinning = true;
 		offer = null;
@@ -278,14 +289,26 @@
 			celebrate = true;
 			sound.play(tier === 'epic' ? 'divergence' : 'maxed');
 			setTimeout(() => (celebrate = false), reduce() ? 2200 : 3400);
-			squad.casinoNews(t.casino.event.book(p.win, tier));
+			if (!free) squad.casinoNews(t.casino.event.book(p.win, tier));
 		}
 		spinning = false;
 		// the gamble is offered after a win (auto spin collects by itself)
 		if (p.win > 0 && !auto.running && canGamble(p.win, p.bet, 'red', 0)) offer = { amount: p.win, bet: p.bet, start: p.win };
 	}
 
+	/** a free spin: the plain odds at the fixed bet, nothing booked; the win goes to the Madness Slot */
+	async function freeSpin(fp: FreePlay) {
+		if (spinning || gambleOpen || freeLeft <= 0) return;
+		freeLeft--;
+		const p = playBook(lineBet, lines, rand);
+		await run(p);
+		freeWon += p.win;
+		fp.onWin?.(p.win);
+		if (freeLeft <= 0) fp.onDone(freeWon);
+	}
+
 	async function spin() {
+		if (free) return freeSpin(free);
 		if (spinning || gambleOpen) return;
 		offer = null;
 		if (bet > shown) {
@@ -517,22 +540,22 @@
 
 		<!-- the panel: burgers, bet, lines, win, spin -->
 		<div class="panel">
-			<div class="led cred"><span>{s.credits}</span><b class="num">{fmt(shown)}</b></div>
+			<div class="led cred">{#if free}<span>{t.casino.freeSpinsLeft}</span><b class="num">{freeLeft}</b>{:else}<span>{s.credits}</span><b class="num">{fmt(shown)}</b>{/if}</div>
 			<div class="led bet">
 				<div class="ctl">
 					<span class="lbl">{t.casino.bet}</span>
-					<button type="button" class="stepper minus" aria-label="−" disabled={spinning || gambleOpen || lineBet === LINE_BETS[0]} onclick={() => stepBet(-1)}>−</button>
+					<button type="button" class="stepper minus" aria-label="−" disabled={!!free || spinning || gambleOpen || lineBet === LINE_BETS[0]} onclick={() => stepBet(-1)}>−</button>
 					<b class="num" aria-live="polite" aria-label={s.betLabel(bet, lineBet)}>{fmt(bet)}</b>
-					<button type="button" class="stepper plus" aria-label="+" disabled={spinning || gambleOpen || lineBet === LINE_BETS[LINE_BETS.length - 1]} onclick={() => stepBet(1)}>+</button>
+					<button type="button" class="stepper plus" aria-label="+" disabled={!!free || spinning || gambleOpen || lineBet === LINE_BETS[LINE_BETS.length - 1]} onclick={() => stepBet(1)}>+</button>
 				</div>
 				<small class="per-line num">{s.perLine(lineBet)}</small>
 			</div>
 			<div class="led lines">
 				<div class="ctl">
 					<span class="lbl">{s.lines}</span>
-					<button type="button" class="stepper minus" aria-label="−" disabled={spinning || gambleOpen || lines === 1} onclick={() => stepLines(-1)}>−</button>
+					<button type="button" class="stepper minus" aria-label="−" disabled={!!free || spinning || gambleOpen || lines === 1} onclick={() => stepLines(-1)}>−</button>
 					<b class="num" aria-live="polite" aria-label={s.linesLabel(lines)}>{lines}</b>
-					<button type="button" class="stepper plus" aria-label="+" disabled={spinning || gambleOpen || lines === MAX_LINES} onclick={() => stepLines(1)}>+</button>
+					<button type="button" class="stepper plus" aria-label="+" disabled={!!free || spinning || gambleOpen || lines === MAX_LINES} onclick={() => stepLines(1)}>+</button>
 				</div>
 			</div>
 			<div class="led win"><span>{s.lastWin}</span><b class="num">{fmt(lastWin)}</b></div>
@@ -540,6 +563,7 @@
 		</div>
 
 		<!-- gamble the last win, or auto spin (10 · 25 · 50 · 100 · 1,000) -->
+		{#if !free}
 		<div class="row2">
 			{#if offer && !spinning && !gambleOpen}
 				<button type="button" class="gamble-btn font-head" onclick={() => void openGamble()}>
@@ -549,6 +573,7 @@
 			{/if}
 			<AutoSpinControls {auto} blocked={spinning || gambleOpen || bet > shown} onstart={() => void runAuto()} />
 		</div>
+		{/if}
 
 		<!-- the gamble: over the whole cabinet -->
 		{#if gambleOpen && offer}

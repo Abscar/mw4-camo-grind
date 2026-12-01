@@ -52,6 +52,7 @@
 	import { t } from '#lib/i18n/en.ts';
 	import { sound } from '#lib/sound.svelte.ts';
 	import { squad } from '#lib/squad.svelte.ts';
+	import type { FreePlay } from '#lib/freePlay.ts';
 	import { toast } from '#lib/toast.svelte.ts';
 	import { AutoSpin } from '#lib/autoSpin.svelte.ts';
 	import AutoSpinControls from './AutoSpinControls.svelte';
@@ -64,7 +65,16 @@
 	import PhillestarEmblem from './PhillestarEmblem.svelte';
 	import WinPose from './WinPose.svelte';
 
-	let { balance, hidden = $bindable(0), pending = $bindable(0) }: { balance: number; hidden?: number; pending?: number } = $props();
+	let { balance, hidden = $bindable(0), pending = $bindable(0), free }: { balance: number; hidden?: number; pending?: number; free?: FreePlay } = $props();
+	// played for free (the Madness Slot's free spins, freePlay.ts): spins left, what they've won
+	let freeLeft = $state(0);
+	let freeWon = 0;
+	$effect(() => {
+		if (free) {
+			freeLeft = free.spins;
+			bet = free.bet;
+		}
+	});
 	$effect(() => {
 		pending = hidden;
 	});
@@ -458,7 +468,7 @@
 
 	/** Book a paid spin or a bought feature at once, then show it all. */
 	async function run(p: F2Play) {
-		squad.recordGame(p.net);
+		if (!free) squad.recordGame(p.net);
 		cur = p;
 		gen += 1;
 		shownCents = 0;
@@ -484,14 +494,26 @@
 			celebrate = true;
 			sound.play(tier === 'epic' ? 'divergence' : 'maxed');
 			setTimeout(() => (celebrate = false), reduce() ? 2200 : 3400);
-			squad.casinoNews(t.casino.event.fortune2(p.win, tier));
+			if (!free) squad.casinoNews(t.casino.event.fortune2(p.win, tier));
 		}
 		busy = false;
 		skip = false;
 		cur = null;
 	}
 
+	/** a free spin: the plain odds at the fixed bet, nothing booked; the win goes to the Madness Slot */
+	async function freeSpin(fp: FreePlay) {
+		if (busy || freeLeft <= 0) return;
+		freeLeft--;
+		const p = play(bet, rand);
+		await run(p);
+		freeWon += p.win;
+		fp.onWin?.(p.win);
+		if (freeLeft <= 0) fp.onDone(freeWon);
+	}
+
 	async function spin() {
+		if (free) return freeSpin(free);
 		if (busy) return;
 		if (bet > shown) {
 			toast.show(t.casino.broke, undefined, 6000);
@@ -724,19 +746,20 @@
 
 		<!-- credits, bet, win, spin -->
 		<div class="f2-panel">
-			<div class="f2-led"><span>{s.credits}</span><b class="num" style:--n={shownText.length}>{shownText}</b></div>
+			<div class="f2-led">{#if free}<span>{t.casino.freeSpinsLeft}</span><b class="num">{freeLeft}</b>{:else}<span>{s.credits}</span><b class="num" style:--n={shownText.length}>{shownText}</b>{/if}</div>
 			<div class="f2-led f2-bet">
 				<div class="f2-bet-ctl">
 					<span class="f2-bet-lbl">{t.casino.bet}</span>
-					<button type="button" class="f2-step minus" aria-label="−" disabled={busy || bet === F2_BETS[0]} onclick={() => stepBet(-1)}>−</button>
+					<button type="button" class="f2-step minus" aria-label="−" disabled={!!free || busy || bet === F2_BETS[0]} onclick={() => stepBet(-1)}>−</button>
 					<b class="num" aria-live="polite" aria-label={t.casino.betLabel(bet)}>{bet.toLocaleString('en-US')}</b>
-					<button type="button" class="f2-step plus" aria-label="+" disabled={busy || bet === F2_BETS[F2_BETS.length - 1]} onclick={() => stepBet(1)}>+</button>
+					<button type="button" class="f2-step plus" aria-label="+" disabled={!!free || busy || bet === F2_BETS[F2_BETS.length - 1]} onclick={() => stepBet(1)}>+</button>
 				</div>
 			</div>
 			<div class="f2-led win"><span>{s.lastWin}</span><b class="num" style:--n={winText.length}>{winText}</b></div>
 			<button type="button" class="f2-spin font-head" bind:this={spinBtn} disabled={busy || auto.running} onclick={() => void spin()}>{busy ? '…' : s.spin}</button>
 		</div>
 
+		{#if !free}
 		<!-- auto spin (10 · 25 · 50 · 100 · 1,000), turbo, skip -->
 		<AutoSpinControls {auto} blocked={busy || bet > shown} onstart={() => void runAuto()} btnClass="f2-auto-btn">
 			{#snippet extra()}
@@ -768,6 +791,7 @@
 				</div>
 			{/if}
 		</div>
+		{/if}
 
 		<!-- THE BIG HOLK: over the whole screen while Abscar's holk lands its sticky WILDs -->
 		{#if holk}

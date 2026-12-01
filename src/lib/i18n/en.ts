@@ -1927,6 +1927,8 @@ export const en = {
 		how: 'How it works',
 		burgers: (n: number) => `${n.toLocaleString('en-US')} 🍔`,
 		broke: 'Not enough burgers for that bet. Come back tomorrow for your daily bonus, or tick some camos.',
+		/** the LED in place of the burgers while a machine is played for free (the Madness Slot's free spins) */
+		freeSpinsLeft: 'Free spins',
 		bonus: {
 			heading: 'Daily bonus',
 			line: (n: number, rate: number, toNext: number, nextRate: number) =>

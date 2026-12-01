@@ -20,7 +20,8 @@ const FONT = WF_FONT;
 
 export function drawMini(c: Ctx, m: AnyMini, pw: number, ph: number) {
 	c.setTransform(pw / BW, 0, 0, ph / BH, 0, 0);
-	if (m.kind === 'slot') slot(c, m);
+	if ('machine' in m) slotRoom(c, m.t, true);
+	else if (m.kind === 'slot') slot(c, m);
 	else roll(c, m);
 }
 /** the film grade + grain go over the picture, the HUD on top (STILGUIDE §8) */
@@ -399,8 +400,8 @@ function neighbour(c: Ctx, x: number, t: number, seed: number) {
 	}
 }
 
-function slot(c: Ctx, g: SlotSpin) {
-	const t = g.t;
+/** the casino floor at night; `only` = just the room (the free spins' real machine sits over it as a page) */
+function slotRoom(c: Ctx, t: number, only = false) {
 	// the casino floor at night: bokeh lights, a carpet, two machines further down the row
 	c.fillStyle = memoGrad(c, 'sl-bg', () => lg(c, 0, 0, BW, BH, [[0, '#2e261c'], [0.5, '#1c1914'], [1, '#0e1012']]));
 	c.fillRect(0, 0, BW, BH);
@@ -425,10 +426,22 @@ function slot(c: Ctx, g: SlotSpin) {
 	c.stroke();
 	neighbour(c, 56, t, 0);
 	neighbour(c, 424, t, 1);
+	if (only) {
+		// a pool of warm light where the machine stands, the rest sinks away
+		c.fillStyle = rg(c, 240, 150, 260, [[0, 'rgba(0,0,0,0)'], [0.55, 'rgba(0,0,0,0.25)'], [1, 'rgba(0,0,0,0.75)']]);
+		c.fillRect(0, 0, BW, BH);
+		grade(c);
+		return;
+	}
 	c.fillStyle = rg(c, 240, 246, 130, [[0, 'rgba(0,0,0,0.7)'], [1, 'rgba(0,0,0,0)']]);
 	c.beginPath();
 	c.ellipse(240, 246, 130, 12, 0, 0, Math.PI * 2);
 	c.fill();
+}
+
+function slot(c: Ctx, g: SlotSpin) {
+	const t = g.t;
+	slotRoom(c, t);
 
 	// the body: red lacquer, chrome trim, bulbs down both sides
 	c.fillStyle = memoGrad(c, 'sl-body', () => lg(c, 140, 0, 340, 0, [[0, '#4a1a14'], [0.12, '#8e3324'], [0.45, '#6e2419'], [0.85, '#3e1a18'], [1, '#1e1616']]));
