@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-cars-painted',
+		date: '2026-12-01',
+		kind: 'update',
+		title: 'Madness: every car is painted now',
+		text: 'All 11 cars at Burgi Motors and in your garage are painted pictures now, with their own wheels. Paint, rims, wings and kits still work.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-recorded-sounds',
 		date: '2026-12-01',
 		kind: 'update',

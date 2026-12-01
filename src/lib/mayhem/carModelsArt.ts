@@ -960,7 +960,12 @@ function underglow(c: Ctx, m: CarModel, col: string, L: number, t: number) {
 // loads, a model with no picture yet) the drawing above is used.
 
 /** hand adjustments per model on top of the measured picture (cm, model space). wheelK scales the wheels. */
-const SPRITE_FIT: Record<string, { wheelK?: number; deckDy?: number; hoodDy?: number; beltDy?: number }> = {};
+const SPRITE_FIT: Record<string, { wheelK?: number; deckDy?: number; hoodDy?: number; beltDy?: number; ownWing?: boolean }> = {
+	// the V70's picture already has its roof spoiler painted in
+	v70p2: { ownWing: true },
+	// rounded tail: the lip spoiler sits a touch lower than the highest point of the hatch
+	s13: { deckDy: -3 }
+};
 /** the tyre's share of the arch radius (the rest is the gap you see round the tyre) */
 const WHEEL_FILL = 0.885;
 /** looks cached per model (each holds a full-size canvas + smaller copies) */
@@ -1410,15 +1415,24 @@ function drawSide(c: Ctx, base: CarModel, m: CarModel, tune: CarTune, o: DrawOpt
 	c.restore();
 	// the garage parts on top, placed on the picture's own lines
 	const k = new Kit(c, sm, pathOf(base));
-	if (tune.hood === 'stock') base.stockHood?.(k);
-	else hood(k, tune.hood);
+	// factory scoop / wing are drawn in the old drawing's coordinates: move them onto the picture's bonnet / boot line
+	const stockAt = (dy: number, draw: () => void) => {
+		c.save();
+		c.translate(0, dy);
+		draw();
+		c.restore();
+	};
+	if (tune.hood === 'stock') {
+		if (base.stockHood) stockAt((sm.hood[1] - base.hood[1] + sm.hood[3] - base.hood[3]) / 2, () => base.stockHood?.(k));
+	} else hood(k, tune.hood);
 	if (tune.kit !== 'stock') {
 		const p = prepOf(s);
 		const cm = (py: number) => (geo.ground - py) * geo.k;
 		bodyKit(k, tune.kit, L, p ? [cm(p.ends[0]), cm(p.ends[1])] : undefined);
 	}
-	if (tune.wing === 'stock') base.stockWing?.(k);
-	else if (tune.wing !== 'none') wing(k, tune.wing);
+	if (tune.wing === 'stock') {
+		if (base.stockWing && !SPRITE_FIT[base.id]?.ownWing) stockAt(sm.deck[1] - base.deck[1], () => base.stockWing?.(k));
+	} else if (tune.wing !== 'none') wing(k, tune.wing);
 	c.restore();
 	return true;
 }
