@@ -261,7 +261,8 @@ export function wantedLoops(g: Mayhem): Partial<Record<ClipName, LoopWant>> {
 	}
 	if (s?.kind === 'showdown' && s.phase === 'aim') out['showdown-vind'] = { vol: 1, rate: 1 };
 	const mini = s?.mini;
-	if (mini && mini.kind === 'slot' && mini.phase === 'spin') {
+	// (the Madness Slot's free spins run in their own casino window with its own sounds: only the old reel game here)
+	if (mini && mini.kind === 'slot' && 'phase' in mini && mini.phase === 'spin') {
 		// quieter and a touch slower for every reel that has stopped
 		const left = mini.stopped.filter((x) => !x).length;
 		if (left) out['slot-rullar'] = { vol: 0.4 + 0.2 * left, rate: 0.9 + 0.05 * left };
