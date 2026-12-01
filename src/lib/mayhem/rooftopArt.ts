@@ -686,6 +686,41 @@ function puff(c: Ctx, x: number, y: number, r: number, flat: number, col: string
 }
 
 let figBuf: HTMLCanvasElement | null = null;
+
+/**
+ * The GPT-painted city (2026-12-01, the user: "även staden man tittar ut över ska ha en rework"): one wide picture
+ * (the live view, desktop wallpapers) and one tall (phone wallpapers), sky + moon + city + our roof with the corner
+ * pillar. `pillar` = where the pillar's top middle (your back foot) is in the picture, as fractions; the picture is
+ * scaled so it lands on the layout's spot and still covers the whole view. A missing file = the drawn city.
+ */
+const ROOF_PICS = import.meta.glob('../assets/mayhem/roof/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
+const ROOF_SPOT: Record<'wide' | 'tall', { fx: number; fy: number }> = {
+	wide: { fx: 0.221, fy: 0.778 },
+	tall: { fx: 0.315, fy: 0.856 }
+};
+const roofImgs = new Map<string, HTMLImageElement>();
+function roofPic(kind: 'wide' | 'tall'): HTMLImageElement | null {
+	const url = Object.entries(ROOF_PICS).find(([k]) => k.endsWith(`/roof-${kind}.webp`))?.[1];
+	if (!url || typeof Image === 'undefined') return null;
+	let img = roofImgs.get(kind);
+	if (!img) {
+		img = new Image();
+		img.src = url;
+		roofImgs.set(kind, img);
+	}
+	return img.complete && img.naturalWidth > 0 ? img : null;
+}
+/** draws the painted city so its pillar sits under your feet, covering W x H */
+function paintedCity(c: Ctx, img: HTMLImageElement, L: Layout, kind: 'wide' | 'tall') {
+	const { fx, fy } = ROOF_SPOT[kind];
+	const iw = img.naturalWidth;
+	const ih = img.naturalHeight;
+	const footX = L.px;
+	// (the painted feet stand a little above yP: the figure buffer keeps a margin under them)
+	const footY = L.yP - (L.portrait ? 0.3 : 0.15) * L.U;
+	const k = Math.max(L.H / ih, footX / (fx * iw), (L.W - footX) / ((1 - fx) * iw), footY / (fy * ih), (L.H - footY) / ((1 - fy) * ih));
+	c.drawImage(img, footX - fx * iw * k, footY - fy * ih * k, iw * k, ih * k);
+}
 let lastT = -1;
 
 /** a chopper in silhouette (style 9's heli), s = units per sample pixel, with a soft searchlight cone down to y = ground */
@@ -764,6 +799,9 @@ function chopper(c: Ctx, x: number, y: number, s: number, t: number, ground: num
 /** the whole view, any size (W x H device px) */
 export function drawRooftop(c: Ctx, W: number, H: number, o: RoofOpts) {
 	const L = layout(W, H);
+	const kind = L.portrait ? 'tall' : 'wide';
+	const pic = roofPic(kind);
+	if (pic) return drawPaintedRooftop(c, L, o, pic, kind);
 	const key = `${W}x${H}`;
 	let C = caches.get(key);
 	if (!C) {
@@ -915,7 +953,57 @@ export function drawRooftop(c: Ctx, W: number, H: number, o: RoofOpts) {
 	// our roof, then you
 	c.drawImage(C.front, 0, 0);
 	drawHero(c, L, o);
+	finish(c, L, o);
+}
 
+/** the painted city (ROOF_PICS): the picture, the chopper and the searchlights live over it, then you and the film look */
+function drawPaintedRooftop(c: Ctx, L: Layout, o: RoofOpts, pic: HTMLImageElement, kind: 'wide' | 'tall') {
+	const { W, H, U, yL, portrait } = L;
+	const t = o.t;
+	const settle = o.settle ?? 1;
+	const ease = 1 - Math.pow(1 - settle, 3);
+	const lift = (1 - ease) * H * 0.38;
+	c.save();
+	c.setTransform(1, 0, 0, 1, 0, 0);
+	c.fillStyle = '#0c1316';
+	c.fillRect(0, 0, W, H);
+	c.translate(0, lift);
+	paintedCity(c, pic, L, kind);
+	// a chopper crossing high over the city, its searchlight sweeping the streets
+	const pxp = (((t * 0.014 + 0.35) % 1.3) - 0.15) * W;
+	const pyp = H * (portrait ? 0.13 : 0.17) + Math.sin(t * 0.7) * 0.06 * U;
+	chopper(c, pxp, pyp, U / 26, t, yL);
+	// searchlights from the streets
+	c.save();
+	c.globalCompositeOperation = 'lighter';
+	for (const [bx, ph, sp] of [
+		[0.48, 0, 0.3],
+		[0.9, 2.2, 0.24],
+		[0.62, 4.1, 0.19]
+	] as const) {
+		const ox = W * bx;
+		const oy = yL;
+		const a = -Math.PI / 2 + Math.sin(t * sp + ph) * 0.5;
+		const len = 8 * U;
+		const g = c.createLinearGradient(ox, oy, ox + Math.cos(a) * len, oy + Math.sin(a) * len);
+		g.addColorStop(0, 'rgba(255,236,200,0.1)');
+		g.addColorStop(1, 'rgba(255,236,200,0)');
+		c.fillStyle = g;
+		c.beginPath();
+		c.moveTo(ox, oy);
+		c.lineTo(ox + Math.cos(a - 0.045) * len, oy + Math.sin(a - 0.045) * len);
+		c.lineTo(ox + Math.cos(a + 0.045) * len, oy + Math.sin(a + 0.045) * len);
+		c.fill();
+	}
+	c.restore();
+	drawHero(c, L, o);
+	finish(c, L, o);
+}
+
+/** the wind over everything, then the war film's grade, the vignette, the grain and the mark (closes drawRooftop's save) */
+function finish(c: Ctx, L: Layout, o: RoofOpts) {
+	const { W, H, U, yL } = L;
+	const t = o.t;
 	// the wind: a few fast streaks
 	c.strokeStyle = 'rgba(230,214,190,0.07)';
 	c.lineWidth = Math.max(1, 0.012 * U);

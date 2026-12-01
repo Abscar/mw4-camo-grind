@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-roof-city-painted',
+		date: '2026-12-01',
+		kind: 'update',
+		title: 'Madness: the city from the roof',
+		text: 'The view from the HQ roof is a painted war-torn city now, moon and fires and all. The desktop and phone wallpapers get it too.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-touge-drift',
 		date: '2026-12-01',
 		kind: 'update',
