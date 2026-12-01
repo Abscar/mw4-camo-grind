@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-recorded-sounds',
+		date: '2026-12-01',
+		kind: 'update',
+		title: 'Madness: real recorded sounds',
+		text: 'The beeps are gone: 93 recorded sounds for the drift car, the specials, the Slot, Run Home, the Cave, the gym and the HQ rooms.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-brawl-club',
 		date: '2026-12-01',
 		kind: 'new',

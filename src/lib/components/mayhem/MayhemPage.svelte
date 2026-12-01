@@ -60,7 +60,8 @@
 	import { applyOutfit, buyGear, cleanBarber, cleanSave, emptyOutfit, isPlain, OUTFIT_KEY, type Outfit, type OutfitSave } from '#lib/mayhem/outfit.ts';
 	import { baseLook, setOutfits } from '#lib/mayhem/myLook.ts';
 	import { outfitText } from '#lib/i18n/outfit.ts';
-	import { MayhemSound } from '#lib/mayhem/sound.ts';
+	import { madSound } from '#lib/mayhem/sound.ts';
+	import { STARTERS, wantedLoops } from '#lib/mayhem/soundMap.ts';
 	import { progress } from '#lib/progress.svelte.ts';
 	import { squad } from '#lib/squad.svelte.ts';
 	import { backpack } from '#lib/tokens.svelte.ts';
@@ -174,6 +175,7 @@
 		const next = buyPart(armory, gunId, attId, wallet);
 		if (next === armory) return;
 		setCamp({ armory: next, spent: spent + costOf(attId) });
+		sfx.clip('gunsmith-montera');
 	}
 	const FX_KEYS: (keyof Mods)[] = ['dmg', 'rate', 'mag', 'spread', 'reach', 'speed', 'weight', 'noise', 'pierce'];
 	/** a part's effect in words: "+12% damage · −4% mobility" (fire rate / accuracy read the other way) */
@@ -223,11 +225,16 @@
 		const streak = liveStreak(gymState, now);
 		return { lv: s.lv, maxLv: GYM_MAX_LV, into: s.into, need: s.need, hp: gymP.hp, melee: gymP.melee, today: DAILY_CAP - repsLeft(gymState, now), cap: DAILY_CAP, streak, bonus: Math.round((streakMult(streak) - 1) * 100) };
 	});
+	let gymLifts = 0;
 	function gymRep() {
 		const r = addRep(gymState, Date.now());
 		setCamp({ gym: r.state });
-		if (r.levelUp) sfx.play({ t: 'switch' });
-		else if (!r.capped) sfx.play({ t: 'land', hard: false });
+		if (r.levelUp) sfx.play({ t: 'sfx', k: 'gym-level', or: { t: 'switch' } });
+		else if (!r.capped) {
+			sfx.play({ t: 'sfx', k: 'gym-lyft', or: { t: 'land', hard: false } });
+			// a grunt on every third lift
+			if (++gymLifts % 3 === 0) sfx.clip('gym-ston', false);
+		}
 		return r;
 	}
 	// the Brawl Club's story mode (brawlStory.ts): chapters won, the belt; each chapter pays once
@@ -281,7 +288,7 @@
 		const r = buyGear(barber, id, wallet);
 		if (!r.ok) return false;
 		setCamp({ barber: r.barber });
-		sfx.play({ t: 'switch' });
+		sfx.play({ t: 'sfx', k: 'customize-spara', or: { t: 'switch' } });
 		return true;
 	}
 	/** burger items for the HQ (the Workshop's Burgi tab), kept with your BurgiShop items */
@@ -291,7 +298,7 @@
 		const r = buyWs(ws, id, wallet, Date.now());
 		if (r.result !== 'ok') return false;
 		setCamp({ ws: r.state });
-		sfx.play({ t: 'switch' });
+		sfx.play({ t: 'sfx', k: 'workshop-uppgradera', or: { t: 'switch' } });
 		return true;
 	}
 	function wsWear(slot: LookSlot, id: string | null) {
@@ -491,7 +498,7 @@
 		Object.assign(input, { left: false, right: false, jump: false, down: false, fire: false, pick: false, dash: false, sprint: false });
 		stage?.focus();
 	}
-	const sfx = new MayhemSound();
+	const sfx = madSound;
 	let muted = $state(false);
 	// ---------- the headquarters (MadnessHQ.svelte): its stations open a panel ----------
 	let station = $state<Station | null>(null);
@@ -521,7 +528,11 @@
 		sfx.unlock();
 		tick().then(() => stBack?.focus());
 	}
+	/** the look was changed in the Barbershop: leaving it plays the "saved" sound */
+	let outfitChanged = false;
 	function closeStation() {
+		if (station === 'barber' && outfitChanged) sfx.clip('customize-spara');
+		outfitChanged = false;
 		station = null;
 		if (czIntro) {
 			czIntro = false;
@@ -559,6 +570,8 @@
 		return s;
 	}
 	function changeOutfit(next: Outfit) {
+		sfx.clip('customize-byt');
+		outfitChanged = true;
 		const by = { ...outfits.by };
 		if (isPlain(next)) delete by[op];
 		else by[op] = next;
@@ -580,7 +593,13 @@
 		else if (e.t === 'step') sfx.play({ t: 'step' });
 		else if (e.t === 'dash') sfx.play({ t: 'dash' });
 		else if (e.t === 'secret') sfx.play({ t: 'switch' });
+		else if (e.t === 'room') {
+			// the first room is where you already stand: no door
+			if (hqRooms++ > 0) sfx.clip('hq-rum');
+		} else if (e.t === 'liftEnd') sfx.clip('gym-vikter');
+		else if (e.t === 'arrive' && e.station === 'gym') sfx.preloadGroups('gym');
 	}
+	let hqRooms = 0;
 
 	// ---------- settings (controls.ts): keys, volume, shake, hints, short hop ----------
 	let settings = $state<Settings>(DEFAULT_SETTINGS);
@@ -815,6 +834,7 @@
 		station = null;
 		// for the check scripts (read only; like the frame cap's window.__mw4fx)
 		(window as unknown as { __mayhem: Mayhem }).__mayhem = game;
+		(window as unknown as { __mayhemSound: typeof sfx }).__mayhemSound = sfx;
 		result = null;
 		secretResult = null;
 		drops = [];
@@ -826,12 +846,21 @@
 		mfx = 0.75;
 		mfy = 0.6;
 		sfx.unlock();
+		sfx.hold(false);
+		// this level's recorded sounds: Run Home's gardens, the Cave, portals and the rooms behind the gates
+		if (game.home) sfx.preloadGroups('hem');
+		if (game.cave) sfx.preloadGroups('grotta');
+		if (game.portals.length) sfx.preloadGroups('portal');
+		if (game.rooms.length) sfx.preloadGroups('port');
 		last = 0;
 		loop();
 		stage?.focus();
 	}
 
 	function toMenu(at: RoomId = 'heli') {
+		hqRooms = 0;
+		sfx.hush();
+		sfx.hold(false);
 		hqAt = at;
 		brawl = null;
 		station = null;
@@ -844,6 +873,7 @@
 
 	let raf = 0;
 	let last = 0;
+	let startersAsked = false;
 	function loop() {
 		cancelAnimationFrame(raf);
 		raf = requestAnimationFrame(frame);
@@ -852,6 +882,7 @@
 	function frame(now: number) {
 		if (!game || screen === 'menu') {
 			sfx.drift(null);
+			sfx.ambience(null);
 			return;
 		}
 		const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60;
@@ -871,6 +902,14 @@
 		// the drift run's engine + tyre squeal follow the car (silent while paused)
 		const dr = game.special?.drift;
 		sfx.drift(!paused && !brawl && !caveScreen && dr && !dr.ended ? dr : null);
+		// the recorded sounds (soundMap.ts): the looping beds follow the game, everything goes quiet while paused, and
+		// the specials that sound the moment they start are fetched while the bar fills
+		sfx.hold(paused);
+		sfx.ambience(!paused && !brawl && screen === 'play' ? wantedLoops(game) : null);
+		if (!startersAsked && game.madness > 50) {
+			startersAsked = true;
+			sfx.preload(STARTERS);
+		}
 		draw();
 		raf = requestAnimationFrame(frame);
 	}
@@ -896,6 +935,8 @@
 
 	function onEvent(e: GameEvent) {
 		sfx.play(e);
+		// home: the front door
+		if (e.t === 'complete' && game?.home) sfx.clip('hem-dorr');
 		if (e.t === 'hit' && e.mine) hitmark(e.head ? 'head' : 'hit');
 		else if (e.t === 'kill') hitmark('kill');
 		if (e.t === 'complete') setTimeout(finish, 1500);
@@ -2283,7 +2324,7 @@
 											aria-pressed={on}
 											disabled={st === 'rank' || st === 'poor'}
 											aria-label={st === 'ok' ? M.armory.buyLabel(att.name, gunOf(start).name, att.cost) : undefined}
-											onclick={() => (on ? setArmory(equipPart(armory, start, slot, null)) : st === 'owned' ? setArmory(equipPart(armory, start, slot, att.id)) : buyAttachment(start, att.id))}
+											onclick={() => (on ? setArmory(equipPart(armory, start, slot, null)) : st === 'owned' ? (setArmory(equipPart(armory, start, slot, att.id)), sfx.clip('gunsmith-montera')) : buyAttachment(start, att.id))}
 										>
 											<AttachmentIcon slot={PART_ICON[att.id] ?? SLOT_ICON[slot]} />
 											<span class="mh-ptxt">

@@ -48,6 +48,7 @@ import { BreachRoom, LootRush } from './breach.ts';
 import { withRooms, type PlacedRoom } from './rooms.ts';
 import { SmokeOff } from './smokeOff.ts';
 import { makeMini, type AnyMini, type MiniKind, type Prize } from './madMinis.ts';
+import type { ClipName } from './soundMap.ts';
 import { ARC_KINDS, makeArc, type ArcGame, type ArcKind } from './madArcade.ts';
 import type { LabSettings } from './simLab.ts';
 import { growSize } from './gym.ts';
@@ -775,7 +776,9 @@ export type GameEvent =
 	| { t: 'complete' }
 	| { t: 'simOver'; wave: number }
 	| { t: 'respawn' }
-	| { t: 'dead' };
+	| { t: 'dead' }
+	/** a recorded clip by name (soundMap.ts, 2026-12-01); `or` = the synth sound to play while the clip isn't loaded */
+	| { t: 'sfx'; k: ClipName; or?: GameEvent };
 
 export interface Input {
 	left: boolean;
@@ -2472,7 +2475,7 @@ export class Mayhem {
 		p.recoil = 1;
 		this.bullets.push({ x: s.x + c * L, y: s.y + sn * L, vx: c * MUNCH.holkSpeed + p.vx * 0.2, vy: sn * MUNCH.holkSpeed, dmg: MUNCH.holkDmg, mine: true, life: 0.95, pierce: 2, hit: [], kind: 'bullet', from: p.uid, holk: true });
 		for (let i = 0; i < 4; i++) this.parts.push({ x: s.x + c * L, y: s.y + sn * L, vx: c * 80 + (this.r() - 0.5) * 60, vy: sn * 80 - 30 - this.r() * 40, life: 0.6, max: 0.6, kind: 'smoke', r: 4 + this.r() * 4 });
-		this.events.push({ t: 'shot', kind: 'launcher', mine: true });
+		this.events.push({ t: 'sfx', k: 'munchies-kanon', or: { t: 'shot', kind: 'launcher', mine: true } });
 		this.stats.shots++;
 		this.#noise(s.x, s.y, 300);
 	}
@@ -2860,7 +2863,7 @@ export class Mayhem {
 				r.entered = true;
 				this.respawnX = r.entry.x;
 				this.respawnY = r.entry.y;
-				this.events.push({ t: 'portal' });
+				this.events.push({ t: 'sfx', k: 'port-rum', or: { t: 'portal' } });
 				this.popups.push({ x: 0, y: 0, text: r.name.toUpperCase(), t: 0, tone: 'wave', screen: true });
 				return;
 			}
@@ -2871,7 +2874,7 @@ export class Mayhem {
 				gate.openT = 1;
 				this.respawnX = r.out.x;
 				this.respawnY = r.out.y;
-				this.events.push({ t: 'portal' });
+				this.events.push({ t: 'sfx', k: 'port-rum', or: { t: 'portal' } });
 				return;
 			}
 		}
@@ -4205,7 +4208,7 @@ export class Mayhem {
 				// first person: the shot comes from the gun at the bottom of the screen (showdownArt.ts FP_GUN)
 				const m = { x: this.cam.x + VW * 0.6, y: this.cam.y + VH * 0.78 };
 				s.shots!.push({ x0: m.x, y0: m.y, x1: e.x, y1: ty, t: 0 });
-				this.events.push({ t: 'shot', kind: 'pistol', mine: true });
+				this.events.push({ t: 'sfx', k: 'showdown-skott', or: { t: 'shot', kind: 'pistol', mine: true } }, { t: 'sfx', k: 'showdown-traff' });
 				this.shake = Math.max(this.shake, 5);
 				this.stats.shots++;
 				this.stats.hits++;
@@ -4611,9 +4614,11 @@ export class Mayhem {
 			const d = s.drift;
 			d.step(dt, inp.left, inp.right, inp.jump);
 			for (const e of d.events) {
-				if (e.t === 'bank' || e.t === 'mult') this.events.push({ t: 'car', e: 'pass' });
-				else if (e.t === 'wall') this.events.push({ t: 'car', e: 'crash' });
-				else if (e.t === 'end' && d.won) this.events.push({ t: 'car', e: 'win' });
+				// the drift's own recorded sounds (2026-12-01); the car run's synth ones until they have loaded
+				if (e.t === 'bank') this.events.push({ t: 'sfx', k: 'drift-poang', or: { t: 'car', e: 'pass' } });
+				else if (e.t === 'mult') this.events.push({ t: 'sfx', k: 'drift-multi', or: { t: 'car', e: 'pass' } });
+				else if (e.t === 'wall') this.events.push({ t: 'sfx', k: 'drift-vagg', or: { t: 'car', e: 'crash' } });
+				else if (e.t === 'end') this.events.push(d.won ? { t: 'sfx', k: 'drift-slut', or: { t: 'car', e: 'win' } } : { t: 'sfx', k: 'drift-slut' });
 			}
 			if (!d.ended) return;
 			this.special = null;
@@ -5031,7 +5036,7 @@ export class Mayhem {
 				this.munchAte++;
 				p.hp = Math.min(p.maxHp, p.hp + k.heal);
 				this.popups.push({ x: p.x, y: p.y - 110 * p.scale, text: this.munchAte % 5 === 0 ? `NOM ×${this.munchAte}!` : 'NOM!', t: 0, tone: 'heal' });
-				this.events.push({ t: 'pickup', id: null });
+				this.events.push({ t: 'sfx', k: 'munchies-tugga', or: { t: 'pickup', id: null } });
 				k.life = 0;
 				continue;
 			}

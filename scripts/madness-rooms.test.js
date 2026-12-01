@@ -129,7 +129,7 @@ test('walk into a gate: you are in its room, the camera stays in it; clear it, t
 	for (let i = 0; i < 90 && !g.room; i++) evs.push(...stepN(g, 1, { right: true }));
 	assert.equal(g.room, r, 'in the room');
 	assert.ok(Math.abs(g.player.x - r.entry.x) < 120, `near the entry (${Math.round(g.player.x)} vs ${r.entry.x})`);
-	assert.ok(evs.some((e) => e.t === 'portal'));
+	assert.ok(evs.some((e) => e.t === 'sfx' && e.k === 'port-rum' && e.or?.t === 'portal'));
 	assert.ok(r.entered && !r.cleared);
 	// the camera never shows the next room or the level
 	for (let i = 0; i < 120; i++) {

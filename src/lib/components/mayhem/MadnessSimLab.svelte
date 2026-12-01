@@ -7,6 +7,7 @@
 	 */
 	import { SPECIALS } from '#lib/mayhem/engine.ts';
 	import { mayhemText as M } from '#lib/i18n/mayhem.ts';
+	import { madSound } from '#lib/mayhem/sound.ts';
 	import {
 		LAB_CHOICES,
 		NAME_MAX,
@@ -83,6 +84,7 @@
 	];
 	/** the Madness Bar card: every minigame on its own, one tap = that special on repeat */
 	function bar(k: (typeof SPECIALS)[number]) {
+		madSound.clip('simlab-start');
 		onstart('madness', { ...labDefaults('madness'), special: k }, L.specials[k] ?? k);
 	}
 
@@ -94,6 +96,7 @@
 	let askDel = $state<string | null>(null);
 
 	function set(game: LabGame, k: Key, v: unknown) {
+		madSound.clip('simlab-knapp');
 		edit[game] = { ...edit[game], [k]: v };
 	}
 	function save(game: LabGame) {
@@ -110,6 +113,7 @@
 		askDel = null;
 	}
 	function go(game: LabGame, s: LabSettings, name?: string) {
+		madSound.clip('simlab-start');
 		// the plain Zombie Waves keeps its record; anything else is a lab run
 		onstart(game, game === 'zombies' && isPlain(game, s) ? null : { ...s }, name);
 	}

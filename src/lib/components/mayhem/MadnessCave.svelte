@@ -8,6 +8,8 @@
 	import { CAVE_Y0, T } from '#lib/mayhem/caveMap.ts';
 	import { FOOD_HEAL, RECIPES, type CaveRun, type Recipe } from '#lib/mayhem/cave.ts';
 	import { mayhemText as M } from '#lib/i18n/mayhem.ts';
+	import { madSound } from '#lib/mayhem/sound.ts';
+	import type { ClipName } from '#lib/mayhem/soundMap.ts';
 
 	let {
 		run,
@@ -39,8 +41,9 @@
 	});
 	const campName = $derived(run.def.camps.find((c) => c.id === camp)?.name ?? C.camp);
 
-	function act(f: () => unknown, text: string) {
-		f();
+	/** `clip` = the camp's recorded sound for it (the furnace, the workbench, a bite) */
+	function act(f: () => unknown, text: string, clip?: ClipName) {
+		if (f() && clip) madSound.clip(clip);
 		msg = text;
 		onchange();
 	}
@@ -106,9 +109,9 @@
 				<section class="cv-sec">
 					<h4 class="font-head">{C.furnace}</h4>
 					<p>{C.smeltText}</p>
-					<button type="button" class="cv-b" disabled={view.inv.iron + view.inv.gold === 0} onclick={() => act(() => run.smelt(), `${C.smelt} ✓`)}>{C.smelt}</button>
+					<button type="button" class="cv-b" disabled={view.inv.iron + view.inv.gold === 0} onclick={() => act(() => run.smelt(), `${C.smelt} ✓`, 'grotta-ugn')}>{C.smelt}</button>
 					<p>{C.cookText(FOOD_HEAL)}</p>
-					<button type="button" class="cv-b" disabled={view.inv.shroom < 2} onclick={() => act(() => run.cook(), `${C.cook} ✓`)}>{C.cook}</button>
+					<button type="button" class="cv-b" disabled={view.inv.shroom < 2} onclick={() => act(() => run.cook(), `${C.cook} ✓`, 'grotta-ata')}>{C.cook}</button>
 				</section>
 				<section class="cv-sec wide">
 					<h4 class="font-head">{C.bench}</h4>
@@ -120,7 +123,7 @@
 									<span>{x.r.what}</span>
 									<small class:ok={x.can === 'ok'}>{why(x)}</small>
 								</div>
-								<button type="button" class="cv-b sm" disabled={x.can !== 'ok'} onclick={() => act(() => run.craft(x.r.id), `${x.r.name} ✓`)}>{x.can === 'max' ? '✓' : C.craft}</button>
+								<button type="button" class="cv-b sm" disabled={x.can !== 'ok'} onclick={() => act(() => run.craft(x.r.id), `${x.r.name} ✓`, 'grotta-bank')}>{x.can === 'max' ? '✓' : C.craft}</button>
 							</li>
 						{/each}
 					</ul>
@@ -130,7 +133,7 @@
 					<p>{C.travelText}</p>
 					<div class="cv-row">
 						{#each view.camps as cp (cp.id)}
-							<button type="button" class="cv-b sm" disabled={!cp.found || cp.id === camp} onclick={() => (run.travel(cp.id), onchange(), onclose())}>
+							<button type="button" class="cv-b sm" disabled={!cp.found || cp.id === camp} onclick={() => (run.travel(cp.id) && madSound.clip('grotta-resa'), onchange(), onclose())}>
 								{cp.found ? cp.name : '???'}{cp.id === camp ? ` (${C.here})` : ''}
 							</button>
 						{/each}

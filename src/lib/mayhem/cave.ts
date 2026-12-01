@@ -267,6 +267,7 @@ export class CaveRun {
 		if (!this.boss && !m.enemies.some((e) => e.zone === this.def.boss)) {
 			this.boss = true;
 			this.events.push({ t: 'boss' });
+			m.events.push({ t: 'sfx', k: 'grotta-jatte' });
 			m.popups.push({ x: 0, y: 0, text: 'MOSS GIANT DOWN', t: 0, tone: 'wave', screen: true });
 		}
 		for (const b of m.blocks) if (b.kind === 'cracked' && b.gone && !this.broken.has(b.id)) this.broken.add(b.id);
@@ -299,7 +300,7 @@ export class CaveRun {
 			if (this.items.has(it.id) || !touch(it.x, it.y)) continue;
 			this.items.add(it.id);
 			this.events.push({ t: 'item', id: it.id });
-			m.events.push({ t: 'key' });
+			m.events.push(it.id === 'pick' ? { t: 'key' } : { t: 'sfx', k: 'grotta-lampa', or: { t: 'key' } });
 			m.popups.push({ x: 0, y: 0, text: it.id === 'pick' ? 'PICKAXE' : 'HEADLAMP', t: 0, tone: 'wave', screen: true });
 			this.#pop(it.id === 'pick' ? 'E: BREAK CRACKED ROCK, MINE ORE' : 'NOW YOU CAN GO INTO THE DARK', 'info');
 		}
@@ -311,7 +312,7 @@ export class CaveRun {
 			this.inv.food = Math.min(FOOD_MAX, this.inv.food + s.food);
 			this.sack = null;
 			this.events.push({ t: 'sack' });
-			m.events.push({ t: 'pickup', id: null });
+			m.events.push({ t: 'sfx', k: 'grotta-sack', or: { t: 'pickup', id: null } });
 			this.#pop('LOOT BACK', 'cash');
 		}
 		const cr = this.def.crystal;
@@ -323,7 +324,7 @@ export class CaveRun {
 			m.over = true;
 			p.vx = 0;
 			this.events.push({ t: 'crystal' });
-			m.events.push({ t: 'complete' });
+			m.events.push({ t: 'complete' }, { t: 'sfx', k: 'grotta-kristall' });
 			m.popups.push({ x: 0, y: 0, text: 'THE CRYSTAL IS YOURS', t: 0, tone: 'wave', screen: true });
 		}
 		// camps: walking past one finds it (and makes it your respawn point until you rest elsewhere)
@@ -381,7 +382,7 @@ export class CaveRun {
 			if (this.inv.shroom >= CARRY_MAX) return true;
 			this.picked.add(tg.id);
 			this.inv.shroom++;
-			m.events.push({ t: 'pickup', id: null });
+			m.events.push({ t: 'sfx', k: 'grotta-svamp', or: { t: 'pickup', id: null } });
 			m.popups.push({ x: tg.x, y: tg.y - 30, text: '+1 MUSHROOM', t: 0, tone: 'heal' });
 			return true;
 		}
@@ -400,7 +401,7 @@ export class CaveRun {
 		this.#swing = SWING_T;
 		p.facing = tg.x < p.x ? -1 : 1;
 		p.punch = 0.22;
-		m.events.push({ t: 'punch' });
+		m.events.push({ t: 'sfx', k: 'grotta-hacka', or: { t: 'punch' } });
 		const need = (tg.what === 'mine' ? 3 : 4) - (this.lvl('pick2') ? (tg.what === 'mine' ? 1 : 2) : 0);
 		const n = (this.#hits.get(tg.id) ?? 0) + 1;
 		const ore = tg.what === 'mine' ? this.def.ores.find((o) => o.id === tg.id) : undefined;
@@ -414,14 +415,14 @@ export class CaveRun {
 		if (ore) {
 			this.mined.add(ore.id);
 			this.inv[ore.kind] = Math.min(CARRY_MAX, this.inv[ore.kind] + 1);
-			m.events.push({ t: 'pickup', id: null });
+			m.events.push({ t: 'sfx', k: 'grotta-malm', or: { t: 'pickup', id: null } });
 			m.popups.push({ x: ore.x, y: ore.y - 34, text: `+1 ${ore.kind === 'gold' ? 'GOLD' : 'IRON'} ORE`, t: 0, tone: ore.kind === 'gold' ? 'cash' : 'info' });
 		} else {
 			const b = m.blocks.find((x) => x.id === tg.id);
 			if (b) {
 				b.gone = true;
 				this.broken.add(b.id);
-				m.events.push({ t: 'boom' });
+				m.events.push({ t: 'sfx', k: 'grotta-sten-spricker', or: { t: 'boom' } });
 				m.shake = Math.max(m.shake, 7);
 				for (let i = 0; i < 26; i++)
 					m.parts.push({ x: b.x + m.r() * b.w, y: b.y + m.r() * b.h, vx: (m.r() - 0.5) * 300, vy: -m.r() * 260, life: 0.9, max: 0.9, kind: 'debris', r: 2 + m.r() * 4, c: '#6d6a5e' });
@@ -451,7 +452,7 @@ export class CaveRun {
 		if (this.inv.food <= 0 || p.hp <= 0 || p.hp >= p.maxHp) return false;
 		this.inv.food--;
 		p.hp = Math.min(p.maxHp, p.hp + FOOD_HEAL);
-		this.m.events.push({ t: 'pickup', id: null });
+		this.m.events.push({ t: 'sfx', k: 'grotta-ata', or: { t: 'pickup', id: null } });
 		this.m.popups.push({ x: p.x, y: p.y - 110, text: `+${FOOD_HEAL} HP`, t: 0, tone: 'heal' });
 		return true;
 	}

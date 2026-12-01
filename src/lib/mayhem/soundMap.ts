@@ -1,0 +1,283 @@
+/**
+ * Abscars Madness: which recorded sound goes with what (2026-12-01, the user: "koppla in dom"). The user had 103 sounds
+ * made (ElevenLabs sound effects, one .mp3 per row of LJUDLISTA.md); 93 of them live in src/lib/assets/mayhem/ljud/
+ * (the Drive-Thru Rush, the washing lines and the dropped bag are REMOVED from the game, so their 10 sounds stay out).
+ * This file is the pure part: every clip's level and manners (CLIPS), which clips a game event plays (clipsFor), which
+ * clips to fetch ahead (GROUPS), and which loops should be running right now (wantedLoops). sound.ts loads and plays
+ * them, and keeps its old synth sound as the reserve for a clip that hasn't loaded. scripts/madness-sound.test.js.
+ */
+import type { GameEvent, Mayhem, SpecialKind } from './engine.ts';
+import { V0, VMAX } from './carRun.ts';
+
+export interface Clip {
+	/** loudness, 0 … 1 */
+	vol: number;
+	/** not again within this many seconds */
+	gap?: number;
+	/** play at most this long (then a quick fade): the generated sounds have long tails */
+	max?: number;
+	/** a new one cuts the one still playing (rapid presses) */
+	solo?: boolean;
+	/** starts this many seconds later */
+	at?: number;
+	/** a looping bed (wantedLoops), not a one-shot */
+	loop?: boolean;
+	/** playing it cuts these */
+	stop?: readonly string[];
+	/** a little random pitch, ± this share */
+	vary?: number;
+}
+
+export const CLIPS = {
+	// 1. the drift run
+	'drift-motor': { vol: 0.5, loop: true },
+	'drift-sladd': { vol: 0.6, loop: true },
+	'drift-vagg': { vol: 0.8, gap: 0.3, max: 2.5 },
+	'drift-poang': { vol: 0.55, gap: 0.15, max: 1.6 },
+	'drift-multi': { vol: 0.5, gap: 0.15, max: 1.4 },
+	'drift-slut': { vol: 0.7, max: 3 },
+	// 2. the car run
+	'bil-start': { vol: 0.7, max: 3.5 },
+	'bil-motor': { vol: 0.5, loop: true },
+	'bil-forbi': { vol: 0.5, gap: 0.15, vary: 0.08 },
+	'bil-krasch': { vol: 0.9, max: 4 },
+	'bil-mal': { vol: 0.7 },
+	// 3. the Showdown
+	'showdown-klocka': { vol: 0.6, max: 5 },
+	'showdown-vind': { vol: 0.45, loop: true },
+	'showdown-nedrakning': { vol: 0.6, at: 0.6 },
+	'showdown-skott': { vol: 0.85, gap: 0.05, max: 1.6, vary: 0.05, stop: ['showdown-nedrakning', 'showdown-klocka'] },
+	'showdown-traff': { vol: 0.6, gap: 0.2, at: 0.28, max: 2 },
+	// 4. the breach
+	'breach-pip': { vol: 0.6, max: 1.6 },
+	'breach-small': { vol: 0.95, max: 4, stop: ['breach-pip'] },
+	'breach-skott': { vol: 0.7, gap: 0.05, max: 1.2, vary: 0.05 },
+	'breach-traff': { vol: 0.6, gap: 0.04 },
+	'breach-headshot': { vol: 0.65, gap: 0.04 },
+	'breach-ont': { vol: 0.7, gap: 0.2 },
+	'breach-gisslan': { vol: 0.7, gap: 1.5 },
+	'breach-klart': { vol: 0.7 },
+	// 5. the loot rush
+	'loot-pengar': { vol: 0.5, gap: 0.06, max: 0.9, vary: 0.06 },
+	'loot-guld': { vol: 0.6, gap: 0.06, max: 1.5 },
+	'loot-larm': { vol: 0.5, gap: 1, max: 2.2 },
+	'loot-vinst': { vol: 0.7 },
+	'loot-fast': { vol: 0.7, stop: ['loot-larm'] },
+	// 6. the smoke-off
+	'rok-tandare': { vol: 0.6 },
+	'rok-in': { vol: 0.5, solo: true },
+	'rok-puff': { vol: 0.5, gap: 0.1, stop: ['rok-in'] },
+	'rok-storpuff': { vol: 0.6, stop: ['rok-in'] },
+	'rok-hosta': { vol: 0.7, max: 3.5, stop: ['rok-in'] },
+	'rok-vinst': { vol: 0.65 },
+	'rok-forlust': { vol: 0.65 },
+	// 7. the squad drop
+	'squad-flyg': { vol: 0.55, max: 6 },
+	'squad-skarm': { vol: 0.5, at: 0.9, max: 4 },
+	'squad-skott': { vol: 0.3, gap: 1.6, max: 1.8 },
+	'squad-radio': { vol: 0.5, gap: 0.5 },
+	// 8. Munchies
+	'munchies-mage': { vol: 0.7 },
+	'munchies-tugga': { vol: 0.5, gap: 0.35, max: 1.1, vary: 0.1 },
+	'munchies-kanon': { vol: 0.6, gap: 0.1, max: 1.5, vary: 0.06 },
+	// 10. the Madness Slot
+	'slot-spak': { vol: 0.7 },
+	'slot-rullar': { vol: 0.4, loop: true },
+	'slot-stopp': { vol: 0.7, gap: 0.05 },
+	'slot-vinst': { vol: 0.7 },
+	'slot-jackpot': { vol: 0.75, max: 6 },
+	// 11. Who Mekkar Fastest?
+	'rulla-grinder': { vol: 0.55, solo: true, max: 0.5 },
+	'rulla-papper': { vol: 0.5, max: 2 },
+	'rulla-rulla': { vol: 0.5, solo: true, max: 0.6 },
+	'rulla-slicka': { vol: 0.6 },
+	'rulla-spill': { vol: 0.6, gap: 0.3 },
+	'rulla-kompis': { vol: 0.6, at: 0.5 },
+	'rulla-vinst': { vol: 0.65 },
+	'rulla-forlust': { vol: 0.65 },
+	// 12. Run Home
+	'hem-hund-skall': { vol: 0.6, gap: 1.5, max: 3 },
+	'hem-hund-bett': { vol: 0.7, gap: 0.5, max: 2 },
+	'hem-volt': { vol: 0.45, gap: 0.2 },
+	'hem-volt-bra': { vol: 0.55 },
+	'hem-krafsa': { vol: 0.75 },
+	'hem-lego': { vol: 0.7 },
+	'hem-skate': { vol: 0.55, max: 1.6 },
+	'hem-sprinkler': { vol: 0.4, loop: true },
+	'hem-sent': { vol: 0.75 },
+	'hem-dorr': { vol: 0.7 },
+	// 13. the Cave
+	'grotta-hacka': { vol: 0.6, solo: true, max: 1.4, vary: 0.07 },
+	'grotta-sten-spricker': { vol: 0.75, max: 4 },
+	'grotta-malm': { vol: 0.6 },
+	'grotta-svamp': { vol: 0.55 },
+	'grotta-lampa': { vol: 0.7 },
+	'grotta-stamning': { vol: 0.35, loop: true },
+	'grotta-eld': { vol: 0.5, loop: true },
+	'grotta-ugn': { vol: 0.6, solo: true, max: 3.5 },
+	'grotta-bank': { vol: 0.65, solo: true, max: 3 },
+	'grotta-ata': { vol: 0.6, solo: true },
+	'grotta-sack': { vol: 0.6 },
+	'grotta-resa': { vol: 0.6 },
+	'grotta-jatte': { vol: 0.8, max: 5 },
+	'grotta-kristall': { vol: 0.7 },
+	// 14. the gym
+	'gym-lyft': { vol: 0.5, solo: true, max: 1.3 },
+	'gym-ston': { vol: 0.5, gap: 2, max: 1.8 },
+	'gym-level': { vol: 0.7 },
+	'gym-vikter': { vol: 0.6, gap: 0.5, stop: ['gym-lyft'] },
+	// 15. the HQ's rooms
+	'hq-rum': { vol: 0.35, solo: true, gap: 0.4, max: 2.2 },
+	'customize-byt': { vol: 0.5, solo: true, gap: 0.12 },
+	'customize-spara': { vol: 0.55, gap: 0.3 },
+	'workshop-uppgradera': { vol: 0.55, solo: true, max: 4 },
+	'simlab-knapp': { vol: 0.6, gap: 0.04 },
+	'simlab-start': { vol: 0.55, max: 4 },
+	'gunsmith-montera': { vol: 0.6, solo: true },
+	// 16. in the levels
+	portal: { vol: 0.55, gap: 0.2, max: 2.5 },
+	'port-rum': { vol: 0.6, gap: 0.3, max: 3 }
+} as const satisfies Record<string, Clip>;
+
+export type ClipName = keyof typeof CLIPS;
+export const CLIP_NAMES = Object.keys(CLIPS) as ClipName[];
+export const LOOP_NAMES = CLIP_NAMES.filter((n) => (CLIPS[n] as Clip).loop);
+/** a clip's group = the first word of its name ('grotta-hacka' → 'grotta'): fetched together */
+export const groupOf = (n: string) => n.split('-')[0];
+export function clipsIn(...groups: string[]): ClipName[] {
+	return CLIP_NAMES.filter((n) => groups.includes(groupOf(n)));
+}
+
+/** what to fetch when a special's title card comes up (its game starts a second or two later) */
+export const SPECIAL_GROUPS: Partial<Record<SpecialKind, string[]>> = {
+	car: ['bil'],
+	drift: ['drift', 'bil'],
+	showdown: ['showdown'],
+	breach: ['breach', 'loot', 'bil'],
+	smoke: ['rok'],
+	squad: ['squad'],
+	munchies: ['munchies'],
+	slot: ['slot'],
+	roll: ['rulla']
+};
+/** the specials that make a sound the moment they start: fetched while the Madness bar fills */
+export const STARTERS: ClipName[] = ['munchies-mage', 'showdown-klocka', 'showdown-nedrakning', 'squad-flyg', 'squad-radio', 'squad-skarm'];
+
+/** the recorded sound(s) a game event plays; null = it has none (the synth sound plays as before) */
+export function clipsFor(e: GameEvent): ClipName[] | null {
+	switch (e.t) {
+		case 'special':
+			return e.k === 'munchies' ? ['munchies-mage'] : e.k === 'showdown' ? ['showdown-klocka', 'showdown-nedrakning'] : null;
+		case 'car':
+			return [e.e === 'start' ? 'bil-start' : e.e === 'crash' ? 'bil-krasch' : e.e === 'win' ? 'bil-mal' : 'bil-forbi'];
+		case 'breach':
+			switch (e.e) {
+				case 'charge':
+					return ['breach-pip'];
+				case 'boom':
+					return ['breach-small'];
+				case 'shot':
+					return ['breach-skott'];
+				case 'kill':
+					return ['breach-traff'];
+				case 'head':
+					return ['breach-headshot'];
+				case 'hurt':
+					return ['breach-ont'];
+				case 'hostage':
+				case 'fail':
+					return ['breach-gisslan'];
+				case 'clear':
+					return ['breach-klart'];
+				default:
+					return null;
+			}
+		case 'loot':
+			return e.e === 'cash' ? ['loot-pengar'] : e.e === 'gold' ? ['loot-guld'] : e.e === 'alarm' ? ['loot-larm'] : e.e === 'win' ? ['loot-vinst'] : e.e === 'bust' ? ['loot-fast'] : null;
+		case 'smoke':
+			switch (e.e) {
+				case 'start':
+					return ['rok-tandare'];
+				case 'inhale':
+					return ['rok-in'];
+				case 'puff':
+					return ['rok-puff'];
+				case 'big':
+					return ['rok-storpuff'];
+				case 'cough':
+					return ['rok-hosta'];
+				case 'win':
+					return ['rok-vinst'];
+				default:
+					return ['rok-forlust'];
+			}
+		case 'squad':
+			return e.e === 'drop' ? ['squad-radio', 'squad-flyg', 'squad-skarm'] : e.e === 'shot' ? ['squad-skott'] : ['squad-radio'];
+		case 'mini':
+			if (e.k === 'slot') return e.e === 'pull' ? ['slot-spak'] : e.e === 'stop' ? ['slot-stopp'] : e.e === 'win' ? ['slot-vinst'] : e.e === 'jackpot' ? ['slot-jackpot'] : null;
+			switch (e.e) {
+				case 'grind':
+					return ['rulla-grinder'];
+				case 'paper':
+					return ['rulla-papper'];
+				case 'good':
+					return ['rulla-rulla'];
+				case 'lick':
+					return ['rulla-slicka'];
+				case 'spill':
+					return ['rulla-spill'];
+				case 'win':
+					return ['rulla-vinst'];
+				case 'lose':
+					return ['rulla-forlust', 'rulla-kompis'];
+				default:
+					return null;
+			}
+		case 'portal':
+			return e.soft ? null : ['portal'];
+		default:
+			return null;
+	}
+}
+
+export interface LoopWant {
+	vol: number;
+	rate: number;
+}
+const near = (d: number, reach: number) => Math.max(0, 1 - Math.abs(d) / reach);
+
+/**
+ * The loops that should be running this frame, each with its level (a share of the clip's own) and speed. The drift
+ * car's two are left to sound.ts' drift() (they follow the car every frame and fall back on the synth engine).
+ */
+export function wantedLoops(g: Mayhem): Partial<Record<ClipName, LoopWant>> {
+	const out: Partial<Record<ClipName, LoopWant>> = {};
+	const s = g.special;
+	if (s?.run && !s.run.ended) {
+		const run = s.run;
+		// the engine climbs with the speed; a crash kills it, past the line it eases off
+		const k = Math.max(0, Math.min(1, (run.v - V0) / (VMAX - V0)));
+		if (!run.crashed) out['bil-motor'] = { vol: run.finished ? 0.6 : 0.8 + 0.2 * k, rate: 0.85 + 0.3 * k };
+	}
+	if (s?.kind === 'showdown' && s.phase === 'aim') out['showdown-vind'] = { vol: 1, rate: 1 };
+	const mini = s?.mini;
+	if (mini && mini.kind === 'slot' && mini.phase === 'spin') {
+		// quieter and a touch slower for every reel that has stopped
+		const left = mini.stopped.filter((x) => !x).length;
+		if (left) out['slot-rullar'] = { vol: 0.4 + 0.2 * left, rate: 0.9 + 0.05 * left };
+	}
+	if (g.home && !g.over && !g.complete) {
+		const p = g.player;
+		let best = 0;
+		for (const t of g.home.def.traps) if (t.kind === 'sprinkler') best = Math.max(best, near(t.x - p.x, 420));
+		if (best > 0) out['hem-sprinkler'] = { vol: best, rate: 1 };
+	}
+	if (g.cave) {
+		out['grotta-stamning'] = { vol: 1, rate: 1 };
+		const p = g.player;
+		let best = 0;
+		for (const c of g.cave.def.camps) if (g.cave.camps.has(c.id) || Math.abs(c.x - p.x) < 300) best = Math.max(best, near(Math.hypot(c.x - p.x, c.y - p.y), 340));
+		if (best > 0) out['grotta-eld'] = { vol: best, rate: 1 };
+	}
+	return out;
+}

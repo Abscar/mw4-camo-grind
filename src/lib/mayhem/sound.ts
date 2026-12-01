@@ -32,6 +32,51 @@ import hitmarkerMp3 from '#lib/assets/mayhem/hitmarker.mp3';
  *  player dies. Synth sounds until they have loaded. */
 import oofMp3 from '#lib/assets/mayhem/oof.mp3';
 import wastedMp3 from '#lib/assets/mayhem/wasted.mp3';
+import { CLIPS, LOOP_NAMES, SPECIAL_GROUPS, clipsFor, clipsIn, type Clip, type ClipName, type LoopWant } from './soundMap.ts';
+
+/**
+ * The recorded sounds (2026-12-01, soundMap.ts): 93 .mp3 files the user had made, one per thing that happens. Only
+ * their addresses are known up front; a file is fetched and decoded the first time its part of the game comes up
+ * (a special's title card, the Cave, Run Home, an HQ room), never all at the start. Until one has loaded (or if it
+ * can't) the old synth sound plays instead, where there was one.
+ */
+const CLIP_URL = import.meta.glob('../assets/mayhem/ljud/*.mp3', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
+const urlOf = (n: ClipName): string | undefined => CLIP_URL[`../assets/mayhem/ljud/${n}.mp3`];
+
+/** where a one-shot really starts: the generated files often open with a little silence */
+function lead(buf: AudioBuffer) {
+	const d = buf.getChannelData(0);
+	let i = 0;
+	while (i < d.length && Math.abs(d[i]) < 0.02) i++;
+	return Math.max(0, Math.min(buf.duration - 0.05, i / buf.sampleRate - 0.005));
+}
+
+/**
+ * A loop without a seam: mp3 files carry a little silence at both ends and "seamless" generated loops rarely are, so
+ * the silence is cut off and the last 0.4 s is faded into the first 0.4 s (equal power). Mono, to keep memory down.
+ */
+function seamless(ctx: AudioContext, buf: AudioBuffer) {
+	const n = buf.length;
+	const mono = new Float32Array(n);
+	for (let c = 0; c < buf.numberOfChannels; c++) {
+		const d = buf.getChannelData(c);
+		for (let i = 0; i < n; i++) mono[i] += d[i] / buf.numberOfChannels;
+	}
+	let a = 0, b = n - 1;
+	while (a < b && Math.abs(mono[a]) < 0.004) a++;
+	while (b > a && Math.abs(mono[b]) < 0.004) b--;
+	const len = b - a + 1;
+	const x = Math.floor(Math.min(0.4 * buf.sampleRate, len / 4));
+	if (len < buf.sampleRate * 0.5 || x < 16) return buf;
+	const out = ctx.createBuffer(1, len - x, buf.sampleRate);
+	const o = out.getChannelData(0);
+	for (let i = 0; i < len - x; i++) o[i] = mono[a + i];
+	for (let i = 0; i < x; i++) {
+		const th = (i / x) * Math.PI * 0.5;
+		o[i] = mono[a + i] * Math.sin(th) + mono[a + len - x + i] * Math.cos(th);
+	}
+	return out;
+}
 
 /** recorded shots: file, loudness, base playback rate, and which synth layers (by index) still play on top */
 const REC: Partial<Record<GunKind, { url: string; vol: number; rate: number; keep: number[] }>> = {
@@ -110,7 +155,15 @@ const GUN: Record<GunKind, Layer[]> = {
 const GAP: Record<GunKind, number> = { pistol: 0.03, smg: 0.05, ar: 0.05, shotgun: 0.1, lmg: 0.05, marksman: 0.05, sniper: 0.1, launcher: 0.1, melee: 0.05 };
 
 export class MayhemSound {
-	muted = false;
+	#muted = false;
+	get muted() {
+		return this.#muted;
+	}
+	/** muting also cuts what is playing (a long recorded sound would otherwise ring on) */
+	set muted(v: boolean) {
+		this.#muted = v;
+		if (v) this.hush();
+	}
 	#vol = 0.8;
 	/** 0 … 1, from the game's settings */
 	set volume(v: number) {
@@ -125,6 +178,180 @@ export class MayhemSound {
 	#hitBuf: AudioBuffer | null = null;
 	#oofBuf: AudioBuffer | null = null;
 	#wastedBuf: AudioBuffer | null = null;
+
+	// ---------- the recorded clips (soundMap.ts) ----------
+	#clips = new Map<ClipName, { buf: AudioBuffer; off: number }>();
+	#loading = new Set<ClipName>();
+	#failed = new Set<ClipName>();
+	/** asked for while still loading: played when it arrives, if that is soon enough */
+	#late = new Map<ClipName, number>();
+	#live = new Set<{ n: ClipName; src: AudioBufferSourceNode; g: GainNode }>();
+	#loops = new Map<ClipName, { src: AudioBufferSourceNode; g: GainNode }>();
+	/** every clip goes through here: turned down while the game is paused */
+	#bus: GainNode | null = null;
+	#held = false;
+
+	/** fetch + decode these clips now (each once); a failure leaves that sound on its synth reserve */
+	preload(names: readonly ClipName[]) {
+		const ctx = this.#ctx;
+		if (!ctx) return;
+		for (const n of names) {
+			if (this.#clips.has(n) || this.#loading.has(n) || this.#failed.has(n)) continue;
+			const url = urlOf(n);
+			if (!url) continue;
+			this.#loading.add(n);
+			fetch(url)
+				.then((res) => (res.ok ? res.arrayBuffer() : Promise.reject(new Error(String(res.status)))))
+				.then((data) => new Promise<AudioBuffer>((ok, bad) => ctx.decodeAudioData(data, ok, bad)))
+				.then((buf) => {
+					this.#loading.delete(n);
+					if (this.#ctx !== ctx) return;
+					this.#clips.set(n, (CLIPS[n] as Clip).loop ? { buf: seamless(ctx, buf), off: 0 } : { buf, off: lead(buf) });
+					const asked = this.#late.get(n);
+					this.#late.delete(n);
+					if (asked !== undefined && ctx.currentTime - asked < 0.8 && !this.#muted && ctx.state === 'running') this.#start(n);
+				})
+				.catch(() => {
+					this.#loading.delete(n);
+					this.#failed.add(n);
+				});
+		}
+	}
+	/** fetch whole groups ('grotta', 'hem', …) */
+	preloadGroups(...groups: string[]) {
+		this.preload(clipsIn(...groups));
+	}
+	/** is this clip ready to play? (for the check scripts too) */
+	has(n: ClipName) {
+		return this.#clips.has(n);
+	}
+	/** what is sounding right now, and how often each clip has started (for the check scripts) */
+	get playing() {
+		return { clips: [...this.#live].map((l) => l.n), loops: [...this.#loops.keys()], count: Object.fromEntries(this.#count), loaded: this.#clips.size, failed: [...this.#failed] };
+	}
+	#count = new Map<ClipName, number>();
+
+	/**
+	 * Play a recorded clip by name. false = it isn't loaded yet (it is being fetched now): the caller plays its synth
+	 * reserve; with `late` the clip itself still plays if it arrives within a moment (for sounds with no reserve).
+	 */
+	clip(n: ClipName, late = true): boolean {
+		const ctx = this.#ctx;
+		if (this.#muted || !ctx || ctx.state !== 'running') return false;
+		if (!this.#clips.has(n)) {
+			if (late) this.#late.set(n, ctx.currentTime);
+			this.preload([n]);
+			return false;
+		}
+		this.#start(n);
+		return true;
+	}
+
+	#start(n: ClipName) {
+		const ctx = this.#ctx, bus = this.#bus, got = this.#clips.get(n);
+		if (!ctx || !bus || !got) return;
+		const c: Clip = CLIPS[n];
+		if (c.gap && !this.#ok('clip-' + n, c.gap)) return;
+		for (const o of c.stop ?? []) this.#cut(o as ClipName);
+		if (c.solo) this.#cut(n);
+		const src = ctx.createBufferSource();
+		src.buffer = got.buf;
+		if (c.vary) src.playbackRate.value = 1 + (Math.random() * 2 - 1) * c.vary;
+		const g = ctx.createGain();
+		const t = ctx.currentTime + (c.at ?? 0);
+		g.gain.setValueAtTime(c.vol, t);
+		src.connect(g).connect(bus);
+		if (c.max && c.max < got.buf.duration - got.off) {
+			// a long tail: fade it out
+			g.gain.setValueAtTime(c.vol, t + c.max - 0.25);
+			g.gain.linearRampToValueAtTime(0, t + c.max);
+			src.start(t, got.off, c.max + 0.05);
+		} else src.start(t, got.off);
+		this.#count.set(n, (this.#count.get(n) ?? 0) + 1);
+		const live = { n, src, g };
+		this.#live.add(live);
+		src.onended = () => this.#live.delete(live);
+	}
+
+	/** stop a clip that is playing (a quick fade, no click); null = all of them */
+	#cut(n: ClipName | null) {
+		const ctx = this.#ctx;
+		if (!ctx) return;
+		const now = ctx.currentTime;
+		for (const l of this.#live) {
+			if (n && l.n !== n) continue;
+			l.g.gain.cancelScheduledValues(now);
+			l.g.gain.setValueAtTime(l.g.gain.value, now);
+			l.g.gain.linearRampToValueAtTime(0, now + 0.07);
+			try {
+				l.src.stop(now + 0.1);
+			} catch {
+				/* already stopped */
+			}
+			this.#live.delete(l);
+		}
+	}
+
+	/** one looping bed: null = fade out and stop; a level of 0 keeps it running silently (it comes back at once) */
+	#loop(n: ClipName, want: LoopWant | null) {
+		const ctx = this.#ctx, bus = this.#bus;
+		if (!ctx || !bus) return;
+		const now = ctx.currentTime;
+		let l = this.#loops.get(n);
+		if (!want) {
+			if (l) {
+				l.g.gain.setTargetAtTime(0, now, 0.08);
+				l.src.stop(now + 0.6);
+				this.#loops.delete(n);
+			}
+			return;
+		}
+		const got = this.#clips.get(n);
+		if (!got) {
+			this.preload([n]);
+			return;
+		}
+		if (!l) {
+			const src = ctx.createBufferSource();
+			src.buffer = got.buf;
+			src.loop = true;
+			const g = ctx.createGain();
+			g.gain.value = 0;
+			src.connect(g).connect(bus);
+			src.start(now, Math.random() * got.buf.duration * 0.5);
+			l = { src, g };
+			this.#loops.set(n, l);
+			this.#count.set(n, (this.#count.get(n) ?? 0) + 1);
+		}
+		l.g.gain.setTargetAtTime((CLIPS[n] as Clip).vol * Math.max(0, Math.min(1, want.vol)), now, 0.12);
+		l.src.playbackRate.setTargetAtTime(Math.max(0.4, Math.min(2.5, want.rate)), now, 0.08);
+	}
+
+	/** the looping beds that should run this frame (soundMap.ts wantedLoops); null = none (paused, menu, muted) */
+	ambience(want: Partial<Record<ClipName, LoopWant>> | null) {
+		const ctx = this.#ctx;
+		if (!ctx) return;
+		const on = !!want && !this.#muted && ctx.state === 'running';
+		for (const n of LOOP_NAMES) {
+			if (n === 'drift-motor' || n === 'drift-sladd') continue; // drift() runs those
+			this.#loop(n, on ? (want![n] ?? null) : null);
+		}
+	}
+
+	/** the game is paused: the recorded sounds go quiet until it goes on */
+	hold(paused: boolean) {
+		if (paused === this.#held) return;
+		this.#held = paused;
+		const ctx = this.#ctx;
+		if (ctx && this.#bus) this.#bus.gain.setTargetAtTime(paused ? 0 : 1, ctx.currentTime, 0.04);
+	}
+
+	/** cut every recorded sound now (leaving a level, muting) */
+	hush() {
+		this.#cut(null);
+		for (const n of [...this.#loops.keys()]) this.#loop(n, null);
+		this.#late.clear();
+	}
 
 	/** fetch + decode the recorded shots (once); a failure just leaves that gun on its synth sound */
 	#loadRecordings(ctx: AudioContext) {
@@ -176,6 +403,13 @@ export class MayhemSound {
 		this.#out = null;
 		this.#noise = null;
 		this.#crowd = null;
+		this.#car = null;
+		this.#bus = null;
+		this.#held = false;
+		this.#clips.clear();
+		this.#live.clear();
+		this.#loops.clear();
+		this.#late.clear();
 		if (ctx) ctx.close().catch(() => {});
 	}
 
@@ -199,6 +433,9 @@ export class MayhemSound {
 			const out = ctx.createGain();
 			out.gain.value = 0.75 * this.#vol;
 			out.connect(comp).connect(ctx.destination);
+			const bus = ctx.createGain();
+			bus.connect(out);
+			this.#bus = bus;
 			this.#ctx = ctx;
 			this.#noise = buf;
 			this.#out = out;
@@ -591,7 +828,14 @@ export class MayhemSound {
 		if (!ctx) return;
 		const now = ctx.currentTime;
 		const on = !!d && !this.muted && ctx.state === 'running';
-		if (!on) {
+		// the recorded engine + tyre loops (2026-12-01) once both have loaded; the synth car below until then
+		const rec = on && this.#clips.has('drift-motor') && this.#clips.has('drift-sladd');
+		if (on && !rec) this.preload(['drift-motor', 'drift-sladd']);
+		if (!rec) {
+			this.#loop('drift-motor', null);
+			this.#loop('drift-sladd', null);
+		}
+		if (!on || rec) {
 			const car = this.#car;
 			if (car) {
 				car.engGain.gain.setTargetAtTime(0, now, 0.08);
@@ -600,6 +844,18 @@ export class MayhemSound {
 				car.noise.stop(now + 0.5);
 				this.#car = null;
 			}
+			if (!on) return;
+		}
+		if (rec) {
+			// the speed runs the pitch (through four gears, higher while the wheels spin); the slide runs the squeal's level
+			const dd = d!;
+			const sp = Math.min(1, dd.speed / 300);
+			const inGear = sp >= 0.98 ? 1 : (sp * 4) % 1;
+			let rpm = 0.25 + 0.55 * inGear + Math.min(3, Math.floor(sp * 4)) * 0.05;
+			if (dd.skid > 0.2) rpm = Math.min(1.1, rpm + 0.25 * dd.skid);
+			if (dd.finished) rpm = 0.2 + sp * 0.3;
+			this.#loop('drift-motor', { vol: dd.finished ? 0.55 : 0.7 + rpm * 0.3, rate: 0.7 + rpm * 0.8 });
+			this.#loop('drift-sladd', { vol: dd.skid > 0.05 ? 0.2 + 0.8 * dd.skid : 0, rate: 0.92 + 0.16 * dd.skid });
 			return;
 		}
 		let car = this.#car;
@@ -667,6 +923,25 @@ export class MayhemSound {
 
 	play(e: GameEvent) {
 		if (this.muted || !this.#ctx || this.#ctx.state !== 'running') return;
+		// a named recorded clip straight from the game (its `or` = the synth sound to use while the clip isn't loaded)
+		if (e.t === 'sfx') {
+			if (!this.clip(e.k, !e.or) && e.or) this.play(e.or);
+			return;
+		}
+		// a special's title card: fetch that game's sounds now, its first one is a second or two away
+		if (e.t === 'special') {
+			const groups = SPECIAL_GROUPS[e.k];
+			if (groups) this.preloadGroups(...groups);
+		}
+		// the recorded sound for this event, if it has loaded; otherwise the synth sound below (and fetch it for next time)
+		const rec = clipsFor(e);
+		if (rec) {
+			if (rec.every((n) => this.#clips.has(n))) {
+				for (const n of rec) this.#start(n);
+				return;
+			}
+			this.preload(rec);
+		}
 		switch (e.t) {
 			case 'shot': {
 				if (!this.#ok(`shot${e.kind}${e.mine}`, e.mine ? GAP[e.kind] : GAP[e.kind] * 2)) return;
@@ -1103,3 +1378,6 @@ export class MayhemSound {
 		}
 	}
 }
+
+/** the one sound player of the game: the page runs it, the HQ's rooms (Sim lab, Cave camp) play their clips through it */
+export const madSound = new MayhemSound();

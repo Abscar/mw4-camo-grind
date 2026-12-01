@@ -204,7 +204,10 @@ export class RollRace extends Mini {
 	#nextStage() {
 		this.stage++;
 		this.sfx('stage');
+		// the recorded sounds (soundMap.ts): the paper comes out for the fill, the lick seals it
+		if (this.stage === 1) this.sfx('paper');
 		if (this.stage >= STAGES.length) {
+			this.sfx('lick');
 			this.finished = true;
 			this.myTime = this.t;
 			this.won = !this.buddyDone;

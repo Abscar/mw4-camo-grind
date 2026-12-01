@@ -244,6 +244,7 @@ export class HomeRun {
 			m.over = true;
 			p.vx = 0;
 			this.events.push({ t: 'late' });
+			m.events.push({ t: 'sfx', k: 'hem-sent' });
 			m.popups.push({ x: 0, y: 0, text: 'MUM WOKE UP!', t: 0, tone: 'wave', screen: true });
 			return;
 		}
@@ -253,7 +254,11 @@ export class HomeRun {
 		if (this.#wasGround && !ground && p.vy < -200 && Math.abs(p.vx) >= FLIP_SPEED) {
 			this.#flipT = 0;
 			this.#chain = 0;
-		} else if (!ground && this.#flipT < 0 && this.#chain > 0 && p.jumps > this.#jumps) this.#flipT = 0;
+			m.events.push({ t: 'sfx', k: 'hem-volt' });
+		} else if (!ground && this.#flipT < 0 && this.#chain > 0 && p.jumps > this.#jumps) {
+			this.#flipT = 0;
+			m.events.push({ t: 'sfx', k: 'hem-volt' });
+		}
 		this.#jumps = p.jumps;
 		if (!ground && this.#flipT >= 0) {
 			this.#flipT += dt;
@@ -272,7 +277,7 @@ export class HomeRun {
 				const n = this.#chain;
 				const pts = n === 1 ? 100 : n === 2 ? 300 : 600;
 				m.score += pts;
-				m.events.push({ t: 'jump', n: 3 });
+				m.events.push({ t: 'sfx', k: 'hem-volt-bra', or: { t: 'jump', n: 3 } });
 				m.popups.push({ x: p.x, y: p.y - 115, text: `${n === 1 ? 'FLIP' : n === 2 ? 'DOUBLE FLIP' : 'TRIPLE FLIP'} +${pts}`, t: 0, tone: 'combo' });
 				this.events.push({ t: 'flip', n });
 			}
@@ -302,19 +307,20 @@ export class HomeRun {
 			if (t.kind === 'rake' && onFloor) {
 				this.sprung.set(i, 0.6);
 				cool(1.5);
-				m.events.push({ t: 'punch' });
+				m.events.push({ t: 'sfx', k: 'hem-krafsa', or: { t: 'punch' } });
 				this.#hit('RAKE TO THE FACE!', -Math.sign(p.vx || p.facing));
 			} else if (t.kind === 'lego' && onFloor) {
 				cool(1.2);
 				p.stun = Math.max(p.stun, 0.3);
 				p.vy = -260;
 				p.onGround = false;
-				m.events.push({ t: 'hurt' });
+				m.events.push({ t: 'sfx', k: 'hem-lego', or: { t: 'hurt' } });
 				m.popups.push({ x: p.x, y: p.y - 110, text: 'LEGO! OWWW', t: 0, tone: 'alert' });
 			} else if (t.kind === 'skate' && onFloor) {
 				cool(2);
 				this.#skate = 0.9;
 				this.sprung.set(i, 0.9);
+				m.events.push({ t: 'sfx', k: 'hem-skate' });
 				m.popups.push({ x: p.x, y: p.y - 110, text: 'WHEEE!', t: 0, tone: 'combo' });
 			} else if (t.kind === 'sprinkler') {
 				// it sprays half the time; the water only reaches `height` up, so jumping over it is dry
@@ -332,6 +338,7 @@ export class HomeRun {
 			if (inGarden && !d.awake) {
 				d.awake = true;
 				this.events.push({ t: 'dog' });
+				m.events.push({ t: 'sfx', k: 'hem-hund-skall' });
 				m.popups.push({ x: d.x, y: FLOOR - 60, text: 'WOOF!', t: 0, tone: 'alert' });
 			}
 			if (!inGarden && d.awake && Math.abs(p.x - d.x) > 320) d.awake = false;
@@ -346,7 +353,7 @@ export class HomeRun {
 			const [dx0, dx1, dh] = dogBox(d);
 			if (d.awake && d.bite <= 0 && overlaps(dx0, dx1) && feet > FLOOR - dh + 4) {
 				d.bite = 2.6;
-				m.events.push({ t: 'punch' });
+				m.events.push({ t: 'sfx', k: 'hem-hund-bett', or: { t: 'punch' } });
 				this.#hit(d.big ? 'THE BIG ONE GOT YOU!' : 'BITTEN!', p.x > d.x ? 1 : -1);
 			}
 		}
