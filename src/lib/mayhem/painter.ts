@@ -12,6 +12,7 @@ import { paintGear } from './outfitArt.ts';
 import { drawSprite } from './sprites.ts';
 import { GUN_ART } from './gunArt.ts';
 import { ANKLE_H, endoAt, endoBone, endoPicSet, partAngle } from './endoPic.ts';
+import { figAnkle, figAt, figBone, figCoatTop, figHas, figSet, type FigId } from './figPic.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -53,6 +54,8 @@ export interface Look {
 	bulk?: number;
 	/** a bare terminator-style metal endoskeleton (Abscar, the user's ask 2026-11-23) */
 	endo?: boolean;
+	/** built from GPT part pictures (figPic.ts, 2026-12-01): the figure's id there */
+	pic?: FigId;
 	/** the squad operators walk with a heavy, chest-out alpha strut (2026-11-29); enemies keep the plain walk */
 	strut?: boolean;
 	/** an endoskeleton's metal colour (Customize your character, outfit.ts; default chrome) */
@@ -65,23 +68,23 @@ export const LOOKS: Record<string, Look> = {
 	// ---- the squad, after the user's model sheet (2026-11-22) ----
 	// Abscar = a bare terminator-style endoskeleton in chrome (the user, 2026-11-23: "gör abscar ba till ett terminator exoskeleton")
 	abscar: { strut: true, head: 'endo', endo: true, skin: '#a9b1ba', top: '#a9b1ba', vest: '#7a828c', pouch: '#5a616a', accent: '#ff2a1a', pants: '#a9b1ba', knee: '#a9b1ba', boot: '#8a929c', glove: '#8a929c' },
-	phillestar: { strut: true, head: 'phil', skin: '#c9ced6', top: '#1e1f24', vest: '#26272d', pouch: '#303138', accent: '#f2d02a', pants: '#1e1f24', knee: '#16171b', boot: '#1a1a1e', glove: '#1a1a1e', patch: '#f2c02a', patch2: '#d8322b', glowArm: '#9dff4a', bootTrim: true },
-	lars: { strut: true, head: 'lars', skin: '#8a5a3a', top: '#18191b', vest: '#222420', pouch: '#2c2f28', accent: '#7ee236', pants: '#1c1d1f', knee: '#141516', boot: '#17171a', glove: '#2a2c2e', patch: '#7ee236', bootTrim: true },
-	jeeven: { strut: true, head: 'jeeven', skin: '#e0a420', top: '#1c1c20', vest: '#26262c', pouch: '#6a5228', accent: '#e8b030', pants: '#1c1c20', knee: '#1a1a1e', boot: '#1a1a1e', glove: '#141416', coat: { col: '#1a1a1f', trim: '#e0a420', to: 34 }, bootTrim: true },
-	ingman: { strut: true, head: 'ingman', skin: '#f0c8a0', top: '#5a2a8a', vest: '#2a2620', pouch: '#5e4a2c', accent: '#f2c34a', pants: '#1e1a22', knee: '#1a161e', boot: '#3a2a1c', glove: '#1e1a16', coat: { col: '#5e2c90', trim: '#f2c34a', to: 26, stars: true } },
-	aw: { strut: true, head: 'aw', skin: '#f4ece6', top: '#d8d0bc', vest: '#2e2a24', pouch: '#3a352c', accent: '#1aa79a', pants: '#cfc6b0', knee: '#1e1e1e', boot: '#2a2420', glove: '#2a2622', camo: ['#1aa79a', '#bdb39a'] },
-	joker: { strut: true, head: 'joker', skin: '#ece2d6', top: '#5b2a86', vest: '#3c8a3a', pouch: '#4a3a2a', accent: '#8bc34a', pants: '#2a2230', knee: '#1e1a22', boot: '#3e2a4e', glove: '#1e1a1e', coat: { col: '#5b2a86', trim: '#3a1758', to: 30, lapel: '#4a2070', inner: '#3c8a3a' } },
+	phillestar: { pic: 'phillestar', strut: true, head: 'phil', skin: '#c9ced6', top: '#1e1f24', vest: '#26272d', pouch: '#303138', accent: '#f2d02a', pants: '#1e1f24', knee: '#16171b', boot: '#1a1a1e', glove: '#1a1a1e', patch: '#f2c02a', patch2: '#d8322b', glowArm: '#9dff4a', bootTrim: true },
+	lars: { pic: 'lars', strut: true, head: 'lars', skin: '#8a5a3a', top: '#18191b', vest: '#222420', pouch: '#2c2f28', accent: '#7ee236', pants: '#1c1d1f', knee: '#141516', boot: '#17171a', glove: '#2a2c2e', patch: '#7ee236', bootTrim: true },
+	jeeven: { pic: 'jeeven', strut: true, head: 'jeeven', skin: '#e0a420', top: '#1c1c20', vest: '#26262c', pouch: '#6a5228', accent: '#e8b030', pants: '#1c1c20', knee: '#1a1a1e', boot: '#1a1a1e', glove: '#141416', coat: { col: '#1a1a1f', trim: '#e0a420', to: 34 }, bootTrim: true },
+	ingman: { pic: 'ingman', strut: true, head: 'ingman', skin: '#f0c8a0', top: '#5a2a8a', vest: '#2a2620', pouch: '#5e4a2c', accent: '#f2c34a', pants: '#1e1a22', knee: '#1a161e', boot: '#3a2a1c', glove: '#1e1a16', coat: { col: '#5e2c90', trim: '#f2c34a', to: 26, stars: true } },
+	aw: { pic: 'aw', strut: true, head: 'aw', skin: '#f4ece6', top: '#d8d0bc', vest: '#2e2a24', pouch: '#3a352c', accent: '#1aa79a', pants: '#cfc6b0', knee: '#1e1e1e', boot: '#2a2420', glove: '#2a2622', camo: ['#1aa79a', '#bdb39a'] },
+	joker: { pic: 'joker', strut: true, head: 'joker', skin: '#ece2d6', top: '#5b2a86', vest: '#3c8a3a', pouch: '#4a3a2a', accent: '#8bc34a', pants: '#2a2230', knee: '#1e1a22', boot: '#3e2a4e', glove: '#1e1a1e', coat: { col: '#5b2a86', trim: '#3a1758', to: 30, lapel: '#4a2070', inner: '#3c8a3a' } },
 	// Meili (2026-11-28, after the user's picture): purple-skinned warrior, visored helm head, yellow fur yoke, blue
 	// pauldron colour as accent, brown kilt, scaled boots
-	meili: { strut: true, head: 'breacher', skin: '#6a5498', top: '#6a5498', vest: '#d6ad48', pouch: '#5a3e2c', accent: '#3a78ac', pants: '#6a5498', knee: '#8a8a94', boot: '#6e6e78', glove: '#5a3e2c', patch: '#3a78ac', bootTrim: true },
+	meili: { pic: 'meili', strut: true, head: 'breacher', skin: '#6a5498', top: '#6a5498', vest: '#d6ad48', pouch: '#5a3e2c', accent: '#3a78ac', pants: '#6a5498', knee: '#8a8a94', boot: '#6e6e78', glove: '#5a3e2c', patch: '#3a78ac', bootTrim: true },
 	// ---- the enemies, after the user's enemy sheet (2026-11-23) ----
-	random: { head: 'rookie', skin: '#c8936a', top: '#5d6136', vest: '#6a6440', pouch: '#7a7448', accent: '#7cff5a', pants: '#5a5a34', knee: '#1c1c1c', boot: '#4a3620', glove: '#2a2a20', camo: ['#3e4224', '#7d7a4e'] },
-	sweat: { head: 'sweat', skin: '#c8936a', top: '#1a1b1e', vest: '#222428', pouch: '#2a2c30', accent: '#39ff6a', pants: '#1c1d20', knee: '#121314', boot: '#151517', glove: '#1a1a1c' },
-	shotty: { head: 'breacher', skin: '#c8936a', top: '#2a2620', vest: '#6e5a3a', pouch: '#8a7450', accent: '#ffa020', pants: '#2c2620', knee: '#8a7450', boot: '#2a2016', glove: '#2a2420', camo: ['#1e1a16', '#4a3e2c'] },
-	camper: { head: 'camper', skin: '#c8936a', top: '#4f5a2c', vest: '#4f5a2c', pouch: '#5e6634', accent: '#ff2a1a', pants: '#3a4122', knee: '#2a2e1a', boot: '#2e2618', glove: '#2a2e1a', ghillie: ['#5e6a2e', '#7a8a3a', '#3e4720', '#8a7a3a'] },
-	jugg: { head: 'jugg', skin: '#3a3f47', top: '#25282d', vest: '#33373e', pouch: '#3e434a', accent: '#ff2020', pants: '#25282d', knee: '#3e434a', boot: '#1c1e22', glove: '#1c1e22', jugg: true, bulk: 1.35 },
+	random: { pic: 'random', head: 'rookie', skin: '#c8936a', top: '#5d6136', vest: '#6a6440', pouch: '#7a7448', accent: '#7cff5a', pants: '#5a5a34', knee: '#1c1c1c', boot: '#4a3620', glove: '#2a2a20', camo: ['#3e4224', '#7d7a4e'] },
+	sweat: { pic: 'sweat', head: 'sweat', skin: '#c8936a', top: '#1a1b1e', vest: '#222428', pouch: '#2a2c30', accent: '#39ff6a', pants: '#1c1d20', knee: '#121314', boot: '#151517', glove: '#1a1a1c' },
+	shotty: { pic: 'shotty', head: 'breacher', skin: '#c8936a', top: '#2a2620', vest: '#6e5a3a', pouch: '#8a7450', accent: '#ffa020', pants: '#2c2620', knee: '#8a7450', boot: '#2a2016', glove: '#2a2420', camo: ['#1e1a16', '#4a3e2c'] },
+	camper: { pic: 'camper', head: 'camper', skin: '#c8936a', top: '#4f5a2c', vest: '#4f5a2c', pouch: '#5e6634', accent: '#ff2a1a', pants: '#3a4122', knee: '#2a2e1a', boot: '#2e2618', glove: '#2a2e1a', ghillie: ['#5e6a2e', '#7a8a3a', '#3e4720', '#8a7a3a'] },
+	jugg: { pic: 'jugg', head: 'jugg', skin: '#3a3f47', top: '#25282d', vest: '#33373e', pouch: '#3e434a', accent: '#ff2020', pants: '#25282d', knee: '#3e434a', boot: '#1c1e22', glove: '#1c1e22', jugg: true, bulk: 1.35 },
 	// the Simulation room's zombies (2026-11-29): grey-green skin, a torn shirt with dried blood, ripped jeans, bare hands
-	zombie: { head: 'zombie', skin: '#8fa47a', top: '#5a5648', vest: '#5a5648', pouch: '#4a4436', accent: '#e6ff4a', pants: '#3a4252', knee: '#2e3442', boot: '#2a241c', glove: '#8fa47a', camo: ['#6a2018', '#3e3a2e'] }
+	zombie: { pic: 'zombie', head: 'zombie', skin: '#8fa47a', top: '#5a5648', vest: '#5a5648', pouch: '#4a4436', accent: '#e6ff4a', pants: '#3a4252', knee: '#2e3442', boot: '#2a241c', glove: '#8fa47a', camo: ['#6a2018', '#3e3a2e'] }
 };
 
 // ---------- colour + shape helpers ----------
@@ -445,7 +448,11 @@ function endoTint(L: Look) {
 	CORE = L.endo ? L.accent : '#ff2a1a';
 	// the user's own parts pictures (endoPic.ts), recoloured for Customize's metal + core, once loaded
 	PIC = !!L.endo && endoPicSet(L.metal, CORE);
+	// everyone else from their GPT part pictures (figPic.ts), once loaded
+	FIG = !L.endo && !!L.pic && figSet(L.pic);
 }
+/** paint the figure from its GPT part pictures (set per figure by endoTint) */
+let FIG = false;
 /** paint the endoskeleton from the user's parts pictures (set per figure by endoTint) */
 let PIC = false;
 
@@ -661,7 +668,7 @@ function shinTurn(knee: P, foot: P) {
 function leg(c: Ctx, p: Pose, L: Look, s: 1 | -1, dim: number, seed: number, rag?: { knee: P; foot: P }) {
 	const bulk = L.bulk ?? 1;
 	// the parts picture is seen from the side: both hips hang close together, the near one on the pelvis's hip joint
-	const hip: P = PIC && L.endo ? [s > 0 ? 3.6 : -0.6, -RIG.hip + 1] : [s * 4.4 * bulk, -RIG.hip + 1];
+	const hip: P = PIC && L.endo ? [s > 0 ? 3.6 : -0.6, -RIG.hip + 1] : FIG ? [s > 0 ? 1.6 : -0.8, -RIG.hip + 1] : [s * 4.4 * bulk, -RIG.hip + 1];
 	let knee: P, foot: P;
 	if (rag) ({ knee, foot } = rag);
 	else {
@@ -672,6 +679,21 @@ function leg(c: Ctx, p: Pose, L: Look, s: 1 | -1, dim: number, seed: number, rag
 	}
 	const turn = rag ? shinTurn(knee, foot) : 0;
 	if (L.endo) return chromed(() => endoLeg(c, hip, knee, [foot[0], foot[1] + 3], dim, turn));
+	if (FIG) {
+		// the sole sits 6 below the leg's tip, along the shin (a ragdoll's boot turns with it)
+		const dx = foot[0] - knee[0], dy = foot[1] - knee[1];
+		const dl = Math.hypot(dx, dy) || 1;
+		const sole: P = [foot[0] + (dx / dl) * 6, foot[1] + (dy / dl) * 6];
+		figBone(c, 'thigh', hip, knee, dim);
+		if (figHas('shinboot')) figBone(c, 'shinboot', knee, sole, dim);
+		else {
+			const ah = figAnkle();
+			const ankle: P = [sole[0] - (dx / dl) * ah, sole[1] - (dy / dl) * ah];
+			figAt(c, 'boot', ankle, turn, dim);
+			figBone(c, 'shin', knee, ankle, dim);
+		}
+		return;
+	}
 	const pants = tone(L.pants, dim);
 	limb(c, hip[0], hip[1], knee[0], knee[1], 5.6 * bulk, 4.2 * bulk, pants);
 	if (L.camo) {
@@ -719,6 +741,13 @@ function arm(c: Ctx, L: Look, sh: P, target: P, dim: number, glow?: string, elbo
 	const bulk = L.bulk ?? 1;
 	const { mid: el, tip: h } = elbow ? { mid: elbow, tip: target } : ik(sh, target, 14, 13.5, 1);
 	if (L.endo) return chromed(() => endoArm(c, sh, el, h, dim));
+	if (FIG) {
+		// the glowing arm (Phillestar) has its own picture
+		const g = !!glow && figHas('upperB');
+		figBone(c, g ? 'upperB' : 'upper', sh, el, dim);
+		figBone(c, g ? 'foreB' : 'fore', el, h, dim);
+		return h;
+	}
 	c.save();
 	if (glow) {
 		c.shadowColor = glow;
@@ -749,6 +778,12 @@ function torso(c: Ctx, L: Look, p: Pose, seed: number) {
 	c.translate(lean, 0);
 	if (L.endo) {
 		chromed(() => endoTorso(c, 0));
+		c.restore();
+		return;
+	}
+	if (FIG) {
+		// the picture runs from the neck's base down to the crotch
+		figBone(c, 'torso', [0.6, -RIG.neck], [0.6, -RIG.hip + 5], 0);
 		c.restore();
 		return;
 	}
@@ -810,6 +845,13 @@ function torso(c: Ctx, L: Look, p: Pose, seed: number) {
 }
 
 function coatBack(c: Ctx, L: Look, p: Pose) {
+	if (FIG) {
+		if (!figHas('coatB')) return;
+		const sway = p.limp ? 0 : Math.max(-1, Math.min(1, (-p.vx * p.facing) / 300)) * 0.12;
+		const top: P = figCoatTop() === 'neck' ? [-1.5, -RIG.neck + 0.5] : [-1.5, -RIG.hip - 5];
+		figAt(c, 'coatB', top, sway, 0);
+		return;
+	}
 	if (!L.coat) return;
 	const sway = p.limp ? 0 : Math.max(-1, Math.min(1, (-p.vx * p.facing) / 250)) * 4;
 	const top = -RIG.shoulder - 2;
@@ -827,6 +869,13 @@ function coatBack(c: Ctx, L: Look, p: Pose) {
 }
 
 function coatFront(c: Ctx, L: Look, p: Pose) {
+	if (FIG) {
+		if (!figHas('coatF')) return;
+		const sway = p.limp ? 0 : Math.max(-1, Math.min(1, (-p.vx * p.facing) / 300)) * 0.12;
+		const top: P = figCoatTop() === 'neck' ? [3.5, -RIG.neck + 0.5] : [3.5, -RIG.hip - 5];
+		figAt(c, 'coatF', top, sway, 0);
+		return;
+	}
 	if (!L.coat) return;
 	const sway = p.limp ? 0 : Math.max(-1, Math.min(1, (-p.vx * p.facing) / 250)) * 3;
 	const top = -RIG.shoulder - 2.5;
@@ -909,7 +958,7 @@ function capeFront(c: Ctx, L: Look) {
 }
 
 function ghillie(c: Ctx, L: Look, p: Pose, seed: number) {
-	if (!L.ghillie) return;
+	if (!L.ghillie || FIG) return;
 	let s = seed * 7 + 3;
 	const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
 	const sway = p.limp ? 0 : Math.sin(p.t * 3) * 0.8;
@@ -995,6 +1044,11 @@ function head(c: Ctx, L: Look, p: Pose) {
 }
 function headInner(c: Ctx, L: Look, p: Pose) {
 	const cx = 1.2, cy = -RIG.head;
+	if (FIG) {
+		// the picture's head (no neck: the torso's collar covers it)
+		figAt(c, 'head', [cx, -RIG.neck + 0.8], 0);
+		return;
+	}
 	// neck (an endoskeleton gets steel vertebrae and cables)
 	if (L.endo && PIC) {
 		// the torso picture has the neck
@@ -1544,6 +1598,12 @@ export function paintFigure(c: Ctx, L: Look, x: number, y: number, s: number, p0
 	// the parts picture's ribcage is seen from the side: both shoulders sit up by the spine, nearly on top of each other.
 	// A held gun stays where the engine aims it (hands unchanged); empty hands move with their shoulder.
 	let aF = shF, aB = shB;
+	if (FIG) {
+		aF = [shF[0] - 12.5, shF[1] + 1];
+		aB = [shB[0] + 5, shB[1]];
+		if (!p.gun || p.limp) handF = [handF[0] - 9, handF[1]];
+		if (!p.gun || p.limp || p.gun === 'melee') handB = [handB[0] + 5, handB[1]];
+	}
 	if (PIC && L.endo) {
 		aF = [shF[0] - 5, shF[1]];
 		aB = [shB[0] + 5.5, shB[1]];
@@ -1563,7 +1623,7 @@ export function paintFigure(c: Ctx, L: Look, x: number, y: number, s: number, p0
 		if (hold.two) {
 			const [tx, ty] = hold.two, cs = Math.cos(gunAng), sn = Math.sin(gunAng);
 			handB = [handF[0] + tx * cs - ty * sn, handF[1] + tx * sn + ty * cs];
-		} else if (hold.glove) handB = [shB[0] + 12 + (PIC && L.endo ? 5.5 : 0), shB[1] + 8];
+		} else if (hold.glove) handB = [shB[0] + 12 + (PIC && L.endo ? 5.5 : FIG ? 5 : 0), shB[1] + 8];
 	}
 	if (L.gear) paintGear(c, L, 'back', p);
 	capeBack(c, L, p);
@@ -1583,7 +1643,7 @@ export function paintFigure(c: Ctx, L: Look, x: number, y: number, s: number, p0
 		const bulk2 = L.bulk ?? 1;
 		if (L.endo) {
 			if (!PIC) chromed(() => endoPelvis(c, 0));
-		} else {
+		} else if (!FIG) {
 			c.beginPath();
 			c.roundRect(-8.6 * bulk2, -RIG.hip - 3, 17.2 * bulk2, 10, 4);
 			shadeFill(c, L.pants, -8, 8, -RIG.hip - 3, -RIG.hip + 7);
@@ -1612,6 +1672,7 @@ export function paintFigure(c: Ctx, L: Look, x: number, y: number, s: number, p0
 		c.restore();
 	}
 	arm(c, L, aF, handF, 0);
+	if (FIG && figHas('pad')) figAt(c, 'pad', [aF[0] - 1, aF[1] - 5], 0);
 	LIGHT = null;
 	c.restore();
 }
@@ -1644,8 +1705,8 @@ export function paintRagdoll(c: Ctx, L: Look, pts: { x: number; y: number }[], s
 	c.transform(Xx * s, Xy * s, Yx * s, Yy * s, Ox, Oy);
 	LIGHT = lightFrom(c);
 	const bulk = L.bulk ?? 1;
-	const shF: P = [6 * bulk, -RIG.shoulder + 1];
-	const shB: P = [-6.5 * bulk, -RIG.shoulder + 1.6];
+	const shF: P = FIG ? [-6, -RIG.shoulder + 2] : [6 * bulk, -RIG.shoulder + 1];
+	const shB: P = FIG ? [-1.5, -RIG.shoulder + 1.6] : [-6.5 * bulk, -RIG.shoulder + 1.6];
 	if (L.gear) paintGear(c, L, 'back', p);
 	capeBack(c, L, p);
 	coatBack(c, L, p);
@@ -1653,7 +1714,7 @@ export function paintRagdoll(c: Ctx, L: Look, pts: { x: number; y: number }[], s
 	leg(c, p, L, -1, -0.3, seed, { knee: loc(11), foot: loc(12) });
 	if (L.endo) {
 		if (!PIC) chromed(() => endoPelvis(c, 0));
-	} else {
+	} else if (!FIG) {
 		c.beginPath();
 		c.roundRect(-8.6 * bulk, -RIG.hip - 3, 17.2 * bulk, 10, 4);
 		shadeFill(c, L.pants, -8, 8, -RIG.hip - 3, -RIG.hip + 7);

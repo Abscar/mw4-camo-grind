@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-painted-squad-enemies',
+		date: '2026-12-01',
+		kind: 'update',
+		title: 'Madness: the whole cast repainted',
+		text: 'All seven squad mates and all six enemy types are now painted figures in the war-film style. They still walk, aim and ragdoll.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-cars-painted',
 		date: '2026-12-01',
 		kind: 'update',
