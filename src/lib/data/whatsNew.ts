@@ -27,7 +27,7 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
 		date: '2026-12-01',
 		kind: 'update',
 		title: 'Madness: real holograms in the Sim room',
-		text: 'The stick figures in the Simulation room are gone: the cat-cuddling guy and the pod cats are now proper painted holograms that glow and flicker.',
+		text: 'No more stick figures in the Simulation room: the cat cuddler and the pod cats are painted holograms now that glow and flicker.',
 		tab: 'madness'
 	},
 	{
