@@ -58,20 +58,28 @@ export { FLOOR, CEIL };
 /** the background tile width (render.ts repeats the arena picture every W) */
 export const W = 960;
 export const H = 540;
-/** the camera shows this much of the world (zoomed in 2×, it follows the player) */
-export const VW = 480;
-export const VH = 270;
+/** the camera shows this much of the world (it follows the player). 2026-12-01 the user: "lite mer utzoomat" → 560 × 315 (was 480 × 270, 2×) */
+export const VW = 560;
+export const VH = 315;
 // ~15 % slower than the first version (run), jumps rise slower, with the same jump heights (speed × 0.86, gravity × 0.74; run 255 vs 300; chapter 2 needs the reach)
 const GRAV = 1700;
 const RUN = 255;
 const JUMP = 714;
 /** the player's own gravity: rising (held jump), falling, a released jump, the hang at the top */
-const P_GRAV = 1480;
-const P_JUMP = 740;
+// 2026-12-01 the user: "för månaktig" → gravity × 1.2, jump speed × √1.2 (same heights, less floaty)
+const P_GRAV = 1776;
+const P_JUMP = 811;
+/** pads and other launches scale with this so their heights stay what the levels were built for */
+const P_LIFT = Math.sqrt(P_GRAV / 1480);
 const COYOTE = 0.12;
 const BUFFER = 0.14;
-const DASH_V = 820;
-const DASH_T = 0.18;
+// quicker and snappier (the user, 2026-12-01: "lite snabbare"): same distance (~150 px) in less time
+const DASH_V = 1150;
+const DASH_T = 0.13;
+/** a Dash Jump keeps the old dash's speed so the long jump stays the same */
+const DASH_JUMP_V = 820 * 0.85;
+/** one sharp afterimage per this many seconds (was a random smear of see-through copies) */
+const DASH_GHOST_STEP = 0.032;
 /**
  * Sprint / slide / crouch (2026-11-28, the user: "en sprint-knapp, slide-knapp … huka"):
  * sprint = hold the sprint key while running on the ground: faster, gun lowered, no shooting; letting go
@@ -2025,7 +2033,7 @@ export class Mayhem {
 		if (p.dashT > 0 && p.buffer > 0 && (p.onGround || p.coyote > 0 || p.jumps < maxJumps || (p.wall && this.#canWallJump(p)))) {
 			p.dashT = 0;
 			if (this.skills.has('dashjump')) {
-				p.vx = p.dashDir * DASH_V * 0.85 * flow;
+				p.vx = p.dashDir * DASH_JUMP_V * flow;
 				p.longT = 0.55;
 			} else p.vx = p.dashDir * speed * 1.1;
 		}
@@ -2167,10 +2175,13 @@ export class Mayhem {
 			if (up) p.buffer = 0;
 			if (p.proneT <= 0 || up || !p.onGround) p.stance = inp.down && p.onGround && !ledge ? 'crouch' : 'stand';
 		} else if (p.dashT > 0) {
+			const before = p.dashT;
 			p.dashT -= dt;
 			p.vy = 0;
 			p.vx = p.dashDir * DASH_V * flow;
-			if (this.r() < 0.6) this.parts.push({ x: p.x, y: p.y, vx: 0, vy: 0, life: 0.18, max: 0.18, kind: 'ghost', r: p.dashDir });
+			// a few crisp afterimages at even steps that fade fast (2026-12-01, the user: the old ones were "suddiga")
+			if (Math.floor(before / DASH_GHOST_STEP) !== Math.floor(Math.max(0, p.dashT) / DASH_GHOST_STEP))
+				this.parts.push({ x: p.x, y: p.y, vx: 0, vy: 0, life: 0.1, max: 0.1, kind: 'ghost', r: p.dashDir });
 			if (this.skills.has('dashhit'))
 				for (const e of this.enemies) {
 					if (e.hp <= 0 || p.dashHit.includes(e.uid) || Math.abs(e.x - p.x) > 26 * e.scale || Math.abs(e.y - p.y) > 70) continue;
@@ -2186,10 +2197,11 @@ export class Mayhem {
 		} else if (p.stun <= 0) {
 			// Run Home jumps lower (2026-11-30, the user: "man hoppar överdrivet högt")
 			const jk = this.home ? HOME_JUMP : 1;
-			const target = want * speed * pace;
+			// in the air a bit faster across (P_LIFT): the shorter, heavier arc still reaches as far as before
+			const target = want * speed * pace * (p.onGround ? 1 : P_LIFT);
 			let acc: number;
 			if (p.onGround) acc = want === 0 ? 3800 : p.vx && Math.sign(target) !== Math.sign(p.vx) ? 5400 : 2700;
-			else acc = want === 0 ? 520 : 2000;
+			else acc = (want === 0 ? 520 : 2000) * P_LIFT * P_LIFT;
 			if (p.wallLock > 0 && want === p.wall) acc *= 0.2;
 			// a sprint jump (or a Dash Jump) keeps its speed in the air
 			if (!p.onGround && (wasSprint || p.longT > 0) && Math.abs(p.vx) > Math.abs(target) && (Math.sign(p.vx) === want || (p.longT > 0 && want === 0))) acc = 0;
@@ -2204,6 +2216,7 @@ export class Mayhem {
 						p.slideCool = SLIDE_COOL;
 					}
 					p.vy = -P_JUMP * jk;
+					p.vx *= P_LIFT; // the shorter arc keeps the old reach (a sprint jump too)
 					p.onGround = false;
 					p.coyote = 0;
 					p.jumps = 1;
@@ -2213,7 +2226,7 @@ export class Mayhem {
 					for (let i = 0; i < 5; i++) this.parts.push({ x: p.x + (this.r() - 0.5) * 16, y: p.y, vx: (this.r() - 0.5) * 140, vy: -this.r() * 40, life: 0.35, max: 0.35, kind: 'smoke', r: 2.5 });
 				} else if (p.wall && this.#canWallJump(p)) {
 					p.vy = -P_JUMP * 0.92 * jk;
-					p.vx = -p.wall * 360 * flow;
+					p.vx = -p.wall * 360 * P_LIFT * flow;
 					p.jumps = 1;
 					p.airDash = 0;
 					p.buffer = 0;
@@ -2227,7 +2240,7 @@ export class Mayhem {
 					p.jumps = Math.max(1, p.jumps) + 1;
 					p.vy = -P_JUMP * 0.86 * jk;
 					p.buffer = 0;
-					if (want) p.vx = want * Math.max(Math.abs(p.vx), speed);
+					if (want) p.vx = want * Math.max(Math.abs(p.vx), speed * P_LIFT);
 					this.#flowAdd(p, 'air');
 					this.events.push({ t: 'jump', n: p.jumps });
 					this.parts.push({ x: p.x, y: p.y + 2, vx: 0, vy: 0, life: 0.32, max: 0.32, kind: 'ring', r: 10 });
@@ -2249,7 +2262,8 @@ export class Mayhem {
 			// Dash (a skill): stamina, a cooldown, one in the air (two with Air Dash)
 			if (press('dash') && this.skills.has('dash') && p.dashCool <= 0 && (p.onGround || p.airDash < maxAir) && this.#spend(STAM.dash)) {
 				p.dashT = DASH_T;
-				p.dashCool = this.skills.has('airdash') ? 0.42 : 0.65;
+				// 0.3 s between dashes (the user, 2026-12-01; was 0.65), Air Dash still a little quicker
+				p.dashCool = this.skills.has('airdash') ? 0.22 : 0.3;
 				p.dashDir = (want || p.facing) as 1 | -1;
 				p.dashHit = [];
 				p.slam = false;
@@ -3552,9 +3566,9 @@ export class Mayhem {
 			f.boost -= dt;
 			const held = this.#held || !this.shortHop || (f.boost > 0 && f.vy < 0);
 			let k = f.vy < 0 ? (held ? 1 : 1.9) : 1.6;
-			if (held && Math.abs(f.vy) < 130 && !f.slam) k = 0.5; // a little hang at the top
+			if (held && Math.abs(f.vy) < 130 * P_LIFT && !f.slam) k = 0.5; // a little hang at the top
 			if (f.slam) k = 2.4;
-			f.vy = Math.min(f.slam ? 1600 : 1000, f.vy + P_GRAV * k * dt);
+			f.vy = Math.min(f.slam ? 1600 : 1100, f.vy + P_GRAV * k * dt);
 			// Holk Glide: out of air jumps, holding jump while falling drifts you down slowly
 			if (this.skills.has('glide') && this.#held && !f.slam && !f.onGround && f.vy > GLIDE_V && f.jumps >= this.#maxJumps && f.stance !== 'dive') {
 				f.vy = GLIDE_V;
@@ -3634,7 +3648,7 @@ export class Mayhem {
 		if (f.onGround)
 			for (const pd of this.level.pads ?? []) {
 				if (Math.abs(f.y - (pd.y ?? FLOOR)) > 2 || f.x < pd.x - 4 || f.x > pd.x + PAD_W + 4) continue;
-				f.vy = -(pd.power ?? 1450);
+				f.vy = -(pd.power ?? 1450) * (f.player ? P_LIFT : 1);
 				f.onGround = false;
 				f.boost = 0.7;
 				f.slam = false;
@@ -3985,7 +3999,8 @@ export class Mayhem {
 
 	/** a kill of yours fills the Madness bar; reaching full says so once */
 	#fillMadness(f: Fighter, head: boolean, silent: boolean) {
-		if (this.madnessFull || this.madnessCool > 0) return;
+		// speedrun levels: no specials, so every run is the same run (levels.ts SPEEDRUN)
+		if (this.madnessFull || this.madnessCool > 0 || this.level.speedrun) return;
 		const G = MADNESS_GAIN;
 		const gain = G.kill + (head ? G.head : 0) + (silent ? G.silent : 0) + (f.kind === 'jugg' ? G.jugg : 0) + Math.min(G.comboMax, (this.combo - 1) * G.combo);
 		this.madness = Math.min(MADNESS_MAX, this.madness + gain * (this.lab?.fill === 'fast' ? 3 : 1));

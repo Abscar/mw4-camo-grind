@@ -994,9 +994,10 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	for (const q of g.parts) {
 		const k = Math.max(0, q.life / q.max);
 		if (q.kind === 'ghost') {
-			// a dash afterimage: the player's own figure, faded and tinted
+			// a dash afterimage: the player's own figure, a few spaced-out sharp copies that fade fast
+			// (2026-12-01: was many overlapping see-through ones = a blur)
 			c.save();
-			c.globalAlpha = 0.35 * k;
+			c.globalAlpha = 0.5 * k * k;
 			paintFigure(c, myLook(v.op), q.x, q.y, 1, poseOf(g.player, g.t), 7, null);
 			c.restore();
 		} else drawPart(c, q, k);

@@ -199,6 +199,8 @@ export class Gadgets {
 	/** two crates per level: a little way in from the start, and around the middle */
 	place() {
 		const L = this.m.level;
+		// speedrun levels: no gadgets, everyone runs the same course with the same moves (levels.ts SPEEDRUN)
+		if (L.speedrun) return;
 		const [a, b] = levelGadgets(L.id);
 		const sy = L.startY ?? FLOOR;
 		this.crate(a, Math.min(this.m.w - 30, L.start + 90), sy - 40, 1);
@@ -212,6 +214,7 @@ export class Gadgets {
 
 	/** a kill can drop a crate (a juggernaut always does) */
 	onKill(f: Fighter) {
+		if (this.m.level.speedrun) return;
 		if (f.kind === 'jugg' || this.r() < G.dropChance) this.crate(GADGET_IDS[Math.floor(this.r() * GADGET_IDS.length)], f.x, f.y - 50, -320);
 	}
 

@@ -75,7 +75,7 @@ test('Flow State: chaining different moves adds speed; the same move twice does 
 	run(g, 0.3);
 	assert.equal(g.flowMult, 1);
 	g.step(1 / 60, { ...idle, jump: true, right: true });
-	run(g, 0.25, { ...idle, right: true });
+	run(g, 0.15, { ...idle, right: true });
 	g.step(1 / 60, { ...idle, jump: true, right: true }); // air jump
 	run(g, 0.1, { ...idle, right: true });
 	g.step(1 / 60, { ...idle, dash: true, right: true });

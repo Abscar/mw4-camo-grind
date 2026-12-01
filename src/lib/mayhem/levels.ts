@@ -11,6 +11,7 @@ import type { EnemyKind } from './engine.ts';
 import type { GunKind } from './guns.ts';
 import type { CaveDef } from './caveMap.ts';
 import type { HomeDef } from './homeRun.ts';
+import type { SkillId } from './skills.ts';
 
 export const FLOOR = 500;
 export type Theme = 'office' | 'diner' | 'warehouse' | 'tower' | 'depths' | 'sim' | 'factory' | 'docks' | 'cave';
@@ -103,6 +104,16 @@ export interface Level {
 	cave?: CaveDef;
 	/** Run Home (homeRun.ts): the parkour side job with the bag and the clock */
 	home?: HomeDef;
+	/**
+	 * a speedrun level (2026-12-01, the user: "bygg dem", the ten speedrun ideas): the same run for everyone, so the
+	 * squad board is fair. No madness specials, no brawl ambushes, no gates, and everyone plays with the same moves
+	 * (`kit`, never the skill tree). Open from the start; not part of the campaign's order.
+	 */
+	speedrun?: true;
+	/** speedrun levels: the moves everyone gets (SPEED_BASE + these) */
+	kit?: SkillId[];
+	/** speedrun levels: medal times in seconds, [gold, silver, bronze] */
+	par?: [number, number, number];
 }
 
 // ---------- helpers ----------
@@ -131,6 +142,8 @@ export const barricade = (id: string, x: number, hp = BARRICADE_HP): Block => ({
  */
 const gate = (id: string, x: number): Block => ({ id, x, y: CEIL, w: 30, h: FLOOR - CEIL, kind: 'gate' });
 const e = (kind: EnemyKind, x: number, zone?: string, y?: number, gun?: Spawn['gun']): Spawn => ({ kind, x, zone, y, gun });
+/** a block anywhere (speedrun levels: walls hanging from above, pillars in pits, hall floors) */
+const blk = (id: string, x: number, y: number, w: number, h: number, kind: Block['kind'] = 'wall'): Block => ({ id, x, y, w, h, kind });
 const lvl = (l: Partial<Level> & Pick<Level, 'id' | 'name' | 'theme' | 'w' | 'hint'>): Level => ({
 	ground: [[0, l.w]],
 	platforms: [],
@@ -1032,8 +1045,252 @@ export const BONUS: Level[] = [
 		checkpoints: [1320]
 	})
 ];
-/** every level, campaign and bonus */
-export const ALL_LEVELS = [...LEVELS, ...BONUS];
+
+/**
+ * Speedrun levels (2026-12-01, the user picked all ten ideas from ritningar/speedrun-banor: "riktigt feta idéer,
+ * bygg dem"). Short courses, each with a safe way and a faster, riskier way. Everyone plays them with the same moves
+ * (SPEED_BASE + the level's `kit`), with no specials, ambushes or gates, so the squad's speedrun board is fair.
+ * Ids are sr1 … sr10 and never change (records and the squad's madTimes use them).
+ */
+export const SPEED_BASE: SkillId[] = ['double', 'dash', 'dashjump', 'wall'];
+const sr = (l: Partial<Level> & Pick<Level, 'id' | 'name' | 'theme' | 'w' | 'hint' | 'par'>): Level => lvl({ chapter: 3, speedrun: true, ...l });
+export const SPEEDRUN: Level[] = [
+	// 1. up two shafts: the slow lift on the left, or kick between the walls of the narrow shaft on the right
+	sr({
+		id: 'sr1',
+		name: 'Elevator Pitch',
+		theme: 'tower',
+		w: 1400,
+		top: -1400,
+		hint: 'Up to the top floor. Wait for the lift, or wall-jump the narrow shaft.',
+		par: [9, 13, 20],
+		start: 120,
+		exit: 1260,
+		exitY: -1100,
+		movers: [{ x: 300, y: 420, w: 140, dx: 0, dy: -1500, period: 16 }],
+		platforms: [{ x: 460, y: -1100, w: 900 }, { x: 520, y: 300, w: 120 }],
+		blocks: [blk('sa', 700, -1100, 26, 1480), blk('sb', 846, -1100, 26, 1600)],
+		enemies: [e('random', 1100, undefined, -1100)]
+	}),
+	// 2. a hot kitchen: blinking grease over the floor, or run the vent hoods and leap the fryer
+	sr({
+		id: 'sr2',
+		name: 'Fryer Dash',
+		theme: 'diner',
+		w: 3600,
+		hint: 'Duck the blinking grease on the floor, or run the vent hoods and leap the fryer.',
+		par: [11, 15, 22],
+		start: 80,
+		exit: 3500,
+		ground: [[0, 1500], [1700, 3600]],
+		platforms: [
+			{ x: 250, y: 300, w: 400 },
+			{ x: 720, y: 300, w: 400 },
+			{ x: 1190, y: 300, w: 300 },
+			{ x: 1760, y: 300, w: 400 },
+			{ x: 2230, y: 300, w: 400 },
+			{ x: 2700, y: 300, w: 400 },
+			{ x: 3170, y: 300, w: 250 }
+		],
+		blocks: [wall('c1', 900, 60, 90), wall('c2', 1950, 60, 90), wall('c3', 2850, 60, 90)],
+		lasers: [
+			{ id: 'g1', x: 620, top: 330, cycle: { on: 1.2, off: 1.2 } },
+			{ id: 'g2', x: 1200, top: 330, cycle: { on: 1.2, off: 1.2, phase: 0.6 } },
+			{ id: 'g3', x: 2150, top: 330, cycle: { on: 1.2, off: 1.2 } },
+			{ id: 'g4', x: 2600, top: 330, cycle: { on: 1.2, off: 1.2, phase: 0.6 } },
+			{ id: 'g5', x: 3150, top: 330, cycle: { on: 1.2, off: 1.2, phase: 0.3 } }
+		],
+		enemies: [e('random', 1350, undefined, undefined, 'none'), e('random', 2400, undefined, undefined, 'none')]
+	}),
+	// 3. two floors of belts: the low one runs against you, the high one with you under the presses
+	sr({
+		id: 'sr3',
+		name: 'Conveyor Express',
+		theme: 'factory',
+		w: 4200,
+		hint: 'The low belt fights you. Double-jump onto the high belt and fly under the presses.',
+		par: [9, 13, 20],
+		start: 80,
+		exit: 4100,
+		belts: [{ x: 300, w: 3600, speed: -140 }, { x: 500, y: 300, w: 3300, speed: 220 }],
+		crushers: [
+			{ x: 1200, w: 70, top: 40, bottom: 300, period: 2.4 },
+			{ x: 2000, w: 70, top: 40, bottom: 300, period: 2.4, phase: 0.8 },
+			{ x: 2700, w: 70, top: 40, bottom: 300, period: 2.4, phase: 1.6 },
+			{ x: 3400, w: 70, top: 40, bottom: 300, period: 2.4, phase: 0.4 }
+		],
+		enemies: [e('random', 3950, undefined, undefined, 'none')]
+	}),
+	// 4. a warehouse of tall shelves: climb each one, or bounce pad to pad and never touch the floor
+	sr({
+		id: 'sr4',
+		name: 'Pad Pinball',
+		theme: 'warehouse',
+		w: 4000,
+		hint: 'Climb the shelves, or bounce pad to pad without touching the floor.',
+		par: [12, 17, 24],
+		kit: ['flow'],
+		start: 80,
+		exit: 3900,
+		blocks: [shelf('s1', 640, 300, 140, 200), shelf('s2', 1440, 260, 140, 240), shelf('s3', 2240, 270, 140, 230), shelf('s4', 3040, 250, 140, 250)],
+		pads: [{ x: 440, power: 1600 }, { x: 1240, power: 1600 }, { x: 2040, power: 1600 }, { x: 2840, power: 1600 }],
+		platforms: [{ x: 560, y: 130, w: 200 }, { x: 1360, y: 120, w: 200 }, { x: 2160, y: 130, w: 200 }, { x: 2960, y: 120, w: 200 }],
+		crates: [{ x: 1000 }, { x: 2600 }]
+	}),
+	// 5. a rotten jetty over the water: the planks give way behind you; or a huge leap off the container
+	sr({
+		id: 'sr5',
+		name: 'Crumble Bridge',
+		theme: 'docks',
+		w: 3400,
+		hint: 'The planks give way behind you. Keep moving, or fly from the container.',
+		par: [9, 12, 18],
+		kit: ['triple', 'airdash'],
+		start: 80,
+		exit: 3300,
+		ground: [[0, 700], [2700, 3400]],
+		blocks: [wall('box', 430, 160, 200)],
+		crumbles: Array.from({ length: 10 }, (_, i) => ({ x: 760 + i * 195, y: i % 2 ? 400 : 440, w: 110 }))
+	}),
+	// 6. a hall of lasers blinking in a wave: hit the beat and never stop; or the tight vent underneath
+	sr({
+		id: 'sr6',
+		name: 'Laser Metronome',
+		theme: 'tower',
+		w: 3600,
+		hint: 'The lasers blink in a wave. Run to the beat up top, or brave the quick ones in the vent.',
+		par: [11, 14, 20],
+		start: 80,
+		exit: 3500,
+		blocks: [
+			blk('hall', 300, 380, 3100, 20, 'shelf'),
+			blk('h1', 900, 340, 30, 40),
+			blk('h2', 1700, 340, 30, 40),
+			blk('h3', 2500, 340, 30, 40)
+		],
+		lasers: [
+			...Array.from({ length: 8 }, (_, i) => ({ id: `w${i}`, x: 520 + i * 350, top: 40, bottom: 380, cycle: { on: 1.5, off: 1.5, phase: (i * 0.95) % 3 } })),
+			...Array.from({ length: 6 }, (_, i) => ({ id: `v${i}`, x: 700 + i * 480, top: 400, cycle: { on: 0.5, off: 1, phase: (i * 0.4) % 1.5 } }))
+		]
+	}),
+	// 7. from the roof to the basement: ledge by ledge, or drop straight down the chute past the press
+	sr({
+		id: 'sr7',
+		name: 'The Drop',
+		theme: 'tower',
+		w: 1400,
+		top: -1600,
+		hint: 'Roof to basement. Ledge by ledge, or straight down the chute.',
+		par: [7, 10, 15],
+		kit: ['glide'],
+		start: 120,
+		startY: -1300,
+		exit: 1250,
+		platforms: [
+			{ x: 40, y: -1300, w: 560 },
+			{ x: 300, y: -1050, w: 260 },
+			{ x: 60, y: -800, w: 260 },
+			{ x: 300, y: -550, w: 260 },
+			{ x: 60, y: -300, w: 260 },
+			{ x: 300, y: -50, w: 260 },
+			{ x: 60, y: 200, w: 260 }
+		],
+		spikes: [{ x: 420, w: 140, y: -800 }, { x: 60, w: 100, y: -550 }, { x: 420, w: 140, y: -300 }],
+		blocks: [blk('ca', 600, -1300, 26, 1680), blk('cb', 690, -1300, 26, 1680)],
+		crushers: [{ x: 628, w: 60, top: -760, bottom: -420, period: 2.6 }]
+	}),
+	// 8. the sludge rises: climb the zigzag before it catches you; or the pad right down by the sludge
+	sr({
+		id: 'sr8',
+		name: 'Sludge Chase',
+		theme: 'depths',
+		w: 1300,
+		top: -1800,
+		hint: 'The sludge is rising. Climb, or risk the pad down by it.',
+		par: [11, 15, 22],
+		start: 120,
+		exit: 1100,
+		exitY: -1500,
+		flood: { speed: 85, delay: 2 },
+		pads: [{ x: 860, power: 2000 }, { x: 560, y: -790, power: 1700 }],
+		movers: [{ x: 1080, y: 300, w: 140, dx: 0, dy: -800, period: 8 }],
+		platforms: [
+			{ x: 200, y: 380, w: 200 },
+			{ x: 500, y: 250, w: 200 },
+			{ x: 800, y: 120, w: 200 },
+			{ x: 500, y: -10, w: 200 },
+			{ x: 200, y: -140, w: 200 },
+			{ x: 500, y: -270, w: 200 },
+			{ x: 800, y: -400, w: 200 },
+			{ x: 500, y: -530, w: 200 },
+			{ x: 200, y: -660, w: 200 },
+			{ x: 500, y: -790, w: 200 },
+			{ x: 800, y: -920, w: 200 },
+			{ x: 500, y: -1050, w: 200 },
+			{ x: 200, y: -1180, w: 200 },
+			{ x: 500, y: -1310, w: 200 },
+			{ x: 700, y: -1500, w: 550 }
+		]
+	}),
+	// 9. three keys, three doors and two portals: pick your own order
+	sr({
+		id: 'sr9',
+		name: 'Key Relay',
+		theme: 'docks',
+		w: 3200,
+		hint: 'Three keys, three doors, two portals. Plan your route.',
+		par: [13, 18, 28],
+		start: 80,
+		exit: 3110,
+		keys: [{ colour: 'red', x: 720, y: 330 }, { colour: 'yellow', x: 1860, y: 70 }, { colour: 'blue', x: 2380, y: 60 }],
+		blocks: [
+			wall('k1', 650, 120, 160),
+			wall('k2', 1500, 140, 160),
+			wall('k3', 2560, 150, 160),
+			door('dr', 2850, { key: 'red' }),
+			door('db', 2920, { key: 'blue' }),
+			door('dy', 2990, { key: 'yellow' })
+		],
+		platforms: [
+			{ x: 1660, y: 240, w: 140 },
+			{ x: 1760, y: 120, w: 200 },
+			{ x: 2460, y: 230, w: 160 },
+			{ x: 2280, y: 110, w: 200 }
+		],
+		portals: [
+			{ id: 'pa', x: 960, to: 'pb', style: 'back' },
+			{ id: 'pb', x: 1800, y: 120, to: 'pa', style: 'back' },
+			{ id: 'pc', x: 2320, y: 110, to: 'pd', style: 'back' },
+			{ id: 'pd', x: 2780, to: 'pc', style: 'back' }
+		]
+	}),
+	// 10. a pit with guards on pillars: the long way under the roof, or head to head across them
+	sr({
+		id: 'sr10',
+		name: 'Stomp Highway',
+		theme: 'factory',
+		w: 2600,
+		hint: 'Take the long way up top, or cross the pit on their heads.',
+		par: [8, 11, 16],
+		kit: ['stomp'],
+		start: 80,
+		exit: 2500,
+		ground: [[0, 500], [2100, 2600]],
+		pads: [{ x: 410, power: 1300 }],
+		platforms: [
+			...[640, 890, 1140, 1390, 1640, 1890].map((x) => ({ x: x - 45, y: 380, w: 90 })),
+			{ x: 560, y: 140, w: 260 },
+			{ x: 900, y: 140, w: 260 },
+			{ x: 1240, y: 140, w: 260 },
+			{ x: 1580, y: 140, w: 260 },
+			{ x: 1920, y: 140, w: 200 }
+		],
+		blocks: [640, 890, 1140, 1390, 1640, 1890].map((x, i) => blk(`p${i}`, x - 18, 386, 36, 200)),
+		enemies: [640, 890, 1140, 1390, 1640, 1890].map((x) => e('camper', x, undefined, 380))
+	})
+];
+/** every level: campaign, bonus and speedrun */
+export const ALL_LEVELS = [...LEVELS, ...BONUS, ...SPEEDRUN];
 
 /**
  * The HQ's Simulation room (2026-11-29, the user: "lägg till simulation room … simulera waves av zombies"): a holo

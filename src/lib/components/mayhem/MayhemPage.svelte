@@ -11,6 +11,7 @@
 	import { onDestroy, onMount, tick, untrack, type Component } from 'svelte';
 	import type { HqEvent, RoomId, Station } from '#lib/mayhem/hq.ts';
 	import MadnessHQ from './MadnessHQ.svelte';
+	import { GAME_ONLY } from '#lib/browser.ts';
 	import MadnessGamble from './MadnessGamble.svelte';
 	import MadnessFight from './MadnessFight.svelte';
 	import { FreeSpins } from '#lib/mayhem/madMinis.ts';
@@ -42,10 +43,10 @@
 	import { isMelee, MELEE, meleeOf } from '#lib/mayhem/melee.ts';
 	import { meleePic } from '#lib/mayhem/meleeArt.ts';
 	import MeleeIcon from './MeleeIcon.svelte';
-	import { ALL_LEVELS, BONUS, CHAPTERS, chapterOf, LEVEL_BY_ID, LEVELS, levelOpen, pointsOf, secretOf, SIM_LEVEL, type Level, type LevelRecord } from '#lib/mayhem/levels.ts';
+	import { ALL_LEVELS, BONUS, SPEEDRUN, SPEED_BASE, CHAPTERS, chapterOf, LEVEL_BY_ID, LEVELS, levelOpen, pointsOf, secretOf, SIM_LEVEL, type Level, type LevelRecord } from '#lib/mayhem/levels.ts';
 	import { addClear, ATT_BY_ID, ATTACHMENTS, buyPart, canBuyPart, cleanArmory, costOf, equipPart, kitStats, nextRankAt, rankOf, SLOTS, takesParts, type Armory, type Mods, type Slot } from '#lib/mayhem/gunsmith.ts';
 	import { bitsOf, difficultyOf, levelMax, levelPay } from '#lib/mayhem/rewards.ts';
-	import { boardFor, fmtDiff, fmtRun, mergeTimes, recordCount, timesFrom, toCs, type Runner } from '#lib/mayhem/speedrun.ts';
+	import { boardFor, fmtDiff, fmtRun, medalOf, mergeTimes, recordCount, timesFrom, toCs, type Runner } from '#lib/mayhem/speedrun.ts';
 	import { BASIC_FROM, chapterMissing, cleanPicks, effectsOf, KILLS_PER_POINT, killsToNext, MADNESS_RESET, pointsFromKills, SKILL_BY_ID, skillCost, TREE_VERSION, type SkillId } from '#lib/mayhem/skills.ts';
 	import MadnessSkillTree from './MadnessSkillTree.svelte';
 	import { render } from '#lib/mayhem/render.ts';
@@ -60,6 +61,12 @@
 	import { setCarSprite } from '#lib/mayhem/carViewsArt.ts';
 	import { loadCarSprites, warmCar } from '#lib/mayhem/carSprites.ts';
 	import v70BackPic from '#lib/assets/v70-back.webp';
+	import speedBanner from '#lib/assets/mayhem/speedrun-banner.webp';
+	import medalGold from '#lib/assets/mayhem/medal-gold.webp';
+	import medalSilver from '#lib/assets/mayhem/medal-silver.webp';
+	import medalBronze from '#lib/assets/mayhem/medal-bronze.webp';
+	/** the speedrun medals, GPT-painted (ritningar/till-designer/24-speedrun) */
+	const MEDAL_PIC = { gold: medalGold, silver: medalSilver, bronze: medalBronze } as const;
 	import { applyOutfit, buyGear, cleanBarber, cleanSave, emptyOutfit, isPlain, OUTFIT_KEY, type Outfit, type OutfitSave } from '#lib/mayhem/outfit.ts';
 	import { baseLook, setOutfits } from '#lib/mayhem/myLook.ts';
 	import { outfitText } from '#lib/i18n/outfit.ts';
@@ -363,6 +370,7 @@
 		if (l.cave) return '⛏';
 		if (l.sim) return 'SIM';
 		if (l.bonus) return `B${BONUS.findIndex((x) => x.id === l.id) + 1}`;
+		if (l.speedrun) return `S${SPEEDRUN.findIndex((x) => x.id === l.id) + 1}`;
 		const i = LEVELS.findIndex((x) => x.id === l.id);
 		return i < 0 ? '?' : shortNo(i);
 	};
@@ -405,7 +413,8 @@
 	}
 	function pickLevel(id: string) {
 		const i = LEVELS.findIndex((l) => l.id === id);
-		if (i < 0 ? !found.includes(id) : !isOpen(i)) return;
+		// speedrun levels are always open (everyone races them with the same moves)
+		if (i < 0 ? !found.includes(id) && !SPEEDRUN.some((l) => l.id === id) : !isOpen(i)) return;
 		levelId = id;
 		saved = { ...saved, level: id };
 		writeSaved(saved);
@@ -560,8 +569,20 @@
 		}
 		begin(g === 'home' ? HOME_LEVEL.id : SIM_LEVEL.id, s ? { game: g, s } : null);
 	}
+	/* The small Esc menu (2026-12-01, the user: Esc should open "en liten som vanlig startmeny" instead of dropping full
+	   screen and throwing you back to the title). In HQ and on the results screens; in a level Esc is still the pause. */
+	let escMenu = $state(false);
+	let escFirst: HTMLButtonElement | undefined = $state();
+	function openEscMenu(on: boolean) {
+		escMenu = on;
+		if (on) {
+			sfx.unlock();
+			tick().then(() => escFirst?.focus());
+		} else stage?.focus();
+	}
 	let stBack: HTMLButtonElement | undefined = $state();
 	function openStation(s: Station) {
+		escMenu = false;
 		station = s;
 		sfx.unlock();
 		tick().then(() => stBack?.focus());
@@ -760,6 +781,7 @@
 	/** the result screen's speedrun board (speedrun.ts) */
 	const resultBoard = $derived(result ? boardFor(result.id, runners) : []);
 	const resultMine = $derived(resultBoard.find((r) => r.mine));
+	const resultLevel = $derived(result ? LEVEL_BY_ID.get(result.id) : undefined);
 	/** the card gamble over the result screen is open (MadnessGamble) */
 	let gambling = $state(false);
 	/** a secret entrance was found: which bonus level it opened */
@@ -852,7 +874,9 @@
 		saved = { ...saved, op, gun: start, ...(sim || inCave || tutor ? {} : { level: id }) };
 		writeSaved(saved);
 		// Boot Camp: the basic moves only (no path skills changing what the keys do), on its own course
-		game = new Mayhem(id, start, tutor ? TUTORIAL_SKILLS : effects, Date.now(), armory[start] ? kitStats(start, armory[start].eq) : null, tutor ? TUTORIAL_LEVEL : custom);
+		// speedrun levels: the same moves for everyone (levels.ts SPEED_BASE + the level's kit), never the skill tree
+		const moves = tutor ? TUTORIAL_SKILLS : playing.speedrun ? [...SPEED_BASE, ...(playing.kit ?? [])] : effects;
+		game = new Mayhem(id, start, moves, Date.now(), armory[start] ? kitStats(start, armory[start].eq) : null, tutor ? TUTORIAL_LEVEL : custom);
 		game.lab = lab ? { ...lab.s } : null;
 		bankedKills = 0;
 		runKills0 = kills;
@@ -866,7 +890,7 @@
 		game.knives = game.knivesStart;
 		game.shortHop = settings.shortHop;
 		game.pace = PACE[settings.speed] * (lab?.s.pace ?? 1);
-		game.brawlOn = settings.brawl.on && !tutor;
+		game.brawlOn = settings.brawl.on && !tutor && !playing.speedrun;
 		game.cave?.load(camp.cave);
 		game.me = op;
 		game.tipOf = gunTip;
@@ -1069,8 +1093,8 @@
 			all,
 			clean,
 			bestTime: bestTime && !!old.best,
-			next: i >= 0 ? (LEVELS[i + 1]?.id ?? null) : null,
-			bonus: !!g.level.bonus,
+			next: i >= 0 ? (LEVELS[i + 1]?.id ?? null) : g.level.speedrun ? (SPEEDRUN[SPEEDRUN.findIndex((l) => l.id === id) + 1]?.id ?? null) : null,
+			bonus: !!g.level.bonus || !!g.level.speedrun,
 			burgers: levelPay(id, paid | bitsOf(rec)) - levelPay(id, paid),
 			burgersLeft: levelMax(id) - levelPay(id, paid | bitsOf(rec)),
 			luck: backpack.drop(difficultyOf(id), all)
@@ -1275,7 +1299,11 @@
 			if (document.hidden) pause(true);
 		};
 		const onBlur = () => pause(true);
-		const onFs = () => (full = !!document.fullscreenElement);
+		const onFs = () => {
+			full = !!document.fullscreenElement;
+			escLock();
+		};
+		escLock();
 		document.addEventListener('visibilitychange', onVis);
 		window.addEventListener('blur', onBlur);
 		document.addEventListener('fullscreenchange', onFs);
@@ -1329,6 +1357,32 @@
 	// closing the game pauses
 	$effect(() => {
 		if (!active) untrack(() => pause(true));
+	});
+
+	/* In full screen the browser itself takes Esc (it leaves full screen before the page hears it). The Keyboard Lock
+	   API (Edge / Chrome) hands a short Esc press to the game instead; holding Esc still leaves full screen. Only while
+	   the game is open and full screen; elsewhere (and in browsers without it) nothing changes. */
+	type KbLock = { lock?: (keys: string[]) => Promise<void>; unlock?: () => void };
+	function escLock() {
+		const kb = (navigator as Navigator & { keyboard?: KbLock }).keyboard;
+		if (!kb?.lock) return;
+		if (active && document.fullscreenElement) kb.lock(['Escape']).catch(() => {});
+		else kb.unlock?.();
+	}
+	$effect(() => {
+		void active;
+		untrack(escLock);
+	});
+	onDestroy(() => {
+		if (typeof navigator !== 'undefined') (navigator as Navigator & { keyboard?: KbLock }).keyboard?.unlock?.();
+	});
+	// the Esc menu closes when the screen changes (a level starts, a station opens) or the game closes
+	$effect(() => {
+		void screen;
+		if (!active) escMenu = false;
+		untrack(() => {
+			if (screen === 'play') escMenu = false;
+		});
 	});
 
 	function pause(on: boolean) {
@@ -1385,14 +1439,10 @@
 				begin(levelId);
 				return;
 			}
-			if (e.code === 'Escape') {
-				if (station) {
-					e.preventDefault();
-					closeStation();
-				} else if (onclose) {
-					e.preventDefault();
-					onclose();
-				}
+			if (e.code === 'Escape' && !e.repeat) {
+				e.preventDefault();
+				if (station) closeStation();
+				else if (!practice) openEscMenu(!escMenu);
 			}
 			return;
 		}
@@ -2056,6 +2106,13 @@
 						</dl>
 						<div class="mh-speed">
 							<p class="mh-speed-h font-head">🏁 {M.speed.boardTitle}</p>
+							{#if resultLevel?.speedrun && resultLevel.par}
+								{@const md = medalOf(resultLevel.par, result.time)}
+								<div class="mh-medal-row">
+									{#if md}<img class="mh-medal-pic" src={MEDAL_PIC[md]} alt="" aria-hidden="true" /><b class="font-head">{M.speed.medalGot(M.speed.medal[md])}</b>{:else}<span class="mh-medal none" aria-hidden="true"></span><b class="font-head">{M.speed.noMedal(fmtRun(resultLevel.par[2] * 100))}</b>{/if}
+									<small class="num">{M.speed.par(fmtRun(resultLevel.par[0] * 100), fmtRun(resultLevel.par[1] * 100), fmtRun(resultLevel.par[2] * 100))}</small>
+								</div>
+							{/if}
 							{#if result.squadRecord}<p class="mh-speed-big font-head">{M.speed.squadRecord}</p>
 							{:else if result.newPb && result.pbBefore}<p class="mh-speed-msg good num">{M.speed.newPb(fmtDiff(result.time - result.pbBefore))}</p>
 							{:else if result.pbBefore}<p class="mh-speed-msg num">{M.speed.offPb(fmtDiff(result.time - result.pbBefore))}</p>{/if}
@@ -2117,7 +2174,7 @@
 			{#if screen === 'menu'}
 				<!-- the headquarters you walk around (MadnessHQ.svelte); its stations open the panels below -->
 				<MadnessHQ
-					active={active && !station && !listening}
+					active={active && !station && !listening && !escMenu}
 					look={playerLook}
 					grow={gymP.grow}
 					gym={gymInfo}
@@ -2141,6 +2198,30 @@
 					onsound={hqSound}
 				/>
 			{/if}
+
+			{#if escMenu && screen !== 'play'}
+				<!-- the small Esc menu: a dim cover, a narrow card with a few buttons (click outside = back) -->
+				<div class="mh-cover mh-esc-cover" role="presentation" onpointerdown={(e) => e.target === e.currentTarget && openEscMenu(false)}>
+					<div class="mh-pop mh-esc" role="dialog" aria-modal="true" aria-labelledby="mh-esc-h">
+						<p id="mh-esc-h" class="mh-cover-t font-head">{M.escMenu.title}</p>
+						<div class="mh-col">
+							<button type="button" class="mh-btn primary big" bind:this={escFirst} onclick={() => openEscMenu(false)}>▶ {M.resume}</button>
+							{#if screen === 'menu'}
+								<button type="button" class="mh-btn" onclick={() => openStation('settings')}>⚙ {M.tabs.settings}</button>
+							{/if}
+							<button type="button" class="mh-btn" onclick={() => saveGame('manual')}>
+								<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" /><path d="M7 3v5h8V3M7 21v-7h10v7" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" /></svg>
+								{SAVE_TEXT.pauseBtn}
+							</button>
+							<button type="button" class="mh-btn" onclick={toggleFull} aria-pressed={full}>⛶ {full ? M.exitFull : M.fullscreen}</button>
+							{#if onclose}
+								<button type="button" class="mh-btn mh-esc-out" onclick={() => (openEscMenu(false), onclose?.())}>⏏ {GAME_ONLY ? M.escMenu.toTitle : M.escMenu.closeGame}</button>
+							{/if}
+						</div>
+						<p class="mh-cover-s mh-esc-hint">{M.escMenu.hint}</p>
+					</div>
+				</div>
+			{/if}
 		</div>
 	</div>
 
@@ -2159,7 +2240,7 @@
 			{#if station === 'levels' || station === 'deploy'}
 				<div class="mh-deploy" data-theme-l={level.theme}>
 					<div>
-						<p class="mh-cover-k font-head">{#if level.bonus}{M.bonus.kicker(noOf(level))}{:else}{#if chapterOf(level) > 1}{M.chapter(chapterOf(level), chapterName(chapterOf(level)))} · {/if}{M.levelNo(levelNo, chapterLevels.length)}{/if} · {THEME_NAME[level.theme]}</p>
+						<p class="mh-cover-k font-head">{#if level.bonus}{M.bonus.kicker(noOf(level))}{:else if level.speedrun}{M.speed.kicker(noOf(level))}{:else}{#if chapterOf(level) > 1}{M.chapter(chapterOf(level), chapterName(chapterOf(level)))} · {/if}{M.levelNo(levelNo, chapterLevels.length)}{/if} · {THEME_NAME[level.theme]}</p>
 						<p class="mh-deploy-name font-head">{level.name}</p>
 						<p class="mh-deploy-hint">{level.hint}</p>
 					</div>
@@ -2180,7 +2261,7 @@
 				</div>
 			{/if}
 			{#if station === 'levels' && speedBoard}
-				{@const ids = [...LEVELS, ...BONUS.filter((b) => found.includes(b.id))].map((l) => l.id)}
+				{@const ids = [...SPEEDRUN, ...LEVELS, ...BONUS.filter((b) => found.includes(b.id))].map((l) => l.id)}
 				{@const kings = recordCount(ids, runners)}
 				{#if !squad.me}<p class="mh-note">{M.speed.noSquad}</p>{/if}
 				{#if kings.length}
@@ -2247,6 +2328,29 @@
 								<b>{M.diff[difficultyOf(l.id)]}</b><span class="num" aria-hidden="true">{M.pay(short(levelPay(l.id, paidBits(l.id))), short(levelMax(l.id)))}</span>
 							</span>
 							{#if !open}<span class="mh-lv-lock" aria-hidden="true">🔒</span>{/if}
+						</button>
+					{/each}
+				</div>
+				<div class="mh-speed-banner" style="background-image: url({speedBanner})">
+					<div>
+						<h3 class="font-head">{M.speed.sectionTitle}</h3>
+						<p>{M.speed.sectionNote}</p>
+					</div>
+				</div>
+				<div class="mh-levels">
+					{#each SPEEDRUN as l (l.id)}
+						{@const mine = myTimes[l.id]}
+						{@const md = medalOf(l.par, mine)}
+						{@const top = boardFor(l.id, runners)[0]}
+						<button type="button" class="mh-level speed" data-theme-l={l.theme} aria-pressed={levelId === l.id} onclick={() => pickLevel(l.id)}>
+							<span class="mh-lv-no num">{noOf(l)}</span>
+							<span class="mh-lv-name font-head">{l.name}</span>
+							<span class="mh-lv-hint">{l.hint}</span>
+							<span class="mh-lv-stars">
+								{#if md}<img class="mh-medal-pic sm" src={MEDAL_PIC[md]} title={M.speed.medal[md]} alt={M.speed.medalGot(M.speed.medal[md])} />{:else}<span class="mh-medal sm none" aria-hidden="true"></span>{/if}
+								{#if mine}<em class="num">{fmtRun(mine)}</em>{:else}<em class="num">{M.speed.goal(fmtRun(l.par![0] * 100))}</em>{/if}
+								{#if top && squad.me}<em class="mh-lv-crown num" class:me={top.mine} title={M.speed.holder}>👑 {top.mine ? M.speed.you : top.name} {fmtRun(top.cs)}</em>{/if}
+							</span>
 						</button>
 					{/each}
 				</div>
@@ -3495,6 +3599,34 @@
 	}
 	.mh-pop.pause {
 		width: min(100%, 380px);
+	}
+	/* the small Esc menu (HQ / results): lighter dim than the pause, a narrow card */
+	.mh-esc-cover {
+		z-index: 30;
+		background:
+			radial-gradient(55% 60% at 50% 48%, rgb(10 6 3 / 0.15), rgb(5 4 3 / 0.7)),
+			rgb(5 6 6 / 0.3);
+		animation: mh-esc-dim 0.18s ease-out both;
+	}
+	@keyframes mh-esc-dim {
+		from {
+			opacity: 0;
+		}
+	}
+	.mh-esc {
+		width: min(100%, 320px);
+		gap: 4px;
+	}
+	.mh-esc .mh-btn {
+		min-height: 48px;
+		justify-content: center;
+	}
+	.mh-esc-out {
+		margin-top: 6px;
+	}
+	.mh-esc-hint {
+		margin-top: 8px;
+		opacity: 0.7;
 	}
 	@keyframes mh-pop-in {
 		from {
@@ -5878,5 +6010,103 @@
 		height: 1.05em;
 		display: block;
 		margin: auto;
+	}
+
+	/* ---------- speedrun levels (2026-12-01): the medal discs, the War room section ---------- */
+	.mh-medal {
+		flex: none;
+		display: inline-block;
+		width: 26px;
+		height: 26px;
+		border-radius: 50%;
+		box-shadow:
+			inset 0 2px 1px rgb(255 255 255 / 0.45),
+			inset 0 -3px 4px rgb(0 0 0 / 0.35),
+			0 2px 5px rgb(0 0 0 / 0.55);
+	}
+	.mh-medal.sm {
+		width: 15px;
+		height: 15px;
+		margin-right: 2px;
+	}
+	.mh-medal-pic {
+		flex: none;
+		height: 40px;
+		width: auto;
+		filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.6));
+	}
+	.mh-medal-pic.sm {
+		height: 20px;
+		margin: -2px 2px 0 0;
+	}
+	.mh-medal.none {
+		background: radial-gradient(circle at 35% 30%, rgb(255 255 255 / 0.12), rgb(255 255 255 / 0.03));
+		box-shadow: inset 0 0 0 1.5px rgb(236 228 208 / 0.22);
+	}
+	.mh-medal-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 4px 10px;
+		margin-top: 6px;
+	}
+	.mh-medal-row b {
+		font-size: 15px;
+		font-weight: 800;
+		letter-spacing: 0.04em;
+		text-transform: uppercase;
+		color: var(--mx-ink);
+	}
+	.mh-medal-row small {
+		flex-basis: 100%;
+		font-size: 11.5px;
+		color: var(--mx-faint);
+	}
+
+	/* the Speedrun section's GPT banner (ritningar/till-designer/24-speedrun): the stopwatch left, words on the calm right */
+	.mh-speed-banner {
+		position: relative;
+		display: flex;
+		justify-content: flex-end;
+		align-items: center;
+		min-height: 150px;
+		margin: 22px 0 10px;
+		padding: 18px 22px;
+		border-radius: var(--mx-r-lg);
+		background-size: cover;
+		background-position: left center;
+		border: 1px solid var(--mx-line-hi);
+		box-shadow: var(--mx-shadow), inset 0 1px 0 rgb(255 236 204 / 0.12);
+		overflow: hidden;
+	}
+	.mh-speed-banner::before {
+		content: '';
+		position: absolute;
+		inset: 0;
+		background: linear-gradient(90deg, transparent 30%, rgb(10 14 12 / 0.55) 62%, rgb(10 14 12 / 0.75));
+	}
+	.mh-speed-banner > div {
+		position: relative;
+		max-width: 48%;
+		text-align: right;
+	}
+	.mh-speed-banner h3 {
+		font-size: clamp(26px, 4vw, 40px);
+		font-weight: 900;
+		letter-spacing: 0.12em;
+		text-transform: uppercase;
+		color: #ffb35c;
+		text-shadow: 0 0 18px rgb(255 120 30 / 0.45), 0 2px 0 rgb(0 0 0 / 0.6);
+	}
+	.mh-speed-banner p {
+		margin-top: 4px;
+		font-size: 12.5px;
+		line-height: 1.45;
+		color: rgb(236 228 208 / 0.86);
+	}
+	@media (max-width: 560px) {
+		.mh-speed-banner { min-height: 120px; padding: 12px 14px; }
+		.mh-speed-banner > div { max-width: 62%; }
+		.mh-speed-banner p { font-size: 11.5px; }
 	}
 </style>

@@ -128,6 +128,8 @@ export const mayhemText = {
 	resume: 'Resume',
 	paused: 'Paused',
 	pausedHint: 'Press Esc or tap Resume',
+	/** the small Esc menu in HQ / on the results screen (2026-12-01, the user: "en liten som vanlig startmeny") */
+	escMenu: { title: 'Menu', hint: 'Esc to go back', toTitle: 'Main menu', closeGame: 'Close the game' },
 	respawn: 'BACK TO THE CHECKPOINT…',
 	fullscreen: 'Full screen',
 	exitFull: 'Exit full screen',
@@ -187,6 +189,14 @@ export const mayhemText = {
 		records: (n: number) => `${n} record${n === 1 ? '' : 's'}`,
 		holder: 'Record',
 		yours: 'You',
+		sectionTitle: 'Speedrun',
+		sectionNote: 'Short courses built for the clock. Everyone gets the same moves, no specials, no random rooms: a fair race for the board.',
+		kicker: (no: string) => `Speedrun ${no}`,
+		medal: { gold: 'Gold', silver: 'Silver', bronze: 'Bronze' } as Record<'gold' | 'silver' | 'bronze', string>,
+		medalGot: (m: string) => `${m} medal`,
+		par: (g: string, s: string, b: string) => `Gold ${g} · Silver ${s} · Bronze ${b}`,
+		noMedal: (t: string) => `Bronze is ${t}. Go again!`,
+		goal: (t: string) => `Gold: ${t}`,
 		note: 'The clock runs while you play. It stops while you are down and during the madness specials, so only your own run counts. Backspace (or ↻ up in the corner) restarts the level at once. Times sync to everyone in your squad.'
 	},
 	done: {

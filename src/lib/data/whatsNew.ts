@@ -23,6 +23,46 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-speedrun-levels',
+		date: '2026-12-01',
+		kind: 'new',
+		title: 'Madness: 10 speedrun levels',
+		text: 'Ten short courses under Speedrun in the War room. Same moves for everyone, no specials: race the squad for gold medals and records.',
+		tab: 'madness'
+	},
+	{
+		id: 'madness-zoom-out',
+		date: '2026-12-01',
+		kind: 'update',
+		title: 'Madness: wider view',
+		text: 'The camera in Abscars Madness is pulled back a little, so you see more of the level around you.',
+		tab: 'madness'
+	},
+	{
+		id: 'madness-dash-snappy',
+		date: '2026-12-01',
+		kind: 'update',
+		title: 'Madness: snappier dash',
+		text: 'The dash is quicker, its afterimages are sharp instead of a blur, and you can dash again after just 0.3 seconds.',
+		tab: 'madness'
+	},
+	{
+		id: 'madness-less-floaty',
+		date: '2026-12-01',
+		kind: 'update',
+		title: 'Madness: less moon gravity',
+		text: 'Jumps and falls are snappier now: a bit more gravity, but you still reach just as high as before.',
+		tab: 'madness'
+	},
+	{
+		id: 'madness-esc-menu',
+		date: '2026-12-01',
+		kind: 'update',
+		title: 'Madness: Esc opens a small menu',
+		text: 'In HQ, Esc now opens a small menu (resume, settings, save, full screen, main menu) instead of closing the game. Full screen stays on.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-title-music-hq',
 		date: '2026-12-01',
 		kind: 'fix',

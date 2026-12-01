@@ -42,7 +42,8 @@ test('every level gets two different gadget crates, and every gadget turns up so
 		assert.notEqual(a, b, L.id);
 		seen.add(a).add(b);
 		const g = new Mayhem(L.id, STARTER, [], 7);
-		assert.equal(g.pickups.filter((k) => k.gadget).length, 2, `${L.id} has 2 crates`);
+		// speedrun levels (levels.ts SPEEDRUN) have none: everyone runs the same course
+		assert.equal(g.pickups.filter((k) => k.gadget).length, L.speedrun ? 0 : 2, `${L.id} has ${L.speedrun ? 0 : 2} crates`);
 	}
 	for (const id of GADGET_IDS) assert.ok(seen.has(id), `${id} is in some level`);
 	assert.equal(DEFAULT_KEYS.gadget[0], 'KeyT');

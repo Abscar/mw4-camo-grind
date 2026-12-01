@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { FREE_MACHINES, FREE_SPIN_MAX, FREE_SPIN_MIN, freeSpinCash, FreeSpins, RollRace, SEAL_MID, SlotSpin, SPOTS } from '../src/lib/mayhem/madMinis.ts';
-import { BOOST_T, FLOOR, MADNESS_COOLDOWN, MADNESS_MAX, Mayhem, NO_INPUT, SPECIAL_DELAY, SPECIALS, SQUAD_T } from '../src/lib/mayhem/engine.ts';
+import { BOOST_T, FLOOR, MADNESS_COOLDOWN, MADNESS_MAX, Mayhem, NO_INPUT, SPECIAL_DELAY, SPECIALS, SQUAD_T, VH, VW } from '../src/lib/mayhem/engine.ts';
 import { STARTER } from '../src/lib/mayhem/guns.ts';
 
 const NONE = { left: false, right: false, up: false, down: false, fire: false, ax: 0.5, ay: 0.5 };
@@ -103,7 +103,7 @@ for (const kind of ['slot', 'roll'])
 			// the free spins are played by the page (MadnessFreeSpins.svelte): it hands the engine the burgers won
 			if (kind === 'slot' && f === 120) m.finish(340);
 			const b = { ...NONE, ...bot(m, f) };
-			g.step(1 / 60, { ...NO_INPUT, left: b.left, right: b.right, jump: b.up, down: b.down, fire: b.fire, aimX: g.cam.x + b.ax * 480, aimY: g.cam.y + b.ay * 270 });
+			g.step(1 / 60, { ...NO_INPUT, left: b.left, right: b.right, jump: b.up, down: b.down, fire: b.fire, aimX: g.cam.x + b.ax * VW, aimY: g.cam.y + b.ay * VH });
 		}
 		assert.equal(g.special, null);
 		assert.equal(g.madness, 0);

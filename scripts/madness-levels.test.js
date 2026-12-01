@@ -7,7 +7,7 @@
 // never sit over a spot you have to stand on, and blinking lasers (no switch needed).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { FLOOR, LEVELS, levelOpen, pointsOf } from '../src/lib/mayhem/levels.ts';
+import { FLOOR, LEVELS, levelOpen, pointsOf, SPEEDRUN } from '../src/lib/mayhem/levels.ts';
 import { Mayhem, NO_INPUT, PAD_W } from '../src/lib/mayhem/engine.ts';
 import { MOVE_TECH } from '../src/lib/mayhem/skills.ts';
 // chapter 2's levels are built around the movement it needs (skills.ts CHAPTER_NEEDS): Double Jump, Dash, Wall Jump
@@ -106,7 +106,7 @@ function reachable(l) {
 	return [...ok].map((i) => surf[i]);
 }
 
-for (const l of LEVELS) {
+for (const l of [...LEVELS, ...SPEEDRUN]) {
 	test(`${l.id} ${l.name} can be finished`, () => {
 		const tech = (l.chapter ?? 1) >= 2;
 		const segs = [...l.ground].sort((a, b) => a[0] - b[0]);

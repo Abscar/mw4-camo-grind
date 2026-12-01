@@ -17,6 +17,16 @@ export const MAX_CS = 599_999;
 const MAX_LEVELS = 200;
 const ID = /^[a-z0-9]{1,8}$/;
 
+export type Medal = 'gold' | 'silver' | 'bronze';
+/** A speedrun level's medal for a time (hundredths), from its par times in seconds [gold, silver, bronze]. */
+export function medalOf(par: readonly [number, number, number] | undefined, cs: number | undefined): Medal | null {
+	if (!par || !cs) return null;
+	if (cs <= par[0] * 100) return 'gold';
+	if (cs <= par[1] * 100) return 'silver';
+	if (cs <= par[2] * 100) return 'bronze';
+	return null;
+}
+
 /** game.time (seconds) → the hundredths a record keeps. */
 export const toCs = (seconds: number) => Math.round(seconds * 100);
 

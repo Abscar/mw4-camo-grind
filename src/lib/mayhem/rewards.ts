@@ -47,7 +47,18 @@ export const DIFFICULTY: Record<string, Difficulty> = {
 	p5: 4,
 	p6: 5,
 	b1: 2,
-	b2: 3
+	b2: 3,
+	// speedrun levels (2026-12-01): short courses, paid like the easy campaign levels
+	sr1: 1,
+	sr2: 1,
+	sr3: 1,
+	sr4: 1,
+	sr5: 2,
+	sr6: 2,
+	sr7: 1,
+	sr8: 2,
+	sr9: 2,
+	sr10: 2
 };
 
 /** Burgers for the first clear, by difficulty. */

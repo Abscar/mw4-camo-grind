@@ -328,7 +328,7 @@ test('movement: coyote jump, held jump goes higher; double jump, dash and wall j
 	const n = empty('o2');
 	run(n, 0.3);
 	run(n, 0.05, { ...idle, jump: true });
-	run(n, 0.3);
+	run(n, 0.2); // still in the air (heavier gravity 2026-12-01: a tap lands after ~0.35 s)
 	n.step(1 / 60, { ...idle, jump: true });
 	assert.ok(n.player.vy > -400, 'no double jump without the skill');
 	run(n, 1.5);
@@ -339,7 +339,7 @@ test('movement: coyote jump, held jump goes higher; double jump, dash and wall j
 	const g = empty('o2', MOVE_TECH);
 	run(g, 0.3);
 	run(g, 0.05, { ...idle, jump: true });
-	run(g, 0.3);
+	run(g, 0.2); // still in the air (heavier gravity 2026-12-01: a tap lands after ~0.35 s)
 	g.step(1 / 60, { ...idle, jump: true });
 	assert.ok(g.player.vy < -500, 'double jump');
 	g.step(1 / 60, idle);
