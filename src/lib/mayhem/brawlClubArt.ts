@@ -5,12 +5,14 @@
  * chalkboard and the Madness Belt in a glass case once you've won it.
  * War-film look (ritningar/art-style/STILGUIDE.md): the caged lamp on the left wall is the warm light, muted brick,
  * oxblood canvas, chrome only on the ring posts and the belt. Built from the shared kit (warfilm.ts, roomFilm.ts).
- * A painted picture can replace the walls and props later: drop `assets/mayhem/brawl-club.webp` (1920 × 872, the whole
- * room, see ritningar/till-designer/11-brawl-club) and it is drawn instead; the live bits stay on top.
+ * 2026-12-01 the user: "gör det själv": the room is now a GPT-painted picture, `assets/mayhem/brawl-club.webp` (1920 × 872,
+ * cropped so its floor line is the room's floor; order in ritningar/till-designer/11-brawl-club). While it exists the
+ * drawing below is skipped; the live bits (neon on the empty sign plate, the ladder on the empty chalkboard, the belt
+ * case) are drawn on top at the picture's spots (`PIC`). The drawing stays as the fallback (the picture failing to load).
  * hqRender.ts calls stillClub (into its cached room picture) and liveClub every frame.
  */
 import { CEILS, FLOORS, ROOM_BY_ID } from './hq.ts';
-import { WF_FONT, chromeGrad, groundShadow, lightGrad, litBox } from './warfilm.ts';
+import { WF_FONT, baked, chromeGrad, groundShadow, lightGrad, litBox } from './warfilm.ts';
 import { ROOM_GLOW, cageLamp, fireBarrel, liveFireBarrel, liveLampGlow, signPlate, stencilWF, wfSign } from './roomFilm.ts';
 
 type Ctx = CanvasRenderingContext2D;
@@ -28,6 +30,8 @@ const LAMP: [number, number] = [X0 + 22, TOP + 34];
 const BAG_X = X0 + 96;
 const BARREL_X = X0 + 140;
 const BOARD = { x: X0 + 30, y: TOP + 70, w: 52, h: 66 };
+/** where things are in the painted picture (room units): its empty chalkboard, its empty sign plate, a bare bit of wall for the belt */
+const PIC = { board: { x: X0 + 39, y: TOP + 68, w: 54, h: 70 }, sign: { x: X0 + 320, y: TOP + 74 }, belt: { x: X0 + 162, y: TOP + 92 } };
 
 /** the optional painted backdrop (a missing file just means the drawing below is used) */
 const PAINTED = import.meta.glob('../assets/mayhem/brawl-club.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
@@ -234,18 +238,34 @@ export interface ClubDraw {
 	belt: boolean;
 }
 
+/** BRAWL CLUB in neon on the picture's empty sign plate (baked once with its glow, a faint flicker) */
+function neon(c: Ctx, t: number) {
+	const W = 150;
+	const H = 30;
+	const pic = baked('club-neon', W, H, 4, (b) => wfSign(b, 'BRAWL CLUB', W / 2, H - 9, 17, '#ffb070', 'rgba(255,110,40,0.95)', 'center', 800, 0.14));
+	if (!pic) return;
+	c.save();
+	c.globalAlpha = Math.sin(t * 13) > 0.985 ? 0.55 : 1;
+	c.drawImage(pic, PIC.sign.x - W / 2, PIC.sign.y - H + 9, W, H);
+	c.restore();
+}
+
 export function liveClub(c: Ctx, t: number, d: ClubDraw | null) {
 	if (hasPainted()) {
 		const img = painted();
-		if (img) c.drawImage(img, X0, TOP, X1 - X0, BOT - TOP);
-		if (d?.belt) belt(c, t);
-		return;
+		if (img) {
+			c.drawImage(img, X0, TOP, X1 - X0, BOT - TOP);
+			neon(c, t);
+			if (d) ladder(c, d, PIC.board, true);
+			if (d?.belt) belt(c, t, PIC.belt.x, PIC.belt.y);
+			return;
+		}
 	}
 	liveLampGlow(c, LAMP[0], LAMP[1], t);
 	liveFireBarrel(c, BARREL_X, BOT, t, t > 0);
 	bag(c, t);
-	if (d) ladder(c, d);
-	if (d?.belt) belt(c, t);
+	if (d) ladder(c, d, BOARD, false);
+	if (d?.belt) belt(c, t, X1 - 22, TOP + 96);
 }
 
 /** the heavy bag on its chain, swinging a little */
@@ -277,9 +297,17 @@ function bag(c: Ctx, t: number) {
 }
 
 /** the story ladder: one chalk line per fight, ticked when won, the next one marked */
-function ladder(c: Ctx, d: ClubDraw) {
-	const { x, y, w } = BOARD;
+function ladder(c: Ctx, d: ClubDraw, b: { x: number; y: number; w: number }, title: boolean) {
+	const { x, y, w } = b;
 	c.save();
+	if (title) {
+		// the painted board is empty: chalk the heading on it too
+		c.font = `700 5.5px ${WF_FONT}`;
+		c.textAlign = 'center';
+		c.fillStyle = 'rgba(222,226,212,0.85)';
+		c.fillText('ROAD TO', x + w / 2, y + 9);
+		c.fillText('THE BELT', x + w / 2, y + 15.5);
+	}
 	c.font = `700 5.5px ${WF_FONT}`;
 	c.textAlign = 'left';
 	for (let i = 0; i < d.total; i++) {
@@ -296,9 +324,7 @@ function ladder(c: Ctx, d: ClubDraw) {
 }
 
 /** the Madness Belt in a glass case on the wall right of the ring (won the story) */
-function belt(c: Ctx, t: number) {
-	const x = X1 - 22;
-	const y = TOP + 96;
+function belt(c: Ctx, t: number, x: number, y: number) {
 	litBox(c, x - 14, y - 22, 28, 44, 2, '#2a2620');
 	c.fillStyle = 'rgba(160,200,210,0.12)';
 	c.fillRect(x - 12, y - 20, 24, 40);

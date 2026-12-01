@@ -110,7 +110,7 @@ const LAMPS: { x: number; f: 0 | 1; col: string; w: number; room: RoomId }[] = [
 	{ x: 3760, f: 1, col: '#e8ecf0', w: 110, room: 'dealer' },
 	{ x: 3990, f: 1, col: '#ffd9a8', w: 110, room: 'garage' },
 	{ x: 4180, f: 1, col: '#ffd9a8', w: 130, room: 'garage' },
-	{ x: CLUB_X + 310, f: 1, col: '#ffd6a0', w: 160, room: 'club' },
+	{ x: CLUB_X + 321, f: 1, col: '#ffd6a0', w: 160, room: 'club' },
 	{ x: 2636, f: 0, col: '#e6ecd6', w: 150, room: 'pgarage' }
 ];
 
