@@ -495,6 +495,11 @@
 	// ---------- the game ----------
 	type Screen = 'menu' | 'play' | 'done';
 	let screen = $state<Screen>('menu');
+	// tell the page around the game which screen is up (2026-12-01: the desktop game's title song keeps playing in the
+	// HQ and goes quiet in a level, GameOnly.svelte)
+	$effect(() => {
+		window.dispatchEvent(new CustomEvent('mw4:madness-screen', { detail: screen }));
+	});
 	let paused = $state(false);
 	// raw: only a new game counts as a change (the cave screen reads game.cave); the engine is never proxied
 	let game = $state.raw<Mayhem | null>(null);

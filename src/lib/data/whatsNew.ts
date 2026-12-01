@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-title-music-hq',
+		date: '2026-12-01',
+		kind: 'fix',
+		title: 'Madness: the menu music really plays',
+		text: 'The hardtekk track no longer cuts out when you press PLAY: it keeps going in the HQ and goes quiet when you deploy into a level.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-title-drive',
 		date: '2026-12-01',
 		kind: 'update',

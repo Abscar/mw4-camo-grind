@@ -49,7 +49,9 @@
 		failed = false;
 		void load();
 		open = true;
-		stopMusic();
+		// the song keeps going into the game's HQ (most people press PLAY / Enter first, which is also the click that
+		// lets sound start); it goes quiet when a level starts (the mw4:madness-screen listener below)
+		if (music) void startMusic();
 		goFull();
 	}
 	function close() {
@@ -120,10 +122,18 @@
 		if (music) void startMusic();
 		const vis = () => pauseMusic(document.hidden);
 		document.addEventListener('visibilitychange', vis);
+		// in the game: the song plays in the HQ, not in levels / on the result screen
+		const onScreen = (e: Event) => {
+			if (!open) return;
+			if ((e as CustomEvent<string>).detail === 'menu' && music) void startMusic();
+			else stopMusic();
+		};
+		window.addEventListener('mw4:madness-screen', onScreen);
 		return () => {
 			clearTimeout(t);
 			stopMusic();
 			document.removeEventListener('visibilitychange', vis);
+			window.removeEventListener('mw4:madness-screen', onScreen);
 			document.removeEventListener('fullscreenchange', fs);
 			window.removeEventListener('mw4:madness-close', shut);
 		};
