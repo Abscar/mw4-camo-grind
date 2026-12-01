@@ -24,7 +24,7 @@
  * season data (season.ts) or when the user asks. Tested in scripts/extra-camos.test.js.
  */
 
-export const EXTRA_CAMOS_CHECKED = '2026-11-13';
+export const EXTRA_CAMOS_CHECKED = '2026-12-01';
 
 /** The three lists, in the order the switch shows them. */
 export const EXTRA_STATUSES = ['now', 'upcoming', 'expired'] as const;
@@ -120,6 +120,9 @@ const ALL: ExtraMode[] = ['mp', 'dmz', 'wz'];
 /** Season 1's estimated last day (season.ts): season-long things end with it. */
 const S1_END = '2027-01-06';
 const WAGER = { from: '2026-11-11', until: '2026-12-02' };
+/** The Natural Concealment camo event ran 16–23 Nov (several guides agree on both days). */
+const NATURAL_DAYS = { from: '2026-11-16', until: '2026-11-23' };
+const NATURAL = 'Infinity Ward (on X, 16 Nov: class challenges in MP, DMZ or Warzone, one mode is enough)';
 
 const AV_WZ_BLOG = 'Activision (Warzone Season 1 blog, 2 Nov)';
 const AV_BLACKCELL = 'Activision (Season 1 Battle Pass + BlackCell blog, 5 Nov)';
@@ -142,7 +145,7 @@ export const EXTRA_CAMOS: ExtraCamo[] = [
 		from: '2026-11-18',
 		until: WAGER.until,
 		approx: true,
-		note: 'Activision promises a weapon camo among the Mastery rewards, but it isn’t on the board yet and has no name. Six more rewards unlock about a week into the event (≈ 18 Nov); it may be one of them, or Venom Pile itself.'
+		note: 'Activision promised a weapon camo among the Mastery rewards, but none has turned up: the guides that list the Mastery track (GameRant, CODCentral, dmzmap, 11–24 Nov) show only the Kastov 545 Apex at 10 claimed rewards and the Vitriol operator skin at 15. Venom Pile may be the camo Activision meant. The event ends 2 Dec.'
 	}),
 	camo('event', 'Renaissance', ['wz'], 'Return to Warzone event: win 4 Resurgence matches (Casual counts, not in a row). Hidden in the camo menu until you have it', 'guides', `${AV_WZ_BLOG}; GameRant (6 Nov), upblazed, timesaver`, {
 		from: '2026-11-06',
@@ -171,13 +174,19 @@ export const EXTRA_CAMOS: ExtraCamo[] = [
 	camo('event', 'Dusted Chevron', ALL, 'Event Mastery: complete several events (how many isn’t known)', 'one', 'Activision (launch + Season 1 patch notes: camo rewards for completing several events); two YouTube videos; mw4.gg', {
 		note: 'Activision confirms Event Mastery camos for finishing several events (Boot Camp, which ended 6 Nov, should count), but has named none. “Dusted Chevron” comes only from two YouTube videos and the mw4.gg camo list; an animated second camo is mentioned there without a name.'
 	}),
-	camo('event', 'Camo Challenge event camos', ALL, '“Camo Challenge” event: play matches to earn XP and get weapon camos (names not revealed)', 'one', 'Activision (Season 1 blog: “Weapon Camo Events”); GamerFuzion (in-game Upcoming list, 11 Nov)', {
-		from: '2026-11-16',
-		approx: true,
-		note: 'Activision promises Weapon Camo Events during Season 1. The date is worked out from the countdown GamerFuzion saw in the game’s Upcoming list on 11 Nov; which camos it gives isn’t known.'
+	camo('event', 'Forest Dusk', ALL, 'Natural Concealment event: finish a weapon class’s challenge in one mode, e.g. assault rifles 100 kills in MP / 300 in DMZ / 30 in Warzone. One camo per class, 7 classes', 'guides', `${NATURAL}; timesaver, unplayed, gamelevate, CODCentral (17–24 Nov)`, {
+		// was "Camo Challenge event camos" until the names came out: the old id keeps people's ticks
+		id: 'event-camo-challenge-event-camos',
+		...NATURAL_DAYS,
+		note: 'Infinity Ward only says “the event camo for each class”; the name Forest Dusk comes from guides reading the game. The other classes: SMGs 50 / 150 / 15 hipfire kills, LMGs 50 / 150 / 20 mounted kills, shotguns 50 / 150 / 20 point-blank kills, marksman rifles 30 / 75 / 15 longshots, snipers 20 one-shot kills / 50 headshots / 10 headshots, melee 30 / 100 / 10 kills (MP / DMZ / Warzone).'
+	}),
+	camo('event', 'Woodfall', ALL, 'Natural Concealment event: finish all 7 weapon class challenges (any mode for each)', 'guides', `${NATURAL}; timesaver, unplayed, gamelevate, CODCentral (17–24 Nov)`, {
+		...NATURAL_DAYS,
+		animated: true,
+		note: 'The event’s animated mastery camo, for every weapon. The name comes from guides reading the game.'
 	}),
 	camo('event', 'Season 1 Reloaded camo events', ALL, 'More camo events in the mid-season update (names not revealed)', 'official', 'Activision (Season 1 patch notes, 5 Nov; Season 1 blog)', {
-		later: 'Season 1 Reloaded (expected early December, not announced).',
+		later: 'Season 1 Reloaded (expected 3 Dec from the in-game countdown, not announced).',
 		note: 'Activision: more events, “including camo events”, arrive through Season 1 and Season 1 Reloaded. Details come with the Reloaded blog.'
 	}),
 

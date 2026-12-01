@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'weekly-check-1-dec',
+		date: '2026-12-02',
+		kind: 'update',
+		title: '6 new store bundles + new stickers',
+		text: 'Six new bundles with full contents, 4 stickers, 5 charms, the Forest Dusk and Woodfall event camos, and Reloaded expected 3 Dec.',
+		tab: 'cosmetics'
+	},
+	{
 		id: 'madness-off-site',
 		date: '2026-12-02',
 		kind: 'update',

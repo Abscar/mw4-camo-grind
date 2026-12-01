@@ -635,5 +635,93 @@ export const MORE_ART: Record<string, CosmeticArt> = {
 			`<circle cx="40" cy="36" r="3" fill="#ff6a70"/>` +
 			`<g fill="#e8303a" opacity=".85"><rect x="12" y="40" width="14" height="2.4"/><rect x="54" y="46" width="16" height="2"/><rect x="18" y="62" width="10" height="1.8"/><rect x="50" y="24" width="8" height="1.6"/></g>` +
 			`<g fill="#3ae0ff" opacity=".7"><rect x="14" y="43" width="9" height="1.2"/><rect x="57" y="49" width="10" height="1.2"/></g>`
+	},
+
+	// ===== 1 Dec refresh =====
+
+	// Smuggler: a round embroidered patch, a yellow smiley with a ragged royal-blue stitched edge, tall
+	// blue-and-purple eyes and a wide open grin with a pink-orange tongue
+	'sticker-stay-cheery': {
+		viewBox: STICKER,
+		after: 'Activision’s store picture of the Smuggler bundle',
+		svg:
+			CUT('M40 6C59 5 75 21 74 40C75 59 59 75 40 74C21 75 5 59 6 40C5 21 21 5 40 6Z', '#2b34c4') +
+			`<circle cx="40" cy="40" r="28" fill="#e6ea2c"/>` +
+			`<circle cx="40" cy="40" r="28" fill="none" stroke="#35c86a" stroke-width="1.6" stroke-dasharray="3 2.4"/>` +
+			`<g fill="none" stroke="#c9cf1c" stroke-width=".9"><path d="M16 32c16-8 32-8 48 0M14 40c18-7 34-7 52 0M16 48c16-6 32-6 48 0M22 24c12-5 24-5 36 0"/></g>` +
+			`<g stroke="#2b34c4" stroke-width="2.2"><ellipse cx="30" cy="31" rx="4" ry="7.5" fill="#6a3fd0"/><ellipse cx="50" cy="31" rx="4" ry="7.5" fill="#6a3fd0"/></g>` +
+			`<path d="M29 27v8M49 27v8" stroke="#f0503a" stroke-width="1.6" stroke-linecap="round"/>` +
+			`<path d="M17 43C24 49 56 49 63 43C62 58 52 66 40 66C28 66 18 58 17 43Z" fill="#2b34c4" stroke="#2b34c4" stroke-width="2" stroke-linejoin="round"/>` +
+			`<path d="M30 57C34 51 46 50 51 55C50 61 44 65 38 64C34 63 31 60 30 57Z" fill="#f0503a"/><path d="M34 58c4-3 9-3 13-1" fill="none" stroke="#ffb03a" stroke-width="2" stroke-linecap="round"/>` +
+			`<path d="M14 42c2 1 4 1 5 0M61 42c2 1 4 1 5 0" stroke="#2b34c4" stroke-width="2.2" stroke-linecap="round" fill="none"/>`
+	},
+
+	// Smuggler: a bunch of glossy golden grinning faces crowded together like balloons, melting, with
+	// pale drips running off the bottom
+	'sticker-grinners': {
+		viewBox: STICKER,
+		after: 'Activision’s store picture of the Smuggler bundle',
+		svg:
+			CUT('M8 34C6 22 18 16 26 20C30 12 44 10 50 18C58 12 72 18 72 30C78 36 76 50 68 54L66 66L60 56L52 60L50 74L44 60L36 62L32 72L28 58C16 60 6 48 8 34Z', '#3a2410') +
+			`<path d="M32 58v10M50 58v12M66 52v10" stroke="#f4e6c0" stroke-width="2.4" stroke-linecap="round"/>` +
+			[
+				[22, 34, 10, -12],
+				[58, 30, 10, 10],
+				[40, 24, 9, 0],
+				[64, 44, 8, 16],
+				[30, 48, 9, -6],
+				[48, 44, 11, 4]
+			]
+				.map(
+					([x, y, r, a]) =>
+						`<g transform="translate(${x} ${y}) rotate(${a})">` +
+						`<circle r="${r}" fill="#e8a020" stroke="#5a3408" stroke-width="1.3"/>` +
+						`<path d="M${-r * 0.6} ${-r * 0.55}a${r * 0.7} ${r * 0.5} 0 0 1 ${r * 0.9} ${-r * 0.2}" fill="none" stroke="#ffe28a" stroke-width="1.4" stroke-linecap="round"/>` +
+						`<path d="M${-r * 0.5} ${-r * 0.2}l${r * 0.3} ${-r * 0.15}M${r * 0.5} ${-r * 0.2}l${-r * 0.3} ${-r * 0.15}" stroke="#3a2410" stroke-width="1.5" stroke-linecap="round"/>` +
+						`<path d="M${-r * 0.62} ${r * 0.15}Q0 ${r * 0.95} ${r * 0.62} ${r * 0.15}Z" fill="#fff6dc" stroke="#3a2410" stroke-width="1.1" stroke-linejoin="round"/>` +
+						`<path d="M${-r * 0.2} ${r * 0.2}v${r * 0.42}M${r * 0.2} ${r * 0.2}v${r * 0.42}" stroke="#3a2410" stroke-width=".7"/>` +
+						`</g>`
+				)
+				.join('')
+	},
+
+	// Ash Drake: a horned purple dragon helm seen from the side, a grey skull inside its open jaw
+	// breathing orange fire, one big pale-pink ridged horn sweeping back
+	'sticker-scorched-scale': {
+		viewBox: STICKER,
+		after: 'Activision’s store picture of the Ash Drake bundle',
+		svg:
+			CUT('M18 6L26 22L36 12L42 24C50 12 62 6 74 8C70 20 62 30 54 34L74 44L60 50L70 60L52 60L44 74L22 72C12 62 10 44 14 30Z') +
+			`<path d="M42 26C50 14 60 10 72 9C68 20 60 28 50 33Z" fill="#f2b8b4" stroke="${INK}" stroke-width="1.4" stroke-linejoin="round"/>` +
+			`<path d="M50 20l4 6M56 15l4 7M62 12l3 6" stroke="#c9787c" stroke-width="1.3" stroke-linecap="round"/>` +
+			`<path d="M19 9L26 24L35 15L42 26L50 33L44 50L40 70L24 69C15 60 13 44 16 31Z" fill="#7a56c8" stroke="${INK}" stroke-width="1.5" stroke-linejoin="round"/>` +
+			`<path d="M19 9l5 16M35 15l1 12M22 34c6-4 14-4 20 0M20 44c6-3 12-3 18 0" fill="none" stroke="#4a2f8e" stroke-width="1.3" stroke-linecap="round"/>` +
+			`<path d="M26 28l8 3-7 3z" fill="#16181a"/><path d="M24 26c2-3 6-4 10-2" fill="none" stroke="#c2a8f2" stroke-width="1.2" stroke-linecap="round"/>` +
+			`<path d="M30 46C36 42 44 44 46 50L44 60C40 66 32 66 28 62C26 56 27 50 30 46Z" fill="#b8bcc4" stroke="${INK}" stroke-width="1.3" stroke-linejoin="round"/>` +
+			`<circle cx="36" cy="52" r="2.6" fill="${INK}"/><path d="M32 60h10M34 60v4M37 60v4.6M40 60v4" stroke="${INK}" stroke-width="1"/>` +
+			`<path d="M44 52C52 44 60 48 72 44C66 50 68 54 60 54C66 58 62 60 56 60C50 62 46 58 44 56Z" fill="#f08a1e" stroke="${INK}" stroke-width="1.2" stroke-linejoin="round"/>` +
+			`<path d="M46 53C52 49 58 51 64 49C60 53 58 55 52 56Z" fill="#ffd23f"/>` +
+			`<path d="M62 40l3-3M68 52l4 1M58 63l2 3" stroke="#f08a1e" stroke-width="1.4" stroke-linecap="round"/>`
+	},
+
+	// Thanksgiving Duty Roster reward ("ictus avium" is Latin for "bird strike"); no picture published:
+	// a turkey diving beak-first into an impact burst
+	'sticker-ictus-avium': {
+		viewBox: STICKER,
+		guess: true,
+		after: 'the name only',
+		svg:
+			CUT('M40 5L47 20L62 10L60 27L76 28L64 40L76 52L60 53L62 70L47 60L40 75L33 60L18 70L20 53L4 52L16 40L4 28L20 27L18 10L33 20Z', '#e8612a') +
+			`<path d="M40 16l5 12 11-6-2 12 12 2-9 8 9 8-12 1 2 12-11-6-5 11-5-11-11 6 2-12-12-1 9-8-9-8 12-2-2-12 11 6z" fill="#ffd23f"/>` +
+			`<g transform="rotate(35 40 40)">` +
+			`<path d="M26 22C20 14 26 8 34 12C36 6 46 6 46 14C54 10 60 18 54 24Z" fill="#8a4a22" stroke="${INK}" stroke-width="1.3" stroke-linejoin="round"/>` +
+			`<path d="M30 20l-2-7M36 20l0-9M42 20l2-8M48 21l4-6" stroke="#f4e6c0" stroke-width="1.3" stroke-linecap="round"/>` +
+			`<ellipse cx="40" cy="34" rx="12" ry="13" fill="#6a3418" stroke="${INK}" stroke-width="1.4"/>` +
+			`<path d="M30 32c-8 2-10 10-4 14M50 32c8 2 10 10 4 14" fill="#8a4a22" stroke="${INK}" stroke-width="1.2" stroke-linejoin="round"/>` +
+			`<path d="M36 44C34 50 36 56 40 58C44 56 46 50 44 44Z" fill="#c8ccd2" stroke="${INK}" stroke-width="1.2" stroke-linejoin="round"/>` +
+			`<path d="M38 57l2 9 2-9z" fill="#f0a020" stroke="${INK}" stroke-width="1" stroke-linejoin="round"/>` +
+			`<path d="M42 56c3 1 4 5 2 8" fill="none" stroke="#d6381e" stroke-width="2.2" stroke-linecap="round"/>` +
+			`<circle cx="37.6" cy="51" r="1.3" fill="${INK}"/><circle cx="42.4" cy="51" r="1.3" fill="${INK}"/>` +
+			`</g>`
 	}
 };

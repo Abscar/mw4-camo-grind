@@ -11,6 +11,9 @@
  * - First day in the web store, and whose operator a skin is: itemshop.gg's store tracker
  *   (itemshop.gg/call-of-duty, its catalogue pages and its free shop JSON). It only sees the web
  *   store, which is a selection: the in-game store can have bundles that aren't listed here.
+ * - 1 Dec refresh: ids 7680–8010 tried again; six new bundles (Diresteel, Ivory Widow, Hunting Season,
+ *   Ash Drake, Smuggler, Night Fuse), none of the old ones gone. The free one-emblem "Gift Pack"
+ *   pages that come and go (8006, 8019, 8020) are left out.
  *
  * `id` is Activision's store id (never reuse one). A bundle's stickers, charms and large decals are
  * in cosmetics.ts too (the test checks), so the tab can show our drawing of them. Prices are COD
@@ -19,7 +22,7 @@
  * Tested in scripts/bundles.test.js.
  */
 
-export const BUNDLES_CHECKED = '2026-11-20';
+export const BUNDLES_CHECKED = '2026-12-01';
 export const BUNDLES_SOURCES = 'Activision’s store pages (callofduty.com/store), itemshop.gg';
 
 /** How long a bundle counts as new after its first day in the store. */
@@ -104,6 +107,105 @@ const MC_FX = 'mastercraft tracers deathfx';
 const FX = 'tracers deathfx';
 
 export const BUNDLES: Bundle[] = [
+	{
+		id: 7771,
+		name: 'Night Fuse',
+		labels: [],
+		price: 1800,
+		from: '2026-11-30',
+		items: [
+			gun('vel-46', 'Top Rush', 'legendary'),
+			gun('astaroth-57', 'Zero Mass', 'legendary'),
+			op('Pseudo', 'Velikan', 'legendary'),
+			x('reticle', 'Shadow Light'),
+			x('charm', 'Delivered'),
+			x('emblem', 'Vector Dark'),
+			x('loading', 'Loaded and Ready')
+		]
+	},
+	{
+		id: 7772,
+		name: 'Smuggler',
+		labels: [],
+		price: 1800,
+		from: '2026-11-28',
+		items: [
+			gun('kastov-762', 'Peppy Runner', 'legendary'),
+			gun('rpg-8', 'Inner (Un)Peace', 'legendary'),
+			op('Broker', 'Park', 'legendary'),
+			op('Courier', 'Park', 'legendary'),
+			x('charm', 'Wearin’ My Mask'),
+			x('sticker', 'Stay Cheery'),
+			x('sticker', 'Grinners'),
+			x('emblem', 'Get Happy!'),
+			x('loading', 'Run And Gun')
+		],
+		note: 'Two operator skins, both for Park.'
+	},
+	{
+		id: 7784,
+		name: 'Ash Drake',
+		labels: [],
+		price: 2400,
+		from: '2026-11-26',
+		items: [
+			gun('ppsh-41', 'Dragonbane', 'ultra'),
+			gun('50-gs', 'War Sword', 'legendary'),
+			op('Ironlock', 'Velikan', 'ultra'),
+			x('emblem', 'Of the Grave'),
+			x('reticle', 'Noble Wing'),
+			x('card', 'Dragon Lord'),
+			x('sticker', 'Scorched Scale')
+		]
+	},
+	{
+		id: 7773,
+		name: 'Hunting Season',
+		labels: [],
+		price: 1400,
+		from: '2026-11-24',
+		items: [
+			gun('wz-55-striga', 'Second Helping', 'legendary'),
+			op('Cold Turkey', 'Blackwell', 'legendary'),
+			x('card', 'Robo-fowl'),
+			x('reticle', 'Bird Shot')
+		]
+	},
+	{
+		id: 7782,
+		name: 'Ivory Widow',
+		labels: [],
+		price: 2400,
+		from: '2026-11-23',
+		items: [
+			op('Hourglass', 'Min-hee', 'ultra'),
+			gun('hyeon-burst', 'Unmasker', 'ultra'),
+			gun('rezi-12', 'Widow’s Kiss', 'legendary'),
+			x('card', 'No Restraint'),
+			x('charm', 'Inner Turmoil'),
+			x('emblem', 'Torso Twist'),
+			x('reticle', 'Widow’s Web')
+		]
+	},
+	{
+		id: 7808,
+		name: 'Diresteel',
+		labels: ['Ultra Skin'],
+		price: 2400,
+		from: '2026-11-21',
+		items: [
+			gun('patriot-xmr', 'Direct Action', 'legendary'),
+			gun('fss-carbon-edge-1095', 'First Reckoning', 'legendary'),
+			op('Scarlet Crown', 'Simone', 'ultra'),
+			x('finisher', 'Deep Cut'),
+			x('charm', 'Ominous'),
+			x('reticle', 'Scattered'),
+			x('emblem', 'Cardinal Way'),
+			x('loading', 'Carbon Shadow'),
+			x('card', 'Ready for War')
+		],
+		note: 'First labelled “Tracer Pack” by mistake; it has no tracers (Activision’s 23 Nov patch notes).'
+	},
 	{
 		id: 7770,
 		name: 'Deadly Grounds',

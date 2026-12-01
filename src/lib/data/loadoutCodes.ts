@@ -3,7 +3,7 @@
  * (WeaponCode.svelte; 2026-11-12, the user's ask: "a little button on the guns where you tick your
  * camos, tap it and the meta code is copied").
  *
- * A dated SNAPSHOT of codmunity.gg's weapon pages (/weapon/mw4/<gun>), read 2026-11-22: for each gun
+ * A dated SNAPSHOT of codmunity.gg's weapon pages (/weapon/mw4/<gun>), read 2026-12-01: for each gun
  * the best-ranked Multiplayer build that has a code and no Apex part (the user asked for "no Apex").
  * Nine guns (Hyeon Burst, Patriot XMR, VEL 46, Rezi 12, Warlord, MAR-9, KG-7 Vulcan, SANG 9mm,
  * Krait P68) have only Apex builds in Multiplayer there: they get the best-ranked one WITH the Apex
@@ -32,7 +32,7 @@ export interface LoadoutCode {
 }
 
 export const CODES_SOURCE = 'codmunity.gg';
-export const CODES_READ = '2026-11-22';
+export const CODES_READ = '2026-12-01';
 
 export const LOADOUT_CODES: Record<string, LoadoutCode> = {
 	'han-86': {
@@ -212,7 +212,7 @@ export const LOADOUT_CODES: Record<string, LoadoutCode> = {
 	'csg-35': {
 		code: 'S01-3K9Y5-NZF8J-NL11',
 		role: 'Versatile',
-		date: '2026-11-22',
+		date: '2026-12-01',
 		dated: false,
 		attachments: [
 			{ slot: 'Muzzle', name: 'EXP Forage-Tac' },

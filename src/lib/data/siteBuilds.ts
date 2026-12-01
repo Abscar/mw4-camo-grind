@@ -4,7 +4,7 @@
  * a small copy button (2026-11-12, the user's ask: "all the different multiplayer and warzone
  * subclasses, neatly with the other metas on the red gun card").
  *
- * A dated SNAPSHOT of codmunity.gg's weapon pages (/weapon/mw4/<gun>), read 2026-11-22: the build
+ * A dated SNAPSHOT of codmunity.gg's weapon pages (/weapon/mw4/<gun>), read 2026-12-01: the build
  * cards the page shows openly (Versatile, Close range, Long range, Sniper, Sniper support, Apex
  * build), in codmunity's rank order. Its "Additional Loadouts" (Max sprint speed, Min ADS …) are
  * Premium-locked on the website and were NOT taken from the page data: our own worked-out versions
@@ -31,7 +31,7 @@ type Parts = Partial<Record<AttachmentSlot, string>>;
 type Extras = { note?: string; verified?: boolean };
 
 export const SITE_SOURCE = 'codmunity.gg';
-const READ = '2026-11-22';
+const READ = '2026-12-01';
 
 function site(code: string, rank: number, role: string, date: string | null, parts: Parts, pro: boolean, extras: Extras = {}): SiteBuild {
 	return { ...build(role, SITE_SOURCE, date ?? READ, parts, extras), code, rank, pro, dated: date !== null };
@@ -89,7 +89,7 @@ export const SITE_BUILDS: Record<string, Record<SiteMode, SiteBuild[]>> = {
 				'A03-3KB4J-BPH2Q-FL11',
 				1,
 				'Long range',
-				'2026-11-06',
+				'2026-11-25',
 				{
 					Optic: 'Cronen R808',
 					Muzzle: 'FSS IS300',
@@ -103,7 +103,7 @@ export const SITE_BUILDS: Record<string, Record<SiteMode, SiteBuild[]>> = {
 				'A03-AUXZ7-Y56N1-1',
 				2,
 				'Sniper support',
-				null,
+				'2026-11-30',
 				{ Optic: 'ZLR Type C', Muzzle: 'XRK Mil-Tac Suppressor', Barrel: 'SA K556 16"', Magazine: '45 Round Mag', Stock: 'Meiko L9P-Fold' },
 				false
 			)
@@ -192,8 +192,24 @@ export const SITE_BUILDS: Record<string, Record<SiteMode, SiteBuild[]>> = {
 				{ note: 'The Hyeon Hyperburst was nerfed hard in Season 1; nobody has re-tested this build yet.', verified: false }
 			),
 			site(
-				'A09-3MC1S-6WK11',
+				'A09-43QCI-L29W6-3S11',
 				2,
+				'Apex build',
+				'2026-11-24',
+				{
+					Muzzle: 'FSS IS300',
+					Laser: 'SA Laz-500',
+					'Rear Grip': 'HYN-Meipeul',
+					Ammunition: '6.8x43mm Overpressured',
+					Underbarrel: 'FSS Tac90 Grip',
+					Apex: 'Hyeon Auto'
+				},
+				false,
+				{ note: 'Uses the Season 1 event Apex Hyeon Auto, which you may not have yet.' }
+			),
+			site(
+				'A09-3MC1S-6WK11',
+				3,
 				'Close range',
 				'2026-11-07',
 				{
@@ -206,30 +222,30 @@ export const SITE_BUILDS: Record<string, Record<SiteMode, SiteBuild[]>> = {
 				},
 				false,
 				{ note: 'The Hyeon Hyperburst was nerfed hard in Season 1; nobody has re-tested this build yet.', verified: false }
-			),
-			site(
-				'A09-43QCI-L29W6-3S11',
-				3,
-				'Apex build',
-				null,
-				{
-					Muzzle: 'FSS IS300',
-					Laser: 'SA Laz-500',
-					'Rear Grip': 'HYN-Meipeul',
-					Ammunition: '6.8x43mm Overpressured',
-					Underbarrel: 'FSS Tac90 Grip',
-					Apex: 'Hyeon Auto'
-				},
-				false,
-				{ note: 'Uses the Season 1 event Apex Hyeon Auto, which you may not have yet.' }
 			)
 		],
 		wz: [
 			site(
-				'A09-3KB4J-C2AT3-3P11',
+				'A09-3KBRP-XM6IH-6911',
 				1,
 				'Long range',
-				'2026-11-06',
+				'2026-11-25',
+				{
+					Optic: 'Locus PX3 Canted',
+					Muzzle: 'FSS IS300',
+					Barrel: 'Mugi Seungri-0P 609mm',
+					Magazine: '40 Round Mag',
+					Ammunition: '6.8x43mm High Velocity',
+					Apex: 'Hyeon Auto'
+				},
+				false,
+				{ note: 'Uses the Season 1 event Apex Hyeon Auto, which you may not have yet.' }
+			),
+			site(
+				'A09-3KB4J-C2AT3-3P11',
+				2,
+				'Long range',
+				'2026-11-25',
 				{
 					Optic: 'Cronen R808',
 					Muzzle: 'FSS IS300',
@@ -281,7 +297,7 @@ export const SITE_BUILDS: Record<string, Record<SiteMode, SiteBuild[]>> = {
 				'B04-26ERW-3NI1L-11',
 				1,
 				'Long range',
-				'2026-11-07',
+				'2026-11-25',
 				{
 					Optic: 'Cronen R808',
 					Muzzle: 'EXP Undertow Gen. 2',
@@ -344,7 +360,7 @@ export const SITE_BUILDS: Record<string, Record<SiteMode, SiteBuild[]>> = {
 				'A01-23Y1W-CE5UH-11',
 				1,
 				'Long range',
-				'2026-11-11',
+				'2026-11-25',
 				{
 					Optic: 'Cronen R808',
 					Muzzle: 'Gauge-12 Mono',
@@ -1119,7 +1135,7 @@ export const SITE_BUILDS: Record<string, Record<SiteMode, SiteBuild[]>> = {
 				'L03-3KAR8-MWQ56-JH11',
 				1,
 				'Long range',
-				'2026-11-10',
+				'2026-11-25',
 				{
 					Optic: 'SZ Helios Holo',
 					Muzzle: 'FSS IS300',
@@ -1169,7 +1185,7 @@ export const SITE_BUILDS: Record<string, Record<SiteMode, SiteBuild[]>> = {
 				'L04-VJU46-5X391-1',
 				1,
 				'Long range',
-				'2026-11-07',
+				'2026-11-25',
 				{
 					Optic: 'SZ Helios Holo',
 					Muzzle: 'Gauge-12 Mono',
@@ -1340,7 +1356,7 @@ export const SITE_BUILDS: Record<string, Record<SiteMode, SiteBuild[]>> = {
 				'M01-Y1K6I-VQN55-1',
 				1,
 				'Long range',
-				'2026-11-07',
+				'2026-11-25',
 				{
 					Optic: 'SZ Helios Holo',
 					Barrel: 'EXP Shadow-70 14',

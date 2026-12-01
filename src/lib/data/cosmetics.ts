@@ -16,6 +16,8 @@
  * - Battle Pass tiers Activision didn't list: Detonated's and CODCentral's tier 1–100 lists agree on
  *   every name and tier (16 Nov) → `verified: true`; "free" marks are CODCentral's
  * - Wager Match: GameRant + Detonated agree → `verified: true`
+ * - Thanksgiving Duty Roster (1 Dec): GameRant, CODCentral and iggm agree → `verified: true`;
+ *   Joint Fire's rewards only on CODCentral → `verified: false`
  * - Boot Camp event: games.gg, Insider Gaming and gamingpromax agree → `verified: true`
  * - Twitch drops: TheGamer + several outlets for the launch drops; the beta / COD Next drops only on
  *   fan wikis (cod-mw4.wiki, mw4.fit)
@@ -28,9 +30,9 @@
  * scripts/cosmetics.test.js.
  */
 
-export const COSMETICS_CHECKED = '2026-11-20';
+export const COSMETICS_CHECKED = '2026-12-01';
 export const COSMETICS_SOURCES =
-	'Activision (callofduty.com blogs, store pages, support pages), itemshop.gg, Destructoid, GameRant, Dexerto, Detonated, CODCentral, games.gg, Insider Gaming, TheGamer, mmoexp, codskins.co.uk, codmw4.wiki, cod-mw4.wiki';
+	'Activision (callofduty.com blogs, store pages, support pages), itemshop.gg, Destructoid, GameRant, Dexerto, Detonated, CODCentral, games.gg, Insider Gaming, TheGamer, iggm, mmoexp, codskins.co.uk, codmw4.wiki, cod-mw4.wiki';
 
 /** How long an item keeps its "New" tag after `added`. */
 export const NEW_FOR_DAYS = 14;
@@ -113,6 +115,8 @@ const BETA_NOTE = 'Named in Activision’s own open beta guide. Beta rewards car
 const BOOT_CAMP_END = '2026-11-06';
 /** Items added in the 20 Nov refresh (with the Bundles list). */
 const NEW20 = { added: '2026-11-20' };
+/** Items added in the 1 Dec refresh (six new bundles, the Thanksgiving Duty Roster and Joint Fire events). */
+const NEW1201 = { added: '2026-12-01' };
 
 export const COSMETICS: Cosmetic[] = [
 	// ----- Large decals -----
@@ -147,6 +151,14 @@ export const COSMETICS: Cosmetic[] = [
 	item('sticker', 'store', 'Greens Eat You', 'Store: Emerald Reaper Starter Pack (platform stores)', NEW),
 	item('sticker', 'store', 'Finders Keepers', 'Store: Emerald Reaper Starter Pack (platform stores)', NEW),
 	item('sticker', 'store', 'Bad Landing', 'Store: Drone Out Bundle', NEW20),
+	item('sticker', 'store', 'Stay Cheery', 'Store: Smuggler Bundle', NEW1201),
+	item('sticker', 'store', 'Grinners', 'Store: Smuggler Bundle', NEW1201),
+	item('sticker', 'store', 'Scorched Scale', 'Store: Ash Drake Bundle', NEW1201),
+	item('sticker', 'event', 'Ictus Avium', 'Thanksgiving Duty Roster event: finish a leaderboard in the top 10', {
+		...NEW1201,
+		until: '2026-12-02',
+		note: 'GameRant, CODCentral and iggm agree on the reward list. Activision’s patch notes (23 Nov) describe the event but name only the blueprint.'
+	}),
 	item('sticker', 'promo', 'Death Grip', 'Stater Bros. Markets + Monster Energy (US stores)', {
 		verified: false,
 		until: '2026-10-31',
@@ -170,6 +182,11 @@ export const COSMETICS: Cosmetic[] = [
 	item('charm', 'battlepass', 'Operation Epic', 'Season 1 Battle Pass, tier 82'),
 	item('charm', 'battlepass', 'Falcon Thorn', 'Season 1 Battle Pass, tier 93'),
 	item('charm', 'event', 'Writhing Coin', 'Wager Match event: 45 Trophies', { until: '2026-12-02' }),
+	item('charm', 'event', 'Teamwork', 'Joint Fire event (every Friday of Season 1): 1.05 million XP on the event track', {
+		...NEW1201,
+		verified: false,
+		note: 'Only CODCentral lists Joint Fire’s rewards. The event itself (24 hours every Friday) is confirmed by several outlets.'
+	}),
 	item('charm', 'event', 'Hazard Ready', 'Boot Camp event: reach DMZ level 5', { ...NEW, until: BOOT_CAMP_END }),
 	item('charm', 'event', 'High Voltage', 'Boot Camp event: B or better on the Intermediate Mobility Course (Proving Grounds)', {
 		...NEW,
@@ -189,6 +206,10 @@ export const COSMETICS: Cosmetic[] = [
 	item('charm', 'store', 'Gem Heart', 'Store: Emerald Reaper Starter Pack (platform stores)', NEW),
 	item('charm', 'store', 'Reina de la Muerte', 'Store: Las Almas Eternal Mastercraft Bundle', NEW20),
 	item('charm', 'store', 'Las Almas Eternal', 'Store: Las Almas Eternal Mastercraft Bundle', NEW20),
+	item('charm', 'store', 'Ominous', 'Store: Diresteel Ultra Skin Bundle', NEW1201),
+	item('charm', 'store', 'Inner Turmoil', 'Store: Ivory Widow Bundle', NEW1201),
+	item('charm', 'store', 'Wearin’ My Mask', 'Store: Smuggler Bundle', NEW1201),
+	item('charm', 'store', 'Delivered', 'Store: Night Fuse Bundle', NEW1201),
 	item('charm', 'promo', 'Ghost Tag', 'Micromania stores (France): code with MW4 merchandise', { until: '2026-12-31' }),
 	item('charm', 'promo', 'Hucks charm (name not announced)', 'Hucks + Monster Energy (US stores)', {
 		until: '2026-12-31',

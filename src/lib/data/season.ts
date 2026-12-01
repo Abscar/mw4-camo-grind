@@ -3,7 +3,8 @@
  * brainstorm). A dated SNAPSHOT: refresh it when Activision posts a date (the Season 1 Reloaded blog
  * should bring the mid-season dates), or when the user asks ("uppdatera").
  *
- * Checked 2026-11-11, re-checked 2026-11-12 (Wager Match started; nothing else moved). Only the Season 1 start is official. callofduty.com couldn't be read directly,
+ * Checked 2026-11-11, re-checked 2026-11-12 (Wager Match started; nothing else moved) and 2026-12-01
+ * (Wager Match ends 2 Dec, so it left the strip; Reloaded expected 3 Dec; Ranked Play in Season 2). Only the Season 1 start is official. callofduty.com couldn't be read directly,
  * so "official" = Activision's own wording as quoted by Impulse Gamer, timesaver.gg and GamerFuzion.
  * Everything not announced is `verified: false` with where the guess comes from, so the page marks it.
  * Dates are whole days ("YYYY-MM-DD", the viewer's calendar): no source gives times for the guesses.
@@ -11,7 +12,7 @@
 
 import type { Fact } from './weapons.ts';
 
-export const SEASON_CHECKED = '2026-11-12';
+export const SEASON_CHECKED = '2026-12-01';
 
 export interface SeasonInfo {
 	name: string;
@@ -30,7 +31,7 @@ export const SEASON: SeasonInfo = {
 	endFact: {
 		text: 'Season 1 ends',
 		verified: false,
-		note: 'Estimate: ggseason.com (7 Nov), from past season lengths. Activision hasn’t announced the end. The Battle Pass catch-up runs to day 50 (25 Dec), so it lasts at least until then.'
+		note: 'Estimate: ggseason.com (7 Nov), from past season lengths. Activision hasn’t announced the end, and newer estimates run later (8 to 28 Jan; timesaver, 27 Nov). The Battle Pass catch-up runs to day 50 (25 Dec), so it lasts at least until then.'
 	}
 };
 
@@ -48,23 +49,13 @@ export interface SeasonEvent {
 
 export const SEASON_EVENTS: SeasonEvent[] = [
 	{
-		id: 'wager',
-		name: 'Wager Match event',
-		on: '2026-11-11',
-		fact: {
-			text: 'Started 11 Nov',
-			verified: false,
-			note: 'Live since 11 Nov according to Skycoach (11 Nov), as Dot Esports and Gamelevate had reported from the in-game timer (7 Nov). Activision hasn’t confirmed it or given an end date.'
-		}
-	},
-	{
 		id: 'reloaded',
 		name: 'Season 1 Reloaded',
-		when: 'early December',
+		on: '2026-12-03',
 		fact: {
 			text: 'Mid-season update',
 			verified: false,
-			note: 'No date announced (Keengamer, 7 Nov). The Bonus Rewards timer seen on launch day points to about 2–3 Dec (COD Central).'
+			note: 'Not announced by Activision. The in-game Battle Pass Bonus Rewards countdown ends 2 Dec 10 PM PT = 3 Dec 07:00 Swedish time (timesaver, unplayed, iggm), and Infinity Ward wrote around 25 Nov that they’d “be back next week with Season 1 Reloaded”.'
 		}
 	},
 	{
@@ -84,7 +75,17 @@ export const SEASON_EVENTS: SeasonEvent[] = [
 		fact: {
 			text: 'No event announced',
 			verified: true,
-			note: 'Nothing announced for November–December as of 11 Nov (lfcarry, Game8). Older CoDs ran one over US Thanksgiving, but that is a pattern, not news.'
+			note: 'Nothing announced for December as of 1 Dec. Two have run: 13–16 Nov and 25–30 Nov (Double XP + Double Weapon XP, announced on X by Infinity Ward / Call of Duty). Joint Fire gives an XP boost for 24 hours every Friday of Season 1.'
+		}
+	},
+	{
+		id: 'ranked',
+		name: 'Ranked Play',
+		when: 'Season 2',
+		fact: {
+			text: 'Multiplayer and Warzone',
+			verified: true,
+			note: 'Infinity Ward’s weekly update, 11 Nov: “Ranked for Warzone and multiplayer will be coming in Season 2” (quoted by timesaver, Insider Gaming, unplayed). No day given.'
 		}
 	}
 ];
