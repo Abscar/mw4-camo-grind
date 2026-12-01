@@ -648,6 +648,8 @@ function lockLook(lock: unknown, open: boolean) {
 	const L = lock as { key?: keyof typeof KEY_COL; kill?: string; sw?: string } | undefined;
 	if (open) return { col: '#3bff6a', sign: 'OPEN', L };
 	if (L?.key) return { col: KEY_COL[L.key], sign: `${L.key.toUpperCase()} KEY`, L };
+	// Boot Camp's step gates (tutorial.ts): they open when you've done the move on the card
+	if (L?.sw?.startsWith('tg-')) return { col: '#ffb43a', sign: 'TRAINING', L };
 	if (L?.sw) return { col: '#3be8ff', sign: 'SWITCH', L };
 	return { col: '#ff3b3b', sign: 'CLEAR AREA', L };
 }

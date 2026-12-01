@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-boot-camp',
+		date: '2026-12-01',
+		kind: 'new',
+		title: 'Madness: Boot Camp tutorial',
+		text: 'New to Madness? Boot Camp (War room) teaches every move step by step: jump, slide, dash, shoot, grab, throw… and you can’t die there.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-slot-free-spins',
 		date: '2026-12-01',
 		kind: 'update',

@@ -29,6 +29,7 @@
 	import MadnessCave from './MadnessCave.svelte';
 	import { CAVE_LEVEL } from '#lib/mayhem/caveMap.ts';
 	import { HOME_LEVEL, HOME_LIMIT } from '#lib/mayhem/homeRun.ts';
+	import { TUTORIAL_ID, TUTORIAL_LEVEL, TUTORIAL_SKILLS, TutorialRun, STEPS as TUT_STEPS, TUT_TEXT, type KeyChip } from '#lib/mayhem/tutorial.ts';
 	import { CaveRun, type CaveEvent, type CaveSave } from '#lib/mayhem/cave.ts';
 	import { ARMORY_CAMOS, bestCamo, heldGun } from '#lib/armory.ts';
 	import { camoLook, muzzleSpot } from '#lib/data/weaponLooks.ts';
@@ -79,7 +80,7 @@
 
 	const KEY = 'mw4-camo-grind:mayhem';
 	/** `cash` = every dollar ever looted on this device, `spent` = dollars spent on Armory attachments (wallet = cash − spent); `parts` = the old Gun Parts (no longer used) */
-	type Camp = { done?: Record<string, LevelRecord>; skills?: SkillId[]; tree?: number; armory?: unknown; parts?: number; cash?: number; spent?: number; found?: string[]; simBest?: number; kills?: number; ws?: unknown; cave?: CaveSave; homeBest?: number; gym?: unknown; barber?: unknown; garage?: unknown; respec?: number; brawl?: unknown };
+	type Camp = { done?: Record<string, LevelRecord>; skills?: SkillId[]; tree?: number; armory?: unknown; parts?: number; cash?: number; spent?: number; found?: string[]; simBest?: number; kills?: number; ws?: unknown; cave?: CaveSave; homeBest?: number; gym?: unknown; barber?: unknown; garage?: unknown; respec?: number; brawl?: unknown; boot?: number };
 	type Saved = { op?: SquadOp; gun?: string; mute?: boolean; level?: string; camp?: Camp; settings?: unknown; hq?: { seen?: string[]; secret?: boolean }; reset?: number; czIntro?: number };
 	function readSaved(): Saved {
 		try {
@@ -358,6 +359,7 @@
 	    copy up by object found nothing, so finishing such a level crashed (2026-11-30) */
 	const noOf = (l: Level) => {
 		if (l.home) return '🏃';
+		if (l.id === TUTORIAL_ID) return '🎓';
 		if (l.cave) return '⛏';
 		if (l.sim) return 'SIM';
 		if (l.bonus) return `B${BONUS.findIndex((x) => x.id === l.id) + 1}`;
@@ -365,7 +367,7 @@
 		return i < 0 ? '?' : shortNo(i);
 	};
 	/** the HUD / cover title: "3. CUBICLE HELL", but no dot after an icon ("⛏ THE CAVE", 2026-11-30) */
-	const titleOf = (l: Level) => (l.home || l.cave ? `${noOf(l)} ${l.name}` : `${noOf(l)}. ${l.name}`);
+	const titleOf = (l: Level) => (l.home || l.cave || l.id === TUTORIAL_ID ? `${noOf(l)} ${l.name}` : `${noOf(l)}. ${l.name}`);
 	/** the Simulation room's best wave on this device */
 	const simBest = $derived(typeof camp.simBest === 'number' && camp.simBest > 0 ? Math.floor(camp.simBest) : 0);
 	/** a level's medals that have been paid in burgers: this device's record OR the burger bank's (so a level
@@ -496,6 +498,29 @@
 	let paused = $state(false);
 	// raw: only a new game counts as a change (the cave screen reads game.cave); the engine is never proxied
 	let game = $state.raw<Mayhem | null>(null);
+	/** Boot Camp (tutorial.ts, 2026-12-01): the step machine while the tutorial runs, its card on the HUD, the end screen */
+	let tut: TutorialRun | null = null;
+	let tutCard = $state<{ i: number; done: boolean } | null>(null);
+	let tutResult = $state(false);
+	const bootDone = $derived(camp.boot === 1);
+	/** a key on the tutorial card: the player's own binding (touch: the button's name) */
+	function chipLabel(k: KeyChip): string {
+		if (k === 'mouse') return touchy ? TUT_TEXT.touchAim : TUT_TEXT.mouse;
+		if (k === 'click') return touchy ? TUT_TEXT.touchFire : TUT_TEXT.click;
+		if (touchy) return TUT_TEXT.touch[k] ?? k.toUpperCase();
+		const [a, b] = settings.keys[k];
+		return a || b ? keyLabel(a || b) : TUT_TEXT.unbound;
+	}
+	function tutSkip() {
+		if (tut && game) tut.pass(game);
+		stage?.focus();
+	}
+	function tutFinish() {
+		setCamp({ boot: 1 });
+		result = null;
+		tutResult = true;
+		screen = 'done';
+	}
 	/** a Madness Brawl on screen (MadnessFight): the level holds still until it's settled */
 	let brawl = $state<{ n: number; kind: string; tag: string } | null>(null);
 	let brawlN = 0;
@@ -810,17 +835,19 @@
 	function begin(id: string = levelId, labRun: { game: LabGame; s: LabSettings } | null = null) {
 		const sim = id === SIM_LEVEL.id;
 		const inCave = id === CAVE_LEVEL.id || id === HOME_LEVEL.id;
+		const tutor = id === TUTORIAL_ID;
 		lab = labRun && (sim || id === HOME_LEVEL.id) ? labRun : null;
 		const custom = lab?.game === 'home' ? labHomeLevel(lab.s) : null;
-		playing = custom ?? LEVEL_BY_ID.get(id) ?? (id === CAVE_LEVEL.id ? CAVE_LEVEL : id === HOME_LEVEL.id ? HOME_LEVEL : LEVELS[0]);
+		playing = tutor ? TUTORIAL_LEVEL : custom ?? LEVEL_BY_ID.get(id) ?? (id === CAVE_LEVEL.id ? CAVE_LEVEL : id === HOME_LEVEL.id ? HOME_LEVEL : LEVELS[0]);
 		homeResult = null;
 		simResult = null;
 		caveScreen = null;
 		caveResult = null;
-		if (!sim && !inCave) levelId = id;
-		saved = { ...saved, op, gun: start, ...(sim || inCave ? {} : { level: id }) };
+		if (!sim && !inCave && !tutor) levelId = id;
+		saved = { ...saved, op, gun: start, ...(sim || inCave || tutor ? {} : { level: id }) };
 		writeSaved(saved);
-		game = new Mayhem(id, start, effects, Date.now(), armory[start] ? kitStats(start, armory[start].eq) : null, custom);
+		// Boot Camp: the basic moves only (no path skills changing what the keys do), on its own course
+		game = new Mayhem(id, start, tutor ? TUTORIAL_SKILLS : effects, Date.now(), armory[start] ? kitStats(start, armory[start].eq) : null, tutor ? TUTORIAL_LEVEL : custom);
 		game.lab = lab ? { ...lab.s } : null;
 		bankedKills = 0;
 		runKills0 = kills;
@@ -834,7 +861,7 @@
 		game.knives = game.knivesStart;
 		game.shortHop = settings.shortHop;
 		game.pace = PACE[settings.speed] * (lab?.s.pace ?? 1);
-		game.brawlOn = settings.brawl.on;
+		game.brawlOn = settings.brawl.on && !tutor;
 		game.cave?.load(camp.cave);
 		game.me = op;
 		game.tipOf = gunTip;
@@ -845,6 +872,10 @@
 		(window as unknown as { __mayhemSound: typeof sfx }).__mayhemSound = sfx;
 		result = null;
 		secretResult = null;
+		tutResult = false;
+		tut = tutor ? new TutorialRun() : null;
+		tut?.setup(game);
+		tutCard = tut ? { i: tut.i, done: false } : null;
 		drops = [];
 		dropKey = '';
 		screen = 'play';
@@ -873,6 +904,8 @@
 		brawl = null;
 		station = null;
 		secretResult = null;
+		tut = null;
+		tutCard = null;
 		screen = 'menu';
 		paused = false;
 		sfx.drift(null);
@@ -905,6 +938,11 @@
 			input.autoSwing = touchy;
 			extraApi.tick?.(game, dt);
 			game.step(dt, input);
+			if (tut) {
+				tut.tick(game, dt);
+				const done = tut.doneT > 0 || tut.finished;
+				if (!tutCard || tutCard.i !== tut.i || tutCard.done !== done) tutCard = { i: tut.i, done };
+			}
 			for (const e of game.events) onEvent(e);
 			bankKills(game);
 			if (game.cave) for (const e of game.cave.events.splice(0)) onCave(e);
@@ -942,7 +980,7 @@
 	/** kills are banked as they happen (like loot), so quitting mid-level keeps them; the Simulation room doesn't count */
 	function bankKills(g: Mayhem) {
 		const k = g.stats.kills;
-		if (g.level.sim || k <= bankedKills) return;
+		if (g.level.sim || g.level.id === TUTORIAL_ID || k <= bankedKills) return;
 		setCamp({ kills: kills + (k - bankedKills) });
 		bankedKills = k;
 	}
@@ -955,7 +993,7 @@
 		else if (e.t === 'kill') hitmark('kill');
 		if (e.t === 'complete') setTimeout(finish, 1500);
 		if (e.t === 'simOver') setTimeout(simFinish, 1200);
-		if (e.t === 'cash') bankCash(e.n);
+		if (e.t === 'cash' && !tut) bankCash(e.n);
 		if (e.t === 'brawl' && game?.brawl) {
 			const en = game.brawl;
 			Object.assign(input, { left: false, right: false, jump: false, down: false, fire: false, pick: false, dash: false, sprint: false, dive: false, slide: false });
@@ -966,6 +1004,7 @@
 
 	function finish() {
 		if (game?.home) return homeFinish(true);
+		if (tut) return screen === 'play' ? tutFinish() : undefined;
 		if (!game || screen !== 'play' || game.cave) return;
 		const g = game;
 		const id = g.level.id;
@@ -1198,7 +1237,7 @@
 			cs: Math.floor(g.time * 100),
 			gadget: !!g.kit.slot || g.kit.fuel > 0,
 			cine: g.special?.kind === 'showdown' || g.madnessCard >= 0,
-			hint: g.takeover ? '' : settings.hints && g.time < (g.level.id === LEVELS[0].id ? 12 : 8) ? (g.level.id === LEVELS[0].id ? `${g.level.hint} ${M.hud.stealthTip}` : g.level.hint) : !p.held && p.hp > 0 && !g.carry && !g.home ? FIGHT_TEXT.hint : ''
+			hint: g.takeover || tut ? '' : settings.hints && g.time < (g.level.id === LEVELS[0].id ? 12 : 8) ? (g.level.id === LEVELS[0].id ? `${g.level.hint} ${M.hud.stealthTip}` : g.level.hint) : !p.held && p.hp > 0 && !g.carry && !g.home ? FIGHT_TEXT.hint : ''
 		};
 		for (const k of Object.keys(next) as (keyof typeof next)[]) if (h[k] !== next[k]) (h as Record<string, unknown>)[k] = next[k];
 		if (g.cave) {
@@ -1725,7 +1764,7 @@
 					<div class="mh-film bot"></div>
 					<div class="mh-place">
 						<span class="mh-wave font-head">{titleOf(playing)}</span>
-						{#if playing.home || playing.cave || playing.sim}
+						{#if playing.home || playing.cave || playing.sim || playing.id === TUTORIAL_ID}
 							<span class="mh-clock num">{fmtTime(hud.time)}</span>
 						{:else}
 							{@const pb = myTimes[playing.id] ?? 0}
@@ -1733,7 +1772,9 @@
 							<span class="mh-clock run num" class:behind={pb > 0 && hud.cs > pb}>{fmtRun(hud.cs)}</span>
 							{#if pb}<span class="mh-pb num"><b>{M.speed.pb}</b> {fmtRun(pb)}{#if top && !top.mine && top.cs < pb}<i> · 👑 {fmtRun(top.cs)}</i>{/if}</span>{/if}
 						{/if}
-						{#if playing.home}
+						{#if tutCard}
+							<span class="mh-left num">{TUT_TEXT.hud(tutCard.i + 1, TUT_STEPS.length)}</span>
+						{:else if playing.home}
 							<span class="mh-left num">{M.home.hud}</span>
 						{:else if playing.cave}
 							<span class="mh-left num">{M.cave.hud(caveHud.pct)}</span>
@@ -1783,6 +1824,22 @@
 					{/if}
 				</div>
 				{#if hud.hint && !hud.cine}<p class="mh-hint" class:lift={hud.gadget} aria-live="polite">{hud.hint}</p>{/if}
+				{#if tutCard && !hud.cine}
+					{@const st = TUT_STEPS[tutCard.i]}
+					<div class="mh-tut" class:done={tutCard.done} class:touch={touchy}>
+						<div class="mh-tut-top">
+							<span class="mh-tut-n num">{TUT_TEXT.step(tutCard.i + 1, TUT_STEPS.length)}</span>
+							<b class="mh-tut-t font-head" aria-live="polite">{st.title}</b>
+							{#if tutCard.done}<span class="mh-tut-ok" aria-label={TUT_TEXT.done}>✔</span>{/if}
+						</div>
+						<p class="mh-tut-x">{st.text}</p>
+						<div class="mh-tut-keys">
+							{#each st.keys as k, j (j)}<kbd>{chipLabel(k)}</kbd>{/each}
+							{#if !tutCard.done && st.check.t !== 'exit'}<button type="button" class="mh-tut-skip" onclick={tutSkip}>{TUT_TEXT.skip} ›</button>{/if}
+						</div>
+						<span class="mh-tut-bar" aria-hidden="true"><i style:width="{((tutCard.i + (tutCard.done ? 1 : 0)) / TUT_STEPS.length) * 100}%"></i></span>
+					</div>
+				{/if}
 				{#if hud.dead && !playing.sim}<p class="mh-respawn font-head" aria-live="polite">{M.respawn}</p>{/if}
 
 				<div class="mh-tools">
@@ -1861,7 +1918,7 @@
 								{:else}
 									<div class="mh-row two">
 										<button type="button" class="mh-btn" onclick={() => begin(playing.id, lab)}>↻ {M.restart}</button>
-										<button type="button" class="mh-btn" onclick={() => toMenu(playing.sim || lab ? 'sim' : undefined)}>⌂ {M.menu}</button>
+										<button type="button" class="mh-btn" onclick={() => toMenu(playing.sim || lab ? 'sim' : playing.id === TUTORIAL_ID ? 'war' : undefined)}>⌂ {M.menu}</button>
 									</div>
 								{/if}
 							</div>
@@ -1871,6 +1928,21 @@
 				{/if}
 			{/if}
 
+			{#if screen === 'done' && tutResult}
+				<div class="mh-cover over tut">
+					<div class="mh-pop">
+						<p class="mh-cover-k font-head">{TUT_TEXT.kicker}</p>
+						<p class="mh-cover-t font-head lime">{TUT_TEXT.overTitle}</p>
+						<p class="mh-cover-s">{TUT_TEXT.overText}</p>
+						<p class="mh-cover-s">{TUT_TEXT.overMore}</p>
+						<div class="mh-row">
+							<button type="button" class="mh-btn primary" onclick={() => begin(LEVELS[0].id)}>{TUT_TEXT.toLevel1} ▶</button>
+							<button type="button" class="mh-btn" onclick={() => begin(TUTORIAL_ID)}>↻ {TUT_TEXT.again}</button>
+							<button type="button" class="mh-btn" onclick={() => toMenu('war')}>{M.menu}</button>
+						</div>
+					</div>
+				</div>
+			{/if}
 			{#if screen === 'done' && homeResult}
 				{@const hr = homeResult}
 				<div class="mh-cover over home">
@@ -2088,6 +2160,12 @@
 					</div>
 					<button type="button" class="mh-btn primary big" onclick={() => begin()}>{done[level.id]?.clear ? M.playAgain : M.play} ▶</button>
 				</div>
+				{#if !bootDone && cleared === 0}
+					<div class="mh-tut-nudge">
+						<p><b class="font-head">{TUT_TEXT.nudgeTitle}</b> {TUT_TEXT.nudgeText}</p>
+						<button type="button" class="mh-btn" onclick={() => begin(TUTORIAL_ID)}>🎓 {TUTORIAL_LEVEL.name} ▶</button>
+					</div>
+				{/if}
 			{/if}
 
 			{#if station === 'levels'}
@@ -2134,6 +2212,12 @@
 				<p class="mh-note">{M.speed.note}</p>
 			{:else if station === 'levels'}
 				<div class="mh-levels">
+					<button type="button" class="mh-level side tut" onclick={() => begin(TUTORIAL_ID)}>
+						<span class="mh-lv-no num">🎓</span>
+						<span class="mh-lv-name font-head">{TUTORIAL_LEVEL.name}</span>
+						<span class="mh-lv-hint">{TUT_TEXT.card(TUT_STEPS.length)}</span>
+						<span class="mh-lv-stars"><em>{bootDone ? TUT_TEXT.cardDone : TUT_TEXT.cardNew}</em></span>
+					</button>
 					{#each LEVELS as l, i (l.id)}
 						{@const open = isOpen(i)}
 						{@const needs = levelOpen(i, done) && !open ? missingNames(l) : []}
@@ -4314,6 +4398,220 @@
 			bottom: auto;
 			top: calc(var(--bar) + 12px);
 		}
+	}
+	/* ---------- Boot Camp (tutorial.ts, 2026-12-01): the step card under the top film bar ---------- */
+	.mh-tut {
+		position: absolute;
+		left: 50%;
+		top: calc(var(--bar) + 10px);
+		z-index: 3;
+		transform: translateX(-50%);
+		width: min(92%, 460px);
+		overflow: hidden;
+		padding: 10px 14px 12px;
+		border-radius: 10px;
+		background:
+			radial-gradient(90% 120% at 0% 0%, rgb(255 150 60 / 0.16), transparent 60%),
+			linear-gradient(90deg, transparent 60%, rgb(29 58 66 / 0.28)),
+			linear-gradient(180deg, rgb(36 31 24 / 0.94), rgb(12 11 9 / 0.94));
+		box-shadow:
+			0 0 0 1px rgb(255 196 60 / 0.55),
+			0 0 18px -6px rgb(255 120 24 / 0.45),
+			0 14px 26px -14px rgb(0 0 0 / 0.9),
+			inset 0 1px 0 rgb(255 236 204 / 0.1);
+		color: #ece4d0;
+		pointer-events: none;
+		transition:
+			box-shadow 0.25s,
+			transform 0.25s;
+		animation: mh-tut-in 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+	}
+	.mh-tut.done {
+		box-shadow:
+			0 0 0 1.5px rgb(190 230 120 / 0.85),
+			0 0 26px -4px rgb(170 230 90 / 0.55),
+			0 14px 26px -14px rgb(0 0 0 / 0.9),
+			inset 0 1px 0 rgb(240 255 220 / 0.14);
+		transform: translateX(-50%) scale(1.03);
+	}
+	@keyframes mh-tut-in {
+		from {
+			opacity: 0;
+			transform: translateX(-50%) translateY(-8px) scale(0.96);
+		}
+	}
+	.mh-tut-top {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+	}
+	.mh-tut-n {
+		flex: none;
+		padding: 2px 8px;
+		border-radius: 999px;
+		background: linear-gradient(180deg, rgb(255 255 255 / 0.2), transparent 60%) #7fb0b4;
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.35),
+			0 1px 2px rgb(0 0 0 / 0.6);
+		color: #0f1716;
+		font-size: 10.5px;
+		font-weight: 900;
+		letter-spacing: 0.06em;
+	}
+	.mh-tut-t {
+		flex: 1;
+		min-width: 0;
+		font-family: var(--mx-font);
+		font-size: clamp(16px, 2.4cqw, 22px);
+		font-weight: 700;
+		letter-spacing: 0.07em;
+		line-height: 1.1;
+		text-transform: uppercase;
+		background: linear-gradient(180deg, #fff3cf 15%, #ffc04a 60%, #ff7a26 100%);
+		-webkit-background-clip: text;
+		background-clip: text;
+		color: transparent;
+		filter: drop-shadow(0 2px 0 rgb(0 0 0 / 0.55));
+	}
+	.mh-tut-ok {
+		flex: none;
+		display: grid;
+		place-items: center;
+		width: 26px;
+		height: 26px;
+		border-radius: 50%;
+		background: radial-gradient(circle at 35% 30%, #e6ffb8, #8cc63a 60%, #4c7a1a);
+		box-shadow:
+			0 0 14px rgb(170 230 90 / 0.7),
+			inset 0 -2px 3px rgb(0 0 0 / 0.35);
+		color: #14220a;
+		font-size: 14px;
+		font-weight: 900;
+		animation: mh-tut-pop 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.6);
+	}
+	@keyframes mh-tut-pop {
+		from {
+			transform: scale(0.2);
+		}
+	}
+	.mh-tut-x {
+		margin: 6px 0 8px;
+		font-size: 13px;
+		line-height: 1.4;
+		opacity: 0.92;
+	}
+	.mh-tut-keys {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 6px;
+	}
+	.mh-tut-keys kbd {
+		font-size: 12px;
+		padding: 2px 9px 3px;
+	}
+	.mh-tut-skip {
+		margin-left: auto;
+		min-height: 32px;
+		padding: 4px 12px;
+		border: 0;
+		border-radius: 999px;
+		background: linear-gradient(180deg, rgb(255 255 255 / 0.1), rgb(255 255 255 / 0.03));
+		box-shadow:
+			inset 0 0 0 1px rgb(255 255 255 / 0.14),
+			0 2px 4px rgb(0 0 0 / 0.45);
+		color: #d8d0bc;
+		font: 700 11px/1 var(--mx-font);
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		cursor: pointer;
+		pointer-events: auto;
+		transition:
+			background 0.15s,
+			transform 0.1s;
+	}
+	.mh-tut-skip:hover {
+		background: linear-gradient(180deg, rgb(255 196 60 / 0.25), rgb(255 120 24 / 0.1));
+		color: #fff2d8;
+	}
+	.mh-tut-skip:active {
+		transform: translateY(1px);
+	}
+	.mh-tut.touch .mh-tut-skip {
+		min-height: 44px;
+		min-width: 64px;
+	}
+	.mh-tut-bar {
+		position: absolute;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		height: 3px;
+		background: rgb(255 255 255 / 0.06);
+	}
+	.mh-tut-bar i {
+		display: block;
+		height: 100%;
+		background: linear-gradient(90deg, #ff7a26, #ffc04a 70%, #fff3cf);
+		box-shadow: 0 0 8px rgb(255 160 50 / 0.7);
+		transition: width 0.4s ease;
+	}
+	@media (max-width: 639px) {
+		.mh-tut {
+			padding: 8px 11px 10px;
+		}
+		.mh-tut-x {
+			margin: 4px 0 6px;
+			font-size: 11.5px;
+		}
+		.mh-tut-keys kbd {
+			font-size: 11px;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.mh-tut,
+		.mh-tut-ok {
+			animation: none;
+		}
+	}
+	/* the War room: Boot Camp's card first in the list, and a nudge under the briefing for someone brand new */
+	.mh-level.tut {
+		border-color: rgb(127 176 180 / 0.65);
+		box-shadow:
+			inset 0 0 0 1px rgb(127 176 180 / 0.25),
+			0 0 18px -8px rgb(127 176 180 / 0.6);
+	}
+	.mh-level.tut .mh-lv-name {
+		color: #bfe3e6;
+	}
+	.mh-tut-nudge {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: 10px 16px;
+		margin: -6px 0 16px;
+		padding: 12px 16px;
+		border-radius: var(--mx-r);
+		background:
+			radial-gradient(80% 160% at 100% 0%, rgb(127 176 180 / 0.18), transparent 60%),
+			linear-gradient(180deg, #1d2422, #101413);
+		box-shadow:
+			inset 0 1px 0 rgb(200 240 240 / 0.1),
+			0 0 0 1px rgb(127 176 180 / 0.5),
+			0 10px 20px -12px rgb(0 0 0 / 0.9);
+	}
+	.mh-tut-nudge p {
+		margin: 0;
+		flex: 1 1 240px;
+		font-size: 13px;
+		line-height: 1.45;
+	}
+	.mh-tut-nudge b {
+		margin-right: 4px;
+		color: #bfe3e6;
+		letter-spacing: 0.05em;
+		text-transform: uppercase;
 	}
 	.mh-respawn {
 		position: absolute;
