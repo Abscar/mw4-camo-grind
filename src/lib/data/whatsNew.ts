@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-spin-depth',
+		date: '2026-12-01',
+		kind: 'update',
+		title: 'Madness: a 360 with some depth',
+		text: 'The Rebirth Demon landing spin no longer looks like a flat card: your back goes into shade, a little hop, and a whirl wraps round you.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-hold-e-throw',
 		date: '2026-11-30',
 		kind: 'update',

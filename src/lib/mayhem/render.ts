@@ -284,7 +284,54 @@ function holkCannon(c: Ctx, f: Fighter, t: number) {
 
 function drawPlayer(c: Ctx, f: Fighter, op: string, t: number, pic: GunPic | null, wind = 0, grow = 0, swing?: number) {
 	// the player's own scale (Munchies makes you bigger); your own look (myLook); the HQ gym (gym.ts) builds you up: bulkier and a bit taller, drawn only
-	paintBuilt(c, myLook(op), f.x, f.y, f.scale, poseOf(f, t, wind, swing), 7, meleePic(f.held?.id) ?? pic, grow);
+	const pose = poseOf(f, t, wind, swing);
+	const look = myLook(op);
+	const gun = meleePic(f.held?.id) ?? pic;
+	if (pose.spin === undefined) return paintBuilt(c, look, f.x, f.y, f.scale, pose, 7, gun, grow);
+	// the landing 360 (2026-12-01, "ser väldigt platt ut"): the whirl's far half behind you, two fading afterimages a
+	// step behind in the turn, you, then the whirl's near half in front, so the spin reads as going round a body
+	const ph = pose.spin;
+	spinWhirl(c, f, ph, false);
+	for (const [lag, a] of [[0.2, 0.16], [0.1, 0.3]] as const) {
+		if (ph - lag <= 0) continue;
+		c.save();
+		c.globalAlpha = a * Math.sin(Math.PI * ph);
+		paintBuilt(c, look, f.x, f.y, f.scale, { ...pose, spin: ph - lag }, 7, gun, grow);
+		c.restore();
+	}
+	paintBuilt(c, look, f.x, f.y, f.scale, pose, 7, gun, grow);
+	spinWhirl(c, f, ph, true);
+}
+
+/** the 360's whirl: two tilted rings of streaks round the waist and the chest, drawn as trails behind the turning edge;
+ *  `front` = only the near half (in front of the body), else only the far half (behind it, dimmer) */
+function spinWhirl(c: Ctx, f: Fighter, ph: number, front: boolean) {
+	const s = f.scale;
+	const e = ph * ph * (3 - 2 * ph);
+	const fade = Math.sin(Math.PI * ph);
+	if (fade < 0.02) return;
+	const lift = fade * 5 * s;
+	c.save();
+	c.lineCap = 'round';
+	c.globalCompositeOperation = 'lighter';
+	for (const [h, rx, ry, w, off] of [[34, 21, 5.5, 2.4, 0], [58, 17, 4.5, 1.7, 1.9]] as const) {
+		const cx = f.x, cy = f.y - h * s - lift;
+		// the head of the trail runs round with the turn; the trail is about 2/3 of a lap behind it
+		const head = -Math.PI / 2 + f.facing * (e * Math.PI * 2 + off);
+		const N = 18, len = 4.2;
+		for (let i = 0; i < N; i++) {
+			const a0 = head - f.facing * (len * i) / N, a1 = head - f.facing * (len * (i + 1)) / N;
+			const near = Math.sin((a0 + a1) / 2) > 0;
+			if (near !== front) continue;
+			const k = (1 - i / N) * fade * (front ? 1 : 0.45);
+			c.strokeStyle = i < 3 ? `rgba(255,240,205,${0.85 * k})` : `rgba(255,${170 + i * 2},${90 + i * 3},${0.6 * k})`;
+			c.lineWidth = w * s * (1 - (0.6 * i) / N);
+			c.beginPath();
+			c.ellipse(cx, cy, rx * s, ry * s, -0.08 * f.facing, a0, a1, f.facing > 0);
+			c.stroke();
+		}
+	}
+	c.restore();
 }
 
 /** the secret pee (engine startPee): a golden stream arcing from the hips to the floor in front of you, wobbling a little,

@@ -1449,9 +1449,19 @@ export function paintFigure(c: Ctx, L: Look, x: number, y: number, s: number, p0
 	endoTint(L);
 	c.save();
 	c.translate(x, y);
-	// a 360 seen from the side: the body narrows, turns its back, and comes round again
-	const turn = p.spin ? Math.cos(p.spin * Math.PI * 2) : 1;
-	c.scale(s * p.facing * (Math.abs(turn) < 0.06 ? Math.sign(turn || 1) * 0.06 : turn), s);
+	// a 360 seen from the side: the body narrows, turns its back, and comes round again. 2026-12-01 (the user: "ser väldigt
+	// platt ut"): eased so it whips round, edge-on it keeps its thickness (never a paper strip), a little hop + stretch, the
+	// back half in shade and a warm catch-light as it turns past the light (render.ts adds the whirl + afterimages)
+	if (p.spin) {
+		const e = p.spin * p.spin * (3 - 2 * p.spin);
+		const cs = Math.cos(e * Math.PI * 2);
+		const arc = Math.sin(Math.PI * p.spin);
+		const edge = (1 - Math.abs(cs)) ** 2;
+		const b = 0.78 + 0.22 * cs + 0.24 * edge;
+		c.filter = `brightness(${b.toFixed(3)}) saturate(${(1 - 0.25 * Math.max(0, -cs)).toFixed(3)}) sepia(${(0.22 * edge).toFixed(3)})`;
+		c.translate(0, -arc * 5 * s);
+		c.scale(s * p.facing * Math.sign(cs || 1) * (0.24 + 0.76 * Math.abs(cs)), s * (1 + arc * 0.06));
+	} else c.scale(s * p.facing, s);
 	// crouch / slide: the whole body sinks (the legs bend to keep the feet on the floor), a slide or sprint tips it
 	if (p.drop) {
 		// a long coat / robe would poke through the floor: cut everything below the feet
