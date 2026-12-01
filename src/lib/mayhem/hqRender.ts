@@ -2053,6 +2053,31 @@ function lampFixtures(c: Ctx, r: Room) {
 }
 
 /**
+ * A GPT-painted hologram (roomPics.ts 'sim-…': glow on black turned into alpha), feet at (x, y), h units tall:
+ * added as light, breathing a touch, a soft flicker and now and then a sideways glitch, a scan band sweeping up.
+ */
+function holoSprite(c: Ctx, img: HTMLImageElement, x: number, y: number, h: number, a: number, t: number, face: 1 | -1, tilt: number) {
+	const w = (h * img.naturalWidth) / img.naturalHeight;
+	const breathe = 1 + Math.sin(t * 1.6) * 0.012;
+	const glitch = Math.sin(t * 7.3) > 0.985 ? Math.sin(t * 91) * 1.5 : 0;
+	c.save();
+	c.globalCompositeOperation = 'lighter';
+	c.translate(x + glitch, y);
+	c.rotate(tilt);
+	c.scale(face, breathe);
+	c.globalAlpha = Math.max(0, Math.min(1, a * (0.86 + 0.14 * Math.sin(t * 23) * Math.sin(t * 5))));
+	c.drawImage(img, -w / 2, -h, w, h);
+	// a brighter scan band sweeping up through it
+	const band = -((t * 0.45) % 1) * h * 1.3 + h * 0.15;
+	c.beginPath();
+	c.rect(-w / 2, band - 3, w, 3);
+	c.clip();
+	c.globalAlpha *= 0.45;
+	c.drawImage(img, -w / 2, -h, w, h);
+	c.restore();
+}
+
+/**
  * A see-through cyan hologram cat, origin at its feet, facing right (2026-11-29, the user: the simulation room's
  * holograms should be "en liten simulation på hur det är att mysa med en katt"). tuck = lying down (no legs);
  * blink = eyes shut (purring).
@@ -2790,7 +2815,15 @@ function liveBase(c: Ctx, r: Room, t: number, o: HqDrawOpts, P = false) {
 			c.lineTo(px0 + 68, padY);
 			c.lineTo(px0 - 68, padY);
 			c.fill();
-			holoCatGuy(c, px0, P ? padY + 2 : bot - 4, t, flick);
+			const guy = P ? roomPic('sim-guy') : null;
+			if (guy) {
+				// the GPT-painted hologram (2026-12-01): rocking gently on the pad, hearts drifting up as before
+				holoSprite(c, guy, px0, padY + 3, 118, flick, t, 1, Math.sin(t * 1.1) * 0.03);
+				for (let i = 0; i < 4; i++) {
+					const h = (t * 0.32 + i / 4) % 1;
+					holoHeart(c, px0 + Math.sin(t * 1.4 + i * 2.1) * 10 + (i % 2 ? 12 : -12), padY - 122 - h * 60, 3 + h * 2, 0.8 * flick * (1 - h));
+				}
+			} else holoCatGuy(c, px0, P ? padY + 2 : bot - 4, t, flick);
 			// pods: a hologram cat in each, glowing eyes, bubbles rising
 			// [k, x, glass top, glass bottom]: the painted pods (two pictures joined: the right ones are a little bigger)
 			const pods: readonly (readonly [number, number, number, number])[] = P
@@ -2809,7 +2842,9 @@ function liveBase(c: Ctx, r: Room, t: number, o: HqDrawOpts, P = false) {
 			for (const [k, px, gt, gb] of pods) {
 				c.fillStyle = 'rgba(96,192,214,0.10)';
 				c.fillRect(px - 13, gt, 26, gb - gt);
-				holoCat(c, px - (k % 2 ? -4 : 4), gb - 2, 0.9, k % 2 ? -1 : 1, t * 0.6 + k, 0.6, k === 1, k === 1);
+				const cat = P ? roomPic(k === 1 ? 'sim-cat-sleep' : 'sim-cat') : null;
+				if (cat) holoSprite(c, cat, px, gb - 1, k === 1 ? 10.5 : 20, 0.75, t * 0.6 + k, k % 2 ? -1 : 1, 0);
+				else holoCat(c, px - (k % 2 ? -4 : 4), gb - 2, 0.9, k % 2 ? -1 : 1, t * 0.6 + k, 0.6, k === 1, k === 1);
 				for (let i = 0; i < 4; i++) {
 					const b = (t * 0.5 + i / 4 + k * 0.17) % 1;
 					c.fillStyle = `rgba(180,226,236,${0.5 * (1 - b)})`;

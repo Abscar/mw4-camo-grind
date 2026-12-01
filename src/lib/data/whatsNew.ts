@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-sim-holograms',
+		date: '2026-12-01',
+		kind: 'update',
+		title: 'Madness: real holograms in the Sim room',
+		text: 'The stick figures in the Simulation room are gone: the cat-cuddling guy and the pod cats are now proper painted holograms that glow and flicker.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-hq-painted',
 		date: '2026-12-01',
 		kind: 'update',
