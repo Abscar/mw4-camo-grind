@@ -827,7 +827,7 @@ export function portalDoor(c: Ctx, o: { x: number; y: number; style: PortalStyle
 }
 
 /** floating hint words over a piece: Bahnschrift with a soft dark backing */
-function hintText(c: Ctx, text: string, x: number, y: number, col: string, size = 9) {
+export function hintText(c: Ctx, text: string, x: number, y: number, col: string, size = 9) {
 	c.font = `800 ${size}px ${WF_FONT}`;
 	c.textAlign = 'center';
 	c.lineWidth = 3;

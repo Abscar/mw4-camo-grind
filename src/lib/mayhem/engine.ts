@@ -53,6 +53,7 @@ import { ARC_KINDS, makeArc, type ArcGame, type ArcKind } from './madArcade.ts';
 import type { LabSettings } from './simLab.ts';
 import { growSize } from './gym.ts';
 import { SEDAN_HALF } from './sedanArt.ts';
+import { Gear } from './gear.ts';
 
 export { FLOOR, CEIL };
 /** the background tile width (render.ts repeats the arena picture every W) */
@@ -990,10 +991,11 @@ export class Mayhem {
 	hackT = 0;
 	/** the reward timers running now, for the HUD */
 	get buffs() {
-		const out: { id: 'boost' | 'slowmo' | 'hack'; left: number; max: number }[] = [];
+		const out: { id: 'boost' | 'slowmo' | 'hack' | 'turbo' | 'springs' | 'freeze' | 'hook'; left: number; max: number }[] = [];
 		if (this.boostT > 0) out.push({ id: 'boost', left: this.boostT, max: Math.max(BOOST_T, this.boostT) });
 		if (this.slowmoT > 0) out.push({ id: 'slowmo', left: this.slowmoT, max: SLOWMO_T });
 		if (this.hackT > 0) out.push({ id: 'hack', left: this.hackT, max: HACK_T });
+		out.push(...this.gear.buffs());
 		return out;
 	}
 	/** the player sits in the car (not drawn) */
@@ -1093,6 +1095,10 @@ export class Mayhem {
 	#kit: GunStats | null;
 	/** the crazy toys (gadgets.ts): one slot, rocket boots fuel, their projectiles and fields */
 	kit: Gadgets;
+	/** speedrun gear: the grappling hook, spring shoes, crystals, Holk Energy, the Freeze Watch, ziplines (gear.ts) */
+	gear!: Gear;
+	/** the machines' clock (lasers, presses, moving platforms): stands still under a Freeze Watch */
+	mechT = 0;
 	/** the melee weapons' specials (melee.ts) */
 	melee: MeleeKit;
 	/** The Cave (cave.ts): items, ore, camps and the map, when this run is the cave */
@@ -1130,6 +1136,7 @@ export class Mayhem {
 			const top = c.top ?? (c.bottom ?? FLOOR) - 160; // low enough to stay in view, high enough to run under
 			return { x: c.x, w: c.w, top, bottom: c.bottom ?? FLOOR, y: top, phase: 'up' as const };
 		});
+		this.gear = new Gear(this);
 		this.#mechanics(0);
 		this.#placeMovers();
 		this.cps = L.checkpoints.map((c) => (typeof c === 'number' ? { x: c, y: FLOOR, line: true } : { x: c[0], y: c[1], line: false }));
@@ -1486,7 +1493,7 @@ export class Mayhem {
 		const list = this.level.movers ?? [];
 		for (let i = 0; i < list.length; i++) {
 			const m = list[i];
-			const k = (1 - Math.cos(((this.t / m.period + (m.phase ?? 0)) % 1) * Math.PI * 2)) / 2;
+			const k = (1 - Math.cos(((this.mechT / m.period + (m.phase ?? 0)) % 1) * Math.PI * 2)) / 2;
 			const st = this.movers[i];
 			const nx = m.x + m.dx * k,
 				ny = m.y + m.dy * k;
@@ -1514,9 +1521,11 @@ export class Mayhem {
 	#mechanics(dt: number) {
 		for (const l of this.lasers) {
 			if (l.cut) l.on = false;
+			// a Freeze Watch (gear.ts) puts the blinking lasers out while it runs
+			else if (l.cycle && this.gear?.frozen()) (l.on = false), (l.warn = 0);
 			else if (l.cycle) {
 				const len = l.cycle.on + l.cycle.off;
-				const u = (((this.t + (l.cycle.phase ?? 0)) % len) + len) % len;
+				const u = (((this.mechT + (l.cycle.phase ?? 0)) % len) + len) % len;
 				l.on = u < l.cycle.on;
 				l.warn = !l.on && len - u < 0.45 ? 1 - (len - u) / 0.45 : 0;
 			}
@@ -1543,7 +1552,7 @@ export class Mayhem {
 		const list = this.level.crushers ?? [];
 		for (let i = 0; i < this.crushers.length; i++) {
 			const c = this.crushers[i], spec = list[i];
-			const u = (((this.t / spec.period + (spec.phase ?? 0)) % 1) + 1) % 1;
+			const u = (((this.mechT / spec.period + (spec.phase ?? 0)) % 1) + 1) % 1;
 			const span = c.bottom - c.top;
 			const was = c.phase;
 			if (u < 0.34) (c.phase = 'up'), (c.y = c.top);
@@ -1711,7 +1720,9 @@ export class Mayhem {
 		const pdt = (this.holkOn ? dt * 0.75 : dt) * (slow < 1 ? 0.5 : 1) * (dodge < 1 ? 0.7 : 1);
 		this.t += wdt;
 
-		this.#mechanics(wdt);
+		const mdt = this.gear.frozen() ? 0 : wdt;
+		this.mechT += mdt;
+		this.#mechanics(mdt);
 		this.#moveMovers();
 		this.#playerStep(pdt, inp, press);
 		// Holk Haze: everyone but you in slow motion
@@ -1899,6 +1910,7 @@ export class Mayhem {
 		this.stamina = this.staminaMax;
 		this.winded = false;
 		this.kit.reset();
+		this.gear.reset();
 		this.melee.reset();
 		this.cave?.fit();
 		this.home?.fit();
@@ -2026,8 +2038,12 @@ export class Mayhem {
 			if (p.flowT <= 0) p.flowMoves = [];
 		}
 		const flow = this.flowMult;
-		const speed = RUN * (g?.weight ?? 1.05) * (this.carry ? CARRY_SPEED : 1) * (this.windup >= 0 && !this.carrySwing() ? WIND_WALK : 1) * (this.boostT > 0 ? BOOST_SPEED : 1) * flow * this.melee.speed();
+		const speed = RUN * (g?.weight ?? 1.05) * (this.carry ? CARRY_SPEED : 1) * (this.windup >= 0 && !this.carrySwing() ? WIND_WALK : 1) * (this.boostT > 0 ? BOOST_SPEED : 1) * flow * this.melee.speed() * this.gear.speed();
 		if (press('jump')) p.buffer = BUFFER;
+		// speedrun gear: things you run through, the grappling hook on E, ziplines (gear.ts)
+		const geared = this.gear.step(dt, inp, press);
+		// hanging from the rope or the zip handle: the arm reaches up to it
+		if (this.gear.busy) p.aim = -Math.PI / 2 + p.facing * 0.12;
 		// movement tech comes from the skill tree: one jump, then Double / Triple Jump
 		const maxJumps = 1 + (this.skills.has('double') ? 1 : 0) + (this.skills.has('triple') ? 1 : 0);
 		this.#maxJumps = maxJumps;
@@ -2208,7 +2224,7 @@ export class Mayhem {
 			if (p.wallLock > 0 && want === p.wall) acc *= 0.2;
 			// a sprint jump (or a Dash Jump) keeps its speed in the air
 			if (!p.onGround && (wasSprint || p.longT > 0) && Math.abs(p.vx) > Math.abs(target) && (Math.sign(p.vx) === want || (p.longT > 0 && want === 0))) acc = 0;
-			if (!sliding) p.vx += Math.max(-acc * dt, Math.min(acc * dt, target - p.vx));
+			if (!sliding && !this.gear.busy) p.vx += Math.max(-acc * dt, Math.min(acc * dt, target - p.vx));
 			if (p.buffer > 0) {
 				if (p.onGround || p.coyote > 0) {
 					// jumping out of a slide: a hop that keeps a bit of extra speed
@@ -2252,7 +2268,7 @@ export class Mayhem {
 			}
 			// a short tap of jump gives a short hop
 			if (this.shortHop && !inp.jump && p.vy < -P_JUMP * 0.45 * jk && !p.onGround && prevJumpHeld(p) && p.boost <= 0) p.vy = -P_JUMP * 0.45 * jk;
-			if (press('down') && !sliding && p.slideT <= 0) {
+			if (press('down') && !sliding && p.slideT <= 0 && !this.gear.ateDown) {
 				if (ledge) p.drop = 0.25;
 				else if (!p.onGround && !p.slam) {
 					p.slam = true;
@@ -2263,7 +2279,7 @@ export class Mayhem {
 				}
 			}
 			// Dash (a skill): stamina, a cooldown, one in the air (two with Air Dash)
-			if (press('dash') && this.skills.has('dash') && p.dashCool <= 0 && (p.onGround || p.airDash < maxAir) && this.#spend(STAM.dash)) {
+			if (press('dash') && this.skills.has('dash') && !this.gear.busy && p.dashCool <= 0 && (p.onGround || p.airDash < maxAir) && this.#spend(STAM.dash)) {
 				p.dashT = DASH_T;
 				// 0.3 s between dashes (the user, 2026-12-01; was 0.65), Air Dash still a little quicker
 				p.dashCool = this.skills.has('airdash') ? 0.22 : 0.3;
@@ -2304,7 +2320,7 @@ export class Mayhem {
 		// gadgets: boots, crates, the gadget key (a crate swap uses up the pick key)
 		const ate = this.kit.step(dt, inp, press, armed);
 		// pick up / swap / use a switch
-		if (ate) {
+		if (ate || geared) {
 			// the pick key swapped a gadget
 		} else if (press('pick') && !this.carry && this.cave?.use()) {
 			// the cave's E: a camp, a mushroom, the pickaxe
@@ -3664,6 +3680,7 @@ export class Mayhem {
 				}
 				break;
 			}
+		if (f.player) this.gear.physics(f, dt, fallV, wasAir);
 		// the ground slam lands; a hard landing puffs dust
 		if (f.player && f.onGround && wasAir) {
 			if (f.slam) {

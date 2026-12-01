@@ -1901,7 +1901,7 @@
 							</div>
 							{#each hud.buffs ? hud.buffs.split(',') : [] as b (b.split(':')[0])}
 								{@const [id, s, pct] = b.split(':')}
-								<div class="mh-boost" data-buff={id}><i style:width="{pct}%"></i><span>{M.hud.buff[id as 'boost']} · {s}s</span></div>
+								<div class="mh-boost" data-buff={id}><i style:width="{pct}%"></i><span>{M.hud.buff[id as 'boost']} · {id === 'hook' ? M.hud.hookKey(touchy ? 'PICK' : keyLabel(settings.keys.pick[0] || settings.keys.pick[1])) : `${s}s`}</span></div>
 							{/each}
 						</div>
 						{#if hudCompact}<div class="mh-inv pockets sub">{@render pockets()}</div>{/if}

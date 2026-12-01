@@ -165,7 +165,9 @@ export const mayhemText = {
 		squad: 'Squad calls: a mate fights with you for 10 s (one per level, again at checkpoints)',
 		madnessFull: '⚡ MADNESS FULL ⚡',
 		madnessCool: (s: number) => `Madness · cooling ${s}s`,
-		buff: { boost: 'Super speed · fire bullets', slowmo: 'Slow-mo', hack: 'Hacked allies' } as Record<'boost' | 'slowmo' | 'hack', string>,
+		buff: { boost: 'Super speed · fire bullets', slowmo: 'Slow-mo', hack: 'Hacked allies', turbo: 'Turbo', springs: 'Springs', freeze: 'Freeze', hook: 'Hook' } as Record<'boost' | 'slowmo' | 'hack' | 'turbo' | 'springs' | 'freeze' | 'hook', string>,
+		/** the grappling hook's HUD line: which key to hold */
+		hookKey: (k: string) => `hold ${k}`,
 		fists: 'Fists',
 		knives: 'Throwing knives',
 		stealthTip: 'Take it slow: hold S to crouch and sneak up behind them, click for a silent takedown, or throw a knife (F). Double-tap a direction and hold it to sprint, R (or S while running) slides, Z dives.',

@@ -43,6 +43,7 @@ import { myLook } from './myLook.ts';
 import { meleePose, type MeleeKit } from './melee.ts';
 import { drawMeleeFx, meleePic } from './meleeArt.ts';
 import { alpha, smokeBall, WF } from './warfilm.ts';
+import { drawFreeze, drawGear } from './gearArt.ts';
 import { barricade, belt, burger, cashBundle, crate, cracked, door, exitDoor, flag, glow, keyCard, laser, moverDeco, onFire, pad, pit, plank, platform, portalDoor, press, roomBack, roomExit, secretVent, sludge, spikes, switchBox, twinkle, wallBlock, wallDoor, barrel, arrowSpot, drawAirDust, drawEnemyArrow, drawPart, drawRocket, drawSplat, drawTracer, popupFont } from './levelPropsArt.ts';
 
 /** friendly name tags (squad mates, hacked enemies): a muted war-film green that still reads as "on your side" */
@@ -641,6 +642,8 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	for (const k of g.crates) if (!k.gone && inView(k.x, k.x + k.w)) crate(c, k);
 	for (const b of g.barrels) if (b.alive && inView(b.x - 12, b.x + 12)) barrel(c, b.x, b.y, g.t, b.fuse);
 	for (const k of g.keys) if (!k.taken && inView(k.x - 12, k.x + 12)) keyCard(c, k, g.t);
+	// speedrun gear (gear.ts): cables, hook rings, things to take, the rope
+	drawGear(c, g.gear, g.player, g.t, inView, v.grabKey ?? 'E');
 	if (g.cave) drawCaveProps(c, g, inView);
 	if (g.home) drawHomeProps(c, g, inView);
 	void CEIL;
@@ -1053,6 +1056,7 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 		}
 	}
 	c.setTransform(s, 0, 0, s, 0, 0);
+	drawFreeze(c, g.gear, 0, 0, VW, VH);
 	if (g.hazeT > 0) {
 		const a = Math.min(1, g.hazeT / 1.5);
 		c.save();

@@ -12,6 +12,7 @@ import type { GunKind } from './guns.ts';
 import type { CaveDef } from './caveMap.ts';
 import type { HomeDef } from './homeRun.ts';
 import type { SkillId } from './skills.ts';
+import type { GearKind } from './gear.ts';
 
 export const FLOOR = 500;
 export type Theme = 'office' | 'diner' | 'warehouse' | 'tower' | 'depths' | 'sim' | 'factory' | 'docks' | 'cave';
@@ -114,6 +115,12 @@ export interface Level {
 	kit?: SkillId[];
 	/** speedrun levels: medal times in seconds, [gold, silver, bronze] */
 	par?: [number, number, number];
+	/** speedrun gear lying in the level (gear.ts): run through it to take it; y = where it floats (default 30 over the ground) */
+	gear?: { kind: GearKind; x: number; y?: number }[];
+	/** hook rings for the grappling hook (gear.ts): hold E under one to swing */
+	rings?: { x: number; y: number }[];
+	/** ziplines (gear.ts): cables from (x0, y0) to (x1, y1); touch one with your hands and ride it downhill */
+	zips?: { x0: number; y0: number; x1: number; y1: number }[];
 }
 
 // ---------- helpers ----------
@@ -1287,6 +1294,88 @@ export const SPEEDRUN: Level[] = [
 		],
 		blocks: [640, 890, 1140, 1390, 1640, 1890].map((x, i) => blk(`p${i}`, x - 18, 386, 36, 200)),
 		enemies: [640, 890, 1140, 1390, 1640, 1890].map((x) => e('camper', x, undefined, 380))
+	}),
+	// ---- the gear levels (2026-12-01, the user: "saker man kan plocka upp … typ grappling hooks", then "kör nästa
+	// bygge"). Each one can be run without its gear the slow way; the gear (gear.ts) is the fast way.
+	// 11. a harbour of stepping stones: hop pillar to pillar, or take the hook and swing ring to ring over the water
+	sr({
+		id: 'sr11',
+		name: 'Hook Line',
+		theme: 'docks',
+		w: 3600,
+		hint: 'Hop the pillars, or grab the hook and swing ring to ring (hold E).',
+		par: [9, 13, 20],
+		start: 80,
+		exit: 3480,
+		ground: [[0, 620], [3180, 3600]],
+		gear: [{ kind: 'hook', x: 330 }],
+		rings: [800, 1160, 1520, 1880, 2240, 2600, 2960].map((x) => ({ x, y: 190 })),
+		blocks: [800, 1040, 1280, 1520, 1760, 2000, 2240, 2480, 2720, 2960].map((x, i) => blk(`q${i}`, x - 40, 460, 80, 200))
+	}),
+	// 12. from the roof to the street: the stairs of ledges, or jump for the cables and ride them down
+	sr({
+		id: 'sr12',
+		name: 'Zip City',
+		theme: 'tower',
+		w: 3600,
+		top: -1400,
+		hint: 'Jump off the roof for the cable and ride it down. Holk at the bottom.',
+		par: [6, 9, 15],
+		start: 120,
+		startY: -1100,
+		exit: 3480,
+		platforms: [
+			{ x: 40, y: -1100, w: 480 },
+			{ x: 640, y: -850, w: 300 },
+			{ x: 1040, y: -600, w: 300 },
+			{ x: 1440, y: -350, w: 300 },
+			{ x: 1840, y: -100, w: 300 },
+			{ x: 2240, y: 150, w: 300 }
+		],
+		zips: [
+			{ x0: 540, y0: -1150, x1: 1760, y1: -700 },
+			{ x0: 1800, y0: -620, x1: 3000, y1: 280 }
+		],
+		gear: [{ kind: 'holk', x: 2900 }, { kind: 'holk', x: 1300 }],
+		lasers: [0, 1, 2, 3, 4].map((i) => ({ id: `z${i}`, x: 1500 + i * 360, top: 400, cycle: { on: 1.4, off: 1, phase: i * 0.5 } }))
+	}),
+	// 13. a factory of moving lifts and laser walls: time it, or grab a Freeze Watch and walk through
+	sr({
+		id: 'sr13',
+		name: 'Freeze Frame',
+		theme: 'factory',
+		w: 3400,
+		hint: 'Time the lifts and the lasers, or grab a Freeze Watch and stop them all.',
+		par: [8, 12, 18],
+		start: 80,
+		exit: 3300,
+		ground: [[0, 800], [1700, 3400]],
+		movers: [
+			{ x: 900, y: 440, w: 120, dx: 0, dy: -220, period: 2.2 },
+			{ x: 1150, y: 440, w: 120, dx: 0, dy: -220, period: 2.2, phase: 0.33 },
+			{ x: 1400, y: 440, w: 120, dx: 0, dy: -220, period: 2.2, phase: 0.66 }
+		],
+		gear: [{ kind: 'freeze', x: 640 }, { kind: 'freeze', x: 1820 }, { kind: 'freeze', x: 2560 }],
+		lasers: Array.from({ length: 8 }, (_, i) => ({ id: `f${i}`, x: 1980 + i * 150, top: 40, cycle: { on: 1.3, off: 1, phase: (i * 0.55) % 2.3 } }))
+	}),
+	// 14. a spiky warehouse: hop the spikes, or put on the Spring Shoes and fly the crystals across
+	sr({
+		id: 'sr14',
+		name: 'Boing Boing',
+		theme: 'warehouse',
+		w: 3800,
+		hint: 'Hop the spikes, or bounce on Spring Shoes and dash through the crystals.',
+		par: [8, 11, 17],
+		start: 80,
+		exit: 3680,
+		spikes: [{ x: 700, w: 220 }, { x: 1300, w: 240 }, { x: 2000, w: 240 }, { x: 2700, w: 240 }, { x: 3250, w: 200 }],
+		blocks: [wall('b1', 1100, 130, 40), wall('b2', 1750, 140, 40), wall('b3', 2450, 130, 40)],
+		gear: [
+			{ kind: 'springs', x: 300 },
+			{ kind: 'springs', x: 2300 },
+			{ kind: 'holk', x: 1600 },
+			...[810, 1420, 2120, 2820, 3350].map((x) => ({ kind: 'crystal' as const, x, y: 300 }))
+		]
 	})
 ];
 /** every level: campaign, bonus and speedrun */

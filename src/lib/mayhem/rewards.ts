@@ -58,7 +58,11 @@ export const DIFFICULTY: Record<string, Difficulty> = {
 	sr7: 1,
 	sr8: 2,
 	sr9: 2,
-	sr10: 2
+	sr10: 2,
+	sr11: 2,
+	sr12: 1,
+	sr13: 2,
+	sr14: 2,
 };
 
 /** Burgers for the first clear, by difficulty. */

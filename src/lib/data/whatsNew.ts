@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-speedrun-gear',
+		date: '2026-12-01',
+		kind: 'new',
+		title: 'Madness: gear in 4 new speedruns',
+		text: 'Grappling hook, ziplines, spring shoes, dash crystals, Holk turbo and a freeze watch, in four new speedrun levels.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-car-run-night',
 		date: '2026-12-01',
 		kind: 'update',
