@@ -1126,44 +1126,47 @@ function toolBoard(c: Ctx) {
 	stencil(c, 'TOOLS', 1546, y0 + h, 6, '#3a2208', 'center');
 }
 
-export function stillWorkshopProps(c: Ctx, d: WsDeco | null, goldLook: Look) {
+/** painted = the workshop is its GPT picture (roomPics.ts): only what you've bought is drawn (printer, showpieces, the open vault's insides) */
+export function stillWorkshopProps(c: Ctx, d: WsDeco | null, goldLook: Look, painted = false) {
 	const bot = FLOORS[0];
-	toolBoard(c);
-	// the workbench with the blueprint (the station)
-	workbench(c, bot);
-	// blueprint on the bench (it glows: live)
-	c.save();
-	c.translate(1662, bot - 50);
-	c.transform(1, 0, -0.5, 0.3, 0, 0);
-	c.fillStyle = 'rgba(8,10,10,0.45)';
-	c.fillRect(-38, -38, 80, 40);
-	c.fillStyle = grad(c, -40, 0, [
-		[0, '#2a4a62'],
-		[1, '#18303e']
-	]);
-	c.fillRect(-40, -40, 80, 40);
-	c.restore();
-	// the tool loft (a ledge) with crates: a timber shelf on steel brackets
-	c.fillStyle = 'rgba(8,8,6,0.4)';
-	c.fillRect(1822, 174, 110, 3);
-	c.fillStyle = grad(c, 168, 174, [
-		[0, '#6a5438'],
-		[1, '#2e2216']
-	]);
-	c.fillRect(1820, 168, 110, 6);
-	c.fillStyle = 'rgba(255,215,160,0.32)';
-	c.fillRect(1820, 168, 110, 0.6);
-	for (const px of [1826, 1920]) {
-		c.fillStyle = hgrad(c, px, px + 4, [
-			[0, '#5a5a50'],
-			[1, '#1e1f1c']
+	if (!painted) {
+		toolBoard(c);
+		// the workbench with the blueprint (the station)
+		workbench(c, bot);
+		// blueprint on the bench (it glows: live)
+		c.save();
+		c.translate(1662, bot - 50);
+		c.transform(1, 0, -0.5, 0.3, 0, 0);
+		c.fillStyle = 'rgba(8,10,10,0.45)';
+		c.fillRect(-38, -38, 80, 40);
+		c.fillStyle = grad(c, -40, 0, [
+			[0, '#2a4a62'],
+			[1, '#18303e']
 		]);
-		c.fillRect(px, 174, 4, bot - 174);
+		c.fillRect(-40, -40, 80, 40);
+		c.restore();
+		// the tool loft (a ledge) with crates: a timber shelf on steel brackets
+		c.fillStyle = 'rgba(8,8,6,0.4)';
+		c.fillRect(1822, 174, 110, 3);
+		c.fillStyle = grad(c, 168, 174, [
+			[0, '#6a5438'],
+			[1, '#2e2216']
+		]);
+		c.fillRect(1820, 168, 110, 6);
+		c.fillStyle = 'rgba(255,215,160,0.32)';
+		c.fillRect(1820, 168, 110, 0.6);
+		for (const px of [1826, 1920]) {
+			c.fillStyle = hgrad(c, px, px + 4, [
+				[0, '#5a5a50'],
+				[1, '#1e1f1c']
+			]);
+			c.fillRect(px, 174, 4, bot - 174);
+		}
+		woodCrate(c, 1836, 140, 34, 28, 'PARTS');
+		woodCrate(c, 1876, 150, 26, 18, '');
+		// the room sign (its letters glow over the grade: ROOM_GLOW)
+		signPlate(c, 1446, 30, 140, 16, 2);
 	}
-	woodCrate(c, 1836, 140, 34, 28, 'PARTS');
-	woodCrate(c, 1876, 150, 26, 18, '');
-	// the room sign (its letters glow over the grade: ROOM_GLOW)
-	signPlate(c, 1446, 30, 140, 16, 2);
 	// the money printer (owned: a press with a counter; not yet: an empty spot)
 	const press = lv(d, 'press');
 	if (press) {
@@ -1214,7 +1217,7 @@ export function stillWorkshopProps(c: Ctx, d: WsDeco | null, goldLook: Look) {
 		c.stroke();
 		c.lineWidth = 1;
 		stencilWF(c, '$$$', x + w / 2, bot - 3.4, 7, '#a8b878');
-	} else {
+	} else if (!painted) {
 		c.strokeStyle = 'rgba(232,184,74,0.35)';
 		c.setLineDash([4, 3]);
 		c.strokeRect(1508.5, bot - 60.5, 54, 60);
@@ -1348,38 +1351,40 @@ export function stillWorkshopProps(c: Ctx, d: WsDeco | null, goldLook: Look) {
 	// the vault door in its wall
 	const open = lv(d, 'vault') > 0;
 	const doorTop = bot - 124;
-	c.fillStyle = hgrad(c, VAULT_X - 12, VAULT_X + 12, [
-		[0, '#4a4a42'],
-		[0.35, '#34363a'],
-		[1, '#141618']
-	]);
-	c.fillRect(VAULT_X - 12, CEILS[0], 24, doorTop - CEILS[0]);
-	litBox(c, VAULT_X - 14, doorTop - 6, 28, 6, 1, '#45463e', false);
-	if (open) {
-		c.fillStyle = 'rgba(0,0,0,0.35)';
-		c.fillRect(VAULT_X - 12, doorTop, 24, bot - doorTop);
-		// the round door swung open against the vault wall: its thick steel edge, lit on the left
-		c.fillStyle = hgrad(c, VAULT_X + 13, VAULT_X + 31, [
-			[0, '#a8aeb0'],
-			[0.4, '#6a7070'],
-			[1, '#22262a']
+	if (!painted) {
+		c.fillStyle = hgrad(c, VAULT_X - 12, VAULT_X + 12, [
+			[0, '#4a4a42'],
+			[0.35, '#34363a'],
+			[1, '#141618']
 		]);
-		c.beginPath();
-		c.ellipse(VAULT_X + 22, bot - 60, 9, 58, 0, 0, Math.PI * 2);
-		c.fill();
-		c.strokeStyle = CHROME_EDGE;
-		c.lineWidth = 0.6;
-		c.stroke();
-		c.fillStyle = 'rgba(255,255,255,0.55)';
-		c.fillRect(VAULT_X + 15, bot - 100, 0.8, 70);
-		for (let i = 0; i < 7; i++) {
-			c.fillStyle = 'rgba(8,10,10,0.5)';
-			c.fillRect(VAULT_X + 27, bot - 102 + i * 14, 3, 4);
+		c.fillRect(VAULT_X - 12, CEILS[0], 24, doorTop - CEILS[0]);
+		litBox(c, VAULT_X - 14, doorTop - 6, 28, 6, 1, '#45463e', false);
+		if (open) {
+			c.fillStyle = 'rgba(0,0,0,0.35)';
+			c.fillRect(VAULT_X - 12, doorTop, 24, bot - doorTop);
+			// the round door swung open against the vault wall: its thick steel edge, lit on the left
+			c.fillStyle = hgrad(c, VAULT_X + 13, VAULT_X + 31, [
+				[0, '#a8aeb0'],
+				[0.4, '#6a7070'],
+				[1, '#22262a']
+			]);
+			c.beginPath();
+			c.ellipse(VAULT_X + 22, bot - 60, 9, 58, 0, 0, Math.PI * 2);
+			c.fill();
+			c.strokeStyle = CHROME_EDGE;
+			c.lineWidth = 0.6;
+			c.stroke();
+			c.fillStyle = 'rgba(255,255,255,0.55)';
+			c.fillRect(VAULT_X + 15, bot - 100, 0.8, 70);
+			for (let i = 0; i < 7; i++) {
+				c.fillStyle = 'rgba(8,10,10,0.5)';
+				c.fillRect(VAULT_X + 27, bot - 102 + i * 14, 3, 4);
+			}
+			stencilWF(c, 'VAULT', VAULT_X, doorTop - 12, 8, WF.gold);
+		} else {
+			vaultDoor(c, VAULT_X, bot - 60);
+			signPlate(c, VAULT_X - 34, doorTop - 26, 68, 14, 2, false);
 		}
-		stencilWF(c, 'VAULT', VAULT_X, doorTop - 12, 8, WF.gold);
-	} else {
-		vaultDoor(c, VAULT_X, bot - 60);
-		signPlate(c, VAULT_X - 34, doorTop - 26, 68, 14, 2, false);
 	}
 	// inside the vault
 	if (open) {
@@ -1598,13 +1603,16 @@ function goldPile(c: Ctx, pile: number, t: number) {
 	}
 }
 
-export function liveWorkshop(c: Ctx, t: number, d: WsDeco | null, near: boolean) {
+/** painted = the workshop is its GPT picture (roomPics.ts): the blueprint is painted, only its glow is drawn */
+export function liveWorkshop(c: Ctx, t: number, d: WsDeco | null, near: boolean, painted = false) {
 	const bot = FLOORS[0];
 	// the blueprint glows a soft cool blue; brighter when you stand there
 	c.save();
 	c.globalCompositeOperation = 'lighter';
-	glow(c, 1662, bot - 58, near ? 60 : 40, '#4a8aaa', near ? 0.26 : 0.13);
+	if (painted) glow(c, 1641, bot - 92, near ? 56 : 36, '#4a8aaa', (near ? 0.22 : 0.1) + 0.04 * Math.sin(t * 2));
+	else glow(c, 1662, bot - 58, near ? 60 : 40, '#4a8aaa', near ? 0.26 : 0.13);
 	c.restore();
+	if (!painted) {
 	c.save();
 	c.translate(1662, bot - 50);
 	c.transform(1, 0, -0.5, 0.3, 0, 0);
@@ -1618,6 +1626,7 @@ export function liveWorkshop(c: Ctx, t: number, d: WsDeco | null, near: boolean)
 	c.lineTo(-10, -4);
 	c.stroke();
 	c.restore();
+	}
 	// the printer: a sheet of cash rolls out, the counter shows what it holds
 	const press = lv(d, 'press');
 	if (press) {
@@ -1820,10 +1829,10 @@ const GRADES: Partial<Record<Room['id'], Grade>> = {
 	club: { lights: [{ x: 4342, y: 318, a: 0.9 }, { x: 4460, y: 440, a: 0.5, r: 160 }], mute: 0.3, cool: 0.8 }
 };
 
-export function stillRoomExtras(c: Ctx, r: Room, d: WsDeco | null) {
+export function stillRoomExtras(c: Ctx, r: Room, d: WsDeco | null, painted = false) {
 	extras(c, r, d);
 	const g = GRADES[r.id];
-	if (!g) return;
+	if (!g || painted) return;
 	roomGrade(c, r.x0, r.x1, CEILS[r.floor], FLOORS[r.floor], g);
 	ROOM_GLOW[r.id]?.(c, d);
 }

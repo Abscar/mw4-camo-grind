@@ -20,6 +20,8 @@ import { drawMates, drawPet, goldLookOf, heliPaint, lightMode, liveRoomExtras, l
 import { filmGrade, filmGrain } from './render.ts';
 import { livePgarage, stillPgarageDivider, stillPgarageProps, stillPgarageWall } from './hqPrivateGarageArt.ts';
 import { CHROME_EDGE, WF, WF_FONT, baked, chromeGrad, hotEdge, litCol, memoGrad, shadeCol, sideGrad } from './warfilm.ts';
+import { hasRoomPic, onRoomPic, roomPic } from './roomPics.ts';
+import { livePainted } from './hqPaintedLive.ts';
 import { drumFire, duskWindow, heliSkyLive, heliSkyStill, oilDrum, roomGrade, sandbags, warSign } from './hqWarArt.ts';
 
 type Ctx = CanvasRenderingContext2D;
@@ -250,6 +252,8 @@ const PAD = 3;
 let cacheK = 0;
 let cacheNames = '';
 const rooms = new Map<RoomId, HTMLCanvasElement>();
+// a painted room picture that arrives late: redraw that room's cached picture
+onRoomPic((id) => rooms.delete(id));
 
 function blitRoom(c: Ctx, r: Room, o: HqDrawOpts) {
 	const rw = roomW(r);
@@ -289,12 +293,12 @@ function still(c: Ctx, names: Partial<Record<RoomId, string>>) {
 	stillPgarageDivider(c);
 	for (const lx of LADDERS) ladder(c, lx);
 	LEDGES.forEach((l, i) => ledge(c, i, l.x, l.y, l.w));
-	for (const r of ROOMS) vignette(c, r);
+	for (const r of ROOMS) if (!hasRoomPic(r.id)) vignette(c, r);
 	// the war-film light pass over this file's own rooms, then what must stay bright: the hot edges, the door signs
-	for (const r of ROOMS) if (OWN.has(r.id)) roomGrade(c, r.x0, r.x1, r.id === 'heli' ? -40 : CEILS[r.floor], FLOORS[r.floor], r.id === 'heli' ? 0.12 : 0.32);
+	for (const r of ROOMS) if (OWN.has(r.id) && !hasRoomPic(r.id)) roomGrade(c, r.x0, r.x1, r.id === 'heli' ? -40 : CEILS[r.floor], FLOORS[r.floor], r.id === 'heli' ? 0.12 : 0.32);
 	for (const r of ROOMS) hotEdge(c, r.x0, r.x1, FLOORS[r.floor], 0.55);
 	doorSigns(c, names);
-	for (const r of ROOMS) lampFixtures(c, r);
+	for (const r of ROOMS) if (!hasRoomPic(r.id)) lampFixtures(c, r);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -416,8 +420,16 @@ function shade(hex: string, k: number) {
 // walls
 
 function wall(c: Ctx, r: Room) {
-	wallBase(c, r);
 	const top = r.id === 'heli' ? -40 : CEILS[r.floor];
+	if (hasRoomPic(r.id)) {
+		// the room's painted picture (roomPics.ts): until it has loaded, a dark wall. The workshop has a second one with
+		// the vault door swung open (bought in the Workshop); the cache is redrawn when the deco changes.
+		const open = r.id === 'workshop' && (deco?.lv.vault ?? 0) > 0 && hasRoomPic('workshop-open' as RoomId);
+		const img = roomPic(open ? 'workshop-open' : r.id);
+		c.fillStyle = TONE[r.id][1];
+		c.fillRect(r.x0, top, roomW(r), FLOORS[r.floor] - top);
+		if (img) c.drawImage(img, r.x0, top, roomW(r), FLOORS[r.floor] - top);
+	} else wallBase(c, r);
 	stillPaint(c, r, top, FLOORS[r.floor], deco);
 }
 function wallBase(c: Ctx, r: Room) {
@@ -699,10 +711,14 @@ function grindBoard(c: Ctx, x: number, y: number) {
 }
 
 function props(c: Ctx, r: Room) {
-	propsBase(c, r);
-	if (r.id === 'workshop') stillWorkshopProps(c, deco, GOLD_ABSCAR);
-	if (r.id === 'pgarage') stillPgarageProps(c);
-	stillRoomExtras(c, r, deco);
+	const pic = hasRoomPic(r.id);
+	if (!pic) {
+		propsBase(c, r);
+		if (r.id === 'pgarage') stillPgarageProps(c);
+	}
+	if (r.id === 'workshop') stillWorkshopProps(c, deco, GOLD_ABSCAR, pic);
+	// the Workshop's bought upgrades / showpieces stay on top of a painted room too (it skips its own light pass)
+	stillRoomExtras(c, r, deco, pic);
 }
 function propsBase(c: Ctx, r: Room) {
 	const bot = FLOORS[r.floor];
@@ -2239,6 +2255,9 @@ function ladder(c: Ctx, lx: number) {
 
 function ledge(c: Ctx, i: number, x: number, y: number, w: number) {
 	if (i === 0 || i === 3 || i === 5) return; // the bunk, the crates and the server rack draw themselves
+	// a painted room has its catwalks in the picture (the secret sill stays: it's a hint)
+	const room = ROOMS.find((r) => r.floor === (y < FLOORS[0] ? 0 : 1) && x >= r.x0 && x < r.x1);
+	if (i !== SECRET_LEDGE && room && hasRoomPic(room.id)) return;
 	if (i === SECRET_LEDGE) {
 		// a narrow sill under the vent
 		c.fillStyle = '#3a4038';
@@ -2298,21 +2317,25 @@ function sky(c: Ctx, t: number, moving: boolean) {
 		c.fillRect(s.x, s.y, s.s, s.s);
 	}
 	c.globalAlpha = 1;
-	// smoke, the burning ruins, searchlights (hqWarArt.ts)
-	heliSkyLive(c, t, moving);
+	// smoke, the burning ruins, searchlights (hqWarArt.ts); the painted helipad has its own
+	if (!hasRoomPic('heli')) heliSkyLive(c, t, moving);
 }
 
 function live(c: Ctx, r: Room, t: number, o: HqDrawOpts) {
-	liveBase(c, r, t, o);
-	if (r.id === 'workshop') liveWorkshop(c, t, deco, o.near?.id === r.id);
-	if (r.id === 'gym') liveGym(c, t, o.gym ?? null, liftingNow);
-	if (r.id === 'barber') liveBarber(c, t);
-	if (r.id === 'pgarage') livePgarage(c, t);
-	if (r.id === 'dealer' || r.id === 'garage') liveCarHall(c, r.id, t, o.ride ?? null, o.carsOwned ?? []);
+	// a painted room (roomPics.ts): the live bits minus what the picture already shows, at the picture's spots
+	const P = hasRoomPic(r.id) && !!roomPic(r.id);
+	liveBase(c, r, t, o, P);
+	if (P) livePainted(c, r, t, o);
+	if (r.id === 'workshop') liveWorkshop(c, t, deco, o.near?.id === r.id, P);
+	if (r.id === 'gym') liveGym(c, t, o.gym ?? null, liftingNow, P);
+	if (r.id === 'barber' && !P) liveBarber(c, t);
+	if (r.id === 'pgarage') livePgarage(c, t, P);
+	if (r.id === 'dealer' || r.id === 'garage') liveCarHall(c, r.id, t, o.ride ?? null, o.carsOwned ?? [], P);
 	if (r.id === 'club') liveClub(c, t, o.club ?? null);
 	liveRoomExtras(c, r, t, deco);
 }
-function liveBase(c: Ctx, r: Room, t: number, o: HqDrawOpts) {
+/** P = the room is a painted picture (roomPics.ts): skip what the picture already shows, put the rest at its spots */
+function liveBase(c: Ctx, r: Room, t: number, o: HqDrawOpts, P = false) {
 	const bot = FLOORS[r.floor];
 	const on = o.near?.id === r.id;
 	const acc = TONE[r.id][2];
@@ -2327,14 +2350,18 @@ function liveBase(c: Ctx, r: Room, t: number, o: HqDrawOpts) {
 		case 'locker': {
 			// TV: a flickering montage-ish picture
 			const ph = Math.floor(t * 2) % 3;
+			// (the painted TV's screen is a little narrower)
+			const tvW = P ? 41 : 48;
 			c.fillStyle = ['#1e2a30', '#2e2016', '#1c261c'][ph];
-			c.fillRect(422, 62, 48, 32);
+			c.fillRect(422, 63, tvW, P ? 31 : 32);
 			c.fillStyle = 'rgba(255,255,255,0.08)';
-			for (let y = 62; y < 94; y += 2) c.fillRect(422, y, 48, 1);
+			for (let y = 63; y < 94; y += 2) c.fillRect(422, y, tvW, 1);
 			c.fillStyle = ['#e0763a', '#e0bc5a', '#a8cf86'][ph];
-			c.fillRect(432 + ((t * 30) % 28), 76, 6, 6);
+			c.fillRect(432 + ((t * 30) % (tvW - 20)), 76, 6, 6);
 			c.fillStyle = '#fff';
-			c.fillRect(424, 64, 8, 2);
+			c.fillRect(424, 65, 8, 2);
+			// the painted locker already holds Abscar's kit
+			if (P) break;
 			// the open locker with your spare kit
 			const x = r.sx;
 			c.fillStyle = hgrad(c, x - 24, x + 24, [
@@ -2409,7 +2436,7 @@ function liveBase(c: Ctx, r: Room, t: number, o: HqDrawOpts) {
 			const done = o.stats.total ? Math.round((o.stats.cleared / o.stats.total) * marks.length) : 0;
 			marks.forEach(([mx, my], i) => {
 				const px = 588 + mx;
-				const py = 40 + my;
+				const py = 40 + my + (P ? 4 : 0);
 				if (i < done) {
 					c.fillStyle = '#a8cf86';
 					c.fillRect(px - 2, py - 2, 4, 4);
@@ -2428,25 +2455,42 @@ function liveBase(c: Ctx, r: Room, t: number, o: HqDrawOpts) {
 			});
 			const sx = 588 + ((t * 60) % 284);
 			c.fillStyle = 'rgba(150,215,120,0.1)';
-			c.fillRect(sx - 12, 40, 12, 84);
+			const sy = P ? 44 : 40;
+			c.fillRect(sx - 12, sy, 12, 84);
 			c.fillStyle = 'rgba(150,215,120,0.42)';
-			c.fillRect(sx, 40, 1, 84);
+			c.fillRect(sx, sy, 1, 84);
 			c.font = `700 8px ${WF_FONT}`;
 			c.fillStyle = '#b4d896';
-			c.fillText(`CAMPAIGN ${o.stats.cleared}/${o.stats.total}`, 594, 51);
-			c.fillStyle = '#121a12';
-			c.fillRect(700, 129, 160, 6);
+			c.fillText(`CAMPAIGN ${o.stats.cleared}/${o.stats.total}`, 594, sy + 11);
+			// the progress bar (the painted one is the strip under the screen)
+			const [bx, by, bw, bh] = P ? [630, 137.2, 229, 4] : [700, 129, 160, 6];
+			const done2 = o.stats.total ? o.stats.cleared / o.stats.total : 0;
+			if (!P) {
+				c.fillStyle = '#121a12';
+				c.fillRect(bx, by, bw, bh);
+			}
 			c.fillStyle = '#a8cf86';
-			c.fillRect(700, 129, 160 * (o.stats.total ? o.stats.cleared / o.stats.total : 0), 6);
+			c.fillRect(bx, by, bw * done2, bh);
 			// clock
 			const s = Math.floor(t) % 60;
 			c.font = `700 10px ${WF_FONT}`;
 			c.fillStyle = '#ec4a2e';
 			c.fillText(`04:20:${String(s).padStart(2, '0')}`, 897, 63);
 			// the vent high on the wall (the secret)
-			vent(c, o.stats.secret, t);
+			if (!P || o.stats.secret) vent(c, o.stats.secret, t);
 			// alarm beacon over the outer door
 			const a = (t * 3) % (Math.PI * 2);
+			if (P) {
+				// the painted beacon just flashes
+				if (Math.cos(a) > 0) {
+					c.save();
+					c.globalCompositeOperation = 'lighter';
+					glow(c, 944, 27, 16, '#ff3b2f', 0.4);
+					c.restore();
+				}
+				holoTable(c, r.sx, bot, t, o, true);
+				break;
+			}
 			c.fillStyle = '#3a1010';
 			c.fillRect(938, 26, 12, 6);
 			c.fillStyle = Math.cos(a) > 0 ? '#ff3b2f' : '#8a1a12';
@@ -2479,7 +2523,13 @@ function liveBase(c: Ctx, r: Room, t: number, o: HqDrawOpts) {
 				c.lineTo(1430 - i * 7, bot - 69 - i * 0.6 + (sw * i) / 4);
 				c.fill();
 			}
-			drumFire(c, 1394, bot, t, !o.reduce);
+			if (P) {
+				// the painted burning drum's glow breathes
+				c.save();
+				c.globalCompositeOperation = 'lighter';
+				glow(c, 1390, bot - 44, 30, '#ff9a3a', 0.16 + 0.08 * Math.sin(t * 9) * Math.sin(t * 3.1));
+				c.restore();
+			} else drumFire(c, 1394, bot, t, !o.reduce);
 			helicopter(c, r.sx, bot, t, on);
 			break;
 		}
@@ -2491,6 +2541,10 @@ function liveBase(c: Ctx, r: Room, t: number, o: HqDrawOpts) {
 				c.globalCompositeOperation = 'lighter';
 				glow(c, hx, bot - 4, 46, '#6ad8a0', 0.12 + Math.sin(t * 1.7) * 0.035);
 				c.restore();
+			}
+			// (the painted room has the crack and the sign)
+			if (!P) {
+				const hx = 84;
 				c.fillStyle = '#050807';
 				c.beginPath();
 				c.moveTo(hx - 34, bot);
@@ -2544,6 +2598,15 @@ function liveBase(c: Ctx, r: Room, t: number, o: HqDrawOpts) {
 			c.restore();
 			// a rotating orange warning light by the cabinet
 			const a = (t * 4) % (Math.PI * 2);
+			if (P) {
+				if (Math.cos(a) > 0.3) {
+					c.save();
+					c.globalCompositeOperation = 'lighter';
+					glow(c, 445, 314, 26, '#ff8a2a', 0.26);
+					c.restore();
+				}
+				break;
+			}
 			c.fillStyle = '#2a1a0a';
 			c.fillRect(440, 314, 10, 5);
 			c.fillStyle = Math.cos(a) > 0 ? '#ff8a2a' : '#7a3a10';
@@ -2591,6 +2654,22 @@ function liveBase(c: Ctx, r: Room, t: number, o: HqDrawOpts) {
 				else c.moveTo(604, yy);
 			}
 			c.stroke();
+			if (P) {
+				// the painted jars glow in turn, bubbles rise in the painted tube
+				c.save();
+				c.globalCompositeOperation = 'lighter';
+				for (let i = 0; i < 4; i++) glow(c, 861 + i * 22, 380, 14, ['#6cc8b4', '#a8c860', '#d07898', '#d8b048'][i], 0.1 + 0.08 * Math.sin(t * 2 + i));
+				c.restore();
+				const [gx, gy, gw, gh] = [710, 372, 52, 100];
+				for (let i = 0; i < 9; i++) {
+					const yy = gy + gh - ((t * 26 + i * 17) % gh);
+					c.fillStyle = 'rgba(210,255,250,0.55)';
+					c.beginPath();
+					c.arc(gx + 6 + ((i * 13) % (gw - 12)) + Math.sin(t * 3 + i) * 2, yy, 1 + (i % 3) * 0.5, 0, Math.PI * 2);
+					c.fill();
+				}
+				break;
+			}
 			// jars on the shelf
 			for (let i = 0; i < 4; i++) {
 				const x = 854 + i * 22;
@@ -2608,20 +2687,22 @@ function liveBase(c: Ctx, r: Room, t: number, o: HqDrawOpts) {
 		}
 		case 'comms': {
 			// radar sweep
-			const cx = 1090;
+			const cx = P ? 1087 : 1090;
 			const cy = 366;
 			c.save();
 			c.beginPath();
 			c.rect(1052, 328, 76, 76);
 			c.clip();
 			c.strokeStyle = 'rgba(150,215,120,0.25)';
-			for (const rr of [12, 24, 36]) (c.beginPath(), c.arc(cx, cy, rr, 0, Math.PI * 2), c.stroke());
-			c.beginPath();
-			c.moveTo(cx - 38, cy);
-			c.lineTo(cx + 38, cy);
-			c.moveTo(cx, cy - 38);
-			c.lineTo(cx, cy + 38);
-			c.stroke();
+			if (!P) {
+				for (const rr of [12, 24, 36]) (c.beginPath(), c.arc(cx, cy, rr, 0, Math.PI * 2), c.stroke());
+				c.beginPath();
+				c.moveTo(cx - 38, cy);
+				c.lineTo(cx + 38, cy);
+				c.moveTo(cx, cy - 38);
+				c.lineTo(cx, cy + 38);
+				c.stroke();
+			}
 			const a = t * 1.6;
 			for (let k = 0; k < 14; k++) {
 				c.fillStyle = `rgba(150,215,120,${0.22 * (1 - k / 14)})`;
@@ -2645,12 +2726,15 @@ function liveBase(c: Ctx, r: Room, t: number, o: HqDrawOpts) {
 			for (let i = 0; i < 6; i++) c.fillRect(1059 + i * 11, 452 - ((i * 7 + Math.floor(t * 4)) % 12), 7, ((i * 7 + Math.floor(t * 4)) % 12) + 2);
 			// desk screens with waves
 			for (let i = 0; i < 3; i++) {
-				const x = 1166 + i * 40;
-				bezel(c, x, bot - 78, 32, 24, '#06061a');
+				// (the painted desk has three bigger monitors)
+				const x = P ? 1159 + i * 42.5 : 1166 + i * 40;
+				const w = P ? 33 : 32;
+				const mid = P ? bot - 72 : bot - 66;
+				if (!P) bezel(c, x, bot - 78, 32, 24, '#06061a');
 				c.strokeStyle = ['#a8b0d8', '#9ccf7a', '#e09a70'][i];
 				c.beginPath();
-				for (let k = 0; k <= 32; k++) {
-					const yy = bot - 66 + Math.sin(k * 0.5 + t * (3 + i) + i) * (4 + i * 1.5) * Math.sin(t + k * 0.1);
+				for (let k = 0; k <= w; k++) {
+					const yy = mid + Math.sin(k * 0.5 + t * (3 + i) + i) * (4 + i * 1.5) * Math.sin(t + k * 0.1);
 					if (k) c.lineTo(x + k, yy);
 					else c.moveTo(x, yy);
 				}
@@ -2665,10 +2749,15 @@ function liveBase(c: Ctx, r: Room, t: number, o: HqDrawOpts) {
 				c.fill();
 			}
 			// rack LEDs
-			for (const [x0, y0, w, h] of [
-				[1330, 448, 70, 52],
-				[1404, 318, 32, 182]
-			] as const)
+			for (const [x0, y0, w, h] of P
+				? ([
+						[1326, 446, 66, 44],
+						[1398, 324, 32, 168]
+					] as const)
+				: ([
+						[1330, 448, 70, 52],
+						[1404, 318, 32, 182]
+					] as const))
 				for (let yy = y0 + 7, row = 0; yy < y0 + h - 4; yy += 8, row++)
 					for (let k = 0; k < (w > 40 ? 4 : 2); k++) {
 						const on2 = Math.sin(t * (4 + k) + row * 1.7 + k * 2.3 + x0) > 0.1;
@@ -2689,32 +2778,43 @@ function liveBase(c: Ctx, r: Room, t: number, o: HqDrawOpts) {
 			c.fillRect(sx - 40, CEILS[1] + 20, 40, bot - CEILS[1] - 44);
 			// the projector beam and the cat-cuddle simulation on the pad (2026-11-29, replaced three zombies)
 			const flick = 0.75 + 0.25 * Math.sin(t * 31) * Math.sin(t * 7);
-			c.fillStyle = grad(c, 310, bot, [
+			// (the painted room: the lens and the pad sit a little further left, the pad stands on the floor)
+			const [px0, lensY, padY] = P ? [2040, 320, bot - 25] : [2050, 310, bot];
+			c.fillStyle = grad(c, lensY, padY, [
 				[0, `rgba(96,192,214,${0.22 * flick})`],
 				[1, `rgba(96,192,214,${0.04 * flick})`]
 			]);
 			c.beginPath();
-			c.moveTo(2036, 310);
-			c.lineTo(2064, 310);
-			c.lineTo(2118, bot);
-			c.lineTo(1982, bot);
+			c.moveTo(px0 - 14, lensY);
+			c.lineTo(px0 + 14, lensY);
+			c.lineTo(px0 + 68, padY);
+			c.lineTo(px0 - 68, padY);
 			c.fill();
-			holoCatGuy(c, 2050, bot - 4, t, flick);
+			holoCatGuy(c, px0, P ? padY + 2 : bot - 4, t, flick);
 			// pods: a hologram cat in each, glowing eyes, bubbles rising
-			for (const [k, px] of [
-				[0, 1590],
-				[1, 1650],
-				[2, 2190],
-				[3, 2250]
-			] as const) {
+			// [k, x, glass top, glass bottom]: the painted pods (two pictures joined: the right ones are a little bigger)
+			const pods: readonly (readonly [number, number, number, number])[] = P
+				? [
+						[0, 1573, 411, 468],
+						[1, 1626, 411, 468],
+						[2, 2256, 402, 462],
+						[3, 2307, 402, 462]
+					]
+				: [
+						[0, 1590, 438, bot - 8],
+						[1, 1650, 438, bot - 8],
+						[2, 2190, 438, bot - 8],
+						[3, 2250, 438, bot - 8]
+					];
+			for (const [k, px, gt, gb] of pods) {
 				c.fillStyle = 'rgba(96,192,214,0.10)';
-				c.fillRect(px - 13, 438, 26, bot - 446);
-				holoCat(c, px - (k % 2 ? -4 : 4), bot - 10, 0.9, k % 2 ? -1 : 1, t * 0.6 + k, 0.6, k === 1, k === 1);
+				c.fillRect(px - 13, gt, 26, gb - gt);
+				holoCat(c, px - (k % 2 ? -4 : 4), gb - 2, 0.9, k % 2 ? -1 : 1, t * 0.6 + k, 0.6, k === 1, k === 1);
 				for (let i = 0; i < 4; i++) {
 					const b = (t * 0.5 + i / 4 + k * 0.17) % 1;
 					c.fillStyle = `rgba(180,226,236,${0.5 * (1 - b)})`;
 					c.beginPath();
-					c.arc(px - 8 + ((i * 37 + k * 11) % 16), bot - 12 - b * 46, 1.2, 0, Math.PI * 2);
+					c.arc(px - 8 + ((i * 37 + k * 11) % 16), gb - 4 - b * (gb - gt - 8), 1.2, 0, Math.PI * 2);
 					c.fill();
 				}
 			}
@@ -2723,14 +2823,14 @@ function liveBase(c: Ctx, r: Room, t: number, o: HqDrawOpts) {
 			c.lineWidth = 1;
 			c.beginPath();
 			for (let x = 0; x <= 40; x += 2) {
-				const y = bot - 62 + Math.sin(x * 0.4 + t * 4) * 5 * Math.sin(t * 0.7 + x * 0.1);
+				const y = (P ? bot - 72 : bot - 62) + Math.sin(x * 0.4 + t * 4) * 5 * Math.sin(t * 0.7 + x * 0.1);
 				if (x === 0) c.moveTo(1900 + x, y);
 				else c.lineTo(1900 + x, y);
 			}
 			c.stroke();
 			// wall screens blink
-			if (Math.sin(t * 2.4) > 0) glow(c, 1760, 358, 30, '#d8e07a', 0.1);
-			glow(c, 2188, 358, 30, '#82cde0', 0.07 + 0.05 * Math.sin(t * 3));
+			if (Math.sin(t * 2.4) > 0) glow(c, P ? 1736 : 1760, P ? 352 : 358, 30, '#d8e07a', 0.1);
+			glow(c, P ? 2167 : 2188, P ? 350 : 358, 30, '#82cde0', 0.07 + 0.05 * Math.sin(t * 3));
 			c.restore();
 			break;
 		}
@@ -2805,7 +2905,8 @@ function vent(c: Ctx, open: boolean, t: number) {
 	}
 }
 
-function holoTable(c: Ctx, x: number, bot: number, t: number, o: HqDrawOpts) {
+function holoTable(c: Ctx, x: number, bot: number, t: number, o: HqDrawOpts, painted = false) {
+	if (painted) return holoBeam(c, x, bot, t, o);
 	// table
 	c.fillStyle = memoGrad(c, 'holoTop', () => sideGrad(c, x - 74, x + 74, '#4a4e44'));
 	c.fillRect(x - 74, bot - 46, 148, 10);
@@ -2821,6 +2922,10 @@ function holoTable(c: Ctx, x: number, bot: number, t: number, o: HqDrawOpts) {
 		c.fillStyle = Math.sin(t * 3 + i) > 0 ? '#a8cf86' : '#26321e';
 		c.fillRect(x - 50 + i * 8, bot - 28, 4, 2);
 	}
+	holoBeam(c, x, bot, t, o);
+}
+/** the mission table's projector beam + the turning wireframe terrain with the next mission's pin */
+function holoBeam(c: Ctx, x: number, bot: number, t: number, o: HqDrawOpts) {
 	// projector beam
 	c.save();
 	c.globalCompositeOperation = 'lighter';
@@ -2899,12 +3004,20 @@ function helicopter(c: Ctx, x: number, bot: number, t: number, on: boolean) {
 	const k = Math.min(4, Math.max(1, Math.ceil(c.getTransform().a * 2) / 2));
 	const bx = X(-192);
 	const by = G - 134;
-	const cv = baked(`hq-heli|${hp.body}|${hp.pods}|${hp.gold}|${hp.stripe}|${hp.plates}|${k}`, 340, 142, k, (b) => {
-		b.translate(-bx, -by);
-		heliBody(b, x, bot, hp);
-	});
-	if (cv) c.drawImage(cv, bx, by, 340, 142);
-	else heliBody(c, x, bot, hp);
+	// the GPT-painted body (roomPics.ts 'heli-body', 2026-12-01; the gold jet paint keeps the drawn one): placed so its
+	// rotor hubs and wheels sit where the drawn body has them
+	const pic = hp.gold ? null : roomPic('heli-body');
+	if (pic) {
+		const u = 0.1863 * (2172 / pic.naturalWidth);
+		c.drawImage(pic, X(-229.8), G - pic.naturalHeight * u, pic.naturalWidth * u, pic.naturalHeight * u);
+	} else {
+		const cv = baked(`hq-heli|${hp.body}|${hp.pods}|${hp.gold}|${hp.stripe}|${hp.plates}|${k}`, 340, 142, k, (b) => {
+			b.translate(-bx, -by);
+			heliBody(b, x, bot, hp);
+		});
+		if (cv) c.drawImage(cv, bx, by, 340, 142);
+		else heliBody(c, x, bot, hp);
+	}
 
 	if (hp.gold) {
 		c.save();
@@ -2954,11 +3067,15 @@ function helicopter(c: Ctx, x: number, bot: number, t: number, on: boolean) {
 
 	// lights: red beacon on the tower, white strobe on the roof, green on the nose
 	const blink = Math.floor(t * 2) % 2 === 0;
-	c.fillStyle = blink ? '#ff3b2f' : '#4a1210';
-	c.beginPath();
-	c.arc(X(-152), G - 112, 2, 0, Math.PI * 2);
-	c.fill();
-	if (blink) glow(c, X(-152), G - 112, 10, '#ff3b2f', 0.5);
+	// (the painted body has its own lamps: they only glow)
+	const [bcx, bcy] = pic ? [X(-159), G - 116] : [X(-152), G - 112];
+	if (!pic) {
+		c.fillStyle = blink ? '#ff3b2f' : '#4a1210';
+		c.beginPath();
+		c.arc(bcx, bcy, 2, 0, Math.PI * 2);
+		c.fill();
+	}
+	if (blink) glow(c, bcx, bcy, 10, '#ff3b2f', 0.5);
 	const strobe = (t * 1.3) % 1 < 0.08;
 	c.fillStyle = '#20241c';
 	c.fillRect(X(-12), G - 89, 7, 2);
@@ -2967,11 +3084,14 @@ function helicopter(c: Ctx, x: number, bot: number, t: number, on: boolean) {
 	c.arc(X(-8.5), G - 89, 2.2, Math.PI, 0);
 	c.fill();
 	if (strobe) glow(c, X(-8.5), G - 90, 14, '#ffffff', 0.6);
-	c.fillStyle = '#8ad08a';
-	c.beginPath();
-	c.arc(X(137), G - 44, 1.6, 0, Math.PI * 2);
-	c.fill();
-	glow(c, X(137), G - 44, 6, '#8ad08a', 0.3);
+	const [ncx, ncy] = pic ? [X(142), G - 48] : [X(137), G - 44];
+	if (!pic) {
+		c.fillStyle = '#8ad08a';
+		c.beginPath();
+		c.arc(ncx, ncy, 1.6, 0, Math.PI * 2);
+		c.fill();
+	}
+	glow(c, ncx, ncy, 6, '#8ad08a', 0.3);
 
 	// DEPLOY sign over it
 	const sy = bot - 95 + Math.sin(t * 3) * 1.5;
@@ -3375,6 +3495,8 @@ function light(c: Ctx, t: number, vis: (x0: number, x1: number, y0: number, y1: 
 		// the cones lean a little to the right: the light in the world comes from the left (STILGUIDE §2)
 		const lean = l.w * 0.16;
 		if (!vis(l.x - l.w, l.x + l.w + lean, top, bot)) return;
+		// a painted room has its light in the picture
+		if (hasRoomPic(l.room)) return;
 		const flick = (l.room === 'armory' && Math.sin(t * 23) > 0.97) || (l.room === 'pgarage' && Math.sin(t * 0.9) > 0.985 && Math.sin(t * 41) > 0) ? 0.5 : 1;
 		// gradients are made once per lamp (and flicker state) and reused every frame
 		c.fillStyle = memoGrad(c, `cone${li}|${flick}`, () => {

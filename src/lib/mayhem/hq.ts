@@ -103,15 +103,15 @@ export interface Ledge {
 	w: number;
 }
 export const LEDGES: Ledge[] = [
-	{ x: 34, y: 196, w: 92 }, // the top bunk
+	{ x: 34, y: 179, w: 92 }, // the top bunk (the painted bunk's mattress, 2026-12-01)
 	{ x: 560, y: 186, w: 104 }, // the war room catwalk
 	{ x: 880, y: 140, w: 64 }, // a high vent ledge only a double jump reaches (the secret stash)
-	{ x: 290, y: 452, w: 74 }, // ammo crates
+	{ x: 290, y: 447, w: 74 }, // ammo crates (the painted AMMO crate's lid)
 	{ x: 842, y: 432, w: 96 }, // the lab catwalk
-	{ x: 1330, y: 448, w: 70 }, // the comms server rack
-	{ x: 1560, y: 420, w: 120 }, // the simulation room's observation walkways
-	{ x: 2160, y: 420, w: 120 },
-	{ x: 1820, y: 168, w: 110 } // the workshop's tool loft
+	{ x: 1330, y: 444, w: 70 }, // the comms server rack (the painted rack's top)
+	{ x: 1534, y: 401, w: 130 }, // the simulation room's observation walkways (the painted ones, 2026-12-01)
+	{ x: 2220, y: 392, w: 123 },
+	{ x: 1768, y: 162, w: 110 } // the workshop's tool loft (the painted loft shelf)
 ];
 /** the secret: standing on the vent ledge opens the hidden stash (an easter egg, nothing to win) */
 export const SECRET_LEDGE = 2;

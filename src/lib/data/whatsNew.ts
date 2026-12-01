@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-hq-painted',
+		date: '2026-12-01',
+		kind: 'update',
+		title: 'Madness: the whole HQ is painted',
+		text: 'Every room in the headquarters is now a painted picture in the Brawl Club style: same rooms, same things, all redrawn. The chopper too.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-boot-camp',
 		date: '2026-12-01',
 		kind: 'new',

@@ -41,9 +41,10 @@ export const STEPS: Step[] = [
 	{
 		id: 'bag',
 		room: 'workshop',
-		x: 1902,
+		// on the painted tool loft, next to the small crate (2026-12-01)
+		x: 1864,
 		floor: 0,
-		y: 168,
+		y: 162,
 		who: null,
 		taps: 1,
 		todo: 'Find something in the HQ',

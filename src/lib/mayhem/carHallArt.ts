@@ -17,6 +17,7 @@ import { CEILS, FLOORS, ROOM_BY_ID } from './hq.ts';
 import type { RideDraw } from './garage.ts';
 import { WF, WF_FONT, chromeGrad, CHROME_EDGE, groundShadow, lightGrad, litBox, memoGrad } from './warfilm.ts';
 import { ROOM_GLOW, chromeBar, duskWindow, fireBarrel, lightShaft, liveFireBarrel, signPlate, wfSign } from './roomFilm.ts';
+import { roomPic } from './roomPics.ts';
 import { hangTools, clawHammer, comboWrench, pliers, screwdriver, tapeMeasure, cordCoil, toolHook } from './hqWorkshopArt.ts';
 
 type Ctx = CanvasRenderingContext2D;
@@ -504,12 +505,16 @@ function tyre(c: Ctx, x: number, y: number) {
 
 const SHOW_EVERY = 5;
 
-export function liveCarHall(c: Ctx, id: 'dealer' | 'garage', t: number, ride: RideDraw | null, own: string[]) {
-	if (id === 'dealer') liveDealer(c, t, own);
-	else liveGarage(c, t, ride);
+/** painted = the room is its GPT picture (roomPics.ts): the podium / lift, the desk, the barrel are in it */
+export function liveCarHall(c: Ctx, id: 'dealer' | 'garage', t: number, ride: RideDraw | null, own: string[], painted = false) {
+	if (id === 'dealer') liveDealer(c, t, own, painted);
+	else liveGarage(c, t, ride, painted);
 }
 
-function liveDealer(c: Ctx, t: number, own: string[]) {
+function liveDealer(c: Ctx, t: number, own: string[], painted = false) {
+	// the painted podium is a little wider and taller (its top at the turntable's middle)
+	const PX = painted ? D.x0 + 309 : PODIUM_X;
+	const PH = painted ? 31 : PODIUM_H;
 	const n = CAR_MODELS.length;
 	const k = t / SHOW_EVERY;
 	const i = Math.floor(k) % n;
@@ -517,7 +522,7 @@ function liveDealer(c: Ctx, t: number, own: string[]) {
 	// fade between cars
 	const a = f < 0.08 ? f / 0.08 : f > 0.92 ? (1 - f) / 0.08 : 1;
 	const m = CAR_MODELS[i];
-	const y = BOT - PODIUM_H;
+	const y = BOT - PH;
 	// a warm spotlight cone from the ceiling
 	c.fillStyle = memoGrad(c, 'dealer-cone', () => {
 		const g = c.createLinearGradient(0, TOP, 0, y);
@@ -526,10 +531,10 @@ function liveDealer(c: Ctx, t: number, own: string[]) {
 		return g;
 	});
 	c.beginPath();
-	c.moveTo(PODIUM_X - 24, TOP + 4);
-	c.lineTo(PODIUM_X + 24, TOP + 4);
-	c.lineTo(PODIUM_X + 140, y);
-	c.lineTo(PODIUM_X - 140, y);
+	c.moveTo(PX - 24, TOP + 4);
+	c.lineTo(PX + 24, TOP + 4);
+	c.lineTo(PX + 140, y);
+	c.lineTo(PX - 140, y);
 	c.closePath();
 	c.fill();
 	c.save();
@@ -539,13 +544,13 @@ function liveDealer(c: Ctx, t: number, own: string[]) {
 	c.globalAlpha = a * 0.16;
 	c.translate(0, BOT * 2 + 2);
 	c.scale(1, -1);
-	drawCarModel(c, m, PODIUM_X, BOT, { scale: CAR_SCALE, shadow: false });
+	drawCarModel(c, m, PX, BOT, { scale: CAR_SCALE, shadow: false });
 	c.restore();
-	drawCarModel(c, m, PODIUM_X, y, { scale: CAR_SCALE, dir: Math.floor(k) % 2 ? -1 : 1 });
+	drawCarModel(c, m, PX, y, { scale: CAR_SCALE, dir: Math.floor(k) % 2 ? -1 : 1 });
 	// a price board, or YOURS on the ones you own
 	if (own.includes(m.id)) {
 		c.save();
-		c.translate(PODIUM_X + 90, y - 92);
+		c.translate(PX + 90, y - 92);
 		c.rotate(-0.12);
 		c.fillStyle = 'rgba(6,8,8,0.45)';
 		rr(c, -27, -8, 56, 20, 3);
@@ -571,13 +576,39 @@ function liveDealer(c: Ctx, t: number, own: string[]) {
 	}
 	c.restore();
 	// the desk monitor flickers through listings (a teal phosphor glow)
+	const [mx, my, mw] = painted ? [DESK_X - 16, BOT - 82, 30] : [DESK_X - 17, BOT - 63, 34];
 	c.fillStyle = `rgba(80,170,150,${(0.22 + 0.12 * Math.sin(t * 3)).toFixed(3)})`;
-	c.fillRect(DESK_X - 17, BOT - 63, 34, 16);
+	c.fillRect(mx, my, mw, 16);
 	c.fillStyle = 'rgba(220,240,225,0.5)';
-	for (let r = 0; r < 3; r++) c.fillRect(DESK_X - 14, BOT - 60 + r * 5, 12 + ((r * 7 + Math.floor(t * 2)) % 14), 1.4);
+	for (let r = 0; r < 3; r++) c.fillRect(mx + 3, my + 3 + r * 5, 12 + ((r * 7 + Math.floor(t * 2)) % 12), 1.4);
 }
 
-function liveGarage(c: Ctx, t: number, ride: RideDraw | null) {
+function liveGarage(c: Ctx, t: number, ride: RideDraw | null, painted = false) {
+	if (painted) {
+		// the painted lift's pads; until you own a car, the tarp from the second picture (same room, a covered car on the lift)
+		const y = BOT - 20;
+		if (ride) drawCarModel(c, ride.model, LIFT_X, y, { scale: CAR_SCALE, tune: ride.tune, t, shadow: false });
+		else {
+			const tarp = roomPic('garage-tarp');
+			if (tarp) {
+				const s = tarp.naturalWidth / 480;
+				// the strip between the posts, from under the sign down to the lift pads (the floor stays the first picture's)
+				const [x0, y0, x1, y1] = [178, 118, 414, 203];
+				c.drawImage(tarp, x0 * s, y0 * s, (x1 - x0) * s, (y1 - y0) * s, G.x0 + x0, TOP + y0, x1 - x0, y1 - y0);
+			}
+		}
+		// the painted barrel's fire breathes
+		c.save();
+		c.globalCompositeOperation = 'lighter';
+		const k = 0.7 + 0.3 * Math.sin(t * 9) * Math.sin(t * 3.3);
+		const g = c.createRadialGradient(BARREL_X, BOT - 58, 2, BARREL_X, BOT - 58, 34);
+		g.addColorStop(0, `rgba(255,150,60,${(0.28 * k).toFixed(3)})`);
+		g.addColorStop(1, 'rgba(255,120,40,0)');
+		c.fillStyle = g;
+		c.fillRect(BARREL_X - 34, BOT - 92, 68, 68);
+		c.restore();
+		return;
+	}
 	const lift = 16 + Math.sin(t * 0.6) * 1.5;
 	const y = BOT - lift;
 	// lift arms: steel with a hazard-yellow pad arm

@@ -541,9 +541,24 @@ ROOM_GLOW.gym = (c: Ctx) => {
 // ---------------------------------------------------------------------------------------------------------------------
 // every frame: the neon, the lamp, the punching bag, the bar on its hooks, the chalkboard
 
-export function liveGym(c: Ctx, t: number, g: GymDraw | null, lifting: boolean) {
+/** painted = the room is its GPT picture (roomPics.ts): the neon, the bag and the rack are in it, the bar rests on its safeties */
+export function liveGym(c: Ctx, t: number, g: GymDraw | null, lifting: boolean, painted = false) {
 	// the neon sign over the rack: GAINS in a muted red-orange tube, a flicker now and then
 	const flick = Math.sin(t * 23) > 0.96 && Math.sin(t * 1.7) > 0.3 ? 0.35 : 1;
+	if (painted) {
+		// the painted neon dims when it flickers
+		if (flick < 1) {
+			c.fillStyle = 'rgba(16,8,6,0.55)';
+			c.fillRect(RACK - 36, TOP + 18, 72, 24);
+		}
+		if (!lifting) {
+			chromeBar(c, RACK - 52, BOT - 52, 104, 3, 1);
+			drawPlate(c, RACK - 34, BOT - 50, 13);
+			drawPlate(c, RACK + 34, BOT - 50, 13);
+		}
+		chalk(c, t, g);
+		return;
+	}
 	c.save();
 	c.globalCompositeOperation = 'lighter';
 	c.shadowColor = '#ff4a2a';
@@ -602,7 +617,11 @@ export function liveGym(c: Ctx, t: number, g: GymDraw | null, lifting: boolean) 
 		drawPlate(c, RACK + 30, BOT - 110, 13);
 	}
 
-	// the chalkboard: your Strength level, today's reps, the streak, in chalk
+	chalk(c, t, g);
+}
+
+/** the chalkboard: your Strength level, today's reps, the streak, in chalk */
+function chalk(c: Ctx, t: number, g: GymDraw | null) {
 	if (g) {
 		const cx = X0 + 163;
 		c.save();

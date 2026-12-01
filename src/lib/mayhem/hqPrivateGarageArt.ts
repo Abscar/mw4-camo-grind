@@ -329,15 +329,35 @@ function carPic(): HTMLImageElement | null {
 }
 
 /** the old tube light (a buzz and now and then a stutter) and the car under it */
-export function livePgarage(c: Ctx, t: number) {
+/** painted = the room is its GPT picture (roomPics.ts): the tube and the shutter are in it; the tube only stutters */
+export function livePgarage(c: Ctx, t: number, painted = false) {
 	// the tube: lit glass, a stutter every few seconds
 	const stutter = Math.sin(t * 0.9) > 0.985 && Math.sin(t * 41) > 0;
 	const k = stutter ? 0.35 : 0.92 + 0.08 * Math.sin(t * 50);
 	c.save();
-	c.fillStyle = `rgba(240,236,214,${(0.75 * k).toFixed(3)})`;
-	c.beginPath();
-	c.roundRect(TUBE.x - 44, TUBE.y + 1, 88, 2.4, 1.2);
-	c.fill();
+	if (painted) {
+		if (stutter) {
+			// the painted tube and its pool of light dip
+			c.fillStyle = 'rgba(8,6,4,0.45)';
+			c.fillRect(TUBE.x - 50, TUBE.y - 8, 100, 12);
+		}
+		// the car's long contact shadow (the picture has no car)
+		const sh = c.createRadialGradient(CAR.x, BOT, 4, CAR.x, BOT, CAR.w * 0.55);
+		sh.addColorStop(0, 'rgba(6,6,4,0.55)');
+		sh.addColorStop(1, 'rgba(6,6,4,0)');
+		c.save();
+		c.translate(0, BOT);
+		c.scale(1, 0.06);
+		c.translate(0, -BOT);
+		c.fillStyle = sh;
+		c.fillRect(CAR.x - CAR.w * 0.6, BOT - CAR.w * 0.6, CAR.w * 1.2, CAR.w * 1.2);
+		c.restore();
+	} else {
+		c.fillStyle = `rgba(240,236,214,${(0.75 * k).toFixed(3)})`;
+		c.beginPath();
+		c.roundRect(TUBE.x - 44, TUBE.y + 1, 88, 2.4, 1.2);
+		c.fill();
+	}
 	c.globalCompositeOperation = 'lighter';
 	const g = c.createRadialGradient(TUBE.x, TUBE.y + 2, 2, TUBE.x, TUBE.y + 2, 90);
 	g.addColorStop(0, `rgba(230,236,210,${(0.18 * k).toFixed(3)})`);
