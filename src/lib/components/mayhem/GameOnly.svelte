@@ -13,6 +13,7 @@
 	import { setGameMode } from '#lib/gameMode.svelte.ts';
 	import type { Component } from 'svelte';
 	import TitleDrive from './TitleDrive.svelte';
+	import { musicOn, setMusicOn, startMusic, stopMusic, pauseMusic } from '#lib/mayhem/titleMusic.ts';
 
 	type GameProps = { active: boolean; onclose: () => void };
 	let Game = $state<Component<GameProps> | null>(null);
@@ -48,10 +49,12 @@
 		failed = false;
 		void load();
 		open = true;
+		stopMusic();
 		goFull();
 	}
 	function close() {
 		open = false;
+		if (music) void startMusic();
 		// back on the title the window stays full screen (the desktop game), the menu has its own switch
 		requestAnimationFrame(() => playBtn?.focus());
 	}
@@ -66,12 +69,24 @@
 	   Tested 2026-11-30 in a real Edge app window: cold start = full at once; Edge already open = full on the first click. */
 	let autoFull = true;
 	function firstTouch(e: Event) {
+		// sound may only start after a click / key press: the first one starts the song (the Music button does its own)
+		if (!open && music && !(e.target instanceof Element && e.target.closest('.ts-music'))) void startMusic();
 		if (!autoFull || open) return;
 		if (e instanceof KeyboardEvent && (e.key === 'Escape' || e.key === 'F11')) return;
 		autoFull = false;
 		// the menu buttons do their own thing (PLAY goes full itself; jumping to full screen under Rage quit made it miss)
 		if (e.target instanceof Element && e.target.closest('button')) return;
 		goFull();
+	}
+
+	/* The title song (2026-12-01, the user: "generera någon hardtekk låt som kan spelas i menyn o så kan du matcha dunkk"):
+	   titleMusic.ts plays it, the car's bass dips follow its kicks. On / off is remembered (M or the Music button). */
+	let music = $state(musicOn());
+	function toggleMusic() {
+		music = !music;
+		setMusicOn(music);
+		if (music) void startMusic();
+		else stopMusic();
 	}
 
 	/* Rage quit (the user, 2026-11-30): a short red slam, then the window closes. Saves are already written as you play.
@@ -101,8 +116,14 @@
 			if (open) close();
 		};
 		window.addEventListener('mw4:madness-close', shut);
+		// try the song at once (allowed if the window may already play sound; otherwise the first click starts it)
+		if (music) void startMusic();
+		const vis = () => pauseMusic(document.hidden);
+		document.addEventListener('visibilitychange', vis);
 		return () => {
 			clearTimeout(t);
+			stopMusic();
+			document.removeEventListener('visibilitychange', vis);
 			document.removeEventListener('fullscreenchange', fs);
 			window.removeEventListener('mw4:madness-close', shut);
 		};
@@ -120,7 +141,7 @@
 		if (e.key === 'Enter' || e.key === ' ') {
 			e.preventDefault();
 			play();
-		}
+		} else if (e.key === 'm' || e.key === 'M') toggleMusic();
 	}
 </script>
 
@@ -184,6 +205,17 @@
 				<span class="ts-play-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" /></svg></span>
 				<span class="ts-btn-txt">{M.launch.play}</span>
 				<span class="ts-key" aria-hidden="true">ENTER</span>
+			</button>
+			<button type="button" class="ts-btn ts-music" onclick={toggleMusic} aria-pressed={music}>
+				<span class="ts-ico" aria-hidden="true">
+					<svg viewBox="0 0 24 24">
+						<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" class="ts-fill" />
+						{#if music}<path d="M15.5 9a4 4 0 0 1 0 6M18.2 6.6a7.5 7.5 0 0 1 0 10.8" />{:else}<path d="M16 9.5l5 5M21 9.5l-5 5" />{/if}
+					</svg>
+				</span>
+				<span class="ts-btn-txt">{music ? 'Music on' : 'Music off'}</span>
+				{#if music}<span class="ts-eq" aria-hidden="true"><i></i><i></i><i></i></span>{/if}
+				<span class="ts-key" aria-hidden="true">M</span>
 			</button>
 			<button type="button" class="ts-btn ts-full" onclick={toggleFull} aria-pressed={full}>
 				<span class="ts-ico" aria-hidden="true">
@@ -432,6 +464,48 @@
 	}
 	.ts-menu > :global(:nth-child(3)) {
 		animation-delay: 1.9s;
+	}
+	.ts-menu > :global(:nth-child(4)) {
+		animation-delay: 2.05s;
+	}
+	/* Music: the speaker is filled, three little bars jump while the song plays */
+	.ts-ico svg path.ts-fill {
+		fill: currentColor;
+		stroke-width: 1.6;
+	}
+	.ts-music[aria-pressed='false'] {
+		color: rgb(236 228 208 / 0.62);
+	}
+	.ts-eq {
+		display: inline-flex;
+		align-items: flex-end;
+		gap: 2px;
+		height: 14px;
+		margin-left: 2px;
+	}
+	.ts-eq i {
+		width: 3px;
+		height: 100%;
+		border-radius: 1px;
+		background: linear-gradient(180deg, #ffd27a, #ff8a24);
+		box-shadow: 0 0 6px rgb(255 140 40 / 0.6);
+		transform-origin: bottom;
+		animation: ts-eq 0.375s ease-out infinite;
+	}
+	.ts-eq i:nth-child(2) {
+		animation-delay: -0.12s;
+		animation-duration: 0.75s;
+	}
+	.ts-eq i:nth-child(3) {
+		animation-delay: -0.25s;
+	}
+	@keyframes ts-eq {
+		0% {
+			scale: 1 1;
+		}
+		100% {
+			scale: 1 0.25;
+		}
 	}
 	/* Rage quit: a dark red button that heats up on hover */
 	.ts-quit {
@@ -732,6 +806,7 @@
 		.ts-slam,
 		.ts-sweep,
 		.ts-menu > :global(*),
+		.ts-eq i,
 		.ts-play::after {
 			animation: none !important;
 		}

@@ -8,13 +8,16 @@
 	  cross-faded so it tiles;
 	- the car IS the private garage's picture (assets/v70-side.webp), with its painted wheel (cars/v70p2-wheel.webp)
 	  spinning over the rims, and Abscar's chrome skull (sprites/abscar-endo.webp) behind the side window, nodding;
-	- the bass: the body dips on every beat, a thump ring leaves the boot, the sills scrape and spray sparks;
+	- the bass: the body dips on every kick of the title song (titleMusic.ts / titleTrack.ts, 160 BPM; the same tempo on
+	  the clock while the song is off), a thump ring leaves the boot, the sills scrape and spray sparks on the kicks;
 	- passing street lights sweep over the car, a lamp post whips past in front now and then.
 	Nothing here is drawn by hand except light, sparks and shadows (the user, 2026-12-01: art comes from GPT).
 	The loop stops while the game is open or the window is hidden (pageAwake), and holds one still frame with reduced motion.
 -->
 <script lang="ts">
 	import { pageAwake } from '#lib/gameMode.svelte.ts';
+	import { BEAT, beatAt } from '#lib/mayhem/titleTrack.ts';
+	import { musicPos } from '#lib/mayhem/titleMusic.ts';
 	import farUrl from '#lib/assets/mayhem/menu/far.webp';
 	import roadUrl from '#lib/assets/mayhem/menu/road.webp';
 	import carUrl from '#lib/assets/v70-side.webp';
@@ -80,7 +83,7 @@
 	];
 
 	/* the bass: 98 beats a minute, a heavier hit every other beat */
-	const BEAT = 60 / 98;
+	// the beat comes from the title song (titleTrack.ts: 160 BPM)
 
 	type Spark = { x: number; y: number; vx: number; vy: number; life: number; max: number; hot: number };
 
@@ -251,12 +254,13 @@
 			raf = requestAnimationFrame(frame);
 		}
 		function step(t: number, dt: number) {
-			const b = Math.floor(t / BEAT);
-			if (b !== lastBeat) {
+			const b = beatNow(t).n;
+			if (b !== lastBeat && b >= 0) {
 				lastBeat = b;
-				// every beat the body bottoms out: a burst; the heavy beat a big one
-				spray(b % 2 === 0 ? 34 : 14, b % 2 === 0);
+				// every kick the body bottoms out: a burst; the bar's first kick a big one
+				spray(b % 4 === 0 ? 30 : b % 2 === 0 ? 14 : 7, b % 4 === 0);
 			}
+			if (b < 0) lastBeat = -1;
 			// and it never stops scraping a little
 			if (rnd() < dt * 38) spray(1 + Math.floor(rnd() * 3), false);
 			for (const s of sparks) {
@@ -273,11 +277,18 @@
 			for (let i = sparks.length - 1; i >= 0; i--) if (sparks[i].life > sparks[i].max) sparks.splice(i, 1);
 		}
 
-		/** the beat curve: 1 right on the hit, falling off fast */
-		function hit(t: number) {
-			const p = (t % BEAT) / BEAT;
-			const heavy = Math.floor(t / BEAT) % 2 === 0 ? 1 : 0.55;
-			return Math.exp(-p * 9) * heavy;
+		/** the beat: from the song when it plays (the kicks you hear), else the same tempo on the clock */
+		function beatNow(t: number) {
+			const pos = musicPos();
+			if (pos !== null) return beatAt(pos);
+			const n = Math.floor(t / BEAT);
+			return { n, phase: t / BEAT - n };
+		}
+		/** the beat curve: 1 right on the kick, falling off fast */
+		function hit(b: { n: number; phase: number }) {
+			if (b.n < 0) return 0;
+			const heavy = b.n % 4 === 0 ? 1 : b.n % 2 === 0 ? 0.8 : 0.6;
+			return Math.exp(-b.phase * 8) * heavy;
 		}
 
 		function draw(t: number) {
@@ -286,7 +297,10 @@
 			c.fillStyle = '#060a0c';
 			c.fillRect(0, 0, cv!.width, cv!.height);
 			if (!road || !far || !car || !wheel || !endo || !carCtx || !carC) return;
-			const h = hit(t);
+			const bt = beatNow(t);
+			const h = hit(bt);
+			/** 0–1 over two beats (rings + the head's nod go half-time) */
+			const two = bt.n < 0 ? 0 : (((bt.n % 2) + 2) % 2 + bt.phase) / 2;
 			// a tiny camera thump on the beat + road buzz
 			const shake = h * 2.2;
 			const cx = Math.sin(t * 71) * 0.6 + Math.sin(t * 37) * shake * 0.5;
@@ -333,8 +347,8 @@
 			c.globalCompositeOperation = 'source-over';
 
 			// --- the bass ring leaving the boot
-			const p = (t % BEAT) / BEAT;
-			if (Math.floor(t / BEAT) % 2 === 0) {
+			const p = two;
+			if (bt.n >= 0) {
 				c.save();
 				c.globalCompositeOperation = 'lighter';
 				// two soft rings, like the air shaking off the sub in the boot
@@ -366,7 +380,7 @@
 			WINDOW.forEach(([x, y], i) => (i ? g.lineTo(x, y + dip) : g.moveTo(x, y + dip)));
 			g.closePath();
 			g.clip();
-			const nod = Math.sin((t / BEAT) * Math.PI * 2) * 0.05 - h * 0.06;
+			const nod = Math.sin(two * Math.PI * 2) * 0.05 - h * 0.06;
 			const hx = 610;
 			const hy = 118 + dip;
 			g.translate(hx, hy);

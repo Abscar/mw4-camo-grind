@@ -27,7 +27,7 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
 		date: '2026-12-01',
 		kind: 'update',
 		title: 'Madness: the menu takes a night drive',
-		text: 'The desktop game\'s title screen is a moving scene now: Abscar in his slammed V70 on the motorway, bass thumping, sills spraying sparks.',
+		text: 'Desktop game title: Abscar cruises his slammed V70 down the motorway to a hardtekk track, the car bouncing on every kick. M = music.',
 		tab: 'madness'
 	},
 	{
