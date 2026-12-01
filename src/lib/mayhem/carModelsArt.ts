@@ -11,6 +11,8 @@
  * inspiration, our own parts): paint + finish, rims + rim colour, lowering, wings, body kits, bonnets, window tint,
  * underglow and vinyls. Every part is drawn generically from a few anchor points per model (`deck`, `hood`).
  */
+import { CAR_SPRITE_DATA, type CarSpriteFit } from './carSpriteData.ts';
+
 type Ctx = CanvasRenderingContext2D;
 /** x cm from the rear, y cm up, optional corner radius */
 type P = [number, number, number?];
@@ -817,7 +819,8 @@ function wing(k: Kit, kind: WingKind) {
 	}
 }
 
-function bodyKit(k: Kit, kind: KitKind, L: number) {
+/** ends = the bumpers' lower edges [rear, front] in cm when they differ from the sill (painted pictures) */
+function bodyKit(k: Kit, kind: KitKind, L: number, ends?: [number, number]) {
 	const m = k.m;
 	const [ra, fa] = m.axles;
 	const A = m.wheelR + ARCH_GAP;
@@ -834,21 +837,23 @@ function bodyKit(k: Kit, kind: KitKind, L: number) {
 	k.poly(k.box(ra + A + 4, m.sill - 3.5, fa - A - 4, m.sill - 1.5, 1), dark);
 	// front splitter + rear diffuser
 	const fx = L + 2;
+	const fs = ends ? ends[1] + 3 : m.sill;
+	const rs = ends ? ends[0] + 3 : m.sill;
 	k.poly([
-		[fx - (race ? 46 : 34), m.sill - 6],
-		[fx + (race ? 8 : 4), m.sill - 6, 1],
-		[fx + (race ? 8 : 4), m.sill - 3, 1],
-		[fx - (race ? 46 : 34), m.sill - 2]
+		[fx - (race ? 46 : 34), fs - 6],
+		[fx + (race ? 8 : 4), fs - 6, 1],
+		[fx + (race ? 8 : 4), fs - 3, 1],
+		[fx - (race ? 46 : 34), fs - 2]
 	], dark, '#000', 0.4);
 	k.poly([
-		[-4, m.sill - 5, 1],
-		[race ? 40 : 28, m.sill - 5],
-		[race ? 40 : 28, m.sill - 1],
-		[-4, m.sill - 1, 1]
+		[-4, rs - 5, 1],
+		[race ? 40 : 28, rs - 5],
+		[race ? 40 : 28, rs - 1],
+		[-4, rs - 1, 1]
 	], dark, '#000', 0.4);
 	if (race) {
 		// diffuser fins, a canard, bolted arch flares
-		for (const x of [6, 16, 26]) k.poly(k.box(x, m.sill - 9, x + 2, m.sill - 2, 0.5), dark);
+		for (const x of [6, 16, 26]) k.poly(k.box(x, rs - 9, x + 2, rs - 2, 0.5), dark);
 		k.poly([
 			[L - 8, m.sill + 22],
 			[L + 4, m.sill + 26],
@@ -944,11 +949,497 @@ function underglow(c: Ctx, m: CarModel, col: string, L: number, t: number) {
 	c.restore();
 }
 
+// ---------- painted side pictures (GPT, 2026-12-01) ----------
+//
+// From 2026-12-01 a car's side view can be a painted picture instead of the drawing above: the body painted in neutral
+// grey with empty wheel arches (src/lib/assets/cars/<id>-side.webp) + one wheel (<id>-wheel.webp), made by the private
+// script ritningar/bilar/gpt-bilar.mjs, which also measures the arches into carSpriteData.ts. The page hands the loaded
+// pictures over with `setCarSide` (carSprites.ts; this module never imports images: Node tests). The body is
+// recoloured to the paint once per look (paint + finish + tint + vinyl) and cached with smaller copies for small sizes;
+// wheels, shadow, underglow, wings, kits and bonnets are drawn around it as before. Without a picture (Node, before it
+// loads, a model with no picture yet) the drawing above is used.
+
+/** hand adjustments per model on top of the measured picture (cm, model space). wheelK scales the wheels. */
+const SPRITE_FIT: Record<string, { wheelK?: number; deckDy?: number; hoodDy?: number; beltDy?: number }> = {};
+/** the tyre's share of the arch radius (the rest is the gap you see round the tyre) */
+const WHEEL_FILL = 0.885;
+/** looks cached per model (each holds a full-size canvas + smaller copies) */
+const LOOKS_PER_CAR = 10;
+
+type Can = HTMLCanvasElement;
+interface Mip {
+	levels: Can[];
+}
+interface SideGeo {
+	/** cm per picture pixel */
+	k: number;
+	/** picture row of the ground */
+	ground: number;
+	/** the model with the picture's axles, wheel size, sill, belt, deck and bonnet */
+	sm: CarModel;
+	archR: number;
+}
+interface SidePrep {
+	w: number;
+	h: number;
+	src: Uint8ClampedArray;
+	/** how much each pixel is paint (0..1), its brightness against the paint's median, how much it is glass */
+	paint: Float32Array;
+	lum: Float32Array;
+	glass: Float32Array;
+	/** picture row of the side windows' lower edge (the belt line), -1 = not found */
+	belt: number;
+	/** picture rows of the lowest body pixels at the rear and front ends (the bumpers' lower edges) */
+	ends: [number, number];
+}
+interface Side {
+	body: HTMLImageElement;
+	wheel: HTMLImageElement;
+	fit: CarSpriteFit;
+	geo?: SideGeo;
+	prep?: SidePrep | null;
+	looks: Map<string, Mip>;
+	wheelMip?: Mip;
+}
+const SIDES = new Map<string, Side>();
+
+/** hand over a model's painted side picture + wheel (carSprites.ts). Unknown ids or missing measurements are ignored. */
+export function setCarSide(id: string, body: HTMLImageElement, wheel: HTMLImageElement) {
+	const fit = CAR_SPRITE_DATA[id];
+	if (!fit || fit.arches.length !== 2) return;
+	SIDES.set(id, { body, wheel, fit, looks: new Map() });
+}
+/** true once the model's picture is loaded and will be used */
+export function hasCarSide(id: string): boolean {
+	const s = SIDES.get(id);
+	return !!s && ready(s.body) && ready(s.wheel);
+}
+const ready = (i: HTMLImageElement) => i.complete && i.naturalWidth > 0;
+/**
+ * do the slow first-time work for a model now (sorting the picture's pixels ~50–100 ms, one look ~10 ms) so it doesn't
+ * stall the first frame the car shows up in. Call when idle, after the pictures loaded.
+ */
+export function warmCarSide(id: string, tune?: Partial<CarTune>) {
+	const s = SIDES.get(id);
+	const base = CAR_MODELS.find((m) => m.id === id);
+	if (!s || !base || !ready(s.body) || !ready(s.wheel)) return;
+	const t: CarTune = { ...STOCK_TUNE, ...tune };
+	lookOf(s, base, t, t.paint ?? base.paint);
+	wheelMipOf(s);
+}
+
+function canvasOf(w: number, h: number): Can | null {
+	if (typeof document === 'undefined') return null;
+	const c = document.createElement('canvas');
+	c.width = w;
+	c.height = h;
+	return c;
+}
+
+function geoOf(s: Side, m: CarModel): SideGeo {
+	if (s.geo) return s.geo;
+	const f = s.fit;
+	const fix = SPRITE_FIT[m.id] ?? {};
+	const k = m.length / f.w;
+	const [a0, a1] = f.arches;
+	const archPx = (a0.r + a1.r) / 2;
+	const rPx = archPx * WHEEL_FILL * (fix.wheelK ?? 1);
+	const ground = (a0.cy + a1.cy) / 2 + rPx;
+	const cm = (py: number) => (ground - py) * k;
+	const topAt = (x: number) => {
+		const t = Math.max(0, Math.min(1, x / m.length)) * (f.top.length - 1);
+		const i = Math.min(f.top.length - 2, Math.floor(t));
+		return cm(f.top[i] + (f.top[i + 1] - f.top[i]) * (t - i));
+	};
+	// a wing sits on the highest point of the boot / roof's rear edge just ahead of the model's deck point
+	let deckY = -Infinity;
+	for (let x = m.deck[0]; x <= m.deck[0] + 24; x += 2) deckY = Math.max(deckY, topAt(x));
+	// the bonnet: a straight line through the picture's top edge over the bonnet's front two thirds (the mirror and
+	// windscreen foot stay out of it)
+	const [hx0, , hx1] = m.hood;
+	let n = 0, sx = 0, sy = 0, sxx = 0, sxy = 0;
+	for (let t = 0.3; t <= 0.92; t += 0.04) {
+		const x = hx0 + (hx1 - hx0) * t;
+		const y = topAt(x);
+		n++;
+		sx += x;
+		sy += y;
+		sxx += x * x;
+		sxy += x * y;
+	}
+	const slope = (n * sxy - sx * sy) / (n * sxx - sx * sx || 1);
+	const icpt = (sy - slope * sx) / n;
+	const hoodY = (x: number) => icpt + slope * x + (fix.hoodDy ?? 0);
+	const sm: CarModel = {
+		...m,
+		axles: [a0.cx * k, a1.cx * k],
+		wheelR: rPx * k,
+		sill: cm(f.sill),
+		deck: [m.deck[0], deckY - 1 + (fix.deckDy ?? 0)],
+		hood: [hx0, hoodY(hx0), hx1, hoodY(hx1)]
+	};
+	s.geo = { k, ground, sm, archR: archPx * k };
+	return s.geo;
+}
+
+/** the picture's pixels sorted once: paint weight, brightness, glass weight; the belt line from the glass */
+function prepOf(s: Side): SidePrep | null {
+	if (s.prep !== undefined) return s.prep;
+	const w = s.fit.w;
+	const h = s.fit.h;
+	const cv = canvasOf(w, h);
+	const cx = cv?.getContext('2d') ?? null;
+	if (!cv || !cx) return (s.prep = null);
+	cx.drawImage(s.body, 0, 0, w, h);
+	let src: Uint8ClampedArray;
+	try {
+		src = cx.getImageData(0, 0, w, h).data;
+	} catch {
+		return (s.prep = null);
+	}
+	const N = w * h;
+	const paint = new Float32Array(N);
+	const lum = new Float32Array(N);
+	const glass = new Float32Array(N);
+	const ref = s.fit.paintRef || 160;
+	for (let i = 0; i < N; i++) {
+		const j = i * 4;
+		if (src[j + 3] === 0) continue;
+		const r = src[j];
+		const g = src[j + 1];
+		const b = src[j + 2];
+		const mx = Math.max(r, g, b);
+		const mn = Math.min(r, g, b);
+		const l = (mx + mn) / 510;
+		const sat = mx === 0 ? 0 : (mx - mn) / mx;
+		lum[i] = (r * 0.3 + g * 0.59 + b * 0.11) / ref;
+		// neutral, not too dark = paint (glass, rubber, lamps and warm chrome glints keep their own colour)
+		if (l >= 0.18 && sat <= 0.32) paint[i] = Math.min(1, (l - 0.18) / 0.12) * Math.min(1, (0.32 - sat) / 0.12);
+		// dark teal = glass
+		if (l < 0.45 && b >= r + 6 && g >= r + 3) glass[i] = Math.min(1, (b - r - 6) / 10) * (1 - paint[i]);
+	}
+	// the belt line: the glass's lower edge, median over the middle of the car
+	const rows: number[] = [];
+	for (let x = Math.round(w * 0.3); x < w * 0.7; x += 3) {
+		for (let y = h - 1; y > 0; y--)
+			if (glass[y * w + x] > 0.5) {
+				rows.push(y);
+				break;
+			}
+	}
+	rows.sort((a, b) => a - b);
+	// the bumpers' lower edges: the lowest solid pixel over the first / last 5 % of the length (median)
+	const low = (x0: number, x1: number) => {
+		const ys: number[] = [];
+		for (let x = Math.round(x0); x < x1; x++)
+			for (let y = h - 1; y > 0; y--)
+				if (src[(y * w + x) * 4 + 3] > 128) {
+					ys.push(y);
+					break;
+				}
+		ys.sort((a, b) => a - b);
+		return ys.length ? ys[ys.length >> 1] : h - 1;
+	};
+	const ends: [number, number] = [low(w * 0.01, w * 0.06), low(w * 0.94, w * 0.99)];
+	s.prep = { w, h, src, paint, lum, glass, belt: rows.length ? rows[rows.length >> 1] : -1, ends };
+	return s.prep;
+}
+
+/** smooth stops for the chrome finish: what the mirror-like body side reflects from the belt line (0) down to the
+ * picture's bottom (1): bright sky, a sharp dark horizon, the ground glowing back up */
+const CHROME_ENV: [number, number][] = [
+	[0, 1.5],
+	[0.2, 1.15],
+	[0.36, 1.5],
+	[0.4, 0.14],
+	[0.55, 0.3],
+	[0.78, 0.7],
+	[0.92, 1.05],
+	[1, 0.6]
+];
+function envAt(y: number) {
+	for (let i = 1; i < CHROME_ENV.length; i++) {
+		const [y1, v1] = CHROME_ENV[i];
+		if (y <= y1) {
+			const [y0, v0] = CHROME_ENV[i - 1];
+			const t = (y - y0) / (y1 - y0);
+			return v0 + (v1 - v0) * t * t * (3 - 2 * t);
+		}
+	}
+	return CHROME_ENV[CHROME_ENV.length - 1][1];
+}
+
+/** the body in this paint / finish / tint / vinyl, full size (smaller copies are made when needed) */
+function lookOf(s: Side, m: CarModel, tune: CarTune, paintHex: string): Mip | null {
+	const tint = Math.max(0, Math.min(3, Math.round(tune.tint)));
+	const key = `${paintHex}|${tune.finish}|${tint}|${tune.vinyl}|${tune.vinyl === 'none' ? '' : tune.vinylColor}`;
+	const hit = s.looks.get(key);
+	if (hit) {
+		// most recently used last
+		s.looks.delete(key);
+		s.looks.set(key, hit);
+		return hit;
+	}
+	const p = prepOf(s);
+	if (!p) return null;
+	const cv = canvasOf(p.w, p.h);
+	const cx = cv?.getContext('2d') ?? null;
+	if (!cv || !cx) return null;
+	const geo = geoOf(s, m);
+	// vinyl: drawn in model centimetres onto its own layer, then laid over the paint pixels only
+	let vin: Uint8ClampedArray | null = null;
+	if (tune.vinyl !== 'none') {
+		const vc = canvasOf(p.w, p.h);
+		const vx = vc?.getContext('2d') ?? null;
+		if (vc && vx) {
+			vx.setTransform(1 / geo.k, 0, 0, -1 / geo.k, 0, geo.ground);
+			const all = new Path2D();
+			all.rect(-50, -50, m.length + 100, 400);
+			const belt = p.belt >= 0 ? (geo.ground - p.belt) * geo.k + (SPRITE_FIT[m.id]?.beltDy ?? 0) : geo.sm.belt;
+			vinyl(new Kit(vx, { ...geo.sm, paint: paintHex, belt }, all), tune.vinyl, tune.vinylColor, m.length);
+			vin = vx.getImageData(0, 0, p.w, p.h).data;
+		}
+	}
+	const img = cx.createImageData(p.w, p.h);
+	const o = img.data;
+	const [pr, pg, pb] = rgb(paintHex);
+	const fin = tune.finish;
+	const glassK = [0.35, 0, 0.45, 0.72][tint];
+	const beltRow = p.belt >= 0 ? p.belt : p.h * 0.4;
+	const N = p.w * p.h;
+	for (let i = 0; i < N; i++) {
+		const j = i * 4;
+		const a = p.src[j + 3];
+		if (a === 0) continue;
+		let r = p.src[j];
+		let g = p.src[j + 1];
+		let b = p.src[j + 2];
+		const kp = p.paint[i];
+		if (kp > 0) {
+			const L = p.lum[i];
+			const yN = Math.floor(i / p.w) / p.h;
+			let cr = pr;
+			let cg = pg;
+			let cb = pb;
+			let v: number;
+			let hi: number;
+			if (fin === 'matte') {
+				v = 0.94 + (L - 1) * 0.45;
+				hi = 0.25;
+			} else if (fin === 'chrome') {
+				// a polished mirror: the paint lightened, bands of sky / horizon / ground, a warm glow low down
+				cr = cr + (255 - cr) * 0.25;
+				cg = cg + (255 - cg) * 0.25;
+				cb = cb + (255 - cb) * 0.25;
+				const u = (yN * p.h - beltRow) / (p.h - beltRow);
+				v = (u < 0 ? 1.3 : envAt(u)) * (0.7 + 0.3 * L);
+				hi = 0.9;
+			} else {
+				const metal = fin === 'metallic' || fin === 'pearl';
+				v = 1 + (L - 1) * (metal ? 1.3 : 1.05);
+				hi = metal ? 1 : 0.85;
+				if (metal) {
+					// a fixed sprinkle of bright flakes
+					const hsh = (Math.imul(i, 2654435761) >>> 0) / 4294967296;
+					if (hsh > 0.9) v += (hsh - 0.9) * (fin === 'pearl' ? 1.6 : 2.4);
+				}
+				if (fin === 'pearl') {
+					// shifts pink on top, cyan low
+					const up = Math.max(0, 0.6 - yN) * 0.3;
+					const lo = Math.max(0, yN - 0.4) * 0.32;
+					cr += (255 - cr) * up + (140 - cr) * lo;
+					cg += (180 - cg) * up + (220 - cg) * lo;
+					cb += (230 - cb) * up + (255 - cb) * lo;
+				}
+			}
+			let nr: number, ng: number, nb: number;
+			if (v <= 1) {
+				nr = cr * v;
+				ng = cg * v;
+				nb = cb * v;
+			} else {
+				const e = Math.min(1, (v - 1) * hi);
+				nr = cr + (255 - cr) * e;
+				ng = cg + (255 - cg) * e;
+				nb = cb + (255 - cb) * e;
+			}
+			if (fin === 'chrome' && yN > 0.8) {
+				const wk = Math.min(0.3, (yN - 0.8) * 1.4);
+				nr += (255 - nr) * wk;
+				ng += (150 - ng) * wk * 0.6;
+				nb *= 1 - wk * 0.5;
+			}
+			if (vin && vin[j + 3]) {
+				const va = (vin[j + 3] / 255) * kp;
+				const sh = Math.max(0.45, Math.min(1.35, L));
+				const lift = sh > 1 ? (sh - 1) * 0.8 : 0;
+				const vr = sh > 1 ? vin[j] + (255 - vin[j]) * lift : vin[j] * sh;
+				const vg = sh > 1 ? vin[j + 1] + (255 - vin[j + 1]) * lift : vin[j + 1] * sh;
+				const vb = sh > 1 ? vin[j + 2] + (255 - vin[j + 2]) * lift : vin[j + 2] * sh;
+				nr += (vr - nr) * va;
+				ng += (vg - ng) * va;
+				nb += (vb - nb) * va;
+			}
+			r += (nr - r) * kp;
+			g += (ng - g) * kp;
+			b += (nb - b) * kp;
+		}
+		const gk = p.glass[i];
+		if (gk > 0 && tint !== 1) {
+			if (tint === 0) {
+				r += (128 - r) * glassK * gk;
+				g += (156 - g) * glassK * gk;
+				b += (170 - b) * glassK * gk;
+			} else {
+				const d = 1 - glassK * gk;
+				r *= d;
+				g *= d;
+				b *= d;
+			}
+		}
+		o[j] = r;
+		o[j + 1] = g;
+		o[j + 2] = b;
+		o[j + 3] = a;
+	}
+	cx.putImageData(img, 0, 0);
+	const mip: Mip = { levels: [cv] };
+	s.looks.set(key, mip);
+	if (s.looks.size > LOOKS_PER_CAR) s.looks.delete(s.looks.keys().next().value as string);
+	return mip;
+}
+
+/** the copy of a picture closest to (not smaller than) the size it is shown at */
+function mipFor(mip: Mip, px: number): Can {
+	let lv = mip.levels[0];
+	for (let i = 1; lv.width / 2 >= px && lv.width > 64; i++) {
+		let next = mip.levels[i];
+		if (!next) {
+			const nc = canvasOf(Math.round(lv.width / 2), Math.round(lv.height / 2));
+			const nx = nc?.getContext('2d') ?? null;
+			if (!nc || !nx) return lv;
+			nx.imageSmoothingQuality = 'high';
+			nx.drawImage(lv, 0, 0, nc.width, nc.height);
+			mip.levels[i] = next = nc;
+		}
+		lv = next;
+	}
+	return lv;
+}
+
+function wheelMipOf(s: Side): Mip | null {
+	if (s.wheelMip) return s.wheelMip;
+	const n = s.fit.wheel;
+	const cv = canvasOf(n, n);
+	const cx = cv?.getContext('2d') ?? null;
+	if (!cv || !cx) return null;
+	cx.drawImage(s.wheel, 0, 0, n, n);
+	return (s.wheelMip = { levels: [cv] });
+}
+
+/** draws the car from its painted picture; false = no picture (yet), use the drawing */
+function drawSide(c: Ctx, base: CarModel, m: CarModel, tune: CarTune, o: DrawOpts, drop: number): boolean {
+	const s = SIDES.get(base.id);
+	if (!s || !ready(s.body) || !ready(s.wheel)) return false;
+	const geo = geoOf(s, base);
+	const look = lookOf(s, base, tune, m.paint);
+	const wm = wheelMipOf(s);
+	if (!look || !wm) return false;
+	const sm: CarModel = { ...geo.sm, paint: m.paint };
+	const L = m.length;
+	const R = sm.wheelR;
+	const tr = c.getTransform();
+	const pxPerCm = Math.hypot(tr.a, tr.b);
+
+	if (o.shadow !== false) {
+		const g = c.createRadialGradient(L / 2, 0, 10, L / 2, 0, L * 0.55);
+		g.addColorStop(0, 'rgba(0,0,0,0.5)');
+		g.addColorStop(1, 'rgba(0,0,0,0)');
+		c.fillStyle = g;
+		c.beginPath();
+		c.ellipse(L / 2, 0, L * 0.56, 9, 0, 0, Math.PI * 2);
+		c.fill();
+		// a darker contact patch under each tyre
+		for (const ax of sm.axles) {
+			const cg = c.createRadialGradient(ax, 0, 1, ax, 0, R * 1.05);
+			cg.addColorStop(0, 'rgba(0,0,0,0.55)');
+			cg.addColorStop(1, 'rgba(0,0,0,0)');
+			c.fillStyle = cg;
+			c.beginPath();
+			c.ellipse(ax, 0, R * 1.05, 4.5, 0, 0, Math.PI * 2);
+			c.fill();
+		}
+	}
+	if (tune.neon) underglow(c, sm, tune.neon, L, o.t ?? 0);
+
+	// the dark wheel wells, moving with the body
+	c.fillStyle = '#08090a';
+	for (const ax of sm.axles) {
+		c.beginPath();
+		c.arc(ax, R - drop, geo.archR - 0.6, 0, Math.PI);
+		c.lineTo(ax - geo.archR + 0.6, sm.sill + 1 - drop);
+		c.lineTo(ax + geo.archR - 0.6, sm.sill + 1 - drop);
+		c.closePath();
+		c.fill();
+	}
+	// wheels: always behind the body, so a lowered car tucks them into its arches
+	const spin = o.spin ?? 0;
+	if (tune.rim === 'stock') {
+		const pic = mipFor(wm, R * 2 * pxPerCm);
+		for (const ax of sm.axles) {
+			c.save();
+			c.translate(ax, R);
+			c.rotate(-spin);
+			c.scale(1, -1);
+			c.drawImage(pic, -R, -R, R * 2, R * 2);
+			c.restore();
+		}
+	} else {
+		const rw: CarModel = { ...sm, wheel: tune.rim, rim: tune.rimColor, rimK: Math.max(m.rimK, 0.7) };
+		for (const ax of sm.axles) wheel(c, rw, ax, spin);
+	}
+
+	c.save();
+	c.translate(0, -drop);
+	// the body picture: row 0 at the top, scaled so the car is exactly its real length
+	c.save();
+	c.translate(0, geo.ground * geo.k);
+	c.scale(geo.k, -geo.k);
+	const body = mipFor(look, L * pxPerCm);
+	c.drawImage(body, 0, 0, s.fit.w, s.fit.h);
+	c.restore();
+	// the garage parts on top, placed on the picture's own lines
+	const k = new Kit(c, sm, pathOf(base));
+	if (tune.hood === 'stock') base.stockHood?.(k);
+	else hood(k, tune.hood);
+	if (tune.kit !== 'stock') {
+		const p = prepOf(s);
+		const cm = (py: number) => (geo.ground - py) * geo.k;
+		bodyKit(k, tune.kit, L, p ? [cm(p.ends[0]), cm(p.ends[1])] : undefined);
+	}
+	if (tune.wing === 'stock') base.stockWing?.(k);
+	else if (tune.wing !== 'none') wing(k, tune.wing);
+	c.restore();
+	return true;
+}
+
 // ---------- the main draw ----------
 
 export function drawCarModel(c: Ctx, base: CarModel, x: number, y: number, o: DrawOpts = {}) {
 	const tune: CarTune = { ...STOCK_TUNE, ...o.tune };
 	const m: CarModel = tune.paint ? { ...base, paint: tune.paint } : base;
+	if (SIDES.size && SIDES.has(base.id)) {
+		const s0 = o.scale ?? 0.2;
+		const drop0 = Math.max(0, Math.min(3, tune.drop)) * 1.6 + (m.lower ?? 0);
+		c.save();
+		c.translate(x, y);
+		c.scale((o.dir ?? 1) * s0, -s0);
+		c.translate(-m.length / 2, 0);
+		c.lineJoin = 'round';
+		const done = drawSide(c, base, m, tune, o, drop0);
+		c.restore();
+		if (done) return;
+	}
 	const s = o.scale ?? 0.2;
 	const L = m.length;
 	const H = topOf(m);

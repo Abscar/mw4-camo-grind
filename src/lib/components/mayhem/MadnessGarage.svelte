@@ -32,6 +32,7 @@
 	} from '#lib/mayhem/garage.ts';
 	import { drawCarStage } from '#lib/mayhem/carStage.ts';
 	import { drawCarModel, STOCK_TUNE, type CarTune } from '#lib/mayhem/carModelsArt.ts';
+	import { loadCarSprites } from '#lib/mayhem/carSprites.ts';
 	import { GARAGE_TEXT as T } from '#lib/i18n/garage.ts';
 
 	let {
@@ -159,7 +160,15 @@
 			drawCarModel(c, m, W / 2, H - 5, { scale: (W * 0.86) / 495, tune: a.tune });
 		};
 		paint(arg);
-		return { update: paint };
+		// the painted car pictures may still be loading: draw again once they are in
+		let last = arg;
+		loadCarSprites().then(() => paint(last));
+		return {
+			update: (a: typeof arg) => {
+				last = a;
+				paint(a);
+			}
+		};
 	}
 </script>
 

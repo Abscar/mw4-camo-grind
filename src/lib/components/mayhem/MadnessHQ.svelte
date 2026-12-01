@@ -10,6 +10,7 @@
 	import type { RideDraw } from '#lib/mayhem/garage.ts';
 	import { Hq, HQ_NO_INPUT, FLOORS, FLOOR_W, HQ_W, ROOMS, ROOM_BY_ID, SPOTS, VIEW_H, floorOf, type HqEvent, type HqInput, type RoomId, type Station } from '#lib/mayhem/hq.ts';
 	import { drawHq } from '#lib/mayhem/hqRender.ts';
+	import { loadCarSprites } from '#lib/mayhem/carSprites.ts';
 	import type { GunKind } from '#lib/mayhem/guns.ts';
 	import type { GunPic, Look } from '#lib/mayhem/painter.ts';
 	import { keyLabel, type Action } from '#lib/mayhem/controls.ts';
@@ -256,6 +257,8 @@
 	}
 
 	onMount(() => {
+		// the painted car pictures for the dealer and garage halls
+		loadCarSprites();
 		reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 		touchy = matchMedia('(pointer: coarse)').matches;
 		const ro = new ResizeObserver(resize);
