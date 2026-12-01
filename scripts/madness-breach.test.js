@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BH, BREACH_HP, BW, BreachRoom, CATCH, HEAD_CASH, KICK_T, KILL_CASH, LOOT_T, LootRush, makeRoom, targetBox } from '../src/lib/mayhem/breach.ts';
-import { CAR_FRONT, LANES } from '../src/lib/mayhem/carRun.ts';
+import { carefulSteer } from '../src/lib/mayhem/carRun.ts';
 import { BOOST_T, BREACH_ARRIVE, BREACH_BACK, FLOOR, MADNESS_MAX, Mayhem, NO_INPUT, SPECIAL_DELAY, VH, VW } from '../src/lib/mayhem/engine.ts';
 import { STARTER } from '../src/lib/mayhem/guns.ts';
 import { DOOR_H, LEVELS, isWallDoor } from '../src/lib/mayhem/levels.ts';
@@ -141,16 +141,7 @@ function fullGame() {
 	assert.ok(g.madnessFull, 'bar full');
 	return g;
 }
-function driver(run) {
-	const next = run.blockers.filter((b) => b.z > run.dist + CAR_FRONT).sort((a, b) => a.z - b.z);
-	let target = run.x;
-	if (next.length) {
-		const z = next[0].z;
-		const blocked = next.filter((b) => b.z === z).map((b) => b.lane);
-		target = LANES.filter((l) => !blocked.includes(l)).sort((a, b) => Math.abs(a - run.x) - Math.abs(b - run.x))[0];
-	}
-	return { left: run.x > target + 0.06, right: run.x < target - 0.06 };
-}
+const driver = carefulSteer;
 
 test('a full bar can set off the breach: door, first person, back in the level, then an arcade minigame and the boost', () => {
 	const g = fullGame();

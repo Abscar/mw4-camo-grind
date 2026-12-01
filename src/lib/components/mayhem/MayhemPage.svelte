@@ -72,6 +72,7 @@
 	import { outfitText } from '#lib/i18n/outfit.ts';
 	import { madSound } from '#lib/mayhem/sound.ts';
 	import { STARTERS, wantedLoops } from '#lib/mayhem/soundMap.ts';
+	import { musicOn, startMusic, stopMusic } from '#lib/mayhem/titleMusic.ts';
 	import { progress } from '#lib/progress.svelte.ts';
 	import { squad } from '#lib/squad.svelte.ts';
 	import { backpack } from '#lib/tokens.svelte.ts';
@@ -938,6 +939,7 @@
 		screen = 'menu';
 		paused = false;
 		sfx.drift(null);
+		carMusic(false);
 		cancelAnimationFrame(raf);
 	}
 
@@ -952,10 +954,21 @@
 		raf = requestAnimationFrame(frame);
 	}
 
+	/* The car run plays the title song (2026-12-01, the user: "spela den musiken som vi har i mainmenyn också i
+	   bakgrunden"): on the loop's beat while you drive, quiet when the run ends, the game pauses or the sound is off. */
+	let carSong = false;
+	function carMusic(on: boolean) {
+		if (on === carSong) return;
+		carSong = on;
+		if (on) void startMusic(true);
+		else stopMusic();
+	}
+
 	function frame(now: number) {
 		if (!game || screen === 'menu') {
 			sfx.drift(null);
 			sfx.ambience(null);
+			carMusic(false);
 			return;
 		}
 		const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60;
@@ -986,6 +999,8 @@
 		// the recorded sounds (soundMap.ts): the looping beds follow the game, everything goes quiet while paused, and
 		// the specials that sound the moment they start are fetched while the bar fills
 		sfx.hold(paused);
+		const run = game.special?.run;
+		carMusic(!!run && !run.ended && !paused && !brawl && !muted && screen === 'play' && (carSong || musicOn()));
 		sfx.ambience(!paused && !brawl && screen === 'play' ? wantedLoops(game) : null);
 		if (!startersAsked && game.madness > 50) {
 			startersAsked = true;
@@ -1329,6 +1344,7 @@
 		// (onDestroy also runs while prerendering, where there are no frames)
 		if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf);
 		sfx.drift(null);
+		if (carSong) carMusic(false);
 		ro?.disconnect();
 		// leaving the game frees its sound too (every open makes a new one, and browsers allow only a few)
 		if (typeof window !== 'undefined') sfx.close();

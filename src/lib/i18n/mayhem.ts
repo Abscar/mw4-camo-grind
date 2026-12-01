@@ -419,7 +419,7 @@ export const mayhemText = {
 			specials: {
 				car: 'Car run',
 				showdown: 'Showdown',
-				drift: 'Drift run',
+				drift: 'Touge drift',
 				breach: 'Breach',
 				smoke: 'Smoke-off',
 				squad: 'Squad airdrop',

@@ -69,9 +69,11 @@ function load(): Promise<AudioBuffer | null> {
 	return loading;
 }
 
-/** start (or keep) the song; fades in. Safe to call again and again, and before any click (it then waits). */
-export async function startMusic(): Promise<void> {
+/** start (or keep) the song; fades in. Safe to call again and again, and before any click (it then waits).
+ * `fromLoop`: skip the intro and start right on the loop's beat (the car run, 2026-12-01). */
+export async function startMusic(fromLoop = false): Promise<void> {
 	wanted = true;
+	if (fromLoop && !src) nextFrom = TRACK.loopStart;
 	if (typeof AudioContext === 'undefined') return;
 	ctx ??= new AudioContext();
 	if (ctx.state === 'suspended') ctx.resume().catch(() => {});

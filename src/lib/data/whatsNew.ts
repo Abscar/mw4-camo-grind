@@ -23,6 +23,22 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-touge-drift',
+		date: '2026-12-01',
+		kind: 'update',
+		title: 'Madness: touge drift down a mountain',
+		text: 'Hairpins, JDM cars, handbrake, nitro, a rival to tandem behind, clip zones, wall taps and checkpoints that add time.',
+		tab: 'madness'
+	},
+	{
+		id: 'madness-car-run-traffic',
+		date: '2026-12-01',
+		kind: 'update',
+		title: 'Madness: the car run is a traffic weave',
+		text: 'Five lanes of highway traffic to zigzag through, cars that blink and change lanes, NEAR MISS combos for cash, and the menu music on.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-speedrun-levels',
 		date: '2026-12-01',
 		kind: 'new',

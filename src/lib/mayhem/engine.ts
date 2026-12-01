@@ -4629,7 +4629,7 @@ export class Mayhem {
 			if (s.t >= CAR_ARRIVE) {
 				s.phase = 'drive';
 				s.t = 0;
-				if (s.kind === 'drift') s.drift = new Drift(Math.floor(this.r() * 2 ** 31));
+				if (s.kind === 'drift') s.drift = new Drift(Math.floor(this.r() * 2 ** 31), this.ride?.model.id ?? null);
 				else s.run = new CarRun(Math.floor(this.r() * 2 ** 31));
 				this.events.push({ t: 'car', e: 'start' });
 			}
@@ -4637,12 +4637,14 @@ export class Mayhem {
 		}
 		if (s.drift) {
 			const d = s.drift;
-			d.step(dt, inp.left, inp.right, inp.jump);
+			d.step(dt, { left: inp.left, right: inp.right, hand: inp.jump, brake: inp.down, nitro: inp.fire || inp.sprint });
 			for (const e of d.events) {
 				// the drift's own recorded sounds (2026-12-01); the car run's synth ones until they have loaded
 				if (e.t === 'bank') this.events.push({ t: 'sfx', k: 'drift-poang', or: { t: 'car', e: 'pass' } });
 				else if (e.t === 'mult') this.events.push({ t: 'sfx', k: 'drift-multi', or: { t: 'car', e: 'pass' } });
 				else if (e.t === 'wall') this.events.push({ t: 'sfx', k: 'drift-vagg', or: { t: 'car', e: 'crash' } });
+				else if (e.t === 'clip' || e.t === 'tap' || e.t === 'tandem') this.events.push({ t: 'sfx', k: 'drift-multi', or: { t: 'car', e: 'pass' } });
+				else if (e.t === 'check') this.events.push({ t: 'sfx', k: 'drift-poang', or: { t: 'car', e: 'pass' } });
 				else if (e.t === 'end') this.events.push(d.won ? { t: 'sfx', k: 'drift-slut', or: { t: 'car', e: 'win' } } : { t: 'sfx', k: 'drift-slut' });
 			}
 			if (!d.ended) return;

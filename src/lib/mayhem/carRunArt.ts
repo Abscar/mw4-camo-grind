@@ -2,9 +2,9 @@
  * Abscars Madness: drawings for the car run (carRun.ts), our own:
  * - `drawArrivingCar`: a Japanese-style drift coupé that slides in from the side in the level before the drift run
  *   (side view; the car run itself picks you up in the sedan, sedanArt.ts);
- * - `drawCarRun`: the road dash seen from behind the car: a highway into a ruined city at dusk (pseudo-3D rows,
- *   bending road, red/white kerbs, lane dashes), parked cars / barrel stacks / concrete barriers / cash in the
- *   lanes, the car from behind (the boxy sedan from sedanArt.ts since 2026-11-30) with Abscar's red eyes in the rear
+ * - `drawCarRun`: the road dash seen from behind the car: a five-lane highway into a ruined city at dusk
+ *   (pseudo-3D rows, bending road, concrete shoulders, lane dashes; 2026-12-01 a traffic weave), the traffic going
+ *   your way (tail lights, blinkers when they change lanes), NEAR MISS call-outs, the car from behind (the boxy sedan from sedanArt.ts since 2026-11-30) with Abscar's red eyes in the rear
  *   window, a progress strip, GO / CRASHED / FINISH.
  * Everything in `drawCarRun` is in canvas pixels (it fills the whole canvas).
  * War-film look (2026-11-30, ritningar/art-style/STILGUIDE.md): a dusk sky with the low sun on the left, a ruined
@@ -12,7 +12,7 @@
  * haze, rusty drums / jersey barriers / dusty parked cars and wrecks lit from the left, shot-out street lamps, the
  * film grade + grain, and the HUD in letterbox bars (slanted meters, fire-gradient call-outs).
  */
-import { bendAt, CarRun, RUN_LENGTH, VMAX, type Blocker } from './carRun.ts';
+import { bendAt, CarRun, COMBO_T, RUN_LENGTH, VMAX, type Traffic } from './carRun.ts';
 import { drawSedanBack, SEDAN_BACK_H } from './sedanArt.ts';
 import type { RideDraw } from './garage.ts';
 import { drawRideBack } from './rideArt.ts';
@@ -215,12 +215,14 @@ export function drawArrivingCar(c: Ctx, x: number, y: number, t: number, moving:
 const Z_NEAR = 4;
 const Z_FAR = 170;
 const CAR_Z = 4.7;
+/** the asphalt's half width (lateral units): five lanes of 1 = ±2.5, plus a little hard shoulder */
+const HALF = 2.75;
 
 /** the road's colours (war film, 2026-11-30): muted asphalt, a dusty verge, worn kerbs, everything fading into the
  * warm haze at the horizon. Each pair = the two alternating bands. */
 const ROAD = {
 	verge: ['#3b3a2e', '#353428'],
-	kerb: ['#8a3a2a', '#b9b09a'],
+	kerb: ['#6e6b60', '#8c887a'],
 	asphalt: ['#3c3d37', '#383933'],
 	dash: '#cfc6a4',
 	haze: '#8c7152'
@@ -252,9 +254,9 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 	const u = ph / 270; // one design pixel
 	const hor = ph * 0.4;
 	const P = Z_NEAR * (ph - hor);
-	// lateral: the whole road (3.4 lanes) spans the canvas width at the bottom row
-	const LW = pw / (3.4 * (ph - hor));
-	const camX = run.x * 0.65;
+	// lateral: 4.6 lanes span the canvas width at the bottom row (the camera follows the car most of the way over)
+	const LW = pw / (4.6 * (ph - hor));
+	const camX = run.x * 0.72;
 	const crashShake = run.crashed && run.hold < 0.5 && shake ? (0.5 - run.hold) * 14 * u : 0;
 	const ox = crashShake ? (Math.random() - 0.5) * crashShake : 0;
 	const oy = crashShake ? (Math.random() - 0.5) * crashShake : 0;
@@ -331,8 +333,8 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 		const band = Math.floor(d / 5) % 2;
 		const scale = LW * (P / z);
 		const cx = sx(0, z);
-		const half = 1.7 * scale;
-		const kerb = half * 0.1;
+		const half = HALF * scale;
+		const kerb = scale * 0.2;
 		c.fillStyle = fogged(ROAD.verge[band], fog);
 		c.fillRect(0, y - step, pw, step);
 		c.fillStyle = fogged(ROAD.kerb[band], fog);
@@ -344,23 +346,23 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 		const patch = Math.floor(d / 2.2);
 		if (hash(patch) < 0.12) {
 			c.fillStyle = `rgba(14,15,12,${0.16 * (1 - fog)})`;
-			const px = (hash(patch + 9) - 0.5) * 2.4;
+			const px = (hash(patch + 9) - 0.5) * 4.4;
 			c.fillRect(sx(px - 0.35, z), y - step, scale * (0.2 + hash(patch + 3) * 0.3), step);
 		}
 		// rubble and dry tufts on the verge, a few per stretch of road
 		const rub = Math.floor(d * 0.9);
 		if (hash(rub + 0.5) < 0.3) {
 			const side = hash(rub + 7) < 0.5 ? -1 : 1;
-			const lat = side * (2.1 + hash(rub + 11) * 2.2);
+			const lat = side * (HALF + 0.45 + hash(rub + 11) * 2.4);
 			c.fillStyle = fogged(hash(rub + 5) < 0.5 ? "#2a2a22" : "#5a5644", fog);
 			c.fillRect(sx(lat, z), y - step * 2, Math.max(1, scale * 0.12 * (0.4 + hash(rub + 2))), step * 2);
 		}
-		if (Math.floor(d / 3.5) % 2) {
-			c.fillStyle = fogged(ROAD.dash, fog);
-			const dw = Math.max(1, scale * 0.06);
-			c.fillRect(sx(-0.5, z) - dw / 2, y - step, dw, step);
-			c.fillRect(sx(0.5, z) - dw / 2, y - step, dw, step);
-		}
+		// solid lines along the edges, dashes between the five lanes
+		c.fillStyle = fogged(ROAD.dash, fog);
+		const dw = Math.max(1, scale * 0.06);
+		c.fillRect(sx(-2.5, z) - dw / 2, y - step, dw, step);
+		c.fillRect(sx(2.5, z) - dw / 2, y - step, dw, step);
+		if (Math.floor(d / 3.5) % 2) for (const lx of [-1.5, -0.5, 0.5, 1.5]) c.fillRect(sx(lx, z) - dw / 2, y - step, dw, step);
 	}
 	// the ground darkens towards the camera (lit far off by the low sun, in shadow close by)
 	c.fillStyle = memoGrad(c, `carground:${ph}`, () => {
@@ -376,8 +378,8 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 	const fz = RUN_LENGTH - run.dist;
 	if (fz > Z_NEAR && fz < Z_FAR) {
 		const y = sy(fz);
-		const l = sx(-1.7, fz), r = sx(1.7, fz);
-		const n = 12, w = (r - l) / n, h = Math.max(2, (P / fz) * 0.05 * LW * 3);
+		const l = sx(-HALF, fz), r = sx(HALF, fz);
+		const n = 18, w = (r - l) / n, h = Math.max(2, (P / fz) * 0.05 * LW * 3);
 		const fog = Math.min(1, fz / Z_FAR) ** 1.25;
 		for (let i = 0; i < n; i++)
 			for (let j = 0; j < 2; j++) {
@@ -389,13 +391,9 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 	// things in the lanes, far to near
 	type Thing = { z: number; draw: () => void };
 	const things: Thing[] = [];
-	for (const b of run.blockers) {
-		const z = b.z - run.dist;
-		if (z > Z_NEAR * 0.8 && z < Z_FAR) things.push({ z, draw: () => blocker(c, b, sx(b.lane, z), sy(z), LW * (P / z), z, t) });
-	}
-	for (const k of run.cash) {
+	for (const k of run.traffic) {
 		const z = k.z - run.dist;
-		if (!k.taken && z > Z_NEAR * 0.8 && z < Z_FAR) things.push({ z, draw: () => cashStack(c, sx(k.lane, z), sy(z), LW * (P / z), t, z) });
+		if (z > 2.4 && z < Z_FAR) things.push({ z, draw: () => trafficCar(c, k, sx(k.x, z), sy(z), LW * (P / z), z) });
 	}
 	const lampStep = 26;
 	for (let z0 = Math.ceil(run.dist / lampStep) * lampStep; z0 < run.dist + Z_FAR; z0 += lampStep) {
@@ -403,15 +401,19 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 		if (z < Z_NEAR * 0.8) continue;
 		// every third lamp is shot out (war film), the rest burn warm
 		const out = Math.floor(z0 / lampStep) % 3 === 1;
-		for (const side of [-1, 1]) things.push({ z, draw: () => lamp(c, sx(side * 2.05, z), sy(z), LW * (P / z), side, out, z) });
+		for (const side of [-1, 1]) things.push({ z, draw: () => lamp(c, sx(side * (HALF + 0.4), z), sy(z), LW * (P / z), side, out, z) });
 	}
+	// the car from behind (in the same list: cars just beside you are drawn in front of it)
+	const carW = LW * (P / CAR_Z) * 0.82;
+	things.push({
+		z: CAR_Z,
+		draw: () => {
+			if (ride) drawRideBack(c, ride, sx(run.x, CAR_Z), sy(CAR_Z), carW, run);
+			else carBack(c, sx(run.x, CAR_Z), sy(CAR_Z), carW, run, shake);
+		}
+	});
 	things.sort((a, b) => b.z - a.z);
 	for (const th of things) th.draw();
-
-	// the car from behind
-	const carW = LW * (P / CAR_Z) * 0.82;
-	if (ride) drawRideBack(c, ride, sx(run.x, CAR_Z), sy(CAR_Z), carW, run);
-	else carBack(c, sx(run.x, CAR_Z), sy(CAR_Z), carW, run, shake);
 
 	// speed lines at the edges when it's fast (dusty, not white)
 	const fast = Math.max(0, (run.v - 50) / (VMAX - 50));
@@ -452,11 +454,24 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 	const by = ph - bar / 2;
 	wfText(c, `${Math.round(run.v * 3)} KM/H`, 12 * u, by, 7.5 * u, WF.hudText, { align: 'left', weight: 600, shadow: false });
 	slantBar(c, 56 * u, by - bar * 0.2, 54 * u, bar * 0.4, run.v / VMAX);
-	wfText(c, "ABSCAR'S MADNESS RUN · DON'T CRASH", pw / 2, by, 6.5 * u, WF.hudText, { weight: 600, shadow: false, spacing: 0.6 * u });
+	wfText(c, run.nears ? `NEAR MISSES ${run.nears}` : "ABSCAR'S MADNESS RUN · WEAVE, DON'T CRASH", pw / 2, by, 6.5 * u, WF.hudText, { weight: 600, shadow: false, spacing: 0.6 * u });
 	if (run.cashTaken) wfText(c, `+$${run.cashTaken}`, pw - 12 * u, by, 9 * u, 'fire', { align: 'right', glow: true, shadow: false });
 	// the call-outs
 	const big = (text: string, fill: string, size: number, y = ph * 0.3) => wfText(c, text, pw / 2, y, size * u, fill, { weight: 800, glow: fill === 'fire', spacing: size * 0.04 * u });
 	if (run.t < 1.1 && !run.crashed) big(run.t < 0.55 ? 'READY…' : 'GO!', 'fire', 34);
+	// a near miss: the call-out pops in and floats up; the combo grows it
+	if (!run.crashed && !run.finished && run.nearT < 0.8) {
+		const k = run.nearT / 0.8;
+		const pop = 1 + Math.max(0, 0.25 - run.nearT) * 1.6;
+		c.save();
+		c.globalAlpha = k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3;
+		const y = ph * 0.26 - k * 10 * u;
+		big(run.combo > 1 ? `NEAR MISS ×${run.combo}` : 'NEAR MISS', 'fire', Math.min(30, 19 + run.combo * 1.5) * pop, y);
+		big(`+${run.lastNear}`, WF.hudText, 10, y + 18 * u);
+		c.restore();
+	}
+	// the combo's time running out: a thin bar under the top bar
+	if (run.combo > 1 && run.nearT < COMBO_T && !run.crashed && !run.finished) slantBar(c, pw / 2 - 30 * u, bar + 5 * u, 60 * u, 3 * u, 1 - run.nearT / COMBO_T);
 	if (run.crashed) {
 		big('CRASHED!', 'fire', 40);
 		big('NO REWARD THIS TIME', WF.hudText, 11, ph * 0.3 + 24 * u);
@@ -471,84 +486,52 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 /** how much a thing at depth z has faded into the haze (0 near … 1 at the horizon) */
 const fogAt = (z: number) => Math.min(1, z / Z_FAR) ** 1.25;
 
-function blocker(c: Ctx, b: Blocker, x: number, y: number, lane: number, z: number, t: number) {
-	const w = lane * 0.8;
+/** the traffic's paint: the coupé and boxy sedan styles of parkedCar (never its wrecks; style = tone % 3) */
+const TRAFFIC_TONES = [0, 1, 3, 4, 7, 9];
+
+/** a car in the traffic from behind: lit tail lights with a red glow, the blinker on the side it's moving to */
+function trafficCar(c: Ctx, k: Traffic, x: number, y: number, lane: number, z: number) {
+	// vans and lorries: the boxy sedan, bigger and taller
+	const w = lane * (k.kind === 'truck' ? 0.94 : k.kind === 'van' ? 0.86 : 0.8);
+	const tall = k.kind === 'truck' ? 1.45 : k.kind === 'van' ? 1.18 : 1;
+	const tone = k.kind === 'car' ? TRAFFIC_TONES[k.tone % TRAFFIC_TONES.length] : [1, 4, 7][k.tone % 3];
+	const h = w * 0.52;
 	const fog = fogAt(z);
 	c.save();
 	c.translate(x, y);
 	groundShadow(c, -w * 0.05, 0, w * 0.62, 0.5);
-	if (b.kind === 'car') parkedCar(c, w, b.tone);
-	else if (b.kind === 'barrels') {
-		// three rusty oil drums with a worn hazard band, lit from the left
-		const r = w * 0.17;
-		for (const [bx, row] of [
-			[-0.3, 0],
-			[0.3, 0],
-			[0, 1]
-		] as const) {
-			const cx = bx * w, top = -(row + 1) * r * 2.6, h = r * 2.6;
-			c.fillStyle = sideGrad(c, cx - r, cx + r, '#7a3a24');
-			c.beginPath();
-			c.roundRect(cx - r, top, r * 2, h, r * 0.18);
-			c.fill();
-			// rings, the band, the lid
-			c.fillStyle = 'rgba(20,10,6,0.45)';
-			c.fillRect(cx - r, top + h * 0.3, r * 2, Math.max(0.6, h * 0.04));
-			c.fillRect(cx - r, top + h * 0.7, r * 2, Math.max(0.6, h * 0.04));
-			c.fillStyle = sideGrad(c, cx - r, cx + r, '#b8963a');
-			c.fillRect(cx - r, top + h * 0.42, r * 2, h * 0.16);
-			c.fillStyle = 'rgba(30,14,8,0.35)';
-			c.fillRect(cx - r * 0.2, top + h * 0.42, r * 0.5, h * 0.16);
-			c.fillStyle = topGrad(c, top - r * 0.2, top + r * 0.2, '#6a3420');
-			c.beginPath();
-			c.ellipse(cx, top, r, r * 0.22, 0, 0, Math.PI * 2);
-			c.fill();
-			c.fillStyle = 'rgba(255,200,140,0.22)';
-			c.fillRect(cx - r * 0.75, top + r * 0.2, r * 0.22, h - r * 0.4);
-		}
-	} else {
-		// a concrete jersey barrier with worn black/yellow chevrons and a blinking lamp
-		const h = w * 0.34;
-		c.beginPath();
-		c.moveTo(-w / 2, 0);
-		c.lineTo(-w * 0.46, -h * 0.35);
-		c.lineTo(-w * 0.42, -h);
-		c.lineTo(w * 0.42, -h);
-		c.lineTo(w * 0.46, -h * 0.35);
-		c.lineTo(w / 2, 0);
-		c.closePath();
-		c.fillStyle = sideGrad(c, -w / 2, w / 2, '#8a8676');
-		c.fill();
-		c.save();
-		c.clip();
-		for (let i = -6; i < 6; i++) {
-			c.fillStyle = i % 2 ? 'rgba(28,28,24,0.9)' : 'rgba(196,160,58,0.9)';
-			c.beginPath();
-			c.moveTo(i * w * 0.12, -h * 0.85);
-			c.lineTo(i * w * 0.12 + w * 0.06, -h * 0.85);
-			c.lineTo(i * w * 0.12 + w * 0.12, -h * 0.4);
-			c.lineTo(i * w * 0.12 + w * 0.06, -h * 0.4);
-			c.closePath();
-			c.fill();
-		}
-		// chipped concrete + the lit top lip
-		c.fillStyle = 'rgba(20,20,16,0.25)';
-		c.fillRect(-w / 2, -h * 0.35, w, h * 0.35);
-		c.fillStyle = 'rgba(255,215,160,0.3)';
-		c.fillRect(-w * 0.42, -h, w * 0.84, Math.max(0.8, h * 0.05));
-		c.restore();
-		const on = Math.floor(t * 3.3) % 2 === 1;
-		if (on) fireGlow(c, 0, -h - w * 0.04, w * 0.22, 0.5);
-		c.fillStyle = on ? '#ffb43a' : '#4a2a10';
-		c.beginPath();
-		c.arc(0, -h - w * 0.04, w * 0.04, 0, Math.PI * 2);
-		c.fill();
+	c.save();
+	c.scale(1, tall);
+	parkedCar(c, w, tone);
+	c.restore();
+	const ly = -h * (tone % 3 === 0 ? 0.44 : 0.455) * tall;
+	c.save();
+	c.globalCompositeOperation = 'lighter';
+	// the tail lights glow (the lamps themselves are in parkedCar)
+	for (const s of [-1, 1]) {
+		const g = c.createRadialGradient(s * w * 0.36, ly, 0, s * w * 0.36, ly, w * 0.2);
+		g.addColorStop(0, `rgba(255,60,40,${0.55 * (1 - fog)})`);
+		g.addColorStop(1, 'rgba(255,40,30,0)');
+		c.fillStyle = g;
+		c.fillRect(s * w * 0.36 - w * 0.2, ly - w * 0.2, w * 0.4, w * 0.4);
 	}
-	// far things melt into the haze
+	// the blinker on the side it moves to (a lane change)
+	if (k.to !== null && k.chg >= 0 && k.chg < 1.8 && Math.floor(k.chg * 3.4) % 2 === 0) {
+		const bx = Math.sign(k.to - k.lane) * w * 0.47;
+		const g = c.createRadialGradient(bx, ly, 0, bx, ly, w * 0.28);
+		g.addColorStop(0, 'rgba(255,190,60,0.95)');
+		g.addColorStop(0.3, 'rgba(255,150,30,0.45)');
+		g.addColorStop(1, 'rgba(255,130,20,0)');
+		c.fillStyle = g;
+		c.fillRect(bx - w * 0.28, ly - w * 0.28, w * 0.56, w * 0.56);
+	}
+	c.restore();
+	// far cars melt into the haze
 	if (fog > 0.05) {
 		c.globalAlpha = fog * 0.85;
 		c.fillStyle = ROAD.haze;
-		c.fillRect(-w * 0.6, -w * 0.75, w * 1.2, w * 0.8);
+		const top = 0.75 * tall;
+		c.fillRect(-w * 0.6, -w * top, w * 1.2, w * (top + 0.05));
 	}
 	c.restore();
 }
@@ -602,30 +585,6 @@ function lamp(c: Ctx, x: number, y: number, lane: number, side: number, out: boo
 	g.addColorStop(1, 'rgba(255,140,60,0)');
 	c.fillStyle = g;
 	c.fillRect(hx - lane * 0.32, y - h - lane * 0.32, lane * 0.64, lane * 0.64);
-	c.restore();
-}
-
-/** a bundle of cash in a free lane: muted green notes with a gold glow, hopping a little */
-function cashStack(c: Ctx, x: number, y: number, lane: number, t: number, z: number) {
-	const w = lane * 0.3;
-	const hop = Math.abs(Math.sin(t * 5)) * w * 0.25;
-	c.save();
-	c.translate(x, y - w * 0.3 - hop);
-	fireGlow(c, 0, -w * 0.2, w * 0.9, 0.35 * (1 - fogAt(z)));
-	c.fillStyle = sideGrad(c, -w / 2, w / 2, '#4a7040');
-	c.beginPath();
-	c.roundRect(-w / 2, -w * 0.32, w, w * 0.32, w * 0.04);
-	c.fill();
-	c.fillStyle = topGrad(c, -w * 0.42, -w * 0.3, '#7aa060');
-	c.fillRect(-w / 2, -w * 0.4, w, w * 0.1);
-	c.fillStyle = WF.gold;
-	c.fillRect(-w * 0.1, -w * 0.4, w * 0.2, w * 0.4);
-	if (w > 6) {
-		c.fillStyle = '#2a3a22';
-		c.font = `800 ${w * 0.26}px ${WF_FONT}`;
-		c.textAlign = 'center';
-		c.fillText('$', w * 0.3, -w * 0.08);
-	}
 	c.restore();
 }
 
