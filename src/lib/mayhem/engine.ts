@@ -31,6 +31,7 @@
  */
 import type { RideDraw } from './garage.ts';
 import { gunOf, OUT_WEAPONS, STARTER, weaponsOfKind, type GunKind, type GunStats } from './guns.ts';
+import { GUN_ART } from './gunArt.ts';
 import { BARRICADE_HP, CEIL, DOOR_H, FLOOR, LEVEL_BY_ID, LEVELS, isWallDoor, type Block, type KeyColour, type Level, type PortalStyle, type Spawn } from './levels.ts';
 import { makeRag, pushRag, ragCenter, ragHit, stepRag, type Rag } from './ragdoll.ts';
 import type { SkillId } from './skills.ts';
@@ -304,6 +305,11 @@ const THEIR_BULLET = 0.4;
 const NOISE: Record<GunKind, number> = { pistol: 380, smg: 440, ar: 520, shotgun: 480, lmg: 560, marksman: 560, sniper: 700, launcher: 620, melee: 0 };
 
 /** body proportions (from the feet up) */
+/** the barrel tip of painter.ts gunPaint's plain gun (the painted pictures in gunArt.ts, drawn 1.25× from the fist), [ahead, down] in world units */
+function plainTip(kind: Exclude<GunKind, 'melee'>): [number, number] {
+	const [a, d] = GUN_ART[kind].tip;
+	return [a * 1.25, d * 1.25];
+}
 export const BODY = { hip: 44, shoulder: 69, head: 82, headR: 8.5, half: 11, top: 91 } as const;
 
 export interface Platform {
@@ -873,6 +879,9 @@ export class Mayhem {
 	windup = -1;
 	windFor: 'gun' | 'body' | null = null;
 	#windKey: 'pick' | 'fire' = 'pick';
+	/** 2026-12-01: a melee weapon picked up off the floor is held only while E is held; the gun it put away comes back after */
+	meleeOnE: Held | null = null;
+	#stowed: Held | null = null;
 	/** the hand's best speed of the last moment (px/s, fades fast): what the throw gets, so you needn't let go at the exact frame */
 	#swingRecent = 0;
 	/** the swing throw: the throwing hand's angle round the shoulder (world radians), its angular speed, the facing kept while swinging */
@@ -909,6 +918,8 @@ export class Mayhem {
 	slowT = 0;
 	/** the PPSh-41's spin-up, 0 … 1 (it fires faster the longer you hold the trigger; the barrel glows) */
 	heat = 0;
+	/** set by the page: where the player's gun picture's barrel tip is, [ahead, down] from the fist in world units (null = not drawn yet) */
+	tipOf: ((gunId: string) => [number, number] | null) | null = null;
 	/** lightning bolts on screen (KG-7 Vulcan) */
 	bolts: Bolt[] = [];
 	/** a funny name for the next kill's popup that pays nothing extra (unlike #label): GOLDEN BULLET, TOASTED … */
@@ -1908,12 +1919,20 @@ export class Mayhem {
 	/** Where a fighter's gun's muzzle is (the gun pivots near the shoulder). */
 	muzzle(f: Fighter) {
 		const s = this.#shoulder(f);
-		const g = f.held ? this.statsOf(f.held) : null;
-		const len = g ? (g.kind === 'pistol' ? 31 : g.kind === 'melee' ? 36 : 45) : 18;
 		const c = Math.cos(f.aim);
 		const sn = Math.sin(f.aim);
-		const up = g && g.kind !== 'melee' ? (c < 0 ? -5 : 5) : 0;
-		return { x: s.x + (c * len + sn * up) * f.scale, y: s.y + (sn * len - c * up) * f.scale };
+		// the player's gun picture: the fist sits 13 out from the shoulder (painter.ts, less in recoil), the barrel's tip
+		// `[ahead, down]` from the fist, so the shot leaves the drawn barrel (2026-12-01, "skotten kommer inte från pipan")
+		const g = f.held ? this.statsOf(f.held) : null;
+		// everyone else (and you until your picture is ready) holds painter.ts gunPaint's plain gun, 1.25× size
+		const tip = (f.player && f.held ? this.tipOf?.(f.held.id) : null) ?? (g && g.kind !== 'melee' ? plainTip(g.kind) : null);
+		if (tip) {
+			const along = 13 - f.recoil * 3 + tip[0];
+			const down = tip[1] * f.facing;
+			return { x: s.x + (c * along - sn * down) * f.scale, y: s.y + (sn * along + c * down) * f.scale };
+		}
+		const len = g ? 36 : 18;
+		return { x: s.x + c * len * f.scale, y: s.y + sn * len * f.scale };
 	}
 
 	#playerStep(dt: number, inp: Input, press: (k: keyof Input) => boolean) {
@@ -1942,6 +1961,8 @@ export class Mayhem {
 		const s = this.#shoulder(p);
 		p.aim = Math.atan2(inp.aimY - s.y, inp.aimX - s.x);
 		// mid-swing you keep facing the way you started: pulling the mouse behind you pulls the arm back
+		// carrying a body on E you face the way you walk (pulling the mouse back behind you for a swing doesn't turn you round)
+		if (this.windup >= 0 && this.carrySwing() && !!inp.left !== !!inp.right) this.#swingFace = inp.right ? 1 : -1;
 		p.facing = this.windup >= 0 ? this.#swingFace : inp.aimX < p.x ? -1 : 1;
 		const g = p.held ? this.statsOf(p.held) : null;
 		const want = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
@@ -1991,7 +2012,7 @@ export class Mayhem {
 			if (p.flowT <= 0) p.flowMoves = [];
 		}
 		const flow = this.flowMult;
-		const speed = RUN * (g?.weight ?? 1.05) * (this.carry ? CARRY_SPEED : 1) * (this.windup >= 0 ? WIND_WALK : 1) * (this.boostT > 0 ? BOOST_SPEED : 1) * flow * this.melee.speed();
+		const speed = RUN * (g?.weight ?? 1.05) * (this.carry ? CARRY_SPEED : 1) * (this.windup >= 0 && !this.carrySwing() ? WIND_WALK : 1) * (this.boostT > 0 ? BOOST_SPEED : 1) * flow * this.melee.speed();
 		if (press('jump')) p.buffer = BUFFER;
 		// movement tech comes from the skill tree: one jump, then Double / Triple Jump
 		const maxJumps = 1 + (this.skills.has('double') ? 1 : 0) + (this.skills.has('triple') ? 1 : 0);
@@ -2276,10 +2297,30 @@ export class Mayhem {
 			if (this.carry) this.#startWind('body', 'pick');
 			else if (!this.#usePortal() && !this.#useSwitch()) {
 				const gt = this.#grabTarget();
-				if (gt && gt.d < this.#nearGun(p, 54)) this.#grab(gt.c, gt.i);
-				else if (!this.#pickUp(p, true) && p.held && armed) this.#startWind('gun', 'pick');
+				if (gt && gt.d < this.#nearGun(p, 54)) {
+					this.#grab(gt.c, gt.i);
+					this.#startWind('body', 'pick', true);
+				} else if (!this.#pickUp(p, true) && p.held && armed) this.#startWind('gun', 'pick');
 			}
 		} else if (!p.held) this.#pickUp(p, false);
+
+		// 2026-12-01, the user: "allting som man plockar upp ska vara att man håller in E. När du släpper E så tappar du den".
+		// A body is carried only while E is held: holding it is the swing (the hand follows the mouse), letting go throws it
+		// after a swing or just drops it. A sprint / dive pauses the swing; it picks up again once that's over.
+		if (this.meleeOnE && (!inp.pick || p.held !== this.meleeOnE)) {
+			// let go of E (or lost it): the melee weapon drops, your own gun comes back
+			if (p.held === this.meleeOnE) this.#dropGun(p, p.held, 0);
+			p.held = this.#stowed ?? (p.held === this.meleeOnE ? null : p.held);
+			if (this.#stowed) p.cool = Math.max(p.cool, 0.15);
+			this.#stowed = null;
+			this.meleeOnE = null;
+		}
+		if (this.carry && !inp.pick && !(this.windup >= 0 && this.#windKey === 'pick')) {
+			this.#cancelWind();
+			this.#dropBody(false);
+		} else if (this.carry && inp.pick && this.windup < 0 && p.hp > 0 && p.stance !== 'dive' && p.stance !== 'prone' && !p.sprint) {
+			this.#startWind('body', 'pick', true);
+		}
 
 		// winding up: holding the key builds power, letting go throws; losing the thing, diving or sprinting stops it
 		if (this.windup >= 0) {
@@ -2308,7 +2349,7 @@ export class Mayhem {
 			// Munchies: the Holk Cannon (hold fire)
 			if (inp.fire && p.cool <= 0) this.#holkShot(p);
 		} else if (td) this.#punch(p);
-		else if (this.windup >= 0) {
+		else if (this.windup >= 0 && !this.carrySwing()) {
 			// pulling back to throw: no shooting meanwhile
 		} else if (g && p.held) {
 			if (g.kind === 'melee') {
@@ -2318,12 +2359,14 @@ export class Mayhem {
 				if (armed && (g.auto ? inp.fire : press('fire')) && p.cool <= 0) this.#shoot(p, g, (this.skills.has('aim') ? 1.2 : 1) * (!p.onGround && this.skills.has('airace') ? 1.25 : 1) * (flat ? DROP.dmg : 1), steady * (this.carry ? 1.7 : 1));
 			} else if (press('fire') && armed) {
 				this.events.push({ t: 'empty' });
-				this.#startWind('gun', 'fire');
+				// carrying a body the other hand is busy: an empty gun just clicks
+				if (!this.carry) this.#startWind('gun', 'fire');
 			}
 		} else if (press('fire') && p.cool <= 0) {
-			// empty hands and a body: the click (held) winds up to throw it
-			if (this.carry) this.#startWind('body', 'fire');
-			else this.#punch(p);
+			// empty hands and a body: the click (held) winds up to throw it (unless E's swing already has it)
+			if (this.carry) {
+				if (this.windup < 0) this.#startWind('body', 'fire');
+			} else this.#punch(p);
 		}
 	}
 
@@ -2359,7 +2402,7 @@ export class Mayhem {
 		return { x: sh.x + Math.cos(this.swingA) * r, y: sh.y + Math.sin(this.swingA) * r };
 	}
 
-	#startWind(what: 'gun' | 'body', key: 'pick' | 'fire') {
+	#startWind(what: 'gun' | 'body', key: 'pick' | 'fire', quiet = false) {
 		const p = this.player;
 		this.windup = 0;
 		this.windFor = what;
@@ -2371,7 +2414,12 @@ export class Mayhem {
 		this.swingSpeed = 0;
 		this.swingPeak = 0;
 		this.#swingRecent = 0;
-		this.events.push({ t: 'wind' });
+		if (!quiet) this.events.push({ t: 'wind' });
+	}
+
+	/** carrying a body on E: the swing runs all the time you hold it, so that isn't a "wind-up" that stops your gun or legs */
+	carrySwing() {
+		return this.windFor === 'body' && this.#windKey === 'pick' && !this.autoSwing;
 	}
 
 	#cancelWind() {
@@ -2387,7 +2435,7 @@ export class Mayhem {
 		// a quick tap of E: a body is put down, a gun stays in your hand (E on nothing never costs you your gun; a click on
 		// an empty gun still tosses it, as before)
 		const swung = this.autoSwing ? this.windup >= SWING.tap : this.#swingRecent >= SWING.drop;
-		if (this.#windKey === 'pick' && !swung && this.windup < SWING.tap + 0.1) {
+		if (this.#windKey === 'pick' && !swung && (this.windup < SWING.tap + 0.1 || (what === 'body' && !this.autoSwing))) {
 			this.#cancelWind();
 			if (what === 'body') this.#dropBody(false);
 			return;
@@ -2899,6 +2947,8 @@ export class Mayhem {
 		let bd = swap ? 54 : 34;
 		for (const k of this.pickups) {
 			if (!k.gun || k.heal < 0) continue;
+			// the player takes a melee weapon only with E (it's held on E), never by walking over it
+			if (f.player && !swap && this.statsOf(k.gun).kind === 'melee') continue;
 			const d = Math.hypot(k.x - f.x, k.y - (f.y - 10));
 			if (d < bd) {
 				bd = d;
@@ -2906,7 +2956,11 @@ export class Mayhem {
 			}
 		}
 		if (!best?.gun) return false;
-		if (f.held) this.#dropGun(f, f.held, 0);
+		if (f.player && this.statsOf(best.gun).kind === 'melee') {
+			// held on E: your gun goes on your back meanwhile
+			if (f.held) this.#stowed = f.held;
+			this.meleeOnE = best.gun;
+		} else if (f.held) this.#dropGun(f, f.held, 0);
 		f.held = best.gun;
 		f.cool = 0.15;
 		this.pickups = this.pickups.filter((k) => k !== best);

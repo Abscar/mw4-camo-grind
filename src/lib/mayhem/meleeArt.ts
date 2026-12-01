@@ -205,6 +205,26 @@ for (const [key, p] of Object.entries(PICS) as [MeleeKey, NonNullable<(typeof PI
 		svg: () => `<image width="${p.w}" height="${p.h}" preserveAspectRatio="none" href=${JSON.stringify(p.url)}/>` };
 }
 
+/**
+ * How an operator holds each weapon (2026-12-01, the user: "kolla på hur operators håller i alla meele vapen"; they
+ * were all held at arm's length like a pistol, the other arm hanging). `rest` = how far the weapon tips up (radians)
+ * while you're not swinging, held in front of the chest; `two` = where the second hand grips, in drawing units from the
+ * fist's spot (two-handed weapons, the hands stay on the handle through the swing too); `glove` = a glove on both fists.
+ */
+const HOLD: Record<MeleeKey, { rest: number; two?: [number, number]; glove?: boolean }> = {
+	katana: { rest: 0.95, two: [-7, 0] },
+	banhammer: { rest: 1.2, two: [9.5, 0] },
+	chainsaw: { rest: 0.3, two: [9.5, -18.6] },
+	bat: { rest: 1.05, two: [7, 0] },
+	pan: { rest: 0.6 },
+	whip: { rest: 0.35 },
+	pitchfork: { rest: 0.32, two: [22, 0] },
+	scythe: { rest: 1.0, two: [10.7, -3.6] },
+	gloves: { rest: 0.25, glove: true },
+	holkclub: { rest: 0.8 },
+	plunger: { rest: 0.7 }
+};
+
 /** the drawing's size and grip in its own units (MeleeIcon sizes itself by it) */
 export function meleeBox(id: string) {
 	const info = MELEE_BY_ID.get(id);
@@ -236,7 +256,8 @@ export function meleePic(id: string | null | undefined, onReady?: () => void): G
 		pics.set(id, 'loading');
 		const img = new Image();
 		img.onload = () => {
-			pics.set(id, { img, w: a.w * K, h: a.h * K, px: a.gx * K, py: a.gy * K });
+			const h = HOLD[MELEE_BY_ID.get(id)!.key];
+			pics.set(id, { img, w: a.w * K, h: a.h * K, px: a.gx * K, py: a.gy * K, hold: { rest: h.rest, two: h.two && [h.two[0] * K, h.two[1] * K], glove: h.glove } });
 			onReady?.();
 		};
 		img.onerror = () => pics.delete(id);

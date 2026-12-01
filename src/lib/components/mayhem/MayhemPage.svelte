@@ -27,7 +27,7 @@
 	import { HOME_LEVEL, HOME_LIMIT } from '#lib/mayhem/homeRun.ts';
 	import { CaveRun, type CaveEvent, type CaveSave } from '#lib/mayhem/cave.ts';
 	import { ARMORY_CAMOS, bestCamo, heldGun } from '#lib/armory.ts';
-	import { camoLook } from '#lib/data/weaponLooks.ts';
+	import { camoLook, muzzleSpot } from '#lib/data/weaponLooks.ts';
 	import type { IconCamo } from '#lib/data/camos.ts';
 	import { FIGHT_TEXT, mayhemText as M } from '#lib/i18n/mayhem.ts';
 	import { t } from '#lib/i18n/en.ts';
@@ -735,6 +735,15 @@
 		}
 		return null;
 	}
+	/** where the drawn gun's barrel tip is from the fist, [ahead, down] in world units (only once its picture is drawn) */
+	function gunTip(id: string): [number, number] | null {
+		const hit = pics.get(picKey(id));
+		const l = camoLook(id);
+		const tip = hit && hit !== 'loading' && l ? muzzleSpot(l) : null;
+		if (!tip) return null;
+		const [gx, gy] = grip(id);
+		return [((tip[0] - gx) * GUN_W) / 64, ((tip[1] - gy) * GUN_W) / 64];
+	}
 	/** the guns whose pictures we need: the one in hand + the starting gun */
 	const picIds = $derived([...new Set([hud.gunId, start].filter(Boolean))]);
 
@@ -778,6 +787,7 @@
 		game.brawlOn = settings.brawl.on;
 		game.cave?.load(camp.cave);
 		game.me = op;
+		game.tipOf = gunTip;
 		pauseSettings = false;
 		station = null;
 		// for the check scripts (read only; like the frame cap's window.__mw4fx)

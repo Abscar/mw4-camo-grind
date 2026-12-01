@@ -10,6 +10,7 @@
 import type { GunKind } from './guns.ts';
 import { paintGear } from './outfitArt.ts';
 import { drawSprite } from './sprites.ts';
+import { GUN_ART } from './gunArt.ts';
 import { ANKLE_H, endoAt, endoBone, endoPicSet, partAngle } from './endoPic.ts';
 
 type Ctx = CanvasRenderingContext2D;
@@ -289,6 +290,8 @@ export interface Pose {
 	 * and pointing at the floor in front (empty hands hang straight down by the sides)
 	 */
 	pose?: number;
+	/** a melee weapon is mid-swing / guarding / sawing (render.ts): held along the aim, not in the resting hold */
+	meleeSwing?: boolean;
 }
 
 /** the HQ ladders' rung spacing */
@@ -1394,8 +1397,11 @@ function headInner(c: Ctx, L: Look, p: Pose) {
 
 export function gunPaint(c: Ctx, kind: GunKind) {
 	const metal = (x: number, y: number, w: number, h: number, col = '#1c1d20') => box(c, x, y, w, h, Math.min(1, h / 2), col);
-	// the designer's drum-mag SMG (sprites.ts): the hand on its grip, muzzle at about x 24 like the drawing below
-	if (kind === 'smg' && drawSprite(c, 'smg', -10.6, -7.4, 36, 0, 0)) return;
+	// the painted guns (gunArt.ts, 2026-12-01): the fist on the grip; the boxes below only until the picture has loaded
+	if (kind !== 'melee') {
+		const a = GUN_ART[kind];
+		if (drawSprite(c, a.id, a.x, a.y, a.w, 0, 0)) return;
+	}
 	if (kind === 'melee') {
 		c.beginPath();
 		c.moveTo(3, -1.6);
@@ -1429,6 +1435,8 @@ export interface GunPic {
 	h: number;
 	px: number;
 	py: number;
+	/** a melee weapon's hold (meleeArt.ts HOLD; `two` already in world units, from the fist's spot) */
+	hold?: { rest: number; two?: [number, number]; glove?: boolean };
 }
 
 /** Paint a whole character at (x, y) (feet), scale s. `pic` = the player's gun picture. */
@@ -1542,10 +1550,34 @@ export function paintFigure(c: Ctx, L: Look, x: number, y: number, s: number, p0
 		if (!p.gun || p.limp) handF = [handF[0] - 5, handF[1]];
 		if (!p.gun || p.limp || p.gun === 'melee') handB = [handB[0] + 5.5, handB[1]];
 	}
+	// a melee weapon's hold (meleeArt.ts HOLD, 2026-12-01): not swinging, it's held up in front of the chest at its
+	// own tilt (a little towards the aim), not straight out like a pistol; a two-handed one keeps the second hand on the
+	// handle (through the swing too); gloves put the other fist up by the chin
+	const hold = p.gun === 'melee' && !p.limp && wind <= 0 && pk <= 0 ? pic?.hold : undefined;
+	if (hold) {
+		if (!p.meleeSwing) {
+			const want = -hold.rest + Math.max(-0.5, Math.min(0.5, la * 0.25));
+			gunAng = want;
+			handF = hold.glove ? [shF[0] + 13 - back, shF[1] + 7] : [shF[0] + 8 + 3 * Math.cos(want), shF[1] + 15 + 3 * Math.sin(want)];
+		}
+		if (hold.two) {
+			const [tx, ty] = hold.two, cs = Math.cos(gunAng), sn = Math.sin(gunAng);
+			handB = [handF[0] + tx * cs - ty * sn, handF[1] + tx * sn + ty * cs];
+		} else if (hold.glove) handB = [shB[0] + 12 + (PIC && L.endo ? 5.5 : 0), shB[1] + 8];
+	}
 	if (L.gear) paintGear(c, L, 'back', p);
 	capeBack(c, L, p);
 	coatBack(c, L, p);
 	arm(c, L, aB, handB, -0.28, L.glowArm);
+	if (hold?.glove && pic) {
+		// the second glove on the back fist, a shade darker (it's the far side)
+		c.save();
+		c.translate(handB[0], handB[1]);
+		c.rotate(-0.35);
+		c.filter = 'brightness(0.78)';
+		c.drawImage(pic.img, -pic.px, -pic.py, pic.w, pic.h);
+		c.restore();
+	}
 	leg(c, p, L, -1, -0.3, seed);
 	{
 		const bulk2 = L.bulk ?? 1;

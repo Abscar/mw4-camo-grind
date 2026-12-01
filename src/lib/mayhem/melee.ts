@@ -18,6 +18,10 @@
  *  - holkclub   a giant cone joint: every hit puffs smoke, everyone in it gets baked and forgets you
  *  - plunger    sticks to their face: blind, they stumble round firing wildly and hit their own
  *
+ * Swinging (2026-12-01): with a mouse the weapon follows it round your shoulder and a fast sweep IS the swing (harder
+ * the faster), no click needed; the chainsaw runs by itself when someone's in front of it. A click still swings the old
+ * way (and touch screens only have that). Holding click is still the katana's guard.
+ *
  * Pure game logic like gadgets.ts (no DOM, only type imports from engine.ts, so no import loop at runtime).
  * The engine calls: `step` (the player's melee input), `block` (each enemy bullet, before it hits anyone), `daze`
  * (each enemy's AI), `world` (once a frame), `picked` (a weapon picked up), `spear` (a throw), `flairOf` (a bullet's
@@ -99,8 +103,24 @@ export const MT = {
 	spearDmg: 150,
 	whipPull: 520,
 	/** the share of randoms with a knife who carry one of these instead */
-	enemyChance: 0.6
+	enemyChance: 0.6,
+	/**
+	 * swinging with the mouse (2026-12-01, the user: "jag vill inte klicka … man håller det i handen och så svingar man
+	 * det bara åt det hållet som man vill"): the weapon follows the mouse round your shoulder (heavy ones lag behind),
+	 * and moving it fast enough is a swing. Rad/s of the weapon to count as a swing, how far it must have swept, how
+	 * fast it follows the mouse (× weight²), and the cursor must be this far from the shoulder (close in, tiny moves
+	 * would be huge angles)
+	 */
+	flickSpeed: 7.5,
+	flickMin: 0.55,
+	follow: 26,
+	flickNear: 34,
+	/** a swing's power: 1 at flickSpeed, up to this much harder for a faster swing */
+	flickMaxPow: 1.4
 } as const;
+
+/** an angle difference wrapped into -π … π */
+const wrapA = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export type MeleeSound = 'swing' | 'heavy' | 'slam' | 'saw' | 'sawhit' | 'deflect' | 'clang' | 'bonk' | 'whip' | 'yoink' | 'homerun' | 'stab' | 'reap' | 'jab' | 'upper' | 'puff' | 'plunge' | 'pop';
 
@@ -168,7 +188,14 @@ export function meleePose(f: Fighter, kit: MeleeKit | null, t: number): { a: num
 	const info = meleeOf(f.held.id);
 	if (f.player && kit && info) {
 		if (kit.guard) return { a: -1.25 };
-		if (info.key === 'chainsaw' && kit.sawing) return { a: 0.12 + Math.sin(t * 70) * 0.05, recoil: Math.sin(t * 90) * 0.4 };
+		// swinging with the mouse: the weapon is where the mouse put it (a jab / thrust still pushes the hand out)
+		const fol = kit.follow && Number.isFinite(kit.ang) ? f.facing * wrapA(kit.ang - f.aim) : null;
+		if (info.key === 'chainsaw' && kit.sawing) return { a: (fol ?? 0.12) + Math.sin(t * 70) * 0.05, recoil: Math.sin(t * 90) * 0.4 };
+		if (fol !== null && (kit.flickT > 0 || f.punch <= 0)) {
+			const k = kit.flickT > 0 ? 1 - kit.flickT / info.swing : 1;
+			const push = info.key === 'pitchfork' ? -9 : info.key === 'gloves' ? -5 : 0;
+			return { a: fol, recoil: push * Math.sin(Math.min(1, k) * Math.PI) };
+		}
 	}
 	if (f.punch <= 0) return null;
 	const dur = f.player && info ? info.swing : 0.2;
@@ -210,6 +237,15 @@ export class MeleeKit {
 	#sawNoise = 0;
 	/** weapons whose hint was already shown this run */
 	#told = new Set<string>();
+	/** swinging with the mouse: on (a mouse, hands free), the weapon's world angle, its speed (rad/s), the swing showing */
+	follow = false;
+	ang = NaN;
+	angV = 0;
+	flickT = 0;
+	/** where the current sweep started and which way it goes; a mouse swing's arc for the trail */
+	#from = 0;
+	#dir = 0;
+	#sweep: { a0: number; a1: number } | null = null;
 
 	constructor(m: Mayhem, seed: number) {
 		this.m = m;
@@ -269,6 +305,10 @@ export class MeleeKit {
 		this.#told.add(info.id);
 		const p = this.m.player;
 		this.#pop(p.x, p.y - 96, info.blurb.toUpperCase(), 'info');
+		if (!this.#told.has('swing')) {
+			this.#told.add('swing');
+			this.#pop(p.x, p.y - 112, 'SWING THE MOUSE TO HIT', 'info');
+		}
 	}
 
 	reset() {
@@ -277,6 +317,10 @@ export class MeleeKit {
 		this.#holdT = 0;
 		this.#jabs = 0;
 		this.upper = 0;
+		this.ang = NaN;
+		this.angV = 0;
+		this.flickT = 0;
+		this.#dir = 0;
 	}
 
 	/** the player's melee input; false = not one of ours (the engine does its plain slash) */
@@ -292,13 +336,57 @@ export class MeleeKit {
 		}
 		const free = p.stance !== 'dive' && p.stance !== 'prone' && !p.sprint && !this.m.carry;
 		this.guard = info.key === 'katana' && free && inp.fire && this.#holdT >= MT.guardAfter && p.punch <= 0.02;
-		this.sawing = info.key === 'chainsaw' && free && inp.fire;
+		const flick = this.#track(dt, p, info, inp, free);
+		// the chainsaw runs by itself when someone's in front of the blade (the mouse aims it), or while click is held
+		this.sawing = info.key === 'chainsaw' && free && (inp.fire || (this.follow && this.#inFront(p, info)));
 		if (info.key === 'chainsaw') {
 			if (this.sawing && p.cool <= 0) this.#saw(p, info);
 			return true;
 		}
-		if (press('fire') && p.cool <= 0 && !this.guard) this.swing(p, info);
+		if (p.cool <= 0 && !this.guard) {
+			if (flick) {
+				// a mouse swing: the trail follows the sweep, a faster one hits harder
+				const pow = Math.min(MT.flickMaxPow, Math.max(0.85, Math.abs(this.angV) / MT.flickSpeed));
+				this.#sweep = { a0: this.#from, a1: this.ang + this.#dir * 0.35 };
+				this.flickT = info.swing;
+				this.swing(p, { ...info, dmg: info.dmg * pow, knock: info.knock * Math.min(1.25, pow) });
+				this.#sweep = null;
+				this.#from = this.ang;
+			} else if (press('fire')) this.swing(p, info);
+		}
 		return true;
+	}
+
+	/** the weapon follows the mouse round the shoulder; true = it's moving fast enough (and far enough) to be a swing */
+	#track(dt: number, p: Fighter, info: MeleeInfo, inp: Input, free: boolean): boolean {
+		this.flickT = Math.max(0, this.flickT - dt);
+		this.follow = free && !inp.autoSwing;
+		if (!this.follow || dt <= 0) {
+			this.ang = NaN;
+			this.#dir = 0;
+			return false;
+		}
+		if (!Number.isFinite(this.ang)) this.ang = p.aim;
+		const prev = this.ang;
+		const k = Math.min(1, dt * MT.follow * info.weight * info.weight);
+		this.ang = wrapA(this.ang + wrapA(p.aim - this.ang) * k);
+		const v = wrapA(this.ang - prev) / dt;
+		this.angV = v;
+		const dir = Math.sign(v);
+		if (Math.abs(v) < 2) this.#dir = 0;
+		else if (dir !== this.#dir) {
+			this.#dir = dir;
+			this.#from = prev;
+		}
+		const s = this.#shoulder(p);
+		const far = Math.hypot(inp.aimX - s.x, inp.aimY - s.y) > MT.flickNear;
+		return far && this.#dir !== 0 && Math.abs(v) >= MT.flickSpeed && Math.abs(wrapA(this.ang - this.#from)) >= MT.flickMin;
+	}
+
+	/** someone alive within the weapon's reach in front of you */
+	#inFront(p: Fighter, info: MeleeInfo) {
+		const s = this.#shoulder(p);
+		return this.m.enemies.some((e) => e.hp > 0 && Math.sign(e.x - p.x) === p.facing && Math.abs(e.x - p.x) < info.reach + 10 && Math.abs(e.y - 62 * e.scale - s.y) < info.arc);
 	}
 
 	/** one swing of a special weapon */
@@ -308,7 +396,8 @@ export class MeleeKit {
 		p.punch = info.swing;
 		const s = this.#shoulder(p);
 		const local = (a: number) => p.aim + p.facing * a;
-		const arc = (a0: number, a1: number, r: number, max = 0.2) => this.trails.push({ x: s.x, y: s.y, a0: local(a0), a1: local(a1), r, t: 0, max, col: info.col, kind: 'arc' });
+		const sw = this.#sweep;
+		const arc = (a0: number, a1: number, r: number, max = 0.2) => this.trails.push({ x: s.x, y: s.y, a0: sw ? sw.a0 : local(a0), a1: sw ? sw.a0 + wrapA(sw.a1 - sw.a0) : local(a1), r, t: 0, max, col: info.col, kind: 'arc' });
 		switch (info.key) {
 			case 'katana': {
 				arc(-1.6, 0.9, info.reach * 0.9, 0.16);

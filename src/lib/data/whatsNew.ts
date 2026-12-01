@@ -23,11 +23,51 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-enemy-guns-painted',
+		date: '2026-12-01',
+		kind: 'update',
+		title: 'Madness: enemies get real guns',
+		text: 'Enemies and squad mates now hold painted guns (pistol, SMG, rifle, shotgun, LMG, DMR, sniper, rocket) instead of grey boxes.',
+		tab: 'madness'
+	},
+	{
+		id: 'madness-comms-gear',
+		date: '2026-12-01',
+		kind: 'update',
+		title: 'Madness: settings room gets a gear',
+		text: 'The HQ map now shows a gear for the Comms room (where the settings are) instead of the satellite dish.',
+		tab: 'madness'
+	},
+	{
+		id: 'madness-hold-e-carry',
+		date: '2026-12-01',
+		kind: 'update',
+		title: 'Madness: hold E to carry things',
+		text: 'Bodies and melee weapons from the floor stay in your hand only while you hold E. Let go and you drop them; your gun comes back.',
+		tab: 'madness'
+	},
+	{
+		id: 'madness-shots-from-barrel',
+		date: '2026-12-01',
+		kind: 'fix',
+		title: 'Madness: shots leave the barrel',
+		text: 'Bullets now come out of the tip of the gun you see in your hands, for every gun, and the enemies fire from their barrels too.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-spin-depth',
 		date: '2026-12-01',
 		kind: 'update',
 		title: 'Madness: a 360 with some depth',
 		text: 'The Rebirth Demon landing spin no longer looks like a flat card: your back goes into shade, a little hop, and a whirl wraps round you.',
+		tab: 'madness'
+	},
+	{
+		id: 'madness-melee-mouse-swing',
+		date: '2026-12-01',
+		kind: 'update',
+		title: 'Madness: swing melee with the mouse',
+		text: 'Melee weapons follow the mouse: sweep it fast to hit, faster hits harder. No click needed. Two-handed weapons get both hands on them.',
 		tab: 'madness'
 	},
 	{

@@ -354,3 +354,63 @@ test('an enemy swinging one does a plain slash (no specials), with the weapon re
 	assert.ok(hp - p.hp <= 3 * MELEE_BY_KEY.get('banhammer').enemy + 1, 'with its plain damage');
 	assert.ok(g.melee.trails.length === 0 || true);
 });
+
+// swinging with the mouse (2026-12-01): the weapon follows the mouse, a fast sweep is the swing, no click
+function sweep(g, frames, from, to, extra = {}) {
+	const p = g.player;
+	const events = [];
+	for (let i = 0; i <= frames; i++) {
+		const k = i / frames;
+		const a = from + (to - from) * k;
+		g.step(DT, { ...idle, ...extra, aimX: p.x + Math.cos(a) * 140, aimY: p.y - 68 + Math.sin(a) * 140 });
+		events.push(...g.events);
+	}
+	return events;
+}
+
+test('mouse swing: a fast sweep of the mouse hits, no click needed', () => {
+	const { g, foes } = range(id('katana'), [60]);
+	foes[0].hp = 100;
+	run(g, 0.5, { ...idle, aimX: g.player.x + 140, aimY: g.player.y - 200 });
+	const events = sweep(g, 8, -1.3, 1.0);
+	assert.ok(foes[0].hp <= 0, 'one fast sweep kills a 100 HP enemy');
+	assert.ok(events.some((e) => e.t === 'melee'), 'it made a swing sound');
+	assert.ok(g.melee.trails.length > 0, 'it left a trail');
+});
+
+test('mouse swing: moving the mouse slowly, or on a touch screen, does not swing', () => {
+	const slow = range(id('katana'), [60]);
+	slow.foes[0].hp = 100;
+	sweep(slow.g, 150, -1.3, 1.0);
+	assert.equal(slow.foes[0].hp, 100, 'a slow sweep is just aiming');
+	const touch = range(id('katana'), [60]);
+	touch.foes[0].hp = 100;
+	sweep(touch.g, 8, -1.3, 1.0, { autoSwing: true });
+	assert.equal(touch.foes[0].hp, 100, 'touch screens swing with the button only');
+});
+
+test('mouse swing: the weapon follows the mouse (a heavy one lags), a faster swing hits harder', () => {
+	const { g, p } = range(id('banhammer'), []);
+	run(g, 0.5, { ...idle, aimX: p.x + 140, aimY: p.y - 68 });
+	assert.ok(Math.abs(meleePose(p, g.melee, g.t).a) < 0.05, 'resting on the mouse');
+	g.step(DT, { ...idle, aimX: p.x + 10, aimY: p.y - 220 });
+	assert.ok(Math.abs(meleePose(p, g.melee, g.t).a) > 0.3, 'the hammer is still catching up');
+	const hit = (frames) => {
+		const r = range(id('bat'), [60]);
+		r.run = run(r.g, 0.5, { ...idle, aimX: r.g.player.x + 140, aimY: r.g.player.y - 200 });
+		sweep(r.g, frames, -1.3, 1.2);
+		return 1000 - r.foes[0].hp;
+	};
+	const h3 = hit(3), h9 = hit(18);
+	assert.ok(h3 > h9, `faster = more damage (${h3} vs ${h9})`);
+});
+
+test('mouse swing: the chainsaw saws by itself when someone is in front of it', () => {
+	const { g, p, foes } = range(id('chainsaw'), [40]);
+	const hp = foes[0].hp;
+	run(g, 0.6, { ...idle, aimX: p.x + 140, aimY: FLOOR - 66 });
+	assert.ok(foes[0].hp < hp, 'sawed without a click');
+	const empty = range(id('chainsaw'), []);
+	run(empty.g, 0.3, { ...idle, aimX: empty.p.x + 140, aimY: FLOOR - 66 });
+	assert.ok(!empty.g.melee.sawing, 'nobody there: the saw stays off');
+});

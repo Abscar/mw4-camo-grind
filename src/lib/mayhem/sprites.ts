@@ -11,7 +11,15 @@ type Ctx = CanvasRenderingContext2D;
 // load painter.ts through the engine) can read this module without choking on a .webp import
 const URLS = {
 	revolver: new URL('../assets/mayhem/sprites/revolver.webp', import.meta.url).href,
-	smg: new URL('../assets/mayhem/sprites/smg.webp', import.meta.url).href,
+	// the enemies' / squad mates' guns (gunArt.ts, 2026-12-01; replaced the designer's drum SMG)
+	'gun-pistol': new URL('../assets/mayhem/sprites/gun-pistol.webp', import.meta.url).href,
+	'gun-smg': new URL('../assets/mayhem/sprites/gun-smg.webp', import.meta.url).href,
+	'gun-ar': new URL('../assets/mayhem/sprites/gun-ar.webp', import.meta.url).href,
+	'gun-shotgun': new URL('../assets/mayhem/sprites/gun-shotgun.webp', import.meta.url).href,
+	'gun-lmg': new URL('../assets/mayhem/sprites/gun-lmg.webp', import.meta.url).href,
+	'gun-marksman': new URL('../assets/mayhem/sprites/gun-marksman.webp', import.meta.url).href,
+	'gun-sniper': new URL('../assets/mayhem/sprites/gun-sniper.webp', import.meta.url).href,
+	'gun-launcher': new URL('../assets/mayhem/sprites/gun-launcher.webp', import.meta.url).href,
 	chicken: new URL('../assets/mayhem/sprites/chicken.webp', import.meta.url).href,
 	knives: new URL('../assets/mayhem/sprites/knives.webp', import.meta.url).href,
 	tesla: new URL('../assets/mayhem/sprites/tesla.webp', import.meta.url).href

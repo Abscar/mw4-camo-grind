@@ -154,6 +154,7 @@ function poseOf(f: Fighter, t: number, wind = 0, swing?: number): Pose {
 	if (pose.gun === 'melee') {
 		const sw = meleePose(f, f.player ? meleeKit : null, t);
 		if (sw) {
+			pose.meleeSwing = true;
 			pose.aim = f.aim + f.facing * sw.a;
 			if (sw.recoil !== undefined) pose.recoil = sw.recoil;
 		}
@@ -858,11 +859,10 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	};
 	const grabKey = v.grabKey ?? 'E';
 	const grab = g.player.hp > 0 ? g.canGrab() : null;
-	if (grab) hint(`${grabKey}: GRAB`, grab.x, grab.y - 34, 0.7 + Math.sin(g.t * 7) * 0.25);
-	if (g.carry && g.carryT < 4 && g.windup < 0) hint(g.autoSwing ? `HOLD ${grabKey}: THROW · TAP: DROP` : `HOLD ${grabKey} + SWING, LET GO: THROW · TAP: DROP`, g.player.x, g.player.y - 112 * g.player.scale, Math.min(1, (4 - g.carryT) / 1.5));
-	// winding up: a small power arc over the head that fills, white-hot when it's full
+	if (grab) hint(`HOLD ${grabKey}: GRAB`, grab.x, grab.y - 34, 0.7 + Math.sin(g.t * 7) * 0.25);
+	// winding up: the swoosh behind the swinging hand (the power meter over the head is gone, the user 2026-12-01)
 	if (g.windup >= 0 && g.player.hp > 0) {
-		const k = g.windK(), px = g.player.x, py = g.player.y - 128 * g.player.scale;
+		const k = g.windK();
 		c.save();
 		if (!g.autoSwing && Math.abs(g.swingW) > 2) {
 			// the swoosh: a fading arc behind the swinging hand, brighter and longer the faster it goes
@@ -878,17 +878,6 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 				c.stroke();
 			}
 		}
-		c.lineCap = 'round';
-		c.lineWidth = 4;
-		c.strokeStyle = 'rgba(0,0,0,0.55)';
-		c.beginPath();
-		c.arc(px, py, 11, Math.PI * 0.8, Math.PI * 2.2);
-		c.stroke();
-		c.lineWidth = 2.6;
-		c.strokeStyle = k >= 1 ? `rgba(255,250,220,${0.75 + Math.sin(g.t * 30) * 0.25})` : `rgb(255,${Math.round(120 + 100 * k)},70)`;
-		c.beginPath();
-		c.arc(px, py, 11, Math.PI * 0.8, Math.PI * (0.8 + 1.4 * Math.max(0.04, k)));
-		c.stroke();
 		c.restore();
 	}
 

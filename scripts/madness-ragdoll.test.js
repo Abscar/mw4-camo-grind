@@ -160,12 +160,13 @@ test('in the game: grab a body with E, carry it, throw it into an enemy; a carri
 	// walk up to it (the takedown threw it a bit)
 	for (let i = 0; i < 240 && !g.canGrab(); i++) g.step(1 / 60, { ...aim, right: true });
 	assert.ok(g.canGrab(), 'it is within reach');
-	step(0.02, { ...aim, pick: true });
-	step(0.05, aim);
+	// 2026-12-01: E is held the whole time you carry (letting go drops it)
+	const hold = { ...aim, pick: true };
+	step(0.07, hold);
 	assert.equal(g.carry, g.corpses[0], 'carrying it');
 	// walk with it: it comes along
 	const x0 = p.x;
-	step(0.6, { ...aim, right: true });
+	step(0.6, { ...hold, right: true });
 	assert.ok(p.x > x0 + 60, 'you walk');
 	assert.ok(Math.abs(g.carry.x - p.x) < 60, 'the body comes with you');
 	// enemy bullets stop in it
@@ -174,7 +175,7 @@ test('in the game: grab a body with E, carry it, throw it into an enemy; a carri
 	const hp = p.hp;
 	let shielded = false;
 	for (let i = 0; i < 18; i++) {
-		g.step(1 / 60, aim);
+		g.step(1 / 60, hold);
 		shielded ||= g.events.some((e) => e.t === 'shield');
 	}
 	assert.ok(shielded, 'the body took the shot');
@@ -183,11 +184,23 @@ test('in the game: grab a body with E, carry it, throw it into an enemy; a carri
 	b.x = p.x + 200;
 	b.home = b.x;
 	const aimB = { ...NO_INPUT, aimX: b.x, aimY: FLOOR - 50 };
+	const holdB = { ...aimB, pick: true };
 	// (stand still a moment: the walk ended in a sprint, which keeps the arm down)
-	step(0.5, aimB);
-	// hold THROW and swing the mouse over your head (the body swings with your hand), let go to throw
+	step(0.5, holdB);
+	// keep holding E and swing the mouse over your head (the body swings with your hand), let go to throw
 	swingThrow(g, NO_INPUT, 'pick', 0);
 	assert.equal(g.carry, null, 'let go');
 	step(1, aimB);
 	assert.ok(b.hp <= 0, 'the thrown body bowled the enemy over');
+	// grab it again and just let go of E without a swing: it drops
+	g.corpses = g.corpses.slice(0, 1);
+	for (let i = 0; i < 400 && !g.canGrab(); i++) {
+		const right = g.corpses[0].x > p.x;
+		g.step(1 / 60, { ...NO_INPUT, aimX: g.corpses[0].x, aimY: FLOOR - 50, right, left: !right });
+	}
+	assert.ok(g.canGrab(), 'reached it again');
+	step(0.3, { ...NO_INPUT, aimX: p.x + 200 * p.facing, aimY: FLOOR - 60, pick: true });
+	assert.ok(g.carry, 'carrying while E is held');
+	step(0.05, NO_INPUT);
+	assert.equal(g.carry, null, 'letting go of E drops it');
 });

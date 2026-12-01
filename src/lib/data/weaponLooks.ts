@@ -138,3 +138,18 @@ export function camoLook(weaponId: string): Exclude<GunLook, Cs2Look> | undefine
 	const look = WEAPON_LOOKS[weaponId];
 	return look?.kind === 'cs2' ? PLAIN_LOOKS[look.model] : look;
 }
+
+/**
+ * Where the shot leaves the cartoon (the very tip of the barrel / muzzle device), in WeaponIcon's 64 × 24 units.
+ * Kept in step with WeaponIcon.svelte's shapes, so Abscars Madness fires from the drawn barrel (2026-12-01).
+ */
+export function muzzleSpot(look: Exclude<GunLook, Cs2Look>): [number, number] | null {
+	if (look.kind === 'rifle') {
+		const ge = (look.bullpup ? 34 : 36) + 8 + 4 * look.barrel;
+		const be = ge + (look.muzzle === 'can' ? 1 + 3 * look.barrel : 2 + 5 * look.barrel);
+		return [be + (look.muzzle === 'can' ? 8 : look.muzzle === 'plain' ? 0 : 2.6), 11];
+	}
+	if (look.kind === 'pistol') return look.style === 'revolver' ? [47, 8.9] : look.style === 'deagle' ? [46, 8.6] : [43, 8.8];
+	if (look.kind === 'launcher') return look.style === 'rpg' ? [60.5, 11.6] : look.style === 'javelin' ? [58, 11.5] : look.style === 'manpads' ? [56, 11.5] : [58.2, 10];
+	return null;
+}
