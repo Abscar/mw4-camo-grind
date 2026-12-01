@@ -23,6 +23,10 @@ type Ctx = CanvasRenderingContext2D;
  */
 export const CAR_RIDE: RideDraw = { model: CAR_MODELS.find((m) => m.id === 'v70p2')!, tune: { ...STOCK_TUNE } };
 
+/** the drift run's car when you have no garage car (2026-12-01, the user: the old drawn coupé was "pruttiful" and tiny): the
+ *  GPT-painted late-90s drift coupé (Kaze 15), drawn to your size like the V70 */
+export const DRIFT_RIDE: RideDraw = { model: CAR_MODELS.find((m) => m.id === 's15')!, tune: { ...STOCK_TUNE } };
+
 /** world units per cm at size 1: a 1.43 m tall saloon beside the 91 unit (≈ 1.8 m) operator */
 export const RIDE_SCALE = 0.46;
 

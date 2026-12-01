@@ -1497,12 +1497,20 @@
 			else pause(!paused);
 			return;
 		}
+		// the drift run's pedals by raw key (W / ↑ gas, Space handbrake), next to whatever W and Space are bound to
+		if (!paused && (e.code === 'KeyW' || e.code === 'ArrowUp' || e.code === 'Space')) {
+			if (e.code === 'Space') input.hb = true;
+			else input.gas = true;
+			if (game?.special?.drift) e.preventDefault();
+		}
 		const k = act ? inputOf(act) : arcKey(e.code);
 		if (!k || paused) return;
 		e.preventDefault();
 		(input as unknown as Record<string, boolean>)[k] = true;
 	}
 	function keyup(e: KeyboardEvent) {
+		if (e.code === 'Space') input.hb = false;
+		if (e.code === 'KeyW' || e.code === 'ArrowUp') input.gas = false;
 		const act = keymap.get(e.code);
 		const k = act ? inputOf(act) : e.code === 'ArrowUp' ? 'jump' : null;
 		if (k) (input as unknown as Record<string, boolean>)[k] = false;
@@ -1564,6 +1572,10 @@
 	let touchy = $state(false);
 	// the letterbox HUD packs the meters under the top bar on touch screens and narrow games (the pads cover the bottom bar)
 	const hudCompact = $derived(touchy || cssW < 760);
+	function release(k: keyof Input) {
+		(input as unknown as Record<string, boolean>)[k] = false;
+		if (k === 'jump') input.gas = false;
+	}
 	function hold(k: keyof Input) {
 		return {
 			onpointerdown: (e: PointerEvent) => {
@@ -1571,10 +1583,12 @@
 				e.stopPropagation();
 				touchy = true;
 				(input as unknown as Record<string, boolean>)[k] = true;
+				// ▲ is the drift run's gas pedal too
+				if (k === 'jump') input.gas = true;
 			},
-			onpointerup: () => ((input as unknown as Record<string, boolean>)[k] = false),
-			onpointercancel: () => ((input as unknown as Record<string, boolean>)[k] = false),
-			onpointerleave: () => ((input as unknown as Record<string, boolean>)[k] = false)
+			onpointerup: () => release(k),
+			onpointercancel: () => release(k),
+			onpointerleave: () => release(k)
 		};
 	}
 

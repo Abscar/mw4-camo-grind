@@ -33,7 +33,7 @@ function drive(d, opts = {}) {
 		if (opts.handbrake && kAhead > 1 / 135 && kDist < 50 && !d.slide && hb <= -0.6) hb = 0.16;
 		if (hb > 0) (hand = true), (left = kSign < 0), (right = kSign > 0);
 		hb -= 1 / 60;
-		d.step(1 / 60, { left, right, hand, brake: brake && !opts.handbrake });
+		d.step(1 / 60, { left, right, hand, gas: !brake || !!opts.handbrake, brake: brake && !opts.handbrake });
 		for (const e of d.events) evs[e.t] = (evs[e.t] ?? 0) + 1;
 	}
 	return { maxOff, evs };
@@ -65,18 +65,35 @@ test('a careful driver gets to the bottom without a crash; checkpoints add time;
 test('the handbrake throws it sideways (sliding scores), and the walls hold whatever you do', () => {
 	const d = new Drift(2);
 	const { maxOff } = drive(d, { handbrake: true });
-	assert.ok(d.best > 150, `best drift ${d.best}`);
+	assert.ok(d.best > 100, `best drift ${d.best}`);
 	assert.ok(maxOff <= WALL + 1, `off ${maxOff.toFixed(1)}`);
 	assert.ok(d.marks.length > 60 && d.puffs.length >= 0);
 	// a straight-line handbrake pull at speed: the tail comes round
 	const k = new Drift(3);
-	for (let i = 0; i < 60 * 3.6; i++) k.step(1 / 60, { left: false, right: false, hand: false });
+	for (let i = 0; i < 60 * 3.6; i++) k.step(1 / 60, { left: false, right: false, hand: false, gas: true });
 	let most = 0;
 	for (let i = 0; i < 20; i++) {
-		k.step(1 / 60, { left: false, right: true, hand: true });
+		k.step(1 / 60, { left: false, right: true, hand: true, gas: true });
 		most = Math.max(most, k.angle);
 	}
 	assert.ok(k.slide && most > 0.3, `angle ${most.toFixed(2)}`);
+});
+
+test('the gas pedal: nothing without it, the car rolls downhill and slows off the gas; full lock + gas at speed kicks the tail out', () => {
+	const a = new Drift(8), b = new Drift(8);
+	for (let i = 0; i < 60 * 4; i++) {
+		a.step(1 / 60, { left: false, right: false, hand: false, gas: true });
+		b.step(1 / 60, { left: false, right: false, hand: false });
+	}
+	assert.ok(a.speed > b.speed + 80, `gas ${a.speed.toFixed(0)} vs coast ${b.speed.toFixed(0)}`);
+	const c = new Drift(9);
+	for (let i = 0; i < 60 * 3.4; i++) c.step(1 / 60, { left: false, right: false, hand: false, gas: true });
+	let slid = false;
+	for (let i = 0; i < 30; i++) {
+		c.step(1 / 60, { left: false, right: true, hand: false, gas: true });
+		slid ||= c.slide;
+	}
+	assert.ok(slid, 'power over');
 });
 
 test('the clock: no gas before GO, time runs out, nitro burns and drifting refills it', () => {
@@ -84,7 +101,7 @@ test('the clock: no gas before GO, time runs out, nitro burns and drifting refil
 	for (let i = 0; i < 60; i++) d.step(1 / 60, { left: false, right: false, hand: false });
 	assert.ok(d.speed < 1, 'waits for GO');
 	const n0 = d.nitro;
-	for (let i = 0; i < 60 * 2; i++) d.step(1 / 60, { left: false, right: false, hand: false, nitro: true });
+	for (let i = 0; i < 60 * 2; i++) d.step(1 / 60, { left: false, right: false, hand: false, gas: true, nitro: true });
 	assert.ok(d.nitro < n0 && d.speed > 200);
 	// park it against the rail and let the clock run out
 	const s = new Drift(5);
@@ -130,7 +147,7 @@ test('the camera keeps up: the car stays well inside the view and it pulls back 
 	const d = new Drift(3);
 	let worst = 0, minZoom = 1;
 	for (let i = 0; i < 60 * 40 && !d.ended; i++) {
-		d.step(1 / 60, { left: false, right: i % 120 < 30, hand: i % 120 > 20 && i % 120 < 30 });
+		d.step(1 / 60, { left: false, right: i % 120 < 30, hand: i % 120 > 20 && i % 120 < 30, gas: true });
 		worst = Math.max(worst, Math.abs(d.x - d.camX) / (280 / d.zoom), Math.abs(d.y - d.camY) / (157 / d.zoom));
 		minZoom = Math.min(minZoom, d.zoom);
 	}

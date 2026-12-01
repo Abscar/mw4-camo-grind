@@ -13,7 +13,8 @@
  * line; warm flash; the things crossing are shaded from the left (dusty smoke, real fire, olive parachutes, the
  * gunship as a silhouette with its searchlight). Each style keeps its own tint so you can still tell them apart.
  */
-import { drawArrivingCar, drawBigBurger } from './carRunArt.ts';
+import { drawBigBurger } from './carRunArt.ts';
+import { DRIFT_RIDE, RIDE_SCALE, drawRideArriving } from './rideArt.ts';
 import { drawSedanSide, SEDAN_HALF } from './sedanArt.ts';
 import { cardWords, type CardStyle } from './madnessCard.ts';
 import { drawRevolver } from './showdownArt.ts';
@@ -294,10 +295,12 @@ function glitch(c: Ctx, txt: string, y: number, size: number, from: number, t: n
 function across(c: Ctx, style: CardStyle, t: number, ct: number, vw: number, vh: number, bar: number, kind: string | null, px: number) {
 	if (style === 'road') {
 		if (ct <= 0 || ct >= 1.2) return;
-		// the car run: the boxy sedan you'll ride in (sedanArt.ts); the drift run: the drift coupé
+		// the car run: the boxy sedan you'll ride in (sedanArt.ts); the drift run: the GPT drift coupé (rideArt DRIFT_RIDE)
 		const sedan = kind === 'car';
-		const sc = sedan ? 1.55 : 3.4;
-		const half = sedan ? SEDAN_HALF * sc : 200;
+		const sc = 1.55;
+		// the drift coupé (a GPT-painted car, 2026-12-01) as long as the sedan
+		const dsize = (SEDAN_HALF * sc) / ((DRIFT_RIDE.model.length / 2) * RIDE_SCALE);
+		const half = SEDAN_HALF * sc;
 		const x = -half + (vw + half * 2) * ct;
 		const y = vh - bar + 4;
 		const back = sedan ? half - 170 : 0;
@@ -305,11 +308,7 @@ function across(c: Ctx, style: CardStyle, t: number, ct: number, vw: number, vh:
 		exhaustFire(c, x - back, y, t);
 		if (sedan) drawSedanSide(c, x, y, t, true, sc);
 		else {
-			c.save();
-			c.translate(x, y);
-			c.scale(sc, sc);
-			drawArrivingCar(c, 0, 0, t, true);
-			c.restore();
+drawRideArriving(c, DRIFT_RIDE, x, y, t, true, dsize);
 		}
 	} else if (style === 'west') {
 		if (ct <= 0 || ct >= 1.2) return;

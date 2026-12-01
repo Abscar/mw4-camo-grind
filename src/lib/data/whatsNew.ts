@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-drift-gas-pedal',
+		date: '2026-12-01',
+		kind: 'update',
+		title: 'Madness: drift gas pedal + more power',
+		text: 'W/▲ is the gas, Space the handbrake. More power so gas in a turn kicks the tail out, a wider view, and a painted car on the Madness card.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-roof-city-painted',
 		date: '2026-12-01',
 		kind: 'update',

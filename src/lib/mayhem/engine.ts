@@ -805,13 +805,16 @@ export interface Input {
 	dive: boolean;
 	/** call the squad (one mate fights with you for a while) */
 	call?: boolean;
+	/** the drift run's raw pedals, whatever the bindings: W / ↑ (touch ▲) = gas, Space = handbrake */
+	gas?: boolean;
+	hb?: boolean;
 	/** touch screens: no mouse to swing with, so holding PICK winds up by itself (the old timed wind-up) */
 	autoSwing?: boolean;
 	aimX: number;
 	aimY: number;
 }
 
-export const NO_INPUT: Input = { left: false, right: false, jump: false, down: false, fire: false, pick: false, holk: false, dash: false, nade: false, knife: false, gadget: false, sprint: false, slide: false, dive: false, aimX: W, aimY: FLOOR - 60 };
+export const NO_INPUT: Input = { left: false, right: false, jump: false, down: false, fire: false, pick: false, holk: false, dash: false, nade: false, knife: false, gadget: false, sprint: false, slide: false, dive: false, gas: false, hb: false, aimX: W, aimY: FLOOR - 60 };
 
 /** A small seeded random (mulberry32), so tests can replay a run. */
 export function rng(seed: number) {
@@ -4611,8 +4614,8 @@ export class Mayhem {
 			p.safeT = Math.max(p.safeT, 0.5);
 			this.#physics(p, dt);
 			const k = Math.min(1, s.t / CAR_ARRIVE);
-			// the car run's sedan is drawn to your size (carSize) and starts just off screen; the drift coupé is small
-			const half = s.kind === 'car' ? SEDAN_HALF * this.carSize : 50;
+			// both cars (the V70, the drift coupé) are drawn to your size (carSize) and start just off screen
+			const half = SEDAN_HALF * this.carSize;
 			const from = Math.min(p.x - 60, this.cam.x - half - 30);
 			s.carX = from + (p.x - from) * (1 - (1 - k) ** 3);
 			if (this.r() < 0.6) this.parts.push({ x: s.carX - half * 0.8, y: p.y - 6, vx: -60 - this.r() * 60, vy: -20 - this.r() * 30, life: 0.5, max: 0.5, kind: 'smoke', r: 3 + this.r() * 3 });
@@ -4637,7 +4640,8 @@ export class Mayhem {
 		}
 		if (s.drift) {
 			const d = s.drift;
-			d.step(dt, { left: inp.left, right: inp.right, hand: inp.jump, brake: inp.down, nitro: inp.fire || inp.sprint });
+			// gas = W / ↑ (or touch ▲), handbrake = Space (or USE, or a jump key that isn't a gas key)
+			d.step(dt, { left: inp.left, right: inp.right, gas: !!inp.gas, hand: !!inp.hb || inp.pick || (inp.jump && !inp.gas), brake: inp.down, nitro: inp.fire || inp.sprint });
 			for (const e of d.events) {
 				// the drift's own recorded sounds (2026-12-01); the car run's synth ones until they have loaded
 				if (e.t === 'bank') this.events.push({ t: 'sfx', k: 'drift-poang', or: { t: 'car', e: 'pass' } });

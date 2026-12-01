@@ -8,7 +8,7 @@
  *   ever turns downhill first, so a leg never comes back up near the one above it (madness-drift.test checks the gap).
  * - Handling is a small bicycle model (front + rear axle, a tyre curve that peaks and then falls off, rear-wheel
  *   drive with a friction circle, yaw inertia) plus two arcade helpers: the front wheels follow the slide (auto
- *   counter-steer) and a spin guard past ~70°. The car drives itself (gas is always on); you steer, BRAKE (down) and
+ *   counter-steer) and a spin guard past ~70°. 2026-12-01: a GAS pedal (W / ↑), more engine (same top speed) so the gas kicks the tail out. You steer, BRAKE (down) and
  *   pull the HANDBRAKE (jump) to lock the rear and throw it sideways. NITRO (fire / sprint) burns a bar that drifting fills.
  * - Points: sliding = points (angle × speed × multiplier, ×1 … ×5 the longer you hold it); straighten out and they
  *   bank, a hard hit loses them. Extras: CLIP zones on the apex of every hairpin, a WALL TAP when the rear bumper
@@ -48,8 +48,9 @@ const F_HAND = 200;
 /** the most the car goes sideways (rad) */
 const ANGLE_MAX = 1.05;
 /** engine: push at standstill, falls to 0 at VTOP */
-const ENG = 300;
-const VTOP = 470;
+const ENG = 460;
+const VTOP = 410;
+const ENGINE_BRAKE = 45;
 const ROLL = 20;
 const DRAG = 0.0006;
 const SCRUB = 0.12;
@@ -94,7 +95,7 @@ export type DriftEvent =
 	| { t: 'finish'; n: number }
 	| { t: 'nitro' };
 
-export type DriftInput = { left: boolean; right: boolean; hand: boolean; brake?: boolean; nitro?: boolean };
+export type DriftInput = { left: boolean; right: boolean; hand: boolean; gas?: boolean; brake?: boolean; nitro?: boolean };
 
 /**
  * The JDM cars of the pass (GPT-painted top views, assets/mayhem/touge/car-<id>.webp); keep the ids stable.
@@ -453,7 +454,9 @@ export class Drift {
 	 * in a SLIDE (entered with the handbrake, or a hard turn at speed) it dies slowly and the car keeps rotating with the
 	 * slide a little by itself: steer into it = more angle, let go = it holds, counter-steer = it straightens out.
 	 */
-	#physics(dt: number, inp: DriftInput, gas: boolean) {
+	#physics(dt: number, inp: DriftInput, go: boolean) {
+		// the gas pedal (2026-12-01, the user: "en gaspedal så man får reglera gasen ensam"); nothing before GO
+		const gas = go && (!!inp.gas || this.nitroOn);
 		const ch = Math.cos(this.h), sh = Math.sin(this.h);
 		let vf = this.vx * ch + this.vy * sh;
 		let vl = -this.vx * sh + this.vy * ch;
@@ -466,19 +469,22 @@ export class Drift {
 		const ab = Math.abs(this.beta);
 		// into a slide: the handbrake at speed, or full lock held at speed (the tail lets go)
 		if (sp > 110 && hand && Math.abs(this.steer) > 0.25) this.slide = true;
-		if (sp > 240 && Math.abs(this.steer) > 0.9) this.#lockT += dt;
+		// (2026-12-01 more power: full lock + gas at speed kicks the tail out twice as fast: power over)
+		if (gas && sp > 150 && Math.abs(this.steer) > 0.85) this.#lockT += dt * 2;
+		else if (sp > 240 && Math.abs(this.steer) > 0.9) this.#lockT += dt;
 		else this.#lockT = 0;
 		if (this.#lockT > 0.35) this.slide = true;
 		if (ab > 0.42 && sp > 90) this.slide = true;
 		if (this.slide && ((ab < 0.09 && !hand) || sp < 70)) this.slide = false;
 		// the yaw rate you ask for
 		// (it can still turn slowly when nearly stopped, so you can always get off the rail)
-		const turn = (TURN * Math.max(gas ? 0.5 : 0, Math.min(1, sp / 110))) / (1 + sp / 650);
+		const turn = (TURN * Math.max(go ? 0.5 : 0, Math.min(1, sp / 110))) / (1 + sp / 650);
 		let wT: number;
 		if (this.slide && ab > 0.05) {
 			// rotating with the slide: the drift's own direction (tail out left = turning right)
 			const dir = -Math.sign(this.beta);
-			wT = TURN_D * (this.steer + BIAS * dir) * Math.min(1, sp / 140);
+			// throttle steers the angle: on the gas the rear keeps spinning and the slide grows, lift and it settles
+			wT = TURN_D * (this.steer + BIAS * (gas ? 1.3 : 0.6) * dir) * Math.min(1, sp / 140);
 			// past the limit it can't rotate further that way (no spins)
 			if (ab > ANGLE_MAX && Math.sign(wT) === dir) wT = 0;
 		} else wT = this.steer * turn * (vf < 0 ? -1 : 1);
@@ -488,18 +494,19 @@ export class Drift {
 		// the grip: how fast the sideways speed dies
 		// (small slips die in proportion, big ones against a capped sideways force: sliding friction, which turns the car
 		// as much as it slows it down)
-		let fm = this.slide ? (hand ? F_HAND : F_SLIDE) : F_GRIP;
+		let fm = this.slide ? (hand ? F_HAND : F_SLIDE * (gas ? 0.85 : 1.15)) : F_GRIP;
 		if (gravel) fm *= 0.55;
 		// counter-steering a slide bites harder (it comes back faster)
 		if (this.slide && Math.sign(this.steer) === Math.sign(this.beta) && Math.abs(this.steer) > 0.3) fm *= 1.3;
 		const lin = this.slide ? G_DRIFT : G_GRIP;
 		vl -= Math.sign(vl) * Math.min(Math.abs(vl), Math.min(lin * Math.abs(vl), fm) * dt);
-		// gas on the heading (always on once it's GO), brakes, the handbrake's locked rear
+		// gas on the heading, engine braking off the gas, brakes, the handbrake's locked rear
 		const nitro = this.nitroOn;
 		if (gas && !hand && !brake) {
 			const top = nitro ? NITRO_TOP : VTOP;
 			vf += ENG * (nitro ? NITRO_ENG : 1) * Math.max(0, 1 - vf / top) * dt;
 		}
+		else if (go && !gas && vf > 5) vf -= ENGINE_BRAKE * dt;
 		if (brake && Math.abs(vf) > 5) vf -= BRAKE * Math.sign(vf) * dt;
 		if (hand && Math.abs(vf) > 5) vf -= HB_DRAG * Math.sign(vf) * dt;
 		this.vx = ch * vf - sh * vl;
@@ -513,7 +520,7 @@ export class Drift {
 			this.vy *= k;
 		}
 		// the slope: the road goes down, always
-		if (gas) {
+		if (go) {
 			const tp = TRACK[here.i];
 			this.vx += Math.cos(tp.h) * DOWNHILL * dt;
 			this.vy += Math.sin(tp.h) * DOWNHILL * dt;

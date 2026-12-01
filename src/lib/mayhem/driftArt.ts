@@ -418,7 +418,8 @@ function nick(id: TougeCar) {
 
 export function drawDrift(c: Ctx, d: Drift, pw: number, ph: number, shake = true, _ride: RideDraw | null = null) {
 	const u = ph / 270;
-	const zFit = Math.min(pw / 560, ph / 315);
+	// (2026-12-01 a little more zoomed out, the user: "zooma ut driftrun lite")
+	const zFit = Math.min(pw / 680, ph / 383);
 	const z = zFit * d.zoom;
 	c.setTransform(1, 0, 0, 1, 0, 0);
 	c.fillStyle = '#1e2620';
@@ -551,8 +552,8 @@ export function drawDrift(c: Ctx, d: Drift, pw: number, ph: number, shake = true
 		c.restore();
 		wfText(c, `YOUR RIDE: ${nick(d.car)}   ·   RIVAL: ${nick(d.rivalCar)}`, pw / 2, ph * 0.4 + 30 * u, 9 * u, WF.hudText, { weight: 600, spacing: 0.8 * u });
 	}
-	if (d.t < 6 && !d.finished) {
-		const msg = '◀ ▶ STEER · JUMP = HANDBRAKE · ▼ BRAKE · FIRE / SPRINT = NITRO · SLIDE FOR POINTS';
+	if (d.t < 8 && !d.finished) {
+		const msg = '▲/W GAS · ◀ ▶ STEER · SPACE/USE HANDBRAKE · ▼ BRAKE · FIRE = NITRO · GAS IN A TURN = SLIDE';
 		c.font = `600 ${7 * u}px ${WF_FONT}`;
 		const tw = c.measureText(msg).width + 26 * u;
 		wfPanel(c, pw / 2 - tw / 2, ph - bar - 24 * u, tw, 16 * u, 4 * u, { edge: false });

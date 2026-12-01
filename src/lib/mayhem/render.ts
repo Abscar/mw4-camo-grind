@@ -20,12 +20,12 @@
  * The camera (engine `cam`, VW × VH) is zoomed in and follows the player. The player's head + gun and the guns
  * on the floor are SVG on top (MayhemPage); every character is painted by painter.ts.
  */
-import { drawArrivingCar, drawCarRun, drawMunchHud } from './carRunArt.ts';
+import { drawCarRun, drawMunchHud } from './carRunArt.ts';
 import { drawArenaFx, fireSpots, isTall, paintArena, paintUpper, UH } from './levelBackArt.ts';
 import { drawMadnessCard } from './madnessCardArt.ts';
 import { drawShowdownScreen, drawShowdownWorld } from './showdownArt.ts';
 import { drawDrift } from './driftArt.ts';
-import { CAR_RIDE, drawRideArriving } from './rideArt.ts';
+import { CAR_RIDE, DRIFT_RIDE, drawRideArriving } from './rideArt.ts';
 import { drawBag, drawHomeBack, drawHomeHud, drawHomeProps, homeBlock, homeTable } from './homeArt.ts';
 import { bodyOf, SPIN_T, BREACH_ARRIVE, PEE_T, CAR_ARRIVE, CEIL, CRUMBLE_T, CRUSHER_HEAD, FLOOR, H, PAD_W, SMOKE_ARRIVE, SPECIAL_DELAY, SPIKE_H, VH, VW, W, type Arena, type Corpse, type Fighter, type Mayhem, type Crumble, type Crusher, type Platform } from './engine.ts';
 import { gunOf, type GunKind } from './guns.ts';
@@ -766,11 +766,8 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	// the car run: always Abscar's V70 (drawn to your size); the drift run: your garage car, otherwise its coupé
 	if (g.special?.kind === 'car' && g.special.phase === 'arrive')
 		drawRideArriving(c, CAR_RIDE, g.special.carX, g.player.y, g.special.t, g.special.t < CAR_ARRIVE, g.carSize);
-	else if (g.ride && g.special?.kind === 'drift' && g.special.phase === 'arrive')
-		drawRideArriving(c, g.ride, g.special.carX, g.player.y, g.special.t, g.special.t < CAR_ARRIVE);
-	else {
-		if (g.special?.kind === 'drift' && g.special.phase === 'arrive') drawArrivingCar(c, g.special.carX, g.player.y, g.special.t, g.special.t < CAR_ARRIVE);
-	}
+	else if (g.special?.kind === 'drift' && g.special.phase === 'arrive')
+		drawRideArriving(c, g.ride ?? DRIFT_RIDE, g.special.carX, g.player.y, g.special.t, g.special.t < CAR_ARRIVE, g.carSize);
 	if (g.special?.kind === 'breach' && g.special.phase === 'arrive') drawBreachDoor(c, g.special.carX, g.player.y, g.special.t, BREACH_ARRIVE);
 	for (const m of g.mates) drawMate(c, m, v.op, g.t, g.chutes.has(m.uid));
 	// the Showdown is seen in first person (2026-11-29, the user): no figure of you, a gun at the bottom of the screen instead
