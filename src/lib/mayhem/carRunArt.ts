@@ -11,13 +11,20 @@
  * skyline with two burning ruins and their smoke, a helicopter with a searchlight, a muted road fading into the warm
  * haze, rusty drums / jersey barriers / dusty parked cars and wrecks lit from the left, shot-out street lamps, the
  * film grade + grain, and the HUD in letterbox bars (slanted meters, fire-gradient call-outs).
+ * Night run (2026-12-01, the user: "gör den så att den är på nattetid så det blir lite mer vibes"): the sky is the
+ * title menu's GPT night painting (assets/mayhem/menu/far.webp: dark clouds, a burning city with searchlights),
+ * mirrored side by side and sliding with the bend; the road is dark, lit by the street lamps' pools and your
+ * headlights; the traffic is tinted for the night (each car baked once, so its own glows still sit in front of it);
+ * the rivals glow neon underneath with their callsign over the roof; the handbrake swings the car's tail out; the
+ * slow motion drains the colour and muffles the song (MayhemPage). Only light, smoke and the HUD are drawn here
+ * (art comes from GPT).
  */
-import { bendAt, CarRun, COMBO_T, RUN_LENGTH, VMAX, type Traffic } from './carRun.ts';
+import { bendAt, CAR_FRONT, CarRun, COMBO_T, PLAYER_LEN, RIVAL_LEN, RUN_LENGTH, VMAX, type Rival, type Traffic } from './carRun.ts';
 import { drawSedanBack, SEDAN_BACK_H } from './sedanArt.ts';
 import type { RideDraw } from './garage.ts';
 import { drawRideBack } from './rideArt.ts';
-import { chromeGrad, drawRuins, duskSky, fireGlow, fireSource, flame, groundShadow, hotEdge, makeRuins, memoGrad, mix, baked, sideGrad, smokeBall, smokeColumn, sparks, topGrad, WF, WF_FONT } from './warfilm.ts';
-import { dustPuff, gradeScreen, heliSilhouette, letterbox, slantBar, wfPanel, wfText } from './specialFilm.ts';
+import { chromeGrad, fireGlow, flame, groundShadow, hotEdge, memoGrad, mix, baked, sideGrad, smokeBall, sparks, topGrad, WF, WF_FONT } from './warfilm.ts';
+import { dustPuff, gradeScreen, letterbox, slantBar, wfPanel, wfText } from './specialFilm.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -221,11 +228,11 @@ const HALF = 2.75;
 /** the road's colours (war film, 2026-11-30): muted asphalt, a dusty verge, worn kerbs, everything fading into the
  * warm haze at the horizon. Each pair = the two alternating bands. */
 const ROAD = {
-	verge: ['#3b3a2e', '#353428'],
-	kerb: ['#6e6b60', '#8c887a'],
-	asphalt: ['#3c3d37', '#383933'],
-	dash: '#cfc6a4',
-	haze: '#8c7152'
+	verge: ['#15191a', '#121617'],
+	kerb: ['#3a3d3c', '#4a4c49'],
+	asphalt: ['#1d2022', '#1a1d1f'],
+	dash: '#a8a594',
+	haze: '#1f2828'
 };
 const FOG_STEPS = 24;
 /** every colour fades towards the haze in FOG_STEPS steps, worked out once (the road is drawn row by row) */
@@ -243,12 +250,27 @@ const hash = (n: number) => {
 	return s - Math.floor(s);
 };
 
-/** the ruined skyline strip, in design units (270 tall screen): wide enough to slide sideways with the bend */
-const STRIP = 960;
-const FAR_RUINS = makeRuins(57, -8, STRIP + 40, 64, 22, 16, 22);
-const NEAR_RUINS = makeRuins(91, -10, STRIP + 40, 80, 16, 24, 22);
-/** the two ruins that burn (a fire on their broken top), picked away from the strip's seam */
-const BURNING = [NEAR_RUINS[4], NEAR_RUINS[Math.floor(NEAR_RUINS.length * 0.62)]];
+/** the night sky (GPT, the title menu's): 1920 × 640, its city line at FAR_LINE of its height */
+const FAR_URL = new URL('../assets/mayhem/menu/far.webp', import.meta.url).href;
+const FAR_LINE = 0.69;
+let farImg: HTMLImageElement | null = null;
+function farPic(): HTMLImageElement | null {
+	if (typeof Image === 'undefined') return null;
+	if (!farImg) {
+		farImg = new Image();
+		farImg.src = FAR_URL;
+	}
+	return farImg.complete && farImg.naturalWidth > 0 ? farImg : null;
+}
+/** the rivals' neon (underglow, name tag): pink, cyan, lime */
+const RIVAL_GLOW: [number, number, number][] = [
+	[255, 61, 139],
+	[45, 224, 255],
+	[157, 255, 60]
+];
+/** tyre smoke left on the road by the handbrake (screen pixels), and the clock it was last moved on */
+const puffs: { x: number; y: number; vx: number; vy: number; r: number; life: number }[] = [];
+let puffClock = -1;
 
 export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: boolean, ride: RideDraw | null = null) {
 	const u = ph / 270; // one design pixel
@@ -267,58 +289,25 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 	const t = run.t;
 
 	c.setTransform(1, 0, 0, 1, 0, 0);
-	// the dusk sky with the low sun on the left (still: baked once per size)
-	const sky = baked(`carsky:${pw}x${ph}`, pw, hor + 2, 1, (d) => {
-		duskSky(d, 0, 0, pw, hor + 2, pw * 0.16, hor * 0.95);
-		// a warmer glow low over the burning city
-		const fg = d.createRadialGradient(pw * 0.42, hor, 10, pw * 0.42, hor, pw * 0.5);
-		fg.addColorStop(0, "rgba(255,110,30,0.3)");
-		fg.addColorStop(1, "rgba(255,80,20,0)");
-		d.fillStyle = fg;
-		d.fillRect(0, 0, pw, hor + 2);
-	});
-	if (sky) c.drawImage(sky, 0, oy);
-	else duskSky(c, 0, oy, pw, hor + 2);
-	// the skyline slides sideways with the bend: far ruins (hazy), smoke, the helicopter, near ruins, fire
-	const drift = (-bendNow * 60 * u - camX * 20 * u) / u;
-	const strip = (key: string, list: typeof FAR_RUINS, near: boolean) =>
-		baked(`carruins:${key}:${ph}`, STRIP, 120, u, (d) => {
-			d.translate(0, -(108 - 120));
-			drawRuins(d, list, 109, near);
-		});
-	const farS = strip('far', FAR_RUINS, false), nearS = strip('near', NEAR_RUINS, true);
-	const stripAt = (img: HTMLCanvasElement | null, k: number) => {
-		if (!img) return;
-		const off = ((((drift * k) % STRIP) + STRIP) % STRIP) - STRIP;
-		for (let x = off; x < 480; x += STRIP) c.drawImage(img, x * u + ox, hor + oy - 120 * u, STRIP * u, 120 * u);
-	};
-	stripAt(farS, 0.5);
-	c.save();
-	c.translate(ox, oy);
-	c.scale(u, u);
-	const nearOff = ((((drift % STRIP) + STRIP) % STRIP) - STRIP);
-	// smoke columns rise from the burning ruins, behind the near row
-	for (const b of BURNING)
-		for (let rep = 0; rep < 2; rep++) {
-			const bx = b.x + b.w * 0.45 + nearOff + rep * STRIP;
-			if (bx > -60 && bx < 540) smokeColumn(c, bx, b.top + 4, 110, t, b.x, shake, 4);
+	// the night sky: the painting, mirrored copies side by side, sliding with the bend; dark until it has loaded
+	const drift = -bendNow * 60 * u - camX * 20 * u;
+	c.fillStyle = '#121a1c';
+	c.fillRect(0, 0, pw, hor + oy + 2);
+	const far = farPic();
+	if (far) {
+		const k = (hor + 4 * u) / (FAR_LINE * far.naturalHeight);
+		const w = far.naturalWidth * k, h = far.naturalHeight * k;
+		const top = hor + oy + 4 * u - FAR_LINE * h;
+		const off = ((((drift * 0.5) % (2 * w)) + 2 * w) % (2 * w)) - 2 * w + ox;
+		for (let x = off; x < pw; x += 2 * w) {
+			c.drawImage(far, x, top, w + 1, h);
+			c.save();
+			c.translate(x + 2 * w, top);
+			c.scale(-1, 1);
+			c.drawImage(far, 0, 0, w + 1, h);
+			c.restore();
 		}
-	// a helicopter crossing far off, its searchlight sweeping the ruins
-	const hx = ((t * 14) % (480 + 140)) - 70, hy = 40 + Math.sin(t * 0.7) * 3;
-	heliSilhouette(c, hx, hy, 1, t, 108, shake);
-	c.restore();
-	stripAt(nearS, 1);
-	c.save();
-	c.translate(ox, oy);
-	c.scale(u, u);
-	// a warm glow low over the city where it burns
-	for (const b of BURNING)
-		for (let rep = 0; rep < 2; rep++) {
-			const bx = b.x + b.w * 0.45 + nearOff + rep * STRIP;
-			if (bx < -30 || bx > 510) continue;
-			fireSource(c, bx, b.top + 3, b.w * 0.5, 13, t, b.x);
-		}
-	c.restore();
+	}
 
 	// the far end of the road melts into the haze (the rows below stop before the horizon)
 	c.fillStyle = ROAD.haze;
@@ -388,6 +377,32 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 			}
 	}
 
+	// your headlights: two warm beams on the asphalt ahead (they swing with the tail in a slide)
+	if (!run.crashed) {
+		c.save();
+		c.globalCompositeOperation = 'lighter';
+		const aim = run.yaw * 3;
+		for (const side of [-1, 1]) {
+			const x0 = run.x + side * 0.3;
+			const n0 = CAR_Z + 1.2, n1 = CAR_Z + 34;
+			const a0 = sx(x0 - 0.18, n0), b0 = sx(x0 + 0.18, n0), y0 = sy(n0);
+			const a1 = sx(x0 + aim - 1.1, n1), b1 = sx(x0 + aim + 1.1, n1), y1 = sy(n1);
+			const g = c.createLinearGradient(0, y0, 0, y1);
+			g.addColorStop(0, 'rgba(255,236,200,0.11)');
+			g.addColorStop(0.45, 'rgba(255,230,190,0.04)');
+			g.addColorStop(1, 'rgba(255,230,190,0)');
+			c.fillStyle = g;
+			c.beginPath();
+			c.moveTo(a0, y0);
+			c.lineTo(b0, y0);
+			c.lineTo(b1, y1);
+			c.lineTo(a1, y1);
+			c.closePath();
+			c.fill();
+		}
+		c.restore();
+	}
+
 	// things in the lanes, far to near
 	type Thing = { z: number; draw: () => void };
 	const things: Thing[] = [];
@@ -395,12 +410,16 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 		const z = k.z - run.dist;
 		if (z > 2.4 && z < Z_FAR) things.push({ z, draw: () => trafficCar(c, k, sx(k.x, z), sy(z), LW * (P / z), z) });
 	}
+	for (const r of run.rivals) {
+		const z = r.z - run.dist;
+		if (z > 2.4 && z < Z_FAR) things.push({ z, draw: () => rivalCar(c, r, sx(r.x, z), sy(z), LW * (P / z), z, run.t) });
+	}
 	const lampStep = 26;
 	for (let z0 = Math.ceil(run.dist / lampStep) * lampStep; z0 < run.dist + Z_FAR; z0 += lampStep) {
 		const z = z0 - run.dist;
 		if (z < Z_NEAR * 0.8) continue;
 		// every third lamp is shot out (war film), the rest burn warm
-		const out = Math.floor(z0 / lampStep) % 3 === 1;
+		const out = Math.floor(z0 / lampStep) % 5 === 1;
 		for (const side of [-1, 1]) things.push({ z, draw: () => lamp(c, sx(side * (HALF + 0.4), z), sy(z), LW * (P / z), side, out, z) });
 	}
 	// the car from behind (in the same list: cars just beside you are drawn in front of it)
@@ -408,8 +427,16 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 	things.push({
 		z: CAR_Z,
 		draw: () => {
-			if (ride) drawRideBack(c, ride, sx(run.x, CAR_Z), sy(CAR_Z), carW, run);
-			else carBack(c, sx(run.x, CAR_Z), sy(CAR_Z), carW, run, shake);
+			// the handbrake swings the tail out: the car turns a little about its rear wheels
+			const px = sx(run.x, CAR_Z), py = sy(CAR_Z);
+			c.save();
+			c.translate(px, py);
+			c.rotate(run.yaw * 0.45);
+			c.translate(-px, -py);
+			if (ride) drawRideBack(c, ride, px, py, carW, run);
+			else carBack(c, px, py, carW, run, shake);
+			c.restore();
+			skidSmoke(c, run, px, py, carW, shake);
 		}
 	});
 	things.sort((a, b) => b.z - a.z);
@@ -433,6 +460,21 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 	// a few embers drifting over the road from the fires
 	sparks(c, 0, hor - 30 * u, pw, ph * 0.5, t, 10, 5, shake);
 
+	// slow motion: the colour drains away, a cold rim closes in
+	const sk = run.slowK;
+	if (sk > 0) {
+		c.save();
+		c.globalCompositeOperation = 'saturation';
+		c.globalAlpha = 0.75 * sk;
+		c.fillStyle = '#808080';
+		c.fillRect(0, 0, pw, ph);
+		c.restore();
+		const v = c.createRadialGradient(pw / 2, ph * 0.55, ph * 0.25, pw / 2, ph * 0.55, pw * 0.65);
+		v.addColorStop(0, 'rgba(20,60,80,0)');
+		v.addColorStop(1, `rgba(10,40,60,${0.55 * sk})`);
+		c.fillStyle = v;
+		c.fillRect(0, 0, pw, ph);
+	}
 	// the film look over the picture, then the HUD in the letterbox bars on top
 	gradeScreen(c, pw, ph, shake);
 	const bar = Math.round(ph * 0.07);
@@ -454,7 +496,26 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 	const by = ph - bar / 2;
 	wfText(c, `${Math.round(run.v * 3)} KM/H`, 12 * u, by, 7.5 * u, WF.hudText, { align: 'left', weight: 600, shadow: false });
 	slantBar(c, 56 * u, by - bar * 0.2, 54 * u, bar * 0.4, run.v / VMAX);
-	wfText(c, run.nears ? `NEAR MISSES ${run.nears}` : "ABSCAR'S MADNESS RUN · WEAVE, DON'T CRASH", pw / 2, by, 6.5 * u, WF.hudText, { weight: 600, shadow: false, spacing: 0.6 * u });
+	wfText(c, run.nears ? `NEAR MISSES ${run.nears}` : run.t < 6 ? 'WEAVE, DON\'T CRASH · HOLD JUMP = HANDBRAKE' : "ABSCAR'S MADNESS RUN", pw / 2, by, 6.5 * u, WF.hudText, { weight: 600, shadow: false, spacing: 0.6 * u });
+	// rivals coming up from behind: a marker over the bottom bar where they are
+	for (const r of run.rivals) {
+		const back = run.dist + CAR_FRONT - PLAYER_LEN - (r.z + RIVAL_LEN);
+		if (back <= 0 || back > 40 || run.crashed) continue;
+		const [cr, cg, cb] = RIVAL_GLOW[r.tone % 3];
+		const mx = Math.max(30 * u, Math.min(pw - 30 * u, sx(r.x, CAR_Z)));
+		const my = ph - bar - 7 * u;
+		c.save();
+		c.globalAlpha = 1 - back / 40;
+		c.fillStyle = `rgb(${cr},${cg},${cb})`;
+		c.beginPath();
+		c.moveTo(mx, my - 5 * u);
+		c.lineTo(mx - 4 * u, my);
+		c.lineTo(mx + 4 * u, my);
+		c.closePath();
+		c.fill();
+		wfText(c, r.name.toUpperCase(), mx, my - 10 * u, 5.5 * u, `rgb(${cr},${cg},${cb})`, { weight: 700, spacing: 0.5 * u });
+		c.restore();
+	}
 	if (run.cashTaken) wfText(c, `+$${run.cashTaken}`, pw - 12 * u, by, 9 * u, 'fire', { align: 'right', glow: true, shadow: false });
 	// the call-outs
 	const big = (text: string, fill: string, size: number, y = ph * 0.3) => wfText(c, text, pw / 2, y, size * u, fill, { weight: 800, glow: fill === 'fire', spacing: size * 0.04 * u });
@@ -466,10 +527,21 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 		c.save();
 		c.globalAlpha = k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3;
 		const y = ph * 0.26 - k * 10 * u;
-		big(run.combo > 1 ? `NEAR MISS ×${run.combo}` : 'NEAR MISS', 'fire', Math.min(30, 19 + run.combo * 1.5) * pop, y);
-		big(`+${run.lastNear}`, WF.hudText, 10, y + 18 * u);
+		const what = run.lastRival ? 'RIVAL PASS' : 'NEAR MISS';
+		big(run.combo > 1 ? `${what} ×${run.combo}` : what, 'fire', Math.min(30, 19 + run.combo * 1.5) * pop, y);
+		big([`+${run.lastNear}`, run.lastRival.toUpperCase(), run.lastClose ? 'CLOSE CALL ×2' : ''].filter(Boolean).join(' · '), WF.hudText, 10, y + 18 * u);
 		c.restore();
 	}
+	// a drift paid when you let go of the handbrake
+	if (!run.crashed && run.driftShow < 0.9) {
+		c.save();
+		c.globalAlpha = run.driftShow < 0.6 ? 1 : 1 - (run.driftShow - 0.6) / 0.3;
+		big(`DRIFT +${run.lastDrift}`, 'fire', 16, ph * 0.42 - run.driftShow * 8 * u);
+		c.restore();
+	}
+	if (!run.crashed && run.bumpT < 0.6) big('BUMP!', WF.hudText, 14, ph * 0.42);
+	// the slow motion's own call-out
+	if (sk > 0 && !run.crashed) big('SLOW-MO', 'rgba(170,230,255,0.9)', 11, ph * 0.18);
 	// the combo's time running out: a thin bar under the top bar
 	if (run.combo > 1 && run.nearT < COMBO_T && !run.crashed && !run.finished) slantBar(c, pw / 2 - 30 * u, bar + 5 * u, 60 * u, 3 * u, 1 - run.nearT / COMBO_T);
 	if (run.crashed) {
@@ -489,6 +561,96 @@ const fogAt = (z: number) => Math.min(1, z / Z_FAR) ** 1.25;
 /** the traffic's paint: the coupé and boxy sedan styles of parkedCar (never its wrecks; style = tone % 3) */
 const TRAFFIC_TONES = [0, 1, 3, 4, 7, 9];
 
+/** a parked-car drawing at night, baked once (BAKE_W wide) and tinted dark blue so only its own lights stand out */
+const BAKE_W = 160;
+function nightCar(c: Ctx, w: number, tone: number, tall: number) {
+	const img = baked(`nightcar:${tone}:${tall}`, BAKE_W * 1.2, BAKE_W * tall, 1, (d) => {
+		d.translate(BAKE_W * 0.6, BAKE_W * tall - 2);
+		d.scale(1, tall);
+		parkedCar(d, BAKE_W, tone);
+		d.setTransform(1, 0, 0, 1, 0, 0);
+		d.globalCompositeOperation = 'source-atop';
+		const g = d.createLinearGradient(0, 0, 0, BAKE_W * tall);
+		g.addColorStop(0, 'rgba(10,16,30,0.62)');
+		g.addColorStop(1, 'rgba(6,10,20,0.5)');
+		d.fillStyle = g;
+		d.fillRect(0, 0, BAKE_W * 1.2, BAKE_W * tall);
+	});
+	if (!img) {
+		c.save();
+		c.scale(1, tall);
+		parkedCar(c, w, tone);
+		c.restore();
+		return;
+	}
+	const k = w / BAKE_W;
+	c.drawImage(img, -BAKE_W * 0.6 * k, -(BAKE_W * tall - 2) * k, BAKE_W * 1.2 * k, BAKE_W * tall * k);
+}
+
+/** a rival from behind: a low coupé with neon underneath, bright tail lights (brake lights when it brakes), its name */
+function rivalCar(c: Ctx, r: Rival, x: number, y: number, lane: number, z: number, t: number) {
+	const w = lane * 0.8;
+	const h = w * 0.52;
+	const fog = fogAt(z);
+	const [cr, cg, cb] = RIVAL_GLOW[r.tone % 3];
+	c.save();
+	c.translate(x, y);
+	c.rotate(Math.max(-0.12, Math.min(0.12, r.vx * 0.025)));
+	// the neon underglow on the road
+	c.save();
+	c.globalCompositeOperation = 'lighter';
+	const g = c.createRadialGradient(0, 0, 0, 0, 0, w * 0.8);
+	const pulse = 0.85 + Math.sin(t * 9 + r.tone) * 0.15;
+	g.addColorStop(0, `rgba(${cr},${cg},${cb},${0.55 * pulse * (1 - fog * 0.7)})`);
+	g.addColorStop(1, `rgba(${cr},${cg},${cb},0)`);
+	c.fillStyle = g;
+	c.beginPath();
+	c.ellipse(0, -w * 0.02, w * 0.8, w * 0.2, 0, 0, Math.PI * 2);
+	c.fill();
+	c.restore();
+	nightCar(c, w, [0, 3, 9][r.tone % 3], 1);
+	// tail lights (a wide bright bar when it brakes)
+	const ly = -h * 0.44;
+	c.save();
+	c.globalCompositeOperation = 'lighter';
+	for (const s of [-1, 1]) {
+		const rr = w * (r.braking ? 0.3 : 0.2);
+		const tg = c.createRadialGradient(s * w * 0.3, ly, 0, s * w * 0.3, ly, rr);
+		tg.addColorStop(0, `rgba(255,50,40,${(r.braking ? 1 : 0.75) * (1 - fog * 0.5)})`);
+		tg.addColorStop(1, 'rgba(255,40,30,0)');
+		c.fillStyle = tg;
+		c.fillRect(s * w * 0.3 - rr, ly - rr, rr * 2, rr * 2);
+	}
+	c.restore();
+	// the callsign over the roof (close enough to read)
+	if (z < 80) {
+		c.globalAlpha = Math.min(1, (80 - z) / 25);
+		wfText(c, r.name.toUpperCase(), 0, -h * 1.35, Math.max(5, Math.min(13, w * 0.11)), `rgb(${cr},${cg},${cb})`, { weight: 800, spacing: 0.5 });
+	}
+	c.restore();
+}
+
+/** tyre smoke left on the road while the handbrake slides (it falls behind and spreads) */
+function skidSmoke(c: Ctx, run: CarRun, x: number, y: number, w: number, moving: boolean) {
+	const dt = puffClock < 0 || run.real < puffClock ? 0 : Math.min(0.1, run.real - puffClock);
+	puffClock = run.real;
+	if (!moving) {
+		puffs.length = 0;
+		return;
+	}
+	if (run.skid > 0.25 && puffs.length < 60)
+		for (const s of [-1, 1]) puffs.push({ x: x + s * w * 0.38, y: y - w * 0.05, vx: s * w * 0.4 - run.vx * w * 0.1, vy: w * 0.6, r: w * 0.07, life: 0.9 });
+	for (let i = puffs.length - 1; i >= 0; i--) {
+		const p = puffs[i];
+		p.x += p.vx * dt;
+		p.y += p.vy * dt;
+		p.r += w * 0.5 * dt;
+		p.life -= dt;
+		if (p.life <= 0) puffs.splice(i, 1);
+		else smokeBall(c, p.x, p.y, p.r, 0.2 * (p.life / 0.9) ** 1.5, [150, 158, 170]);
+	}
+}
+
 /** a car in the traffic from behind: lit tail lights with a red glow, the blinker on the side it's moving to */
 function trafficCar(c: Ctx, k: Traffic, x: number, y: number, lane: number, z: number) {
 	// vans and lorries: the boxy sedan, bigger and taller
@@ -500,17 +662,17 @@ function trafficCar(c: Ctx, k: Traffic, x: number, y: number, lane: number, z: n
 	c.save();
 	c.translate(x, y);
 	groundShadow(c, -w * 0.05, 0, w * 0.62, 0.5);
-	c.save();
-	c.scale(1, tall);
-	parkedCar(c, w, tone);
-	c.restore();
+	// far off it melts into the dark (its tail lights stay longer)
+	c.globalAlpha = 1 - fog * 0.9;
+	nightCar(c, w, tone, tall);
+	c.globalAlpha = 1;
 	const ly = -h * (tone % 3 === 0 ? 0.44 : 0.455) * tall;
 	c.save();
 	c.globalCompositeOperation = 'lighter';
 	// the tail lights glow (the lamps themselves are in parkedCar)
 	for (const s of [-1, 1]) {
 		const g = c.createRadialGradient(s * w * 0.36, ly, 0, s * w * 0.36, ly, w * 0.2);
-		g.addColorStop(0, `rgba(255,60,40,${0.55 * (1 - fog)})`);
+		g.addColorStop(0, `rgba(255,60,40,${0.8 * (1 - fog * 0.55)})`);
 		g.addColorStop(1, 'rgba(255,40,30,0)');
 		c.fillStyle = g;
 		c.fillRect(s * w * 0.36 - w * 0.2, ly - w * 0.2, w * 0.4, w * 0.4);
@@ -526,13 +688,6 @@ function trafficCar(c: Ctx, k: Traffic, x: number, y: number, lane: number, z: n
 		c.fillRect(bx - w * 0.28, ly - w * 0.28, w * 0.56, w * 0.56);
 	}
 	c.restore();
-	// far cars melt into the haze
-	if (fog > 0.05) {
-		c.globalAlpha = fog * 0.85;
-		c.fillStyle = ROAD.haze;
-		const top = 0.75 * tall;
-		c.fillRect(-w * 0.6, -w * top, w * 1.2, w * (top + 0.05));
-	}
 	c.restore();
 }
 
@@ -544,12 +699,13 @@ function lamp(c: Ctx, x: number, y: number, lane: number, side: number, out: boo
 		c.save();
 		c.globalCompositeOperation = 'lighter';
 		const px = x - side * lane * 0.4;
-		const pool = c.createRadialGradient(px, y, 0, px, y, lane * 0.9);
-		pool.addColorStop(0, 'rgba(255,180,100,0.16)');
+		const pool = c.createRadialGradient(px, y, 0, px, y, lane * 1.8);
+		pool.addColorStop(0, 'rgba(255,170,90,0.2)');
+		pool.addColorStop(0.5, 'rgba(255,160,80,0.07)');
 		pool.addColorStop(1, 'rgba(255,180,100,0)');
 		c.fillStyle = pool;
 		c.beginPath();
-		c.ellipse(px, y, lane * 0.9, lane * 0.25, 0, 0, Math.PI * 2);
+		c.ellipse(px, y, lane * 1.8, lane * 0.4, 0, 0, Math.PI * 2);
 		c.fill();
 		c.restore();
 	}

@@ -72,7 +72,7 @@
 	import { outfitText } from '#lib/i18n/outfit.ts';
 	import { madSound } from '#lib/mayhem/sound.ts';
 	import { STARTERS, wantedLoops } from '#lib/mayhem/soundMap.ts';
-	import { musicOn, startMusic, stopMusic } from '#lib/mayhem/titleMusic.ts';
+	import { musicMuffle, musicOn, startMusic, stopMusic } from '#lib/mayhem/titleMusic.ts';
 	import { progress } from '#lib/progress.svelte.ts';
 	import { squad } from '#lib/squad.svelte.ts';
 	import { backpack } from '#lib/tokens.svelte.ts';
@@ -995,12 +995,17 @@
 		if (wantFree !== freeMini) freeMini = wantFree;
 		// the drift run's engine + tyre squeal follow the car (silent while paused)
 		const dr = game.special?.drift;
-		sfx.drift(!paused && !brawl && !caveScreen && dr && !dr.ended ? dr : null);
+		const hb = game.special?.run;
+		// (the car run's handbrake squeals with the drift run's recorded tyres, 2026-12-01)
+		const hbSkid = hb && !hb.ended && hb.skid > 0.02 ? { speed: 0, skid: hb.skid, drifting: true, finished: false, skidOnly: true } : null;
+		sfx.drift(!paused && !brawl && !caveScreen ? (dr && !dr.ended ? dr : hbSkid) : null);
 		// the recorded sounds (soundMap.ts): the looping beds follow the game, everything goes quiet while paused, and
 		// the specials that sound the moment they start are fetched while the bar fills
 		sfx.hold(paused);
 		const run = game.special?.run;
 		carMusic(!!run && !run.ended && !paused && !brawl && !muted && screen === 'play' && (carSong || musicOn()));
+		// the slow motion muffles the song
+		musicMuffle(run && !run.ended ? run.slowK : 0);
 		sfx.ambience(!paused && !brawl && screen === 'play' ? wantedLoops(game) : null);
 		if (!startersAsked && game.madness > 50) {
 			startersAsked = true;

@@ -4667,14 +4667,19 @@ export class Mayhem {
 			return;
 		}
 		const run = s.run!;
-		run.step(dt, inp.left, inp.right);
+		// the jump key is the handbrake (2026-12-01)
+		run.step(dt, inp.left, inp.right, inp.jump);
 		for (const e of run.events) {
 			if (e.t === 'cash') {
 				this.cash += e.n;
 				this.events.push({ t: 'cash', n: e.n });
 			} else if (e.t === 'crash') this.events.push({ t: 'car', e: 'crash' });
 			else if (e.t === 'finish') this.events.push({ t: 'car', e: 'win' });
-			else this.events.push({ t: 'car', e: 'pass' });
+			// the drift run's recorded sounds for the drift, a rival passed close and a bump
+			else if (e.t === 'drift') this.events.push({ t: 'sfx', k: 'drift-poang', or: { t: 'car', e: 'pass' } });
+			else if (e.t === 'rival') this.events.push({ t: 'sfx', k: 'drift-multi', or: { t: 'car', e: 'pass' } });
+			else if (e.t === 'bump') this.events.push({ t: 'sfx', k: 'drift-vagg', or: { t: 'car', e: 'pass' } });
+			else if (e.t !== 'slow') this.events.push({ t: 'car', e: 'pass' });
 		}
 		if (!run.ended) return;
 		this.#endSpecial(run.won, 'CRASHED!');

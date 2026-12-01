@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-car-run-night',
+		date: '2026-12-01',
+		kind: 'update',
+		title: 'Madness: night car run with rivals',
+		text: 'Night highway, more traffic, a handbrake for drifts, squad rivals to pass close for extra cash, and slow motion on a real squeeze.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-drift-gas-pedal',
 		date: '2026-12-01',
 		kind: 'update',

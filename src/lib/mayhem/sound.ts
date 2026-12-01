@@ -823,7 +823,7 @@ export class MayhemSound {
 	 *  wheels spin in a slide) and a tyre squeal (looped noise through a narrow band, wobbling a little), both following
 	 *  the car every frame. `null` (no drift run, paused, muted) fades them out and then stops them. */
 	#car: { eng: OscillatorNode[]; lp: BiquadFilterNode; engGain: GainNode; skidBp: BiquadFilterNode; skidBp2: BiquadFilterNode; skidGain: GainNode; noise: AudioBufferSourceNode } | null = null;
-	drift(d: { speed: number; skid: number; drifting: boolean; finished: boolean } | null) {
+	drift(d: { speed: number; skid: number; drifting: boolean; finished: boolean; skidOnly?: boolean } | null) {
 		const ctx = this.#ctx;
 		if (!ctx) return;
 		const now = ctx.currentTime;
@@ -831,6 +831,14 @@ export class MayhemSound {
 		// the recorded engine + tyre loops (2026-12-01) once both have loaded; the synth car below until then
 		const rec = on && this.#clips.has('drift-motor') && this.#clips.has('drift-sladd');
 		if (on && !rec) this.preload(['drift-motor', 'drift-sladd']);
+		// the car run's handbrake: only the recorded squeal (no engine, no synth stand-in)
+		if (on && d!.skidOnly) {
+			if (rec) {
+				this.#loop('drift-motor', null);
+				this.#loop('drift-sladd', { vol: 0.2 + 0.7 * d!.skid, rate: 0.95 + 0.15 * d!.skid });
+			}
+			return;
+		}
 		if (!rec) {
 			this.#loop('drift-motor', null);
 			this.#loop('drift-sladd', null);

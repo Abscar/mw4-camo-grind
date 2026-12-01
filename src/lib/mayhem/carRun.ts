@@ -11,16 +11,25 @@
  * blink and change lanes. The traffic comes in loose rows (planned on the clock of a driver at full throttle) that
  * never fill every lane and always leave a gap you can reach from the last one. Pure and seeded, so tests can replay
  * a run. Drawn by carRunArt.ts; the engine (engine.ts `special`) starts it and hands out the reward.
+ *
+ * Night run, 2026-12-01 (the user: "nattetid … ännu mer bilar … lite svårare … handbroms/drifting mekanik … andra
+ * racers som också åker och zigzaggar, och åker man nära dem så får man extra poäng. swervar man riktigt nära någon
+ * så kan man få en liten slow motion grej"): denser traffic and a longer, faster road; the HANDBRAKE (jump key) kicks
+ * the tail out: you slow down, slide sideways faster with little grip, and letting go after a slide pays drift cash
+ * and gives a kick of speed back (one pull lasts HB_MAX); RIVALS (squad callsigns) race the same road, weaving
+ * through the traffic on their own: touching one is only a BUMP (you lose speed and the combo, never a crash), passing
+ * one close pays extra; squeezing past anything closer than CLOSE drops the world into SLOW MOTION for a moment
+ * (and pays double).
  */
 
 export const LANES = [-2, -1, 0, 1, 2] as const;
 /** how far the road goes (road units); ≈ 20 s at the speeds below */
-export const RUN_LENGTH = 1500;
+export const RUN_LENGTH = 1700;
 /** the edges of the road (lateral units): you can't steer past them */
 export const ROAD_EDGE = 2.4;
 /** speeds in road units per second: a quick launch to V0, then it keeps getting faster up to VMAX */
 export const V0 = 52;
-export const VMAX = 100;
+export const VMAX = 106;
 const LAUNCH = 60;
 const ACCEL = 2.6;
 /** the traffic's speed (everyone the same, so the gaps stay where they were planned) */
@@ -30,6 +39,9 @@ export const STEER = 5.6;
 const STEER_ACC = 60;
 /** how close (lateral) two cars must be to touch */
 export const HIT = 0.68;
+/** side by side the traffic counts narrower than straight from behind, and its front part narrower still (hitWidth) */
+export const SIDE_HIT = 0.56;
+export const FRONT_HIT = 0.46;
 /** passing a car this close (lateral) is a near miss */
 export const NEAR = 1.25;
 /** how far ahead of the camera the car's nose is; the car is PLAYER_LEN long behind that */
@@ -45,6 +57,28 @@ export const COMBO_T = 2.6;
 const CHANGE_AHEAD = 58;
 const CHANGE_BLINK = 0.75;
 const CHANGE_SLIDE = 0.8;
+/** the handbrake: it slows you this fast down to HB_MIN, lets you slide HB_STEER × faster sideways with little grip,
+ *  one pull lasts HB_MAX s; a slide longer than DRIFT_MIN pays when you let go and gives DRIFT_KICK speed back */
+const HB_DECEL = 34;
+export const HB_MIN = 62;
+const HB_STEER = 1.5;
+export const HB_MAX = 1.4;
+const DRIFT_MIN = 0.3;
+const DRIFT_KICK = 16;
+/** the rivals: how long their car is, the pay for passing one close (closer than RIVAL_NEAR), what a bump costs */
+export const RIVAL_LEN = 2.8;
+export const RIVAL_NEAR = 1.4;
+const RIVAL_CASH = 12;
+const BUMP_LOSS = 10;
+const RIVAL_STEER = 4.4;
+/** squeezing past something closer than CLOSE: slow motion for SLOW_LEN real seconds at SLOW_K speed (not again
+ *  until SLOW_COOL after it) */
+export const CLOSE = 0.8;
+export const SLOW_LEN = 1.15;
+const SLOW_K = 0.3;
+const SLOW_COOL = 2.2;
+/** who races you: the squad's callsigns (add a new operator here too) */
+export const RIVAL_NAMES = ['Phillestar', 'Drängen Lars Åke', 'Da Jeeven', 'Ingman', 'AW', 'TheJoker_BPL', 'Meili'];
 /** the result shows this long before the run ends */
 const CRASH_HOLD = 1.5;
 const FINISH_HOLD = 1.3;
@@ -66,8 +100,41 @@ export interface Traffic {
 	/** passed you already; the closest it came while side by side */
 	passed: boolean;
 	gap: number;
+	/** squeezed past closer than CLOSE (pays double, may start the slow motion) */
+	close?: boolean;
 }
-export type RunEvent = { t: 'crash' } | { t: 'finish' } | { t: 'cash'; n: number } | { t: 'pass' } | { t: 'near'; combo: number; n: number };
+/** a rival racer: weaves through the traffic on its own at about your speed */
+export interface Rival {
+	name: string;
+	/** paint / glow (index into the art's rival colours) */
+	tone: number;
+	/** rear bumper (road units, world), lateral position + speed, road speed and the speed it likes to cruise at */
+	z: number;
+	x: number;
+	vx: number;
+	v: number;
+	cruise: number;
+	/** the lane it is heading for, and when it picks a new one just for the fun of it */
+	tx: number;
+	weaveT: number;
+	/** side by side with you right now; the closest it came; bumped during this pass; squeezed past it */
+	beside: boolean;
+	gap: number;
+	bumped: boolean;
+	close: boolean;
+	/** it brakes (brake lights) */
+	braking: boolean;
+}
+export type RunEvent =
+	| { t: 'crash' }
+	| { t: 'finish' }
+	| { t: 'cash'; n: number }
+	| { t: 'pass' }
+	| { t: 'near'; combo: number; n: number; close: boolean }
+	| { t: 'rival'; combo: number; n: number; name: string; close: boolean }
+	| { t: 'drift'; n: number }
+	| { t: 'bump' }
+	| { t: 'slow' };
 
 function seeded(seed: number) {
 	let a = seed >>> 0;
@@ -108,7 +175,7 @@ export function makeTraffic(seed: number): Traffic[] {
 		const { d, v } = nominal(t);
 		if (d > RUN_LENGTH - 60) break;
 		// time between rows (for the full-throttle driver): roomy at first, tighter later
-		const step = t < 4 ? 0.95 + r() * 0.4 : 0.55 + r() * 0.4;
+		const step = t < 4 ? 0.9 + r() * 0.4 : 0.48 + r() * 0.36;
 		const maxShift = step < 0.8 ? 1 : 2;
 		// where the row is when the run starts (it drives on at TRAFFIC_V)
 		const z0 = d + CAR_FRONT - TRAFFIC_V * t;
@@ -117,7 +184,7 @@ export function makeTraffic(seed: number): Traffic[] {
 			t += 0.1;
 			continue;
 		}
-		const most = t < 3.5 ? 2 : t < 9 ? 3 : r() < 0.35 ? 4 : 3;
+		const most = t < 3.5 ? 2 : t < 8 ? 3 : r() < 0.55 ? 4 : 3;
 		let lanes: number[] = [];
 		for (let tries = 0; tries < 30; tries++) {
 			const least = t < 3 ? 1 : 2;
@@ -131,7 +198,7 @@ export function makeTraffic(seed: number): Traffic[] {
 		const free = LANES.filter((l) => !lanes.includes(l));
 		// one car in the row may blink and move into a free lane next to it
 		let mover = -1, to: number | null = null;
-		if (t > 3.5 && lanes.length && free.length >= 2 && r() < 0.3) {
+		if (t > 3.5 && lanes.length && free.length >= 2 && r() < 0.4) {
 			const i = Math.floor(r() * lanes.length);
 			const opts = free.filter((l) => Math.abs(l - lanes[i]) === 1);
 			if (opts.length) {
@@ -157,7 +224,7 @@ export function makeTraffic(seed: number): Traffic[] {
 			const z = z0 + (r() - 0.5) * 5;
 			const len = add(lane, z, i === mover ? to : null);
 			// now and then a second car close behind in the same lane (a little queue; the gaps stay the same)
-			if (i !== mover && t > 2.5 && r() < 0.3) {
+			if (i !== mover && t > 2.5 && r() < 0.4) {
 				const back = len + 3 + r() * 4;
 				extra = Math.max(extra, 5 + PLAYER_LEN + back + add(lane, z + back, null));
 			} else extra = Math.max(extra, 5 + PLAYER_LEN + len);
@@ -171,6 +238,22 @@ export function makeTraffic(seed: number): Traffic[] {
 
 const smooth = (k: number) => (k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k));
 
+/** something on the road a rival must not drive into: its rear, length, lateral span and speed */
+type Obstacle = { z: number; len: number; a: number; b: number; v: number };
+
+/**
+ * How close (lateral) you may come to a traffic car before it's a crash, by where along it you are (the user,
+ * 2026-12-01: "hitboxen på NPC-bilarna är lite smalare längre fram så att man kan köra om dem och nästan liksom
+ * nudda dem"): straight into its back = HIT; side by side the body counts narrower (SIDE_HIT), and narrower still
+ * along its front part (FRONT_HIT, the nose tapers), so overtaking feels a hair's breadth away.
+ * `along` = how far your nose has come past its rear bumper, in road units.
+ */
+export function hitWidth(c: { len: number }, along: number, rearEnd: boolean) {
+	if (rearEnd) return HIT;
+	const k = along / c.len;
+	return k > 0.6 ? FRONT_HIT : SIDE_HIT;
+}
+
 export class CarRun {
 	/** lateral position (lanes at -2 … 2) and its speed */
 	x = 0;
@@ -178,32 +261,70 @@ export class CarRun {
 	/** how far along the road, and how fast */
 	dist = 0;
 	v = 0;
+	/** game time (slows down in the slow motion) and real time */
 	t = 0;
+	real = 0;
 	traffic: Traffic[];
+	rivals: Rival[] = [];
 	crashed = false;
 	finished = false;
 	/** set once the result has been on screen long enough: the engine ends the special */
 	ended = false;
 	/** seconds since the crash / the finish */
 	hold = 0;
-	/** what this run banked (near misses) */
+	/** what this run banked (near misses, rivals, drifts) */
 	cashTaken = 0;
 	/** near misses: how many, the combo running now, seconds since the last one */
 	nears = 0;
 	combo = 0;
 	nearT = 99;
-	/** the last near miss's pay (for the call-out) */
+	/** the last near miss's pay (for the call-out), and whether it was a rival / a squeeze */
 	lastNear = 0;
+	lastRival = '';
+	lastClose = false;
 	events: RunEvent[] = [];
 	/** the car you crashed into (it stops in the wreck with you; the rest drive on) */
 	hit: Traffic | null = null;
+	/** the handbrake: held now, how long this pull has lasted, how long the car has slid, the tail's angle (rad,
+	 *  + = the nose points right), how hard the tyres are sliding (0 … 1, sound + smoke) */
+	hand = false;
+	handT = 0;
+	driftT = 0;
+	yaw = 0;
+	skid = 0;
+	/** the last drift's pay and seconds since it (the call-out) */
+	lastDrift = 0;
+	driftShow = 99;
+	/** slow motion: real seconds left, and until it may start again */
+	slowT = 0;
+	slowCool = 0;
+	/** seconds since the last bump with a rival */
+	bumpT = 99;
+	#r: () => number;
 
 	constructor(seed: number) {
 		this.traffic = makeTraffic(seed);
+		this.#r = seeded(seed ^ 0x5bd1e995);
+		const names = [...RIVAL_NAMES];
+		const pick = () => names.splice(Math.floor(this.#r() * names.length), 1)[0];
+		// two on the line beside you (a race start), a third comes screaming up from behind later
+		const rear = CAR_FRONT - PLAYER_LEN;
+		this.rivals.push(this.#rival(pick(), 0, rear + 0.6, -1.7, V0 + 34 + this.#r() * 14));
+		this.rivals.push(this.#rival(pick(), 1, rear - 0.6, 1.7, V0 + 34 + this.#r() * 14));
+		this.rivals.push(this.#rival(pick(), 2, -60, LANES[Math.floor(this.#r() * 5)], VMAX + 8));
+	}
+
+	#rival(name: string, tone: number, z: number, x: number, cruise: number): Rival {
+		return { name, tone, z, x, vx: 0, v: 0, cruise, tx: x, weaveT: 1.5 + this.#r() * 2, beside: false, gap: 9, bumped: false, close: false, braking: false };
 	}
 
 	get won() {
 		return this.finished && !this.crashed;
+	}
+
+	/** how deep in the slow motion (0 … 1): fully in, then easing out over its last 0.35 s */
+	get slowK() {
+		return this.slowT <= 0 ? 0 : Math.min(1, this.slowT / 0.35);
 	}
 
 	#drive(dt: number) {
@@ -218,24 +339,144 @@ export class CarRun {
 		}
 	}
 
-	step(dt: number, left: boolean, right: boolean) {
+	/** a rival never sits inside a traffic car: if it got there (shoved, a car changed lanes into it) it drops in behind */
+	#unstick(r: Rival) {
+		for (let n = 0; n < 4; n++) {
+			const c = this.traffic.find((c) => r.z < c.z + c.len && r.z + RIVAL_LEN > c.z && Math.abs(r.x - c.x) < HIT);
+			if (!c) return;
+			r.z = c.z - RIVAL_LEN - 0.05;
+			r.v = Math.min(r.v, c === this.hit ? 0 : TRAFFIC_V);
+		}
+	}
+
+	#slow() {
+		if (this.slowCool > 0) return;
+		this.slowT = SLOW_LEN;
+		this.slowCool = SLOW_LEN + SLOW_COOL;
+		this.events.push({ t: 'slow' });
+	}
+
+	/** one more near miss (traffic or a rival) for the combo; returns the pay */
+	#near(base: number, close: boolean) {
+		this.nears++;
+		this.combo = this.nearT <= COMBO_T ? this.combo + 1 : 1;
+		this.nearT = 0;
+		const n = (base + Math.min(NEAR_CAP - NEAR_CASH, NEAR_STEP * (this.combo - 1))) * (close ? 2 : 1);
+		this.lastNear = n;
+		this.lastClose = close;
+		this.cashTaken += n;
+		return n;
+	}
+
+	/** the rivals race: cruise, weave for the fun of it, steer round what's ahead, brake when boxed in */
+	#rivals(dt: number) {
+		const pRear = this.dist + CAR_FRONT - PLAYER_LEN;
+		const obs: Obstacle[] = [];
+		for (const c of this.traffic) if (c.z > pRear - 120 && c.z < pRear + 220) obs.push({ z: c.z, len: c.len, a: Math.min(c.x, c.to ?? c.x), b: Math.max(c.x, c.to ?? c.x), v: c === this.hit ? 0 : TRAFFIC_V });
+		if (!this.crashed) obs.push({ z: pRear, len: PLAYER_LEN, a: this.x, b: this.x, v: this.v });
+		for (const r of this.rivals) {
+			const front = r.z + RIVAL_LEN;
+			const look = 7 + r.v * 0.5;
+			// only what is near it counts (the rest of the road is far off)
+			const others = obs.filter((o) => o.z < front + look && o.z + o.len > r.z - 1.5);
+			for (const o of this.rivals) if (o !== r && o.z < front + look && o.z + RIVAL_LEN > r.z - 1.5) others.push({ z: o.z, len: RIVAL_LEN, a: o.x, b: o.x, v: o.v });
+			const m = HIT + 0.22;
+			// a lane is clear if nothing ahead (or beside) covers it, and nothing beside sits between here and there
+			const clear = (l: number) =>
+				others.every((o) => {
+					if (o.z > front + look || o.z + o.len < r.z - 1.2) return true;
+					const lo = Math.min(l, r.x), hi = Math.max(l, r.x);
+					const besideIt = o.z < front + 1.5 && o.z + o.len > r.z - 1;
+					return besideIt ? o.b < lo - m || o.a > hi + m : l < o.a - m || l > o.b + m;
+				});
+			r.weaveT -= dt;
+			if (!clear(r.tx) || r.weaveT <= 0) {
+				const ok = LANES.filter(clear).sort((a, b) => Math.abs(a - r.x) - Math.abs(b - r.x));
+				// a weave just for show picks another lane now and then; boxed in it takes the nearest open one
+				if (ok.length) r.tx = r.weaveT <= 0 && ok.length > 1 && this.#r() < 0.6 ? ok[1 + Math.floor(this.#r() * (ok.length - 1))] : ok[0];
+				if (r.weaveT <= 0) r.weaveT = 1.2 + this.#r() * 2.2;
+			}
+			// the closest thing ahead in its way: hold back so it never runs into it
+			let ahead: Obstacle | null = null;
+			for (const o of others) if (o.z > front - 0.3 && r.x > o.a - HIT - 0.05 && r.x < o.b + HIT + 0.05 && (!ahead || o.z < ahead.z)) ahead = o;
+			const gap = ahead ? ahead.z - front : 99;
+			const need = ahead ? 1.5 + Math.max(0, r.v - ahead.v) ** 2 / (2 * 50) : 0;
+			r.braking = !!ahead && gap < need;
+			if (ahead && r.braking) r.v = Math.max(ahead.v - 1, r.v - 50 * dt);
+			else r.v = Math.min(r.cruise, r.v + (r.v < V0 ? LAUNCH * 0.9 : 9) * dt);
+			r.z += r.v * dt;
+			const want = Math.max(-1, Math.min(1, (r.tx - r.x) * 3)) * RIVAL_STEER;
+			r.vx += Math.max(-30 * dt, Math.min(30 * dt, want - r.vx));
+			r.x = Math.max(-ROAD_EDGE, Math.min(ROAD_EDGE, r.x + r.vx * dt));
+			// never inside a traffic car: if it got there anyway it sits right behind it
+			// far ahead or far behind: it comes back up from behind you
+			if (r.z - pRear > 150 || pRear - r.z > 90) {
+				r.z = pRear - 45 - this.#r() * 15;
+				r.v = this.v + 22;
+				r.cruise = VMAX + 6 + this.#r() * 8;
+				r.x = r.tx = LANES[Math.floor(this.#r() * 5)];
+				r.vx = 0;
+				r.beside = false;
+			} else if (pRear - r.z > 30) r.cruise = Math.max(r.cruise, this.v + 14);
+			this.#unstick(r);
+		}
+	}
+
+	step(dtReal: number, left: boolean, right: boolean, hand = false) {
 		this.events = [];
 		if (this.ended) return;
+		// slow motion runs the whole road (you, the traffic, the rivals) slower; its own clock is real time
+		const dt = dtReal * (1 - (1 - SLOW_K) * this.slowK);
+		this.real += dtReal;
+		this.slowT = Math.max(0, this.slowT - dtReal);
+		this.slowCool -= dtReal;
 		this.t += dt;
 		this.nearT += dt;
+		this.driftShow += dt;
+		this.bumpT += dt;
 		if (this.nearT > COMBO_T) this.combo = 0;
 		this.#drive(dt);
+		this.#rivals(dt);
 		if (this.crashed || this.finished) {
 			// after a crash the car stands in the wreck (the traffic drives off); after the finish it keeps rolling
 			this.v = this.crashed ? 0 : Math.max(V0, this.v - 20 * dt);
 			this.dist += this.v * dt;
 			this.hold += dt;
+			this.hand = false;
+			this.skid = Math.max(0, this.skid - dt * 4);
+			this.yaw *= Math.max(0, 1 - dt * 6);
 			if (this.hold >= (this.crashed ? CRASH_HOLD : FINISH_HOLD)) this.ended = true;
 			return;
 		}
-		this.v = Math.min(VMAX, this.v + (this.v < V0 ? LAUNCH : ACCEL) * dt);
 		const want = (right ? 1 : 0) - (left ? 1 : 0);
-		this.vx += Math.max(-STEER_ACC * dt, Math.min(STEER_ACC * dt, want * STEER - this.vx));
+		// the handbrake: one pull lasts HB_MAX (then the wheels roll again until you let go and pull again)
+		const pulled = hand && this.handT < HB_MAX;
+		if (hand) this.handT += dt;
+		else this.handT = 0;
+		if (pulled) {
+			if (this.v > HB_MIN) this.v = Math.max(HB_MIN, this.v - HB_DECEL * dt);
+			// little grip: it slides on, and the key swings it harder than normal steering
+			const acc = want ? 26 : 3;
+			this.vx += Math.max(-acc * dt, Math.min(acc * dt, want * STEER * HB_STEER - this.vx));
+			if (Math.abs(this.vx) > 1.5) this.driftT += dt;
+		} else {
+			if (this.hand && this.driftT >= DRIFT_MIN) {
+				// let go after a slide: drift cash and the speed comes back with a kick
+				const n = Math.min(25, Math.round(4 + this.driftT * 12));
+				this.cashTaken += n;
+				this.lastDrift = n;
+				this.driftShow = 0;
+				this.v = Math.min(VMAX, this.v + DRIFT_KICK);
+				this.events.push({ t: 'drift', n }, { t: 'cash', n });
+			}
+			this.driftT = 0;
+			this.v = Math.min(VMAX, this.v + (this.v < V0 ? LAUNCH : ACCEL) * dt);
+			this.vx += Math.max(-STEER_ACC * dt, Math.min(STEER_ACC * dt, want * STEER - this.vx));
+		}
+		this.hand = pulled;
+		const tail = pulled ? Math.max(-0.55, Math.min(0.55, (want || Math.sign(this.vx)) * 0.32 + this.vx * 0.04)) : 0;
+		this.yaw += (tail - this.yaw) * Math.min(1, dt * (pulled ? 7 : 9));
+		this.skid += ((pulled && this.v > 30 ? Math.min(1, 0.45 + Math.abs(this.vx) / 9) : 0) - this.skid) * Math.min(1, dt * 10);
 		this.x += this.vx * dt;
 		if (Math.abs(this.x) > ROAD_EDGE) {
 			this.x = Math.sign(this.x) * ROAD_EDGE;
@@ -248,28 +489,82 @@ export class CarRun {
 			if (c.passed) continue;
 			const side = front > c.z && rear < c.z + c.len;
 			const dx = Math.abs(this.x - c.x);
-			if (side && dx < HIT) {
+			const rearEnd = fromFront <= c.z + 0.6;
+			if (side && dx < hitWidth(c, front - c.z, rearEnd)) {
 				this.crashed = true;
 				this.hit = c;
 				// ran into its back: show the car right behind it
-				if (fromFront <= c.z + 0.6) this.dist = c.z - CAR_FRONT - 0.3;
+				if (rearEnd) this.dist = c.z - CAR_FRONT - 0.3;
 				this.v = 0;
 				this.vx = 0;
 				this.events.push({ t: 'crash' });
 				return;
 			}
-			if (side) c.gap = Math.min(c.gap, dx);
+			if (side) {
+				c.gap = Math.min(c.gap, dx);
+				// a real squeeze: the world slows down while you're through it
+				if (dx < CLOSE && !c.close) {
+					c.close = true;
+					this.#slow();
+				}
+			}
 			if (rear >= c.z + c.len) {
 				c.passed = true;
 				if (c.gap < NEAR) {
-					this.nears++;
-					this.combo = this.nearT <= COMBO_T ? this.combo + 1 : 1;
-					this.nearT = 0;
-					const n = Math.min(NEAR_CAP, NEAR_CASH + NEAR_STEP * (this.combo - 1));
-					this.lastNear = n;
-					this.cashTaken += n;
-					this.events.push({ t: 'near', combo: this.combo, n }, { t: 'cash', n });
+					const n = this.#near(NEAR_CASH, !!c.close);
+					this.lastRival = '';
+					this.events.push({ t: 'near', combo: this.combo, n, close: !!c.close }, { t: 'cash', n });
 				} else this.events.push({ t: 'pass' });
+			}
+		}
+		// the rivals: a touch is a bump (speed and the combo gone, never a crash); a close pass pays extra
+		for (const r of this.rivals) {
+			const side = front > r.z && rear < r.z + RIVAL_LEN;
+			const dx = Math.abs(this.x - r.x);
+			if (side && dx < SIDE_HIT) {
+				const behindIt = front - r.z < 1.2, itBehind = r.z + RIVAL_LEN - rear < 1.2;
+				if (behindIt) {
+					this.dist = r.z - CAR_FRONT - 0.05;
+					this.v = Math.max(HB_MIN - 10, Math.min(this.v, r.v) - BUMP_LOSS * 0.5);
+				} else if (itBehind) {
+					r.z = rear - RIVAL_LEN - 0.05;
+					r.v = Math.min(r.v, this.v) - 6;
+				} else {
+					// side by side: it gets shoved away (you hold your line)
+					const away = Math.sign(r.x - this.x) || 1;
+					r.x = Math.max(-ROAD_EDGE, Math.min(ROAD_EDGE, this.x + away * (SIDE_HIT + 0.05)));
+					r.vx = away * 3;
+					this.v = Math.max(HB_MIN - 10, this.v - BUMP_LOSS);
+				}
+				this.#unstick(r);
+				r.bumped = true;
+				r.beside = true;
+				if (this.bumpT > 0.5) {
+					this.combo = 0;
+					this.nearT = 99;
+					this.events.push({ t: 'bump' });
+				}
+				this.bumpT = 0;
+				continue;
+			}
+			if (side) {
+				r.beside = true;
+				r.gap = Math.min(r.gap, dx);
+				if (dx < CLOSE && !r.close && !r.bumped) {
+					r.close = true;
+					this.#slow();
+				}
+			} else if (r.beside) {
+				// it's past (or you are): paid if it was close and clean
+				if (!r.bumped && r.gap < RIVAL_NEAR && this.t > 2.5) {
+					const n = this.#near(RIVAL_CASH, r.close);
+					this.lastRival = r.name;
+					this.events.push({ t: 'rival', combo: this.combo, n, name: r.name, close: r.close }, { t: 'cash', n });
+				}
+				r.beside = false;
+				r.gap = 9;
+				r.bumped = false;
+				r.close = false;
 			}
 		}
 		if (this.dist >= RUN_LENGTH) {
