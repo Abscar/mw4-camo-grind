@@ -293,6 +293,11 @@ export interface Pose {
 	 * and pointing at the floor in front (empty hands hang straight down by the sides)
 	 */
 	pose?: number;
+	/**
+	 * empty hands hang relaxed by the sides and swing a little with the steps (the HQ, 2026-12-02, the user: no gun in
+	 * the HQ and the arm shouldn't be held out as if he held one)
+	 */
+	hang?: boolean;
 	/** a melee weapon is mid-swing / guarding / sawing (render.ts): held along the aim, not in the resting hold */
 	meleeSwing?: boolean;
 }
@@ -1580,6 +1585,12 @@ export function paintFigure(c: Ctx, L: Look, x: number, y: number, s: number, p0
 			// big, slow, cocky arm swings: the hand swinging forward rides up in an arc, held a little out from the body
 			handF = [shF[0] + 4 - sw * 21, shF[1] + 18 - Math.max(0, -sw) * 7 - Math.abs(sw) * 1.5];
 			handB = [shB[0] + 2 + sw * 21, shB[1] + 18 - Math.max(0, sw) * 7 - Math.abs(sw) * 1.5];
+		}
+		if (p.hang && p.punch <= 0) {
+			// relaxed: both arms straight down by the sides, a small swing against the legs while walking
+			const a = p.strut ? sw * 0.5 : Math.sin(p.walk * 1.1) * Math.min(1, Math.abs(p.vx) / 110) * 0.5;
+			handF = [shF[0] + 1.5 - a * 12, shF[1] + 22.5 - Math.abs(a) * 2];
+			handB = [shB[0] + 4 + a * 12, shB[1] + 22.5 - Math.abs(a) * 2];
 		}
 	} else {
 		handF = [shF[0] + dx * (13 - back), shF[1] + dy * (13 - back)];

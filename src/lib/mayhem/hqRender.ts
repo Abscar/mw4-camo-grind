@@ -235,7 +235,7 @@ export function drawHq(c: Ctx, hq: Hq, o: HqDrawOpts) {
 					p.y,
 					1,
 					// (empty hands: the user, 2026-12-02, "att operatorn inte håller ett vapen i HQ:n")
-					{ facing: p.facing, aim: p.facing > 0 ? aim : Math.PI - aim, walk: p.walk, onGround: p.onGround, vx: p.vx, recoil: 0, gun: null, punch: 0, t: hq.t, pose: hq.pose || undefined },
+					{ facing: p.facing, aim: p.facing > 0 ? aim : Math.PI - aim, walk: p.walk, onGround: p.onGround, vx: p.vx, recoil: 0, gun: null, punch: 0, t: hq.t, pose: hq.pose || undefined, hang: true },
 					7,
 					null,
 					o.grow ?? 0
