@@ -8,7 +8,7 @@
  * Local frame: feet at (0, 0), y up is negative, +x = the way they face (the painter flips for facing).
  */
 import type { GunKind } from './guns.ts';
-import { paintGear } from './outfitArt.ts';
+import { headBoxOf, paintGear } from './outfitArt.ts';
 import { drawSprite } from './sprites.ts';
 import { GUN_ART } from './gunArt.ts';
 import { ANKLE_H, endoAt, endoBone, endoPicSet, partAngle } from './endoPic.ts';
@@ -1657,7 +1657,7 @@ export function paintFigure(c: Ctx, L: Look, x: number, y: number, s: number, p0
 	ghillie(c, L, p, seed);
 	if (L.gear) paintGear(c, L, 'neck', p);
 	head(c, L, p);
-	if (L.gear) paintGear(c, L, 'head', p);
+	if (L.gear) paintGear(c, L, 'head', p, headBoxOf(L, FIG, PIC));
 	capeFront(c, L);
 	// the gun, then the front arm with its fist on the grip
 	if (p.gun && !p.limp) {
@@ -1735,7 +1735,7 @@ export function paintRagdoll(c: Ctx, L: Look, pts: { x: number; y: number }[], s
 		c.rotate(tilt);
 		c.translate(-nx, -ny);
 		head(c, L, p);
-		if (L.gear) paintGear(c, L, 'head', p);
+		if (L.gear) paintGear(c, L, 'head', p, headBoxOf(L, FIG, PIC));
 		c.restore();
 	}
 	capeFront(c, L);

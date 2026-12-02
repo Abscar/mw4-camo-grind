@@ -63,6 +63,9 @@
 	import { loadCarSprites, warmCar } from '#lib/mayhem/carSprites.ts';
 	import v70BackPic from '#lib/assets/v70-back.webp';
 	import speedBanner from '#lib/assets/mayhem/speedrun-banner.webp';
+	import { ICON, FRAME } from '#lib/mayhem/uiIcons.ts';
+	import { CHAPTER_CARDS, coverPic, levelPic, type ChapterCard } from '#lib/mayhem/missionPics.ts';
+	import { playerGunPic } from '#lib/mayhem/playerGuns.ts';
 	import medalGold from '#lib/assets/mayhem/medal-gold.webp';
 	import medalSilver from '#lib/assets/mayhem/medal-silver.webp';
 	import medalBronze from '#lib/assets/mayhem/medal-bronze.webp';
@@ -79,6 +82,7 @@
 	import { backpack } from '#lib/tokens.svelte.ts';
 	import { SQUAD_OPS, type SquadOp } from '#lib/squad-codec.ts';
 	import WeaponIcon from '../WeaponIcon.svelte';
+	import MadGunIcon from './MadGunIcon.svelte';
 	import AttachmentIcon from '../AttachmentIcon.svelte';
 	import GunsmithScene from './GunsmithScene.svelte';
 	import '#lib/mayhem/madness-ui.css';
@@ -391,6 +395,76 @@
 	});
 	/** the speedrun board is open in the War room (instead of the mission list) */
 	let speedBoard = $state(false);
+
+	// ---------- the mission select (2026-12-02): first the chapters as painted cards you flip between, then a chapter's levels ----------
+	/** the open chapter (null = the chapter cards) */
+	let pickCh = $state<ChapterCard | null>(null);
+	let chTrack: HTMLDivElement | undefined = $state();
+	/** the card nearest the middle of the strip (the dots + the arrows) */
+	let chHere = $state(0);
+	function chScrolled() {
+		const t = chTrack;
+		if (!t) return;
+		const mid = t.scrollLeft + t.clientWidth / 2;
+		let best = 0;
+		let bd = Infinity;
+		[...t.children].forEach((el, k) => {
+			const e = el as HTMLElement;
+			const d = Math.abs(e.offsetLeft + e.offsetWidth / 2 - mid);
+			if (d < bd) (bd = d), (best = k);
+		});
+		chHere = best;
+	}
+	function flipCh(dir: 1 | -1) {
+		const t = chTrack;
+		if (!t) return;
+		const k = Math.max(0, Math.min(CHAPTER_CARDS.length - 1, chHere + dir));
+		const el = t.children[k] as HTMLElement | undefined;
+		if (el) t.scrollTo({ left: el.offsetLeft + el.offsetWidth / 2 - t.clientWidth / 2, behavior: reduce ? 'auto' : 'smooth' });
+	}
+	interface ChStat {
+		kicker: string;
+		title: string;
+		sub: string;
+		note: string;
+		/** 0–1 how far you are (null = no bar) */
+		bar: number | null;
+		locked: boolean;
+	}
+	function chStats(c: ChapterCard): ChStat {
+		if (typeof c === 'number') {
+			const idx = LEVELS.map((l, i) => (chapterOf(l) === c ? i : -1)).filter((i) => i >= 0);
+			const pts = idx.reduce((n, i) => n + pointsOf(done[LEVELS[i].id]), 0);
+			const clr = idx.filter((i) => done[LEVELS[i].id]?.clear).length;
+			const locked = !idx.some((i) => isOpen(i));
+			return { kicker: M.pick.chapterNo(c), title: chapterName(c), sub: locked ? M.pick.locked : M.pick.cleared(clr, idx.length, pts, idx.length * 4), note: M.chapterNote[c] ?? '', bar: clr / Math.max(1, idx.length), locked };
+		}
+		if (c === 'speed') {
+			const got = SPEEDRUN.filter((l) => medalOf(l.par, myTimes[l.id])).length;
+			return { kicker: M.pick.speedK, title: M.speed.sectionTitle, sub: M.pick.medals(got, SPEEDRUN.length), note: M.speed.sectionNote, bar: got / SPEEDRUN.length, locked: false };
+		}
+		if (c === 'bonus') return { kicker: M.pick.secretK, title: M.pick.bonusT, sub: M.bonus.title(found.length, BONUS.length), note: M.bonus.note, bar: found.length / BONUS.length, locked: found.length === 0 };
+		if (c === 'home') return { kicker: M.home.sideTitle, title: HOME_LEVEL.name, sub: homeBest ? M.home.best(homeBest.toFixed(1)) : M.home.noBest, note: M.home.sideNote, bar: null, locked: false };
+		return { kicker: M.pick.bootK, title: TUTORIAL_LEVEL.name, sub: bootDone ? TUT_TEXT.cardDone : TUT_TEXT.cardNew, note: TUT_TEXT.card(TUT_STEPS.length), bar: null, locked: false };
+	}
+	function openCh(c: ChapterCard) {
+		if (c === 'home') return begin(HOME_LEVEL.id);
+		if (c === 'boot') return begin(TUTORIAL_ID);
+		pickCh = c;
+	}
+	// dev only (tests): jump straight to an HQ station, e.g. __mhStation('levels')
+	if (import.meta.env.DEV && typeof window !== 'undefined') (window as unknown as { __mhStation: (s: Station) => void }).__mhStation = (s) => openStation(s);
+	/** the station opens on the chapter you're playing in */
+	$effect(() => {
+		if (station !== 'levels' || pickCh !== null || !chTrack) return;
+		const k = CHAPTER_CARDS.indexOf(level.speedrun ? 'speed' : level.bonus ? 'bonus' : chapterOf(level));
+		tick().then(() => {
+			const t = chTrack;
+			const el = t?.children[Math.max(0, k)] as HTMLElement | undefined;
+			if (t && el) t.scrollLeft = el.offsetLeft + el.offsetWidth / 2 - t.clientWidth / 2;
+			chScrolled();
+		});
+	});
 	/** kills since the last bank, per run */
 	let bankedKills = 0;
 	let runKills0 = 0;
@@ -651,7 +725,7 @@
 	function hqSound(e: HqEvent) {
 		if (e.t === 'jump') sfx.play({ t: 'jump', n: e.n });
 		else if (e.t === 'land') sfx.play({ t: 'land', hard: true });
-		else if (e.t === 'step') sfx.play({ t: 'step' });
+		// footsteps are silent (the user, 2026-12-02: "det ljudet som kommer när man går … kan vi plocka bort")
 		else if (e.t === 'dash') sfx.play({ t: 'dash' });
 		else if (e.t === 'secret') sfx.play({ t: 'switch' });
 		else if (e.t === 'room') {
@@ -810,7 +884,12 @@
 		if (l.kind === 'launcher') return [24.6, 16.8];
 		return [14, 12.6];
 	}
-	const GUN_W = 54; // world units for the 64-unit picture (a bit bigger than real, the user: "större … lite större än vanligt")
+	/** world units for the 64-unit picture. 2026-12-02 (the user: "min handpistol är ju större än mitt huvud"): sized per kind,
+	 * a pistol about as long as the head is wide, a long gun a bit over half the body's height */
+	function gunW(id: string): number {
+		const k = camoLook(id)?.kind;
+		return k === 'pistol' ? 30 : k === 'launcher' ? 50 : 46;
+	}
 	const pics = new Map<string, GunPic | 'loading'>();
 	let gunSrc: HTMLDivElement | undefined = $state();
 	let picTick = $state(0);
@@ -819,6 +898,9 @@
 	function gunPic(id: string): GunPic | null {
 		if (!id) return null;
 		if (isMelee(id)) return meleePic(id, () => picTick++);
+		// the GPT-painted cartoon (playerGuns.ts, 2026-12-02) when there is one
+		const painted = playerGunPic(id, gunOf(id).kind, camoFor(id), () => picTick++);
+		if (painted) return painted;
 		const key = picKey(id);
 		const hit = pics.get(key);
 		if (hit && hit !== 'loading') return hit;
@@ -834,7 +916,8 @@
 				const img = new Image();
 				img.onload = () => {
 					const [gx, gy] = grip(id);
-					pics.set(key, { img, w: GUN_W, h: (GUN_W * 24) / 64, px: (gx * GUN_W) / 64, py: (gy * GUN_W) / 64 });
+					const W = gunW(id);
+					pics.set(key, { img, w: W, h: (W * 24) / 64, px: (gx * W) / 64, py: (gy * W) / 64 });
 					picTick++;
 				};
 				img.onerror = () => pics.delete(key);
@@ -845,12 +928,15 @@
 	}
 	/** where the drawn gun's barrel tip is from the fist, [ahead, down] in world units (only once its picture is drawn) */
 	function gunTip(id: string): [number, number] | null {
+		const painted = isMelee(id) ? null : playerGunPic(id, gunOf(id).kind, camoFor(id), () => picTick++);
+		if (painted) return painted.tip;
 		const hit = pics.get(picKey(id));
 		const l = camoLook(id);
 		const tip = hit && hit !== 'loading' && l ? muzzleSpot(l) : null;
 		if (!tip) return null;
 		const [gx, gy] = grip(id);
-		return [((tip[0] - gx) * GUN_W) / 64, ((tip[1] - gy) * GUN_W) / 64];
+		const W = gunW(id);
+		return [((tip[0] - gx) * W) / 64, ((tip[1] - gy) * W) / 64];
 	}
 	/** the guns whose pictures we need: the one in hand + the starting gun */
 	const picIds = $derived([...new Set([hud.gunId, start].filter(Boolean))]);
@@ -1898,7 +1984,7 @@
 
 <svelte:window onkeydown={keydown} onkeyup={keyup} onpointerup={up} />
 
-<section class="mh" class:immersive={screen !== 'menu'} aria-labelledby="mh-h">
+<section class="mh" class:immersive={screen !== 'menu'} aria-labelledby="mh-h" style="--ui-panel: url({FRAME.panel}); --ui-card: url({FRAME.card}); --ui-card-on: url({FRAME.cardOn})">
 	<header class="mh-head">
 		<div>
 			<!-- no line above the logo any more (the user, 2026-11-30: "den texten ska BORT", first the desktop game, then the site too) -->
@@ -1943,7 +2029,7 @@
 				{#each drops as d (d.uid)}
 					{@const l = camoLook(d.id)}
 					<div class="mh-drop" class:empty={d.empty} use:place={d.uid}>
-						{#if l}<WeaponIcon look={l} camo={camoFor(d.id)} />{:else if isMelee(d.id)}<MeleeIcon id={d.id} />{/if}
+						{#if l}<MadGunIcon id={d.id} camo={camoFor(d.id)} />{:else if isMelee(d.id)}<MeleeIcon id={d.id} />{/if}
 					</div>
 				{/each}
 			</div>
@@ -1982,7 +2068,7 @@
 							{@const pb = myTimes[playing.id] ?? 0}
 							{@const top = boardFor(playing.id, runners)[0]}
 							<span class="mh-clock run num" class:behind={pb > 0 && hud.cs > pb}>{fmtRun(hud.cs)}</span>
-							{#if pb}<span class="mh-pb num"><b>{M.speed.pb}</b> {fmtRun(pb)}{#if top && !top.mine && top.cs < pb}<i> · 👑 {fmtRun(top.cs)}</i>{/if}</span>{/if}
+							{#if pb}<span class="mh-pb num"><b>{M.speed.pb}</b> {fmtRun(pb)}{#if top && !top.mine && top.cs < pb}<i> · <img class="mh-ico" src={ICON.crown} alt="" /> {fmtRun(top.cs)}</i>{/if}</span>{/if}
 						{/if}
 						{#if tutCard}
 							<span class="mh-left num">{TUT_TEXT.hud(tutCard.i + 1, TUT_STEPS.length)}</span>
@@ -2256,7 +2342,7 @@
 						{#if result.gun?.fresh}<p class="mh-armgain new">{M.done.newGun(result.gun.name)}</p>
 						{:else if result.gun?.up}<p class="mh-armgain new">{M.done.rankUp(result.gun.name, result.gun.rank)}</p>{/if}
 						<dl class="mh-stats">
-							<div><dt>{M.done.time}</dt><dd class="num" class:ok={result.newPb}>{fmtRun(result.time)}{#if result.newPb && result.pbBefore}<small> ★</small>{/if}</dd></div>
+							<div><dt>{M.done.time}</dt><dd class="num" class:ok={result.newPb}>{fmtRun(result.time)}{#if result.newPb && result.pbBefore}<small> <img class="mh-ico" src={ICON.star} alt="" /></small>{/if}</dd></div>
 							<div><dt>{M.done.kills}</dt><dd class="num" class:ok={result.all}>{result.kills}/{result.total}</dd></div>
 							<div><dt>{M.done.deaths}</dt><dd class="num" class:ok={result.clean}>{result.deaths}</dd></div>
 							<div><dt>{M.done.score}</dt><dd class="num">{fmt(result.score)}</dd></div>
@@ -2280,7 +2366,7 @@
 								{#if resultMine && resultBoard.length > 1}<p class="mh-speed-msg">{M.speed.place(resultMine.place, resultBoard.length)}</p>{/if}
 								<ol class="mh-speed-list">
 									{#each resultBoard.filter((r, i) => i < 5 || r.mine) as r (r.id)}
-										<li class:me={r.mine} class:gold={r.place === 1}><span class="pl num">{r.place === 1 ? '👑' : r.place}</span><span class="nm">{r.mine ? M.speed.you : r.name}</span><span class="tm num">{fmtRun(r.cs)}</span><span class="gp num">{r.gap ? fmtDiff(r.gap) : ''}</span></li>
+										<li class:me={r.mine} class:gold={r.place === 1}><span class="pl num">{#if r.place === 1}<img class="mh-ico" src={ICON.crown} alt="1" />{:else}{r.place}{/if}</span><span class="nm">{r.mine ? M.speed.you : r.name}</span><span class="tm num">{fmtRun(r.cs)}</span><span class="gp num">{r.gap ? fmtDiff(r.gap) : ''}</span></li>
 									{/each}
 								</ol>
 							{:else}
@@ -2397,7 +2483,19 @@
 			</div>
 			<div class="mh-st-body">
 
-			{#if station === 'levels' || station === 'deploy'}
+			{#if station === 'levels' && pickCh !== null && !speedBoard}
+				{@const head = chStats(pickCh)}
+				{@const cover = pickCh === 'speed' ? speedBanner : coverPic(pickCh)}
+				<div class="mh-chhead" data-ch={pickCh} style={cover ? `--cover: url(${cover})` : ''}>
+					<button type="button" class="mh-btn mh-chh-back" onclick={() => (pickCh = null)}><img class="mh-ico" src={ICON.back} alt="" /> {M.pick.back}</button>
+					<div class="mh-chh-txt">
+						<p class="mh-chc-k font-head">{head.kicker}</p>
+						<h3 class="font-head">{head.title}</h3>
+						<p>{head.note}</p>
+					</div>
+				</div>
+			{/if}
+			{#if (station === 'levels' && pickCh !== null && !speedBoard) || station === 'deploy'}
 				<div class="mh-deploy" data-theme-l={level.theme}>
 					<div>
 						<p class="mh-cover-k font-head">{#if level.bonus}{M.bonus.kicker(noOf(level))}{:else if level.speedrun}{M.speed.kicker(noOf(level))}{:else}{#if chapterOf(level) > 1}{M.chapter(chapterOf(level), chapterName(chapterOf(level)))} · {/if}{M.levelNo(levelNo, chapterLevels.length)}{/if} · {THEME_NAME[level.theme]}</p>
@@ -2406,7 +2504,7 @@
 					</div>
 					<button type="button" class="mh-btn primary big" onclick={() => begin()}>{done[level.id]?.clear ? M.playAgain : M.play} ▶</button>
 				</div>
-				{#if !bootDone && cleared === 0}
+				{#if !bootDone && cleared === 0 && station === 'deploy'}
 					<div class="mh-tut-nudge">
 						<p><b class="font-head">{TUT_TEXT.nudgeTitle}</b> {TUT_TEXT.nudgeText}</p>
 						<button type="button" class="mh-btn" onclick={() => begin(TUTORIAL_ID)}>🎓 {TUTORIAL_LEVEL.name} ▶</button>
@@ -2414,7 +2512,7 @@
 				{/if}
 			{/if}
 
-			{#if station === 'levels'}
+			{#if station === 'levels' && pickCh === null}
 				<div class="mh-settabs" role="tablist" aria-label={M.speed.boardTitle}>
 					<button type="button" role="tab" aria-selected={!speedBoard} class:on={!speedBoard} onclick={() => (speedBoard = false)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h3v3H4zm5 .5h11v2H9zM4 10.5h3v3H4zm5 .5h11v2H9zM4 16h3v3H4zm5 .5h11v2H9z" /></svg> {M.speed.listTab}</button>
 					<button type="button" role="tab" aria-selected={speedBoard} class:on={speedBoard} onclick={() => (speedBoard = true)}><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M5 3h2v18H5zm3 1h12l-2.6 4.5L20 13H8zm2 2v2h2V6zm4 0v2h2V6zm-2 2v2h2V8zm4 0v2h1.2l-.6-1 .6-1zm-6 2v1h2v-1zm4 0v1h2v-1z" /></svg> {M.speed.boardTitle}</button>
@@ -2429,7 +2527,7 @@
 						<p class="mh-speed-h font-head">{M.speed.mostRecords}</p>
 						<ol>
 							{#each kings.slice(0, 8) as k, i (k.id)}
-								<li class:me={k.mine} class:gold={i === 0}><span class="pl num">{i === 0 ? '👑' : i + 1}</span><span class="nm">{k.mine ? M.speed.you : k.name}</span><span class="tm num">{M.speed.records(k.n)}</span></li>
+								<li class:me={k.mine} class:gold={i === 0}><span class="pl num">{#if i === 0}<img class="mh-ico" src={ICON.crown} alt="1" />{:else}{i + 1}{/if}</span><span class="nm">{k.mine ? M.speed.you : k.name}</span><span class="tm num">{M.speed.records(k.n)}</span></li>
 							{/each}
 						</ol>
 					</div>
@@ -2444,7 +2542,7 @@
 							{#if rb.length}
 								<ol class="mh-speed-list">
 									{#each rb.filter((r, i) => i < 3 || r.mine) as r (r.id)}
-										<li class:me={r.mine} class:gold={r.place === 1}><span class="pl num">{r.place === 1 ? '👑' : r.place}</span><span class="nm">{r.mine ? M.speed.you : r.name}</span><span class="tm num">{fmtRun(r.cs)}</span><span class="gp num">{r.gap ? fmtDiff(r.gap) : ''}</span></li>
+										<li class:me={r.mine} class:gold={r.place === 1}><span class="pl num">{#if r.place === 1}<img class="mh-ico" src={ICON.crown} alt="1" />{:else}{r.place}{/if}</span><span class="nm">{r.mine ? M.speed.you : r.name}</span><span class="tm num">{fmtRun(r.cs)}</span><span class="gp num">{r.gap ? fmtDiff(r.gap) : ''}</span></li>
 									{/each}
 								</ol>
 								{#if !mine}<p class="mh-speed-none">{M.speed.yours}: –</p>{/if}
@@ -2456,103 +2554,109 @@
 					{/each}
 				</div>
 				<p class="mh-note">{M.speed.note}</p>
-			{:else if station === 'levels'}
-				<div class="mh-levels">
-					<button type="button" class="mh-level side tut" onclick={() => begin(TUTORIAL_ID)}>
-						<span class="mh-lv-no num">🎓</span>
-						<span class="mh-lv-name font-head">{TUTORIAL_LEVEL.name}</span>
-						<span class="mh-lv-hint">{TUT_TEXT.card(TUT_STEPS.length)}</span>
-						<span class="mh-lv-stars"><em>{bootDone ? TUT_TEXT.cardDone : TUT_TEXT.cardNew}</em></span>
-					</button>
-					{#each LEVELS as l, i (l.id)}
-						{@const open = isOpen(i)}
-						{@const needs = levelOpen(i, done) && !open ? missingNames(l) : []}
-						{@const r = done[l.id]}
-						{@const top = boardFor(l.id, runners)[0]}
-						{#if i === 0 || chapterOf(LEVELS[i - 1]) !== chapterOf(l)}
-							<div class="mh-chapter" data-ch={chapterOf(l)}>
-								<h3 class="font-head">{M.chapter(chapterOf(l), chapterName(chapterOf(l)))}</h3>
-								<p>{M.chapterNote[chapterOf(l)] ?? ''}</p>
-							</div>
-						{/if}
-						<button type="button" class="mh-level" data-theme-l={l.theme} aria-pressed={levelId === l.id} disabled={!open} onclick={() => pickLevel(l.id)}>
-							<span class="mh-lv-no num">{shortNo(i)}</span>
-							<span class="mh-lv-name font-head">{l.name}</span>
-							<span class="mh-lv-hint">{open ? l.hint : needs.length ? M.needsSkills(needs) : M.locked}</span>
-							<span class="mh-lv-stars" aria-label={M.starsLabel(pointsOf(r))}>
-								<i class:on={!!r?.clear} title={M.star.clear}>★</i><i class:on={!!r?.clear} title={M.star.clear}>★</i><i class:on={!!r?.all} title={M.star.all}>☠</i><i class:on={!!r?.clean} title={M.star.clean}>♥</i>
-								{#if myTimes[l.id]}<em class="num">{fmtRun(myTimes[l.id])}</em>{/if}
-								{#if top && squad.me}<em class="mh-lv-crown num" class:me={top.mine} title={M.speed.holder}>👑 {top.mine ? M.speed.you : top.name} {fmtRun(top.cs)}</em>{/if}
-							</span>
-							<span class="mh-lv-pay" data-diff={difficultyOf(l.id)} aria-label={M.payLabel(M.diff[difficultyOf(l.id)], fmt(levelPay(l.id, paidBits(l.id))), fmt(levelMax(l.id)))}>
-								<b>{M.diff[difficultyOf(l.id)]}</b><span class="num" aria-hidden="true">{M.pay(short(levelPay(l.id, paidBits(l.id))), short(levelMax(l.id)))}</span>
-							</span>
-							{#if !open}<span class="mh-lv-lock" aria-hidden="true">🔒</span>{/if}
-						</button>
-					{/each}
-				</div>
-				<div class="mh-speed-banner" style="background-image: url({speedBanner})">
-					<div>
-						<h3 class="font-head">{M.speed.sectionTitle}</h3>
-						<p>{M.speed.sectionNote}</p>
+			{:else if station === 'levels' && pickCh === null}
+				<!-- step 1: the chapters, big painted cards you flip between (2026-12-02) -->
+				<div class="mh-chsel">
+					<button type="button" class="mh-chs-arrow prev" aria-label={M.pick.prev} onclick={() => flipCh(-1)}><img src={ICON.left} alt="" /></button>
+					<div class="mh-chs-track" bind:this={chTrack} onscroll={chScrolled}>
+						{#each CHAPTER_CARDS as c, k (c)}
+							{@const st = chStats(c)}
+							{@const pic = coverPic(c)}
+							<button type="button" class="mh-chcard" data-ch={c} class:locked={st.locked} class:here={chHere === k} onclick={() => openCh(c)}>
+								{#if pic}<img class="mh-chc-pic" src={pic} alt="" decoding="async" />{/if}
+								<span class="mh-chc-shade" aria-hidden="true"></span>
+								<span class="mh-chc-k font-head">{st.kicker}</span>
+								<span class="mh-chc-t font-head">{st.title}</span>
+								<span class="mh-chc-s">{st.sub}</span>
+								{#if st.bar !== null}<span class="mh-chc-bar" aria-hidden="true"><i style="width: {Math.round(st.bar * 100)}%"></i></span>{/if}
+								{#if st.locked}<img class="mh-chc-lock" src={ICON.lock} alt="" />{/if}
+							</button>
+						{/each}
 					</div>
+					<button type="button" class="mh-chs-arrow next" aria-label={M.pick.next} onclick={() => flipCh(1)}><img src={ICON.right} alt="" /></button>
 				</div>
-				<div class="mh-levels">
-					{#each SPEEDRUN as l (l.id)}
-						{@const mine = myTimes[l.id]}
-						{@const md = medalOf(l.par, mine)}
-						{@const top = boardFor(l.id, runners)[0]}
-						<button type="button" class="mh-level speed" data-theme-l={l.theme} aria-pressed={levelId === l.id} onclick={() => pickLevel(l.id)}>
-							<span class="mh-lv-no num">{noOf(l)}</span>
-							<span class="mh-lv-name font-head">{l.name}</span>
-							<span class="mh-lv-hint">{l.hint}</span>
-							<span class="mh-lv-stars">
-								{#if md}<img class="mh-medal-pic sm" src={MEDAL_PIC[md]} title={M.speed.medal[md]} alt={M.speed.medalGot(M.speed.medal[md])} />{:else}<span class="mh-medal sm none" aria-hidden="true"></span>{/if}
-								{#if mine}<em class="num">{fmtRun(mine)}</em>{:else}<em class="num">{M.speed.goal(fmtRun(l.par![0] * 100))}</em>{/if}
-								{#if top && squad.me}<em class="mh-lv-crown num" class:me={top.mine} title={M.speed.holder}>👑 {top.mine ? M.speed.you : top.name} {fmtRun(top.cs)}</em>{/if}
-							</span>
-						</button>
-					{/each}
+				<div class="mh-chs-dots" aria-hidden="true">
+					{#each CHAPTER_CARDS as c, k (c)}<i class:on={chHere === k}></i>{/each}
 				</div>
-				<div class="mh-chapter bonus">
-					<h3 class="font-head">{M.home.sideTitle}</h3>
-					<p>{M.home.sideNote}</p>
+				<div class="mh-chs-go">
+					<button type="button" class="mh-btn primary" onclick={() => begin()}>{done[level.id]?.clear ? M.playAgain : M.pick.go} ▶ <b class="font-head">{level.name}</b></button>
 				</div>
-				<div class="mh-levels">
-					<button type="button" class="mh-level side" onclick={() => begin(HOME_LEVEL.id)}>
-						<span class="mh-lv-no num">🏃</span>
-						<span class="mh-lv-name font-head">{HOME_LEVEL.name}</span>
-						<span class="mh-lv-hint">{M.home.card(HOME_LIMIT)}</span>
-						<span class="mh-lv-stars">{#if homeBest}<em class="num">{M.home.best(homeBest.toFixed(1))}</em>{:else}<em>{M.home.noBest}</em>{/if}</span>
-					</button>
-				</div>
-				<div class="mh-chapter bonus">
-					<h3 class="font-head">{M.bonus.title(found.length, BONUS.length)}</h3>
-					<p>{M.bonus.note}</p>
-				</div>
-				<div class="mh-levels">
-					{#each BONUS as l (l.id)}
-						{@const open = found.includes(l.id)}
-						{@const r = done[l.id]}
-						{@const top = boardFor(l.id, runners)[0]}
-						{@const from = secretOf(l.id)}
-						<button type="button" class="mh-level bonus" data-theme-l={l.theme} aria-pressed={levelId === l.id} disabled={!open} onclick={() => pickLevel(l.id)}>
-							<span class="mh-lv-no num">{noOf(l)}</span>
-							<span class="mh-lv-name font-head">{open ? l.name : '???'}</span>
-							<span class="mh-lv-hint">{open ? l.hint : M.bonus.clue(from ? noOf(from) : '?', from?.name ?? '')}</span>
-							<span class="mh-lv-stars" aria-label={M.starsLabel(pointsOf(r))}>
-								<i class:on={!!r?.clear} title={M.star.clear}>★</i><i class:on={!!r?.clear} title={M.star.clear}>★</i><i class:on={!!r?.all} title={M.star.all}>☠</i><i class:on={!!r?.clean} title={M.star.clean}>♥</i>
-								{#if myTimes[l.id]}<em class="num">{fmtRun(myTimes[l.id])}</em>{/if}
-								{#if top && squad.me}<em class="mh-lv-crown num" class:me={top.mine} title={M.speed.holder}>👑 {top.mine ? M.speed.you : top.name} {fmtRun(top.cs)}</em>{/if}
-							</span>
-							<span class="mh-lv-pay" data-diff={difficultyOf(l.id)} aria-label={M.payLabel(M.diff[difficultyOf(l.id)], fmt(levelPay(l.id, paidBits(l.id))), fmt(levelMax(l.id)))}>
-								<b>{M.diff[difficultyOf(l.id)]}</b><span class="num" aria-hidden="true">{M.pay(short(levelPay(l.id, paidBits(l.id))), short(levelMax(l.id)))}</span>
-							</span>
-							{#if !open}<span class="mh-lv-lock" aria-hidden="true">🔒</span>{/if}
-						</button>
-					{/each}
-				</div>
-				<p class="mh-note">{M.levelsNote} {M.payNote}</p>
+			{:else if station === 'levels' && pickCh !== null}
+				<!-- step 2: inside a chapter: its banner, then its levels with a small picture each -->
+				{#if typeof pickCh === 'number'}
+					<div class="mh-levels pics">
+						{#each LEVELS as l, i (l.id)}
+							{#if chapterOf(l) === pickCh}
+								{@const open = isOpen(i)}
+								{@const needs = levelOpen(i, done) && !open ? missingNames(l) : []}
+								{@const r = done[l.id]}
+								{@const top = boardFor(l.id, runners)[0]}
+								{@const pic = levelPic(l.id)}
+								<button type="button" class="mh-level" data-theme-l={l.theme} aria-pressed={levelId === l.id} disabled={!open} onclick={() => pickLevel(l.id)}>
+									<span class="mh-lv-pic" aria-hidden="true">{#if pic}<img src={pic} alt="" loading="lazy" />{/if}</span>
+									<span class="mh-lv-no num">{shortNo(i)}</span>
+									<span class="mh-lv-name font-head">{l.name}</span>
+									<span class="mh-lv-hint">{open ? l.hint : needs.length ? M.needsSkills(needs) : M.locked}</span>
+									<span class="mh-lv-stars" aria-label={M.starsLabel(pointsOf(r))}>
+										<i class:on={!!r?.clear} title={M.star.clear}><img src={ICON.star} alt="" /></i><i class:on={!!r?.clear} title={M.star.clear}><img src={ICON.star} alt="" /></i><i class:on={!!r?.all} title={M.star.all}><img src={ICON.skull} alt="" /></i><i class:on={!!r?.clean} title={M.star.clean}><img src={ICON.heart} alt="" /></i>
+										{#if myTimes[l.id]}<em class="num">{fmtRun(myTimes[l.id])}</em>{/if}
+										{#if top && squad.me}<em class="mh-lv-crown num" class:me={top.mine} title={M.speed.holder}><img class="mh-ico" src={ICON.crown} alt="" /> {top.mine ? M.speed.you : top.name} {fmtRun(top.cs)}</em>{/if}
+									</span>
+									<span class="mh-lv-pay" data-diff={difficultyOf(l.id)} aria-label={M.payLabel(M.diff[difficultyOf(l.id)], fmt(levelPay(l.id, paidBits(l.id))), fmt(levelMax(l.id)))}>
+										<b>{M.diff[difficultyOf(l.id)]}</b><span class="num" aria-hidden="true">{M.pay(short(levelPay(l.id, paidBits(l.id))), short(levelMax(l.id)))}</span>
+									</span>
+									{#if !open}<img class="mh-lv-lock" src={ICON.lock} alt="" />{/if}
+								</button>
+							{/if}
+						{/each}
+					</div>
+					<p class="mh-note">{M.levelsNote} {M.payNote}</p>
+				{:else if pickCh === 'speed'}
+					<div class="mh-levels pics">
+						{#each SPEEDRUN as l (l.id)}
+							{@const mine = myTimes[l.id]}
+							{@const md = medalOf(l.par, mine)}
+							{@const top = boardFor(l.id, runners)[0]}
+							{@const pic = levelPic(l.id)}
+							<button type="button" class="mh-level speed" data-theme-l={l.theme} aria-pressed={levelId === l.id} onclick={() => pickLevel(l.id)}>
+								<span class="mh-lv-pic" aria-hidden="true">{#if pic}<img src={pic} alt="" loading="lazy" />{/if}</span>
+								<span class="mh-lv-no num">{noOf(l)}</span>
+								<span class="mh-lv-name font-head">{l.name}</span>
+								<span class="mh-lv-hint">{l.hint}</span>
+								<span class="mh-lv-stars">
+									{#if md}<img class="mh-medal-pic sm" src={MEDAL_PIC[md]} title={M.speed.medal[md]} alt={M.speed.medalGot(M.speed.medal[md])} />{:else}<span class="mh-medal sm none" aria-hidden="true"></span>{/if}
+									{#if mine}<em class="num">{fmtRun(mine)}</em>{:else}<em class="num">{M.speed.goal(fmtRun(l.par![0] * 100))}</em>{/if}
+									{#if top && squad.me}<em class="mh-lv-crown num" class:me={top.mine} title={M.speed.holder}><img class="mh-ico" src={ICON.crown} alt="" /> {top.mine ? M.speed.you : top.name} {fmtRun(top.cs)}</em>{/if}
+								</span>
+							</button>
+						{/each}
+					</div>
+				{:else if pickCh === 'bonus'}
+					<div class="mh-levels pics">
+						{#each BONUS as l (l.id)}
+							{@const open = found.includes(l.id)}
+							{@const r = done[l.id]}
+							{@const top = boardFor(l.id, runners)[0]}
+							{@const from = secretOf(l.id)}
+							{@const pic = open ? levelPic(l.id) : null}
+							<button type="button" class="mh-level bonus" data-theme-l={l.theme} aria-pressed={levelId === l.id} disabled={!open} onclick={() => pickLevel(l.id)}>
+								<span class="mh-lv-pic" aria-hidden="true">{#if pic}<img src={pic} alt="" loading="lazy" />{/if}</span>
+								<span class="mh-lv-no num">{noOf(l)}</span>
+								<span class="mh-lv-name font-head">{open ? l.name : '???'}</span>
+								<span class="mh-lv-hint">{open ? l.hint : M.bonus.clue(from ? noOf(from) : '?', from?.name ?? '')}</span>
+								<span class="mh-lv-stars" aria-label={M.starsLabel(pointsOf(r))}>
+									<i class:on={!!r?.clear} title={M.star.clear}><img src={ICON.star} alt="" /></i><i class:on={!!r?.clear} title={M.star.clear}><img src={ICON.star} alt="" /></i><i class:on={!!r?.all} title={M.star.all}><img src={ICON.skull} alt="" /></i><i class:on={!!r?.clean} title={M.star.clean}><img src={ICON.heart} alt="" /></i>
+									{#if myTimes[l.id]}<em class="num">{fmtRun(myTimes[l.id])}</em>{/if}
+									{#if top && squad.me}<em class="mh-lv-crown num" class:me={top.mine} title={M.speed.holder}><img class="mh-ico" src={ICON.crown} alt="" /> {top.mine ? M.speed.you : top.name} {fmtRun(top.cs)}</em>{/if}
+								</span>
+								<span class="mh-lv-pay" data-diff={difficultyOf(l.id)} aria-label={M.payLabel(M.diff[difficultyOf(l.id)], fmt(levelPay(l.id, paidBits(l.id))), fmt(levelMax(l.id)))}>
+									<b>{M.diff[difficultyOf(l.id)]}</b><span class="num" aria-hidden="true">{M.pay(short(levelPay(l.id, paidBits(l.id))), short(levelMax(l.id)))}</span>
+								</span>
+								{#if !open}<img class="mh-lv-lock" src={ICON.lock} alt="" />{/if}
+							</button>
+						{/each}
+					</div>
+				{/if}
 			{:else if station === 'deploy'}
 				<div class="mh-row">
 					<button type="button" class="mh-btn" onclick={() => openStation('levels')}>🗺 {M.hq.toMissions}</button>
@@ -2634,7 +2738,7 @@
 						{@const a = armory[g.id]}
 						<button type="button" class="mh-gunpick" role="radio" aria-checked={start === g.id} onclick={() => pickStart(g.id)}>
 							{#if start === g.id}<span class="mh-gstart">{M.armory.starting}</span>{/if}
-							{#if l}<WeaponIcon look={l} camo={g.camo} />{:else if isMelee(g.id)}<MeleeIcon id={g.id} />{/if}
+							{#if l}<MadGunIcon id={g.id} camo={g.camo} />{:else if isMelee(g.id)}<MeleeIcon id={g.id} />{/if}
 							<span class="mh-gn">{g.name}</span>
 							{#if isMelee(g.id)}<span class="mh-gc">{M.meleeWeapon.tag}</span>{/if}
 							{#if a}
@@ -2655,7 +2759,7 @@
 				<h3 class="mh-step font-head"><span>2</span>{M.armory.step2}</h3>
 				<div class="mh-armbox">
 					<div class="mh-armtop">
-						{#if l}<div class="mh-armpic"><WeaponIcon look={l} camo={camoFor(start)} /></div>{:else if isMelee(start)}<div class="mh-armpic"><MeleeIcon id={start} /></div>{/if}
+						{#if l}<div class="mh-armpic"><MadGunIcon id={start} camo={camoFor(start)} /></div>{:else if isMelee(start)}<div class="mh-armpic"><MeleeIcon id={start} /></div>{/if}
 						<div class="mh-armtitle">
 							<h4 class="mh-armname font-head">{gunOf(start).name}{#if perkOf(start)} <span class="mh-secret" title={M.secretGun.label}>{M.secretGun.tag}</span>{/if}</h4>
 							{#if a}
@@ -2700,7 +2804,7 @@
 												<span class="mh-pn">{att.name}</span>
 												<span class="mh-pfx">{#each fxText(att.mods) as fx, i (i)}<em class:good={fx.good}>{fx.text}</em>{/each}</span>
 											</span>
-											<span class="mh-pst">{on ? M.armory.takeOff : st === 'owned' ? M.armory.put : st === 'rank' ? `🔒 ${M.armory.needRank(att.rank)}` : st === 'poor' ? M.armory.poor(att.cost) : M.armory.buy(att.cost)}</span>
+											<span class="mh-pst">{#if !on && st === 'rank'}<img class="mh-ico" src={ICON.lock} alt="" /> {M.armory.needRank(att.rank)}{:else}{on ? M.armory.takeOff : st === 'owned' ? M.armory.put : st === 'poor' ? M.armory.poor(att.cost) : M.armory.buy(att.cost)}{/if}</span>
 										</button>
 									{/each}
 								</section>
@@ -5042,16 +5146,7 @@
 			animation: none;
 		}
 	}
-	/* the War room: Boot Camp's card first in the list, and a nudge under the briefing for someone brand new */
-	.mh-level.tut {
-		border-color: rgb(127 176 180 / 0.65);
-		box-shadow:
-			inset 0 0 0 1px rgb(127 176 180 / 0.25),
-			0 0 18px -8px rgb(127 176 180 / 0.6);
-	}
-	.mh-level.tut .mh-lv-name {
-		color: #bfe3e6;
-	}
+	/* the War room: a nudge under the briefing for someone brand new */
 	.mh-tut-nudge {
 		display: flex;
 		align-items: center;
@@ -5128,6 +5223,287 @@
 		background: #e8b84a;
 		color: #2a1600;
 		font-size: 11px;
+	}
+	/* ---------- mission select step 1: chapter cards in a strip you flip through (2026-12-02) ---------- */
+	.mh-chsel {
+		position: relative;
+		max-width: 1100px;
+		margin: 12px auto 0;
+	}
+	.mh-chs-track {
+		display: flex;
+		gap: 16px;
+		overflow-x: auto;
+		scroll-snap-type: x mandatory;
+		padding: 10px max(8px, calc(50% - 130px)) 18px;
+		scrollbar-width: none;
+	}
+	.mh-chs-track::-webkit-scrollbar {
+		display: none;
+	}
+	.mh-chcard {
+		position: relative;
+		flex: 0 0 auto;
+		width: min(260px, 70vw);
+		aspect-ratio: 2 / 3;
+		scroll-snap-align: center;
+		overflow: hidden;
+		display: flex;
+		flex-direction: column;
+		justify-content: flex-end;
+		gap: 2px;
+		padding: 16px 16px 18px;
+		text-align: left;
+		color: #f4ecd8;
+		border-radius: 10px;
+		border: 0;
+		background: #1b2022;
+		box-shadow: 0 18px 30px -14px rgb(0 0 0 / 0.9);
+		cursor: pointer;
+		transform: scale(0.92);
+		opacity: 0.72;
+		transition:
+			transform 0.22s,
+			opacity 0.22s,
+			box-shadow 0.22s;
+	}
+	.mh-chcard.here,
+	.mh-chcard:hover,
+	.mh-chcard:focus-visible {
+		transform: scale(1);
+		opacity: 1;
+		box-shadow:
+			0 22px 36px -14px rgb(0 0 0 / 0.95),
+			0 0 28px -8px rgb(255 160 70 / 0.55);
+	}
+	.mh-chcard.locked .mh-chc-pic {
+		filter: grayscale(0.7) brightness(0.62);
+	}
+	.mh-chc-pic {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		transition: transform 0.4s;
+	}
+	.mh-chcard.here .mh-chc-pic {
+		transform: scale(1.04);
+	}
+	/* the GPT-painted bronze frame over the card (ritningar/till-designer/31-ui-kit), lit up on the middle one */
+	.mh-chcard::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		z-index: 2;
+		border-image: var(--ui-card) 70 / 24px / 0 stretch;
+		pointer-events: none;
+	}
+	.mh-chcard.here::after,
+	.mh-chcard:hover::after {
+		border-image: var(--ui-card-on) 80 / 30px / 0 stretch;
+	}
+	.mh-chc-shade {
+		position: absolute;
+		inset: 0;
+		background: linear-gradient(180deg, transparent 38%, rgb(8 10 11 / 0.55) 62%, rgb(8 10 11 / 0.94));
+	}
+	.mh-chc-k,
+	.mh-chc-t,
+	.mh-chc-s,
+	.mh-chc-bar {
+		position: relative;
+	}
+	.mh-chc-k {
+		margin: 0;
+		font-size: 11px;
+		font-weight: 800;
+		letter-spacing: 0.16em;
+		text-transform: uppercase;
+		color: #ffb06a;
+	}
+	.mh-chc-t {
+		font-size: 24px;
+		font-weight: 900;
+		line-height: 1.02;
+		text-transform: uppercase;
+		text-shadow: 0 2px 10px rgb(0 0 0 / 0.8);
+	}
+	.mh-chc-s {
+		font-size: 12px;
+		opacity: 0.85;
+	}
+	.mh-chc-bar {
+		height: 5px;
+		margin-top: 8px;
+		border-radius: 99px;
+		background: rgb(255 255 255 / 0.14);
+		overflow: hidden;
+	}
+	.mh-chc-bar i {
+		display: block;
+		height: 100%;
+		border-radius: inherit;
+		background: linear-gradient(90deg, #ff8a1a, #ffd85a);
+	}
+	.mh-chc-lock {
+		position: absolute;
+		top: 18px;
+		right: 18px;
+		z-index: 3;
+		width: 34px;
+		height: 34px;
+		object-fit: contain;
+		filter: drop-shadow(0 2px 4px rgb(0 0 0 / 0.7));
+	}
+	.mh-chs-arrow {
+		position: absolute;
+		top: 50%;
+		z-index: 2;
+		width: 48px;
+		height: 48px;
+		margin-top: -32px;
+		display: grid;
+		place-items: center;
+		padding: 0;
+		border: 0;
+		background: none;
+		cursor: pointer;
+		transition: transform 0.15s;
+	}
+	.mh-chs-arrow img {
+		width: 44px;
+		height: 44px;
+		object-fit: contain;
+		filter: drop-shadow(0 3px 5px rgb(0 0 0 / 0.75));
+	}
+	.mh-chs-arrow:hover {
+		transform: scale(1.08);
+	}
+	.mh-chs-arrow.prev {
+		left: 4px;
+	}
+	.mh-chs-arrow.next {
+		right: 4px;
+	}
+	.mh-chs-dots {
+		display: flex;
+		justify-content: center;
+		gap: 7px;
+	}
+	.mh-chs-dots i {
+		width: 7px;
+		height: 7px;
+		border-radius: 50%;
+		background: rgb(255 255 255 / 0.22);
+		transition: background 0.2s, transform 0.2s;
+	}
+	.mh-chs-go {
+		display: flex;
+		justify-content: center;
+		margin-top: 14px;
+	}
+	.mh-chs-go b {
+		margin-left: 4px;
+	}
+	.mh-chs-dots i.on {
+		background: #ffb06a;
+		transform: scale(1.3);
+	}
+	/* ---------- step 2: the chapter's banner (its cover, cropped wide) ---------- */
+	.mh-chhead {
+		position: relative;
+		display: flex;
+		align-items: flex-end;
+		gap: 14px;
+		max-width: 1100px;
+		min-height: 150px;
+		margin: 12px auto 0;
+		padding: 14px 16px;
+		border-radius: 14px;
+		overflow: hidden;
+		background:
+			linear-gradient(90deg, rgb(8 10 11 / 0.92), rgb(8 10 11 / 0.55) 55%, rgb(8 10 11 / 0.2)),
+			var(--cover, none) center 35% / cover,
+			#1b2022;
+		border: 1px solid rgb(255 220 160 / 0.16);
+	}
+	.mh-chh-back {
+		position: absolute;
+		top: 12px;
+		left: 12px;
+	}
+	.mh-chh-txt {
+		max-width: 640px;
+		padding-top: 44px;
+	}
+	.mh-chh-txt h3 {
+		margin: 0;
+		font-size: 28px;
+		font-weight: 900;
+		text-transform: uppercase;
+		color: #f4ecd8;
+	}
+	.mh-chh-txt p:last-child {
+		margin: 4px 0 0;
+		font-size: 13px;
+		opacity: 0.8;
+	}
+	/* a level card with its small picture on top */
+	.mh-levels.pics {
+		grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+		gap: 12px;
+	}
+	.mh-levels.pics .mh-level {
+		padding-top: 0;
+	}
+	/* the painted bronze frame round each level card (lit when it's the picked one) */
+	.mh-levels.pics .mh-level {
+		border: 0;
+		overflow: visible;
+	}
+	.mh-levels.pics .mh-level::after {
+		content: '';
+		position: absolute;
+		inset: -4px;
+		z-index: 2;
+		border-image: var(--ui-card) 70 / 20px / 0 stretch;
+		pointer-events: none;
+	}
+	.mh-levels.pics .mh-level[aria-pressed='true']::after {
+		inset: -8px;
+		border-image: var(--ui-card-on) 80 / 26px / 0 stretch;
+	}
+	.mh-levels.pics .mh-lv-pic {
+		border-radius: 8px 8px 0 0;
+	}
+	.mh-lv-pic {
+		grid-column: 1 / -1;
+		display: block;
+		aspect-ratio: 3 / 2;
+		margin: 0 -12px 6px;
+		background: color-mix(in srgb, var(--lv) 22%, #111);
+		overflow: hidden;
+	}
+	.mh-lv-pic img {
+		display: block;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		transition: transform 0.3s;
+	}
+	.mh-level:not(:disabled):hover .mh-lv-pic img {
+		transform: scale(1.06);
+	}
+	.mh-level:disabled .mh-lv-pic img {
+		filter: grayscale(0.75) brightness(0.62);
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.mh-chcard,
+		.mh-chc-pic,
+		.mh-lv-pic img {
+			transition: none;
+		}
 	}
 	.mh-levels {
 		display: grid;
@@ -5214,40 +5590,6 @@
 			transform: none;
 		}
 	}
-	.mh-chapter {
-		grid-column: 1 / -1;
-		margin-top: 14px;
-		padding: 8px 2px 6px;
-		border-bottom: 1px solid rgb(255 255 255 / 0.08);
-	}
-	.mh-chapter:first-child {
-		margin-top: 0;
-	}
-	.mh-chapter h3 {
-		margin: 0;
-		font-size: 15px;
-		font-weight: 900;
-		letter-spacing: 0.04em;
-		text-transform: uppercase;
-		color: #ffb27a;
-	}
-	.mh-chapter[data-ch='2'] h3 {
-		background: linear-gradient(90deg, #86c4c8, #b3bd7e);
-		-webkit-background-clip: text;
-		background-clip: text;
-		color: transparent;
-	}
-	.mh-chapter[data-ch='3'] h3 {
-		background: linear-gradient(90deg, #ffb23a, #ff5a2a 50%, #6fb4bc);
-		-webkit-background-clip: text;
-		background-clip: text;
-		color: transparent;
-	}
-	.mh-chapter p {
-		margin: 2px 0 4px;
-		font-size: 12px;
-		opacity: 0.75;
-	}
 	.mh-level[aria-pressed='true'] {
 		border-color: var(--mx-acc);
 		background:
@@ -5263,7 +5605,7 @@
 		background: var(--mx-well);
 		box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.35);
 	}
-	.mh-level:disabled > :not(.mh-lv-lock) {
+	.mh-level:disabled > :not(.mh-lv-lock, .mh-lv-pic) {
 		opacity: 0.45;
 	}
 	.mh-level:disabled::before {
@@ -5306,12 +5648,25 @@
 		font-size: 13px;
 	}
 	.mh-lv-stars i {
+		display: inline-grid;
 		font-style: normal;
-		color: rgba(255, 255, 255, 0.2);
 	}
-	.mh-lv-stars i.on {
-		color: #e8b84a;
-		text-shadow: 0 0 6px rgba(255, 210, 58, 0.6);
+	.mh-lv-stars i img {
+		width: 16px;
+		height: 16px;
+		object-fit: contain;
+		filter: grayscale(1) brightness(0.45);
+		opacity: 0.55;
+	}
+	.mh-lv-stars i.on img {
+		filter: drop-shadow(0 0 4px rgb(255 200 60 / 0.55));
+		opacity: 1;
+	}
+	.mh .mh-ico {
+		width: 1.25em;
+		height: 1.25em;
+		object-fit: contain;
+		vertical-align: -0.28em;
 	}
 	.mh-lv-stars em {
 		font-style: normal;
@@ -5399,13 +5754,10 @@
 		right: 9px;
 		display: grid;
 		place-items: center;
-		width: 24px;
-		height: 24px;
-		border-radius: 50%;
-		background: rgb(0 0 0 / 0.45);
-		box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.6);
-		font-size: 11px;
-		filter: grayscale(0.4);
+		width: 28px;
+		height: 28px;
+		object-fit: contain;
+		filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.7));
 	}
 	.mh-levels + .mh-note,
 	.mh-setup {
@@ -5956,14 +6308,10 @@
 		margin: 0 auto;
 		border-radius: var(--mx-r-lg);
 		border: 0;
-		background:
-			radial-gradient(60% 160px at 0% 0%, rgb(255 190 120 / 0.08), transparent),
-			var(--mx-panel);
-		box-shadow:
-			var(--mx-hi),
-			0 0 0 1px rgb(255 196 60 / 0.55),
-			0 0 22px -4px rgb(255 120 24 / 0.32),
-			var(--mx-shadow-lg);
+		/* the GPT-painted riveted gunmetal frame (ritningar/till-designer/31-ui-kit), stretched round the panel:
+		   the corners stay, the plain edges stretch, the dark plate fills the middle */
+		border-image: var(--ui-panel) 172 fill / 46px / 10px stretch;
+		background: none;
 		animation: mh-panel-in 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.1) both;
 	}
 	@keyframes mh-panel-in {
@@ -5983,8 +6331,10 @@
 		justify-content: space-between;
 		gap: 10px;
 		padding: 14px clamp(14px, 2.4vw, 24px) 13px;
-		border-radius: var(--mx-r-lg) var(--mx-r-lg) 0 0;
-		background: linear-gradient(180deg, rgb(40 39 31 / 0.98), rgb(24 24 19 / 0.98));
+		/* inside the painted frame's top bar (the frame's edge stays visible round it) */
+		margin: 26px 28px 0;
+		border-radius: 6px;
+		background: linear-gradient(180deg, rgb(40 39 31 / 0.96), rgb(24 24 19 / 0.96));
 		border-bottom: 1px solid rgb(0 0 0 / 0.6);
 		box-shadow:
 			inset 0 1px 0 rgb(255 236 204 / 0.1),
@@ -6105,9 +6455,6 @@
 	.mh-cover-t.gold {
 		color: #e8b84a;
 		text-shadow: 0 0 20px rgba(255, 170, 50, 0.5);
-	}
-	.mh-chapter.bonus h3 {
-		color: #e8b84a;
 	}
 	.mh-level.bonus:not(:disabled) {
 		border-color: rgba(255, 207, 64, 0.6);
@@ -6392,52 +6739,5 @@
 		flex-basis: 100%;
 		font-size: 11.5px;
 		color: var(--mx-faint);
-	}
-
-	/* the Speedrun section's GPT banner (ritningar/till-designer/24-speedrun): the stopwatch left, words on the calm right */
-	.mh-speed-banner {
-		position: relative;
-		display: flex;
-		justify-content: flex-end;
-		align-items: center;
-		min-height: 150px;
-		margin: 22px 0 10px;
-		padding: 18px 22px;
-		border-radius: var(--mx-r-lg);
-		background-size: cover;
-		background-position: left center;
-		border: 1px solid var(--mx-line-hi);
-		box-shadow: var(--mx-shadow), inset 0 1px 0 rgb(255 236 204 / 0.12);
-		overflow: hidden;
-	}
-	.mh-speed-banner::before {
-		content: '';
-		position: absolute;
-		inset: 0;
-		background: linear-gradient(90deg, transparent 30%, rgb(10 14 12 / 0.55) 62%, rgb(10 14 12 / 0.75));
-	}
-	.mh-speed-banner > div {
-		position: relative;
-		max-width: 48%;
-		text-align: right;
-	}
-	.mh-speed-banner h3 {
-		font-size: clamp(26px, 4vw, 40px);
-		font-weight: 900;
-		letter-spacing: 0.12em;
-		text-transform: uppercase;
-		color: #ffb35c;
-		text-shadow: 0 0 18px rgb(255 120 30 / 0.45), 0 2px 0 rgb(0 0 0 / 0.6);
-	}
-	.mh-speed-banner p {
-		margin-top: 4px;
-		font-size: 12.5px;
-		line-height: 1.45;
-		color: rgb(236 228 208 / 0.86);
-	}
-	@media (max-width: 560px) {
-		.mh-speed-banner { min-height: 120px; padding: 12px 14px; }
-		.mh-speed-banner > div { max-width: 62%; }
-		.mh-speed-banner p { font-size: 11.5px; }
 	}
 </style>

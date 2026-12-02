@@ -8,6 +8,7 @@
  * War-film look since 2026-11-30 (ritningar/art-style/STILGUIDE.md): muted base, warm light from the left, teal
  * shadows, the film grade + grain over the picture, HUD plates in Bahnschrift with the fire-gradient score.
  */
+import { drawBackdrop } from './miniPics.ts';
 import { BH, BW } from './breach.ts';
 import { LEAF_PATHS } from '../leaf.ts';
 import { BUDDY_LOOK, buddyHead, type BuddyId } from './buddyArt.ts';
@@ -1001,7 +1002,7 @@ function roll(c: Ctx, g: RollRace) {
 	const t = g.t;
 	const who = BUDDY_OF[g.buddy];
 	const B = BUDDY_LOOK[who];
-	rollTable(c, t);
+	if (!drawBackdrop(c, 'roll-table', BW, BH)) rollTable(c, t);
 	rollTray(c);
 	grade(c);
 	const st = g.stageName;

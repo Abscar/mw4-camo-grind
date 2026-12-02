@@ -9,6 +9,7 @@
  * plates, your lung meter with its green band, war-film banners for the start and the end. Drawn on a 480 × 270
  * picture stretched to the canvas, like the breach; the still room is baked once per canvas size.
  */
+import { drawBackdrop, miniPic } from './miniPics.ts';
 import { LEAF_PATHS } from '../leaf.ts';
 import { BH, BW } from './breach.ts';
 import { BUDDY_LOOK, buddyHead, buddySitting } from './buddyArt.ts';
@@ -23,6 +24,10 @@ const SEAT: Record<Who, number> = { haze: 150, you: 240, ember: 330 };
 const NAME: Record<Who, string> = { haze: 'BIG HAZE', you: 'YOU', ember: 'LIL EMBER' };
 const TAG: Record<Who, string> = { haze: BUDDY_LOOK.haze.tag, you: '#ff6a3a', ember: BUDDY_LOOK.ember.tag };
 const SEAT_Y = 186;
+/** on the painted room's sofa (smoke-room.webp, 480 × 270 units): the three cushions, and the coffee table in front */
+const PAINTED_SEAT: Record<Who, number> = { haze: 188, you: 250, ember: 336 };
+const PAINTED_SEAT_Y = 166;
+const PAINTED_TABLE = [126, 184, 236, 86] as const;
 /** the stove on the left (its fire is drawn every frame) */
 const STOVE = { x: 36, foot: 200 };
 let leafPaths: Path2D[] | null = null;
@@ -520,7 +525,7 @@ function abscarSitting(c: Ctx, x: number, y: number, pull: number, cough: boolea
 
 /** a thick soft cloud: lit on the left, teal on the right; it grows over `t`, drifts up and thins out */
 function cloud(c: Ctx, who: Who, n: number, t: number) {
-	const x = SEAT[who], y = 96 - t * 10;
+	const x = (miniPic('smoke-room') ? PAINTED_SEAT : SEAT)[who], y = 96 - t * 10;
 	const grow = Math.min(1, t / 0.7);
 	const size = (12 + n * 0.66) * grow;
 	const fade = Math.max(0, 1 - t / 1.8);
@@ -699,9 +704,14 @@ export function drawSmokeOff(c: Ctx, s: SmokeOff, pw: number, ph: number) {
 	const tt = moving ? t : 0;
 	const backSc = Math.max(pw / BW, ph / BH);
 	const key = Math.round(backSc * 100);
-	const back = baked(`smoke-back-${key}`, BW, BH, backSc, (d) => (roomBack(d), couchBack(d)));
+	const painted = drawBackdrop(c, 'smoke-room', BW, BH);
+	const back = painted ? null : baked(`smoke-back-${key}`, BW, BH, backSc, (d) => (roomBack(d), couchBack(d)));
 	if (back) c.drawImage(back, 0, 0, BW, BH);
-	else (roomBack(c), couchBack(c));
+	else if (!painted) (roomBack(c), couchBack(c));
+	// the painted room has its own stove fire, window and sofa: the seats move onto its cushions
+	const seat = painted ? PAINTED_SEAT : SEAT;
+	const seatY = painted ? PAINTED_SEAT_Y : SEAT_Y;
+	if (!painted) {
 	// the stove's fire and its warm light, a smoke column outside the window
 	const { x, foot } = STOVE;
 	fireGlow(c, x, foot - 22, 110, 0.32 + 0.06 * Math.sin(tt * 9));
@@ -718,6 +728,10 @@ export function drawSmokeOff(c: Ctx, s: SmokeOff, pw: number, ph: number) {
 	c.clip();
 	smokeColumn(c, 262, 112, 80, t, 2, moving, 5);
 	c.restore();
+	} else {
+		// the painted stove's fire flickers a little
+		fireGlow(c, 52, 160, 90, 0.18 + 0.06 * Math.sin(tt * 9));
+	}
 
 	const pullOf = (w: Who) => {
 		if (s.who !== w || s.phase === 'intro' || s.phase === 'result') return 0;
@@ -731,12 +745,19 @@ export function drawSmokeOff(c: Ctx, s: SmokeOff, pw: number, ph: number) {
 	};
 	for (const w of ['haze', 'ember'] as const) {
 		const p = pullOf(w);
-		buddySitting(c, w, SEAT[w], SEAT_Y + Math.sin(t * 2 + SEAT[w]) * 0.8, 1.15, { mood: moodOf(w), hold: p > 0, lean: -p * 0.06, t });
+		buddySitting(c, w, seat[w], seatY + Math.sin(t * 2 + seat[w]) * 0.8, 1.15, { mood: moodOf(w), hold: p > 0, lean: -p * 0.06, t });
 	}
-	abscarSitting(c, SEAT.you, SEAT_Y, pullOf('you'), s.coughing, t);
-	const front = baked(`smoke-front-${key}`, BW, BH, backSc, couchFront);
+	abscarSitting(c, seat.you, seatY, pullOf('you'), s.coughing, t);
+	// the painted coffee table goes in front of their legs again
+	const room = painted ? miniPic('smoke-room') : null;
+	if (room) {
+		const k = room.naturalWidth / BW;
+		const [tx, ty, tw, th] = PAINTED_TABLE;
+		c.drawImage(room, tx * k, ty * k, tw * k, th * k, tx, ty, tw, th);
+	}
+	const front = painted ? null : baked(`smoke-front-${key}`, BW, BH, backSc, couchFront);
 	if (front) c.drawImage(front, 0, 0, BW, BH);
-	else couchFront(c);
+	else if (!painted) couchFront(c);
 	// the haze thickens round by round
 	const done = s.scores.haze.length + s.scores.ember.length + s.scores.you.length;
 	roomHaze(c, Math.min(1, done / (SMOKE_ROUNDS * 3)), tt);

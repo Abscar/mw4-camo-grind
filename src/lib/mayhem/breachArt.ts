@@ -11,6 +11,7 @@
  * so the hit test in breach.ts and the picture agree: the art draws inside `targetBox`, never outside it.
  * Still layers are baked once per canvas size (warfilm `baked`); only fire, smoke, sparks, dust and people move.
  */
+import { drawBackdrop, drawSprite, miniPic } from './miniPics.ts';
 import { BAG_Y, BH, BREACH_HP, BW, KICK_T, LOOT_T, STRIKES, targetBox, type BreachRoom, type LootRush, type Target } from './breach.ts';
 import type { GunPic } from './painter.ts';
 import { CHROME_EDGE, WF, WF_FONT, baked, chromeGrad, dust, fireGlow, flame, lightGrad, litCol, memoGrad, mix, shadeCol, sideGrad, smokeBall, sparks } from './warfilm.ts';
@@ -303,6 +304,14 @@ function gunman(c: Ctx, o: Target, t: number) {
 	c.strokeStyle = EDGE;
 	c.lineWidth = Math.max(0.5, 0.6 * s);
 	const hr = b.headR;
+	// the GPT-painted figures (miniPics.ts, 2026-12-02) when they have loaded
+	const spr = o.kind === 'hostage' ? 'breach-hostage' : o.dead ? 'breach-thug-hit' : 'breach-thug';
+	if (miniPic(spr)) {
+		drawSprite(c, spr, 0, 104 * s, 112 * s, 0.5, 1);
+		if (o.kind !== 'hostage') gunmanFx(c, o, s, hr, t, 34 * s);
+		c.restore();
+		return;
+	}
 	if (o.kind === 'hostage') {
 		hostage(c, o, s, hr, t);
 		c.restore();
@@ -462,6 +471,12 @@ function gunman(c: Ctx, o: Target, t: number) {
 	c.beginPath();
 	c.ellipse(-hr * 0.5, hr * 0.18, hr * 0.32, hr * 0.12, -0.45, 0, Math.PI * 2);
 	c.fill();
+	gunmanFx(c, o, s, hr, t, aimY);
+	c.restore();
+}
+
+/** a gunman's muzzle flash and the hit splash (the drawn and the painted ones) */
+function gunmanFx(c: Ctx, o: Target, s: number, hr: number, t: number, aimY: number) {
 	// muzzle flash: the fire's three colours, a quick star
 	if (o.flash > 0 && !o.dead) {
 		const mx = 0.5 * s, my = aimY + 1 * s;
@@ -484,7 +499,6 @@ function gunman(c: Ctx, o: Target, t: number) {
 			c.fill();
 		}
 	}
-	c.restore();
 }
 
 function cover(c: Ctx, o: Target) {
@@ -503,6 +517,15 @@ function cover(c: Ctx, o: Target) {
 	c.translate(-(b.cx + w * 0.12), -b.foot);
 	c.fillRect(b.cx + w * 0.12 - w * 0.75, b.foot - w * 0.75, w * 1.5, w * 1.5);
 	c.restore();
+	// the painted cover piece (miniPics.ts) when it has loaded: as wide as the cover, standing on the floor line
+	const cp = miniPic(`breach-cover-${o.cover}`);
+	if (cp) {
+		// tall enough to hide what the drawn cover hides; as wide as its own shape says
+		const ch = hh * 1.14;
+		const cw = Math.max(w * 0.9, (ch * cp.naturalWidth) / cp.naturalHeight);
+		c.drawImage(cp, b.cx - cw / 2, b.foot - ch + 3 * s, cw, ch);
+		return;
+	}
 	if (o.cover === 'desk') {
 		// an old monitor with a dim green screen, and a mug
 		const mx = x0 + w * 0.1;
@@ -1136,6 +1159,8 @@ function myGun(c: Ctx, room: BreachRoom, pic: GunPic | null) {
 
 /** the room picture for this canvas: the still layer baked at the canvas's own resolution */
 function roomPicture(c: Ctx, pw: number, ph: number) {
+	// the GPT-painted room (miniPics.ts, 2026-12-02) when it has loaded
+	if (drawBackdrop(c, 'breach-room', BW, BH)) return;
 	const roomScale = Math.max(pw / BW, ph / BH);
 	const cv = baked(`breach-room-${Math.round(roomScale * 100)}`, BW, BH, roomScale, roomStatic);
 	if (cv) c.drawImage(cv, 0, 0, BW, BH);
@@ -1664,9 +1689,9 @@ export function drawLootRush(c: Ctx, L: LootRush, pw: number, ph: number) {
 	const moving = motionOK();
 	c.setTransform(pw / BW, 0, 0, ph / BH, 0, 0);
 	const sc = Math.max(pw / BW, ph / BH);
-	const cv = baked(`vault-${Math.round(sc * 100)}`, BW, BH, sc, vaultStatic);
+	const cv = drawBackdrop(c, 'breach-vault', BW, BH) ? null : baked(`vault-${Math.round(sc * 100)}`, BW, BH, sc, vaultStatic);
 	if (cv) c.drawImage(cv, 0, 0, BW, BH);
-	else vaultStatic(c);
+	else if (!miniPic('breach-vault')) vaultStatic(c);
 	const tt = moving ? L.t : 0;
 	// the work lamp's warm light (flickering a little) and its fire in the chrome's bottom edge
 	const fl = 0.85 + 0.15 * Math.sin(tt * 13) * Math.sin(tt * 3.1);

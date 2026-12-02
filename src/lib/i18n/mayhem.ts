@@ -176,6 +176,21 @@ export const mayhemText = {
 		cp: (n: number, total: number) => `checkpoint ${n}/${total}`
 	},
 	touch: { left: 'Run left', right: 'Run right', jump: 'Jump', down: 'Crouch, drop down, or slide while running', sprint: 'Sprint on or off', dive: 'Dive', pick: 'Pick up, grab a body or use · hold to wind up, let go to throw', holk: 'Holk Time', dash: 'Dash', nade: 'Grenade', knife: 'Throwing knife', gadget: 'Use your gadget' },
+	/** the mission select's chapter cards (2026-12-02) */
+	pick: {
+		prev: 'Previous chapter',
+		next: 'Next chapter',
+		back: 'All chapters',
+		chapterNo: (n: number) => `Chapter ${n}`,
+		locked: 'Locked: clear the chapter before it and learn its moves',
+		cleared: (c: number, n: number, pts: number, max: number) => `${c} / ${n} cleared · ${pts} / ${max} stars`,
+		speedK: 'Race the squad',
+		medals: (g: number, n: number) => `${g} / ${n} medals`,
+		secretK: 'Secret',
+		bonusT: 'Bonus levels',
+		bootK: 'Start here',
+		go: 'Play'
+	},
 	speed: {
 		pb: 'PB',
 		you: 'You',

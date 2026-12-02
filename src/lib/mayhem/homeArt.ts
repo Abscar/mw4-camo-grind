@@ -8,6 +8,7 @@
  */
 import { FLOOR, type Mayhem, type Platform } from './engine.ts';
 import { HOME_LEVEL, type HomeRun } from './homeRun.ts';
+import { miniPic } from './miniPics.ts';
 import { WF, WF_FONT, baked, fireGlow, hotEdge, litCol, mix, shadeCol, sideGrad, smokeBall, topGrad } from './warfilm.ts';
 
 type Ctx = CanvasRenderingContext2D;
@@ -75,11 +76,21 @@ function sky(vw: number, vh: number, k: number): HTMLCanvasElement | null {
 
 export function drawHomeBack(c: Ctx, g: Mayhem, cx: number, cy: number, vw: number, vh: number) {
 	const k = Math.max(1, Math.round(Math.abs(c.getTransform().a)));
-	const sk = sky(vw, vh, Math.min(k, 3));
-	if (sk) c.drawImage(sk, cx, cy, vw, vh);
-	// far houses (parallax): dark rooftops with lit windows; every fifth one burns far off
+	// the GPT-painted night sky and the row of far houses (miniPics.ts, 2026-12-02) when they have loaded
+	const psky = miniPic('home-sky');
+	const sk = psky ? null : sky(vw, vh, Math.min(k, 3));
+	if (psky) c.drawImage(psky, cx, cy, vw, vh);
+	else if (sk) c.drawImage(sk, cx, cy, vw, vh);
 	const far = cx * 0.5;
-	for (let i = Math.floor(far / 110) - 1; i < (far + vw) / 110 + 1; i++) {
+	const pfar = miniPic('home-far');
+	if (pfar) {
+		// a strip that repeats sideways, its foot on the street, moving at half speed
+		const fh = 230;
+		const fw = (fh * pfar.naturalWidth) / pfar.naturalHeight;
+		for (let x = cx - (far % fw) - fw; x < cx + vw + fw; x += fw) c.drawImage(pfar, x, FLOOR + 6 - fh, fw + 1, fh);
+	}
+	// far houses (parallax): dark rooftops with lit windows; every fifth one burns far off
+	if (!pfar) for (let i = Math.floor(far / 110) - 1; i < (far + vw) / 110 + 1; i++) {
 		const x = cx + i * 110 - far;
 		const h = 90 + hash(i, 3) * 50;
 		if (((i % 5) + 5) % 5 === 2) {
@@ -559,7 +570,22 @@ export function drawHomeProps(c: Ctx, g: Mayhem, inView: (a: number, b: number) 
 	if (inView(d.shop - 90, d.shop + 90)) {
 		const x = d.shop;
 		const on = Math.sin(t * 17) > -0.85;
-		const pic = baked(`home-shop:${on ? 1 : 0}:${k}`, 184, 196, k, (b) => {
+		const ps = miniPic('home-shop');
+		if (ps) {
+			// the painted kiosk, its blank neon sign lit by the shop's name
+			const sh = 200;
+			const sw = (sh * ps.naturalWidth) / ps.naturalHeight;
+			c.drawImage(ps, x - sw / 2, FLOOR - sh, sw, sh);
+			c.save();
+			c.font = `700 15px ${WF_FONT}`;
+			c.textAlign = 'center';
+			c.shadowColor = '#ff5ad0';
+			c.shadowBlur = on ? 12 : 0;
+			c.fillStyle = on ? '#ffc4ef' : '#5a2e4e';
+			c.fillText('BECKNISH', x, FLOOR - sh - 8);
+			c.restore();
+		}
+		const pic = ps ? null : baked(`home-shop:${on ? 1 : 0}:${k}`, 184, 196, k, (b) => {
 			b.translate(-(x - 92), -(FLOOR - 196));
 			shopFront(b, x, on);
 		});

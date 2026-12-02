@@ -19,6 +19,7 @@
  * the whole frame gets the film grade + grain, and the title card, HUD and result screen are war-film panels with
  * the thin yellow glow edge, Bahnschrift, fire-gradient titles and a slanted red → orange meter.
  */
+import { drawBackdrop, drawSprite, miniPic } from './miniPics.ts';
 import { LEAF_PATHS } from '../leaf.ts';
 import { chromeGrad, fireGlow, flame, sideGrad, smokeColumn, WF, WF_FONT } from './warfilm.ts';
 import { fireFill, gradeScreen, letterbox, slantBar, wfPanel, wfText } from './specialFilm.ts';
@@ -461,9 +462,31 @@ function heliLight(c: Ctx, w: number, h: number) {
 	c.fillRect(0, 0, w, h);
 }
 
+/** the painted farmland as a tile that repeats top to bottom: the picture's top strip fades in over its bottom */
+function heliPicTile(pw: number, th: number): HTMLCanvasElement | null {
+	const img = miniPic('heli-terrain');
+	if (!img) return null;
+	return cached('heli-pic', pw, th, (t) => {
+		t.drawImage(img, 0, 0, pw, th);
+		const band = th * 0.14;
+		const fade = document.createElement('canvas');
+		fade.width = Math.ceil(pw);
+		fade.height = Math.ceil(band);
+		const f = fade.getContext('2d')!;
+		f.drawImage(img, 0, 0, img.naturalWidth, img.naturalHeight * 0.14, 0, 0, pw, band);
+		f.globalCompositeOperation = 'destination-in';
+		const g = f.createLinearGradient(0, 0, 0, band);
+		g.addColorStop(0, 'rgba(0,0,0,0)');
+		g.addColorStop(1, 'rgba(0,0,0,1)');
+		f.fillStyle = g;
+		f.fillRect(0, 0, pw, band);
+		t.drawImage(fade, 0, th - band);
+	});
+}
+
 function heli(c: Ctx, m: HeliRun, pw: number, ph: number, u: number) {
 	const th = ph * 1.2;
-	const tile = cached('heli-wf', pw, th, (t) => {
+	const tile = heliPicTile(pw, th) ?? cached('heli-wf', pw, th, (t) => {
 		terrainTile(t, pw, th, u);
 		heliLight(t, pw, th);
 	});
@@ -808,6 +831,11 @@ function outlaw(c: Ctx, x: number, y: number, h: number, t: number, down: number
 	c.beginPath();
 	c.ellipse(h * 0.1, 0, h * 0.28, h * 0.04, 0, 0, Math.PI * 2);
 	c.fill();
+	// the GPT-painted outlaw (miniPics.ts, 2026-12-02) when it has loaded
+	if (drawSprite(c, draw ? 'duel-outlaw-draw' : 'duel-outlaw', 0, h * 0.01, h * 1.06)) {
+		c.restore();
+		return;
+	}
 	c.fillStyle = body;
 	// boots + legs
 	c.fillRect(-h * 0.11, -h * 0.42, h * 0.08, h * 0.4);
@@ -873,6 +901,21 @@ function revolver(c: Ctx, pw: number, ph: number, u: number, kick: number, flash
 	c.save();
 	c.translate(pw * 0.7, ph + 8 * u);
 	c.rotate(-0.15 - kick * 0.5);
+	if (drawSprite(c, 'duel-revolver', 22 * u, 14 * u, 160 * u, 0.5, 1)) {
+		if (flash) {
+			c.globalCompositeOperation = 'lighter';
+			const g = c.createRadialGradient(10 * u, -150 * u, 0, 10 * u, -150 * u, 34 * u);
+			g.addColorStop(0, 'rgba(255,240,170,1)');
+			g.addColorStop(0.4, 'rgba(255,138,26,0.8)');
+			g.addColorStop(1, 'rgba(255,58,18,0)');
+			c.fillStyle = g;
+			c.beginPath();
+			c.arc(10 * u, -150 * u, 34 * u, 0, Math.PI * 2);
+			c.fill();
+		}
+		c.restore();
+		return;
+	}
 	// glove + sleeve
 	c.fillStyle = sideGrad(c, -22 * u, 22 * u, WF.clothDark);
 	rr(c, -22 * u, -40 * u, 44 * u, 60 * u, 8 * u);
@@ -921,11 +964,12 @@ function revolver(c: Ctx, pw: number, ph: number, u: number, kick: number, flash
 }
 
 function duel(c: Ctx, m: Duel, pw: number, ph: number, u: number) {
-	c.drawImage(
-		cached('west', pw, ph, (t) => westernStreet(t, pw, ph, u)),
-		0,
-		0
-	);
+	if (!drawBackdrop(c, 'duel-back', pw, ph))
+		c.drawImage(
+			cached('west', pw, ph, (t) => westernStreet(t, pw, ph, u)),
+			0,
+			0
+		);
 	// tumbleweed + dust
 	const tx = ((m.t * 0.12) % 1.4) * pw - pw * 0.2, ty = ph * 0.86 - Math.abs(Math.sin(m.t * 5)) * 10 * u;
 	c.save();
@@ -1010,6 +1054,17 @@ function leaf(c: Ctx, x: number, y: number, s: number, t: number) {
 }
 
 function trip(c: Ctx, m: HolkTrip, pw: number, ph: number, u: number) {
+	const sky = miniPic('trip-sky');
+	if (sky) {
+		// the painted sky drifts slowly (a little zoomed so the edges never show)
+		const k = 1.12 + 0.04 * Math.sin(m.t * 0.4);
+		const dw = pw * k, dh = ph * k;
+		c.drawImage(sky, (pw - dw) / 2 + Math.sin(m.t * 0.23) * pw * 0.04, (ph - dh) / 2 + Math.cos(m.t * 0.31) * ph * 0.03, dw, dh);
+	} else tripSky(c, m, pw, ph, u);
+	tripRest(c, m, pw, ph, u, !!sky);
+}
+
+function tripSky(c: Ctx, m: HolkTrip, pw: number, ph: number, u: number) {
 	// a flowing psychedelic sky
 	const h0 = (m.t * 40) % 360;
 	c.fillStyle = grad(c, 0, 0, pw * 0.3, ph, [
@@ -1040,8 +1095,31 @@ function trip(c: Ctx, m: HolkTrip, pw: number, ph: number, u: number) {
 		c.lineTo(pw, ph);
 		c.fill();
 	}
-	// red smoke columns, puffy, darker inside
+}
+
+function tripRest(c: Ctx, m: HolkTrip, pw: number, ph: number, u: number, painted: boolean) {
+	// red smoke columns, puffy, darker inside (painted cloud puffs stacked up when there are pictures)
+	const puffs = [miniPic('trip-cloud-1'), miniPic('trip-cloud-2'), miniPic('trip-cloud-3')];
 	for (const col of m.cols) {
+		if (painted && puffs.every(Boolean)) {
+			const x = col.x * pw, w = COL_W * pw * 1.5;
+			for (const [y0, y1] of [
+				[-20 * u, (col.gap - col.half) * ph],
+				[(col.gap + col.half) * ph, ph + 20 * u]
+			] as const) {
+				const step = w * 0.5;
+				const n = Math.max(1, Math.ceil((y1 - y0) / step));
+				for (let i = 0; i <= n; i++) {
+					const img = puffs[(i + Math.round(col.x * 7)) % 3]!;
+					const y = y0 + ((y1 - y0) * i) / n;
+					const h = (w * img.naturalHeight) / img.naturalWidth;
+					const wob = Math.sin(y / (14 * u) + m.t * 2) * 3 * u;
+					c.drawImage(img, x - w / 2 + wob, y - h / 2, w, h);
+				}
+			}
+			if (col.leaf) leaf(c, x, col.gap * ph, 17 * u, m.t);
+			continue;
+		}
 		const x = col.x * pw, w = COL_W * pw;
 		const g = grad(c, x - w, 0, x + w, 0, [
 			[0, '#c45a46'],
@@ -1130,8 +1208,10 @@ function trip(c: Ctx, m: HolkTrip, pw: number, ph: number, u: number) {
 const ARROW: Record<Arrow, number> = { R: 0, D: Math.PI / 2, L: Math.PI, U: -Math.PI / 2 };
 
 function hack(c: Ctx, m: HackRun, pw: number, ph: number, u: number) {
-	c.fillStyle = '#010804';
-	c.fillRect(0, 0, pw, ph);
+	if (!drawBackdrop(c, 'hack-screen', pw, ph)) {
+		c.fillStyle = '#010804';
+		c.fillRect(0, 0, pw, ph);
+	}
 	// code rain
 	c.font = `700 ${10 * u}px Consolas, monospace`;
 	c.textAlign = 'center';

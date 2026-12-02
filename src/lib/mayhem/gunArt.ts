@@ -12,7 +12,7 @@ import type { GunKind } from './guns.ts';
 type Shot = Exclude<GunKind, 'melee'>;
 
 const RAW: Record<Shot, { w: number; p: [number, number]; g: [number, number]; m: [number, number] }> = {
-	pistol: { w: 20, p: [193, 149], g: [52, 78], m: [188, 30] },
+	pistol: { w: 13, p: [193, 149], g: [52, 78], m: [188, 30] },
 	smg: { w: 36, p: [407, 186], g: [138, 95], m: [402, 52] },
 	ar: { w: 44, p: [551, 184], g: [152, 92], m: [548, 52] },
 	shotgun: { w: 40, p: [465, 153], g: [60, 80], m: [462, 38] },

@@ -329,3 +329,44 @@
 	font-size: 13px;
 	color: #e8c27a;
 }
+
+/* ---------- the GPT-painted buttons (2026-12-02, ritningar/till-designer/31-ui-kit; the user: "knappar, dittan, dattan,
+   alla små grejerna också" via GPT): riveted gunmetal plates with a bronze rim, warm-edged on hover, a lit amber plate
+   for the main action. Stretched sideways (the riveted ends stay), the old drawn look above stays as the fallback. ---------- */
+.mh .mh-btn {
+	border: 0;
+	border-radius: 0;
+	background: none;
+	box-shadow: none;
+	border-image: url('../assets/mayhem/ui/ui-btn.webp') 12 38 fill / 7px 22px / 0 stretch;
+	padding: 0 26px;
+	filter: drop-shadow(0 4px 6px rgb(0 0 0 / 0.55));
+}
+.mh .mh-btn:hover {
+	border-image-source: url('../assets/mayhem/ui/ui-btn-hover.webp');
+	box-shadow: none;
+	filter: drop-shadow(0 4px 8px rgb(0 0 0 / 0.6)) drop-shadow(0 0 8px rgb(255 140 40 / 0.35));
+}
+.mh .mh-btn:active {
+	box-shadow: none;
+	filter: drop-shadow(0 1px 3px rgb(0 0 0 / 0.6)) brightness(0.94);
+}
+.mh .mh-btn.primary,
+.mh .mh-btn.primary:hover,
+.mh .mh-btn.primary:active {
+	border-image-source: url('../assets/mayhem/ui/ui-btn-primary.webp');
+	background: none;
+	box-shadow: none;
+	color: #2a1504;
+	text-shadow: 0 1px 0 rgb(255 226 170 / 0.45);
+}
+.mh .mh-btn.primary:hover {
+	filter: drop-shadow(0 4px 8px rgb(0 0 0 / 0.6)) drop-shadow(0 0 12px rgb(255 140 40 / 0.55)) brightness(1.06);
+}
+.mh .mh-btn.big {
+	padding: 0 40px;
+	border-image-width: 9px 28px;
+}
+.mh .mh-btn:disabled {
+	filter: saturate(0.4) brightness(0.8);
+}

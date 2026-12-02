@@ -9,6 +9,9 @@
  */
 import type { Look, Pose } from './painter.ts';
 import { WF, WF_FONT, mix, toneOf } from './warfilm.ts';
+import { FIG_PARTS, FIG_PX } from './figParts.ts';
+import { PARTS as ENDO_PARTS } from './endoPic.ts';
+import { drawGearPic } from './outfitPics.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -980,16 +983,90 @@ function hair(c: Ctx, id: string, col: string, t: number) {
 }
 
 /** paint the look's gear for one part of the drawing order */
-export function paintGear(c: Ctx, L: Look, part: 'back' | 'neck' | 'head', p: Pose) {
+// ---------- fitting the head gear to the painted heads (2026-12-02, the user: "alla cosmeticsen sitter konstigt på gubben") ----------
+// The gear was drawn for the old drawn head (middle (1.2, -82), radius 7.6). The squad / Abscar now have GPT-painted heads
+// (figPic.ts / endoPic.ts) that are bigger or smaller and sit a bit differently, so the head gear is moved and scaled
+// onto each painted head: hats sit on its top, face pieces and hair on its chin line. FIT nudges what the picture box
+// can't know (a tall hairdo, a helmet), tuned by eye; [dx, dy, scale] in world units.
+
+export interface HeadBox {
+	cx: number;
+	top: number;
+	chin: number;
+	w: number;
+}
+const REF: HeadBox = { cx: CX, top: -91, chin: -74.4, w: 15.2 };
+const FIT: Partial<Record<string, { hat?: [number, number, number]; face?: [number, number, number] }>> = {
+	// his picture's head includes the tall wizard hat: the eyes sit low in it
+	ingman: { hat: [0, 4, 1], face: [0.5, 5, 0.8] },
+	lars: { face: [0, 1.5, 1] },
+	// the endo skull's picture box runs a little above the chrome dome
+	endo: { hat: [0, 1.5, 1] },
+	phillestar: { face: [0, 0.8, 1] }
+};
+const BOX = new Map<string, HeadBox>();
+/** the eye line, as a share of the head's height from its top */
+const EYE = 0.49;
+
+/** the painted head's box for this look (null = the old drawn head, no change) */
+export function headBoxOf(L: Look, fig: boolean, endo: boolean): HeadBox | null {
+	if (endo && L.endo) {
+		let b = BOX.get('endo');
+		if (!b) {
+			const q = ENDO_PARTS.head;
+			const k = 1 / 14;
+			// the endo head picture runs down into the neck: its chin is ~70 % of the way from the top to the neck joint
+			const top = -82.6 + (q.y - q.a[1]) * k;
+			const neck = -82.6 + (q.b[1] - q.a[1]) * k;
+			b = { cx: 1.4 + (q.x + q.w / 2 - q.a[0]) * k - 0.6, top, chin: top + (neck - top) * 0.7, w: q.w * k };
+			BOX.set('endo', b);
+		}
+		return b;
+	}
+	if (!fig || !L.pic) return null;
+	let b = BOX.get(L.pic);
+	if (!b) {
+		const q = (FIG_PARTS as Record<string, { parts: Record<string, { x: number; y: number; w: number; h: number; a: readonly number[] }> }>)[L.pic]?.parts.head;
+		if (!q) return null;
+		const k = 1 / FIG_PX;
+		const ay = -74 + 0.8;
+		b = { cx: CX + (q.x + q.w / 2 - q.a[0]) * k, top: ay + (q.y - q.a[1]) * k, chin: ay + (q.y + q.h - q.a[1]) * k, w: q.w * k };
+		BOX.set(L.pic, b);
+	}
+	return b;
+}
+
+function fitTo(c: Ctx, box: HeadBox | null, slot: 'hat' | 'face' | 'hair', key: string) {
+	if (!box) return;
+	const f = FIT[key]?.[slot === 'hat' ? 'hat' : 'face'] ?? [0, 0, 1];
+	if (slot === 'hat') {
+		const s = Math.max(0.8, Math.min(1.15, box.w / REF.w)) * f[2];
+		c.translate(box.cx + f[0], box.top + f[1]);
+		c.scale(s, s);
+		c.translate(-REF.cx, -REF.top);
+	} else {
+		// face pieces and hair: the eye line (about half way down the head) and the head's height
+		const h = box.chin - box.top;
+		const H = REF.chin - REF.top;
+		const s = Math.max(0.75, Math.min(1.3, h / H)) * f[2];
+		c.translate(box.cx + f[0], box.top + h * EYE + f[1]);
+		c.scale(s, s);
+		c.translate(-REF.cx, -(REF.top + H * EYE));
+	}
+}
+
+export function paintGear(c: Ctx, L: Look, part: 'back' | 'neck' | 'head', p: Pose, box: HeadBox | null = null) {
 	const gear = L.gear;
 	if (!gear) return;
 	const one = (slot: 'hair' | 'hat' | 'face' | 'neck' | 'back', draw: (id: string, col: string) => void) => {
 		const w = gear[slot];
 		if (!w) return;
 		c.save();
+		if (slot === 'hat' || slot === 'face' || slot === 'hair') fitTo(c, box, slot, L.endo ? 'endo' : (L.pic ?? ''));
 		c.translate(w.x, w.y);
 		SX = slot === 'neck' || slot === 'back' ? 0 : CX;
-		draw(w.id, w.col);
+		// the GPT-painted piece once it has loaded (outfitPics.ts), else the old drawing
+		if (!drawGearPic(c, w.id, w.col)) draw(w.id, w.col);
 		c.restore();
 	};
 	if (part === 'back') one('back', (id, col) => back(c, id, col, p));
