@@ -19,7 +19,7 @@
  * Only light, smoke and the HUD are drawn here
  * (art comes from GPT).
  * A trip (2026-12-02, carRun.ts "A TRIP"): the same road with the navigator's thin white line on the asphalt, an
- * exit lane and its ramp on the right, the exit's sign (GPT, tripPics 'skylt', the place written on it), and the
+ * exit lane and its ramp on the right, a crash that only holds you up (CRASHED, then the car blinks back), the exit's sign (GPT, tripPics 'skylt', the place written on it), and the
  * navigator's words instead of the race's call-outs.
  */
 import { bendAt, CAR_FRONT, CarRun, COMBO_T, guideX, PLAYER_LEN, rampWidth, rampX, RIVAL_LEN, RUN_LENGTH, TRIP_EXIT, TRIP_VMAX, VMAX, type Rival, type Traffic } from './carRun.ts';
@@ -480,6 +480,8 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 			// the handbrake swings the tail out: the car turns a little about its rear wheels
 			const px = sx(run.x, CAR_Z), py = sy(CAR_Z);
 			c.save();
+			// (a trip: just back on the road after a crash the car blinks while nothing can touch it)
+			if (run.safeT > 0 && Math.floor(run.t * 9) % 2) c.globalAlpha = 0.35;
 			c.translate(px, py);
 			c.rotate(run.yaw * 0.45);
 			c.translate(-px, -py);
@@ -610,7 +612,7 @@ function tripHud(c: Ctx, run: CarRun, pw: number, ph: number, u: number, bar: nu
 	wfText(c, left, pw - 12 * u, by, 7.5 * u, WF.hudText, { align: 'right', weight: 700, shadow: false, spacing: 0.6 * u });
 	// what the navigator just said: a calm white line of text that fades by itself (never the race's fire)
 	const say = (text: string, sub: string, hold: number, size = 20) => {
-		if (run.navT > hold) return;
+		if (run.navT > hold || run.crashed) return;
 		const k = run.navT / hold;
 		c.save();
 		c.globalAlpha = k < 0.08 ? k / 0.08 : k > 0.8 ? (1 - k) / 0.2 : 1;
@@ -623,7 +625,10 @@ function tripHud(c: Ctx, run: CarRun, pw: number, ph: number, u: number, bar: nu
 	else if (run.navK === 'now') say('TAKE THE EXIT NOW', 'ALL THE WAY TO THE RIGHT', 2.4, 24);
 	else if (run.navK === 'miss') say('MISSED THE EXIT', 'RECALCULATING · THE NEXT ONE IS COMING UP', 3);
 	else if (run.navK === 'exit') say(name, 'YOU HAVE ARRIVED', 2.2, 26);
-	if (!run.exiting && run.bumpT < 0.6) wfText(c, 'DENT!', pw / 2, ph * 0.42, 14 * u, WF.hudText, { weight: 800 });
+	if (run.crashed) {
+		wfText(c, 'CRASHED', pw / 2, ph * 0.4, 22 * u, 'fire', { weight: 800, glow: true, spacing: 1.2 * u });
+		wfText(c, 'BACK ON THE ROAD IN A SECOND', pw / 2, ph * 0.4 + 19 * u, 8 * u, WF.hudText, { weight: 600, spacing: 0.8 * u });
+	}
 }
 
 /** the exit's sign at the roadside: the painted one (tripPics 'skylt': a board on two posts, its board in the upper

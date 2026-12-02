@@ -66,7 +66,7 @@
 			onclose();
 			return;
 		}
-		if (r) stats = T.stats(Math.round(r.t), r.dents, r.missed);
+		if (r) stats = T.stats(Math.round(r.t), r.wrecks, r.missed);
 		onseen(dest.id);
 		phase = 'there';
 		requestAnimationFrame(() => (dark = 0));
@@ -94,7 +94,8 @@
 		if (!paused && !document.hidden) {
 			r.step(dt, held.left, held.right, held.hand);
 			for (const e of r.events) {
-				if (e.t === 'bump') sfx.play({ t: 'sfx', k: 'drift-vagg', or: { t: 'car', e: 'pass' } });
+				if (e.t === 'crash') sfx.play({ t: 'car', e: 'crash' });
+				else if (e.t === 'respawn') sfx.play({ t: 'car', e: 'start' });
 				else if (e.t === 'near' || e.t === 'pass') sfx.play({ t: 'car', e: 'pass' });
 				else if (e.t === 'nav') sfx.clip(`gps-${e.k}`, false);
 			}
@@ -104,9 +105,10 @@
 		}
 		const k = Math.max(0, Math.min(1, (r.v - V0) / (TRIP_VMAX - V0)));
 		const on = !paused && !r.ended;
+		const engine = on && !r.crashed;
 		sfx.hold(paused);
-		sfx.ambience(on ? { 'bil-motor': { vol: r.exiting ? 0.55 : 0.75 + 0.2 * k, rate: 0.82 + 0.26 * k } } : null);
-		sfx.drift(on && r.skid > 0.02 ? { speed: 0, skid: r.skid, drifting: true, finished: false, skidOnly: true } : null);
+		sfx.ambience(engine ? { 'bil-motor': { vol: r.exiting ? 0.55 : 0.75 + 0.2 * k, rate: 0.82 + 0.26 * k } } : null);
+		sfx.drift(engine && r.skid > 0.02 ? { speed: 0, skid: r.skid, drifting: true, finished: false, skidOnly: true } : null);
 		// the road fills the box (the same 16:9 as the game's stage)
 		const dpr = Math.min(window.devicePixelRatio || 1, 2);
 		const w = Math.round(cv.clientWidth * dpr), h = Math.round(cv.clientHeight * dpr);
@@ -175,7 +177,7 @@
 
 	onMount(() => {
 		sfx.unlock();
-		sfx.preload(['bil-motor', 'bil-start', 'bil-forbi', 'drift-vagg', 'gps-start', 'gps-soon', 'gps-now', 'gps-miss', 'gps-exit']);
+		sfx.preload(['bil-motor', 'bil-start', 'bil-forbi', 'bil-krasch', 'gps-start', 'gps-soon', 'gps-now', 'gps-miss', 'gps-exit']);
 		tripPic('skylt');
 		window.addEventListener('keydown', keydown, true);
 		window.addEventListener('keyup', keyup, true);

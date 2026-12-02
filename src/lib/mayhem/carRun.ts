@@ -24,7 +24,9 @@
  * A TRIP (2026-12-02, the user: "man hoppar in i sin bil, går in i sin gps/navigator väljer location … kör på
  * motorvägen, navigatorn säger åt dig när du ska svänga av, du kan ju visa navigatorns vita linje som guidar dig"):
  * the same road as a way to get somewhere (`new CarRun(seed, { place, name })`). No rivals, thinner traffic, a lower
- * top speed, no cash. Touching a car is only a DENT (you lose speed, never the trip). An exit lane opens on the right
+ * top speed, no cash. A crash never ends the trip (the user, 2026-12-02: "krockar man så respawnar man bara"): the car
+ * stands in the wreck for WRECK_HOLD, then it is back on the road in a free lane, untouchable for SAFE_T (`safeT`,
+ * it blinks). An exit lane opens on the right
  * RAMP_LEN before `exitAt`; be in it when you get there and the car rolls off the road by itself (`exiting`, then
  * `ended` with `won`). Miss it and the navigator finds the next exit EXIT_GAP further on. `guideX` is the
  * navigator's white line; `nav` events tell the page what the navigator says.
@@ -105,6 +107,9 @@ export const RAMP_IN = 2.5;
 /** the navigator speaks this far before the exit ("in 300 metres": a road unit is about 0.83 m) and right at it */
 export const NAV_SOON = 360;
 export const NAV_NOW = 125;
+/** a trip: a crash keeps you in the wreck this long; back on the road nothing can touch you for SAFE_T */
+export const WRECK_HOLD = 1.2;
+export const SAFE_T = 1.8;
 /** the car rolls down the exit this long before the trip ends */
 const EXIT_HOLD = 2;
 /** road units to metres (the speedometer shows v × 3 km/h) */
@@ -152,7 +157,7 @@ export interface Traffic {
 	gap: number;
 	/** squeezed past closer than CLOSE (pays double) */
 	close?: boolean;
-	/** a trip: you touched it (no near miss for that one) */
+	/** a trip: you crashed into it (no near miss for that one) */
 	dented?: boolean;
 }
 /** a rival racer: weaves through the traffic on its own at about your speed */
@@ -186,6 +191,7 @@ export type RunEvent =
 	| { t: 'rival'; combo: number; n: number; name: string; close: boolean }
 	| { t: 'drift'; n: number }
 	| { t: 'bump' }
+	| { t: 'respawn' }
 	| { t: 'nav'; k: 'start' | 'soon' | 'now' | 'miss' | 'exit' };
 
 function seeded(seed: number) {
@@ -350,12 +356,14 @@ export class CarRun {
 	/** seconds since the last bump with a rival */
 	bumpT = 99;
 	/** a trip (null = the Madness special): where the exit you are heading for is, rolling down it now, how many you
-	 *  have missed, how many cars you have touched, what the navigator said last and how long ago */
+	 *  have missed, how many times you have crashed, seconds left in which nothing can touch you (just back on the
+	 *  road), what the navigator said last and how long ago */
 	trip: TripPlan | null = null;
 	exitAt = 0;
 	exiting = false;
 	missed = 0;
-	dents = 0;
+	wrecks = 0;
+	safeT = 0;
 	navK: 'start' | 'soon' | 'now' | 'miss' | 'exit' | '' = '';
 	navT = 99;
 	#said = 0;
@@ -403,25 +411,34 @@ export class CarRun {
 		this.events.push({ t: 'nav', k });
 	}
 
-	/** a trip: touching a car only dents yours (it slows you down and shoves you clear) */
-	#dent(c: Traffic, rearEnd: boolean) {
-		if (rearEnd) {
-			this.dist = c.z - CAR_FRONT - 0.3;
-			this.v = Math.max(18, TRAFFIC_V - 14);
-		} else {
-			const away = Math.sign(this.x - c.x) || 1;
-			this.x = Math.max(-ROAD_EDGE, Math.min(ROAD_EDGE + 1, c.x + away * (SIDE_HIT + 0.06)));
-			this.vx = away * 2.5;
-			this.v = Math.max(30, this.v - 16);
-		}
+	/** a trip: a crash stops you in the wreck (the traffic drives on); #respawn puts you back on the road */
+	#wreck(c: Traffic, rearEnd: boolean) {
+		if (rearEnd) this.dist = c.z - CAR_FRONT - 0.3;
+		this.crashed = true;
+		this.hold = 0;
+		this.v = 0;
+		this.vx = 0;
+		this.wrecks++;
+		this.combo = 0;
+		this.nearT = 99;
 		c.dented = true;
-		if (this.bumpT > 0.6) {
-			this.dents++;
-			this.combo = 0;
-			this.nearT = 99;
-			this.events.push({ t: 'bump' });
-		}
-		this.bumpT = 0;
+		this.events.push({ t: 'crash' });
+	}
+
+	/** back on the road after a crash: the free lane closest to where you stood, rolling, untouchable for a moment */
+	#respawn() {
+		const front = this.dist + CAR_FRONT, rear = front - PLAYER_LEN;
+		// (roomy if it can be, else just clear of the cars beside you; you are untouchable for a moment anyway)
+		const free = (l: number, ahead: number, behind: number) => this.traffic.every((c) => c.z > front + ahead || c.z + c.len < rear - behind || (Math.abs(c.x - l) > 0.9 && Math.abs((c.to ?? c.x) - l) > 0.9));
+		const near = [...LANES].sort((a, b) => Math.abs(a - this.x) - Math.abs(b - this.x));
+		this.x = near.find((l) => free(l, 28, 12)) ?? near.find((l) => free(l, 14, 5)) ?? near.find((l) => free(l, 6, 1)) ?? near[0];
+		this.crashed = false;
+		this.hold = 0;
+		this.v = V0;
+		this.vx = 0;
+		this.yaw = 0;
+		this.safeT = SAFE_T;
+		this.events.push({ t: 'respawn' });
 	}
 
 	#drive(dt: number) {
@@ -541,6 +558,16 @@ export class CarRun {
 			}
 			return;
 		}
+		if (this.trip && this.crashed) {
+			// a trip: in the wreck for a moment, then back on the road
+			this.hold += dt;
+			this.hand = false;
+			this.skid = Math.max(0, this.skid - dt * 4);
+			this.yaw *= Math.max(0, 1 - dt * 6);
+			if (this.hold >= WRECK_HOLD) this.#respawn();
+			return;
+		}
+		this.safeT = Math.max(0, this.safeT - dt);
 		if (this.crashed || this.finished) {
 			// after a crash the car stands in the wreck (the traffic drives off); after the finish it keeps rolling
 			this.v = this.crashed ? 0 : Math.max(V0, this.v - 20 * dt);
@@ -603,8 +630,10 @@ export class CarRun {
 			const rearEnd = fromFront <= c.z + 0.6;
 			if (side && dx < hitWidth(c, front - c.z, rearEnd)) {
 				if (this.trip) {
-					this.#dent(c, rearEnd);
-					continue;
+					// (just back on the road: nothing touches you)
+					if (this.safeT > 0) continue;
+					this.#wreck(c, rearEnd);
+					return;
 				}
 				this.crashed = true;
 				this.hit = c;

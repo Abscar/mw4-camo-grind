@@ -1,26 +1,23 @@
 // Abscars Madness: a trip on the highway (carRun.ts "A TRIP", trips.ts): the navigator's line, the exit on the
-// right, dents instead of crashes, the next exit after a miss, the places you can drive to.
+// right, a crash that only holds you up (back on the road), the next exit after a miss, the places you can drive to.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CarRun, EXIT_GAP, guideX, makeTraffic, NAV_SOON, RAMP_IN, RAMP_X, rampWidth, rampX, ROAD_EDGE, TRIP_EXIT, TRIP_VMAX, tripSteer } from '../src/lib/mayhem/carRun.ts';
+import { CarRun, SAFE_T, WRECK_HOLD, EXIT_GAP, guideX, makeTraffic, NAV_SOON, RAMP_IN, RAMP_X, rampWidth, rampX, ROAD_EDGE, TRIP_EXIT, TRIP_VMAX, tripSteer } from '../src/lib/mayhem/carRun.ts';
 import { canSkip, cleanTrips, HOME, markSeen, PLACES, placeOf, planTo } from '../src/lib/mayhem/trips.ts';
 
 const PLAN = { place: 'skeddbar', name: 'Skeddbar' };
 
 function drive(run, steer, max = 90) {
 	const said = [];
-	let bumps = 0;
 	for (let i = 0; i < max * 60 && !run.ended; i++) {
 		const s = steer(run);
 		run.step(1 / 60, s.left, s.right);
 		for (const e of run.events) {
 			if (e.t === 'nav') said.push(e.k);
-			if (e.t === 'bump') bumps++;
-			assert.notEqual(e.t, 'crash');
 			assert.notEqual(e.t, 'cash');
 		}
 	}
-	return { said, bumps };
+	return { said };
 }
 
 test('a trip: thinner traffic, nobody racing, never any cash', () => {
@@ -54,7 +51,7 @@ test('following the white line takes the exit: route, "in 300 metres", "now", ar
 	}
 });
 
-test('never steering: dents but no crash, the exit is missed and the next one comes', () => {
+test('never steering: crashes never end the trip, the exit is missed and the next one comes', () => {
 	const none = () => ({ left: false, right: false });
 	let dented = 0;
 	for (let seed = 1; seed <= 25; seed++) {
@@ -63,9 +60,9 @@ test('never steering: dents but no crash, the exit is missed and the next one co
 		for (let i = 0; i < 40 * 60; i++) {
 			run.step(1 / 60, false, false);
 			for (const e of run.events) if (e.t === 'nav') said.push(e.k);
-			assert.ok(!run.crashed && !run.ended);
+			assert.ok(!run.ended && !run.finished);
 		}
-		if (run.dents) dented++;
+		if (run.wrecks) dented++;
 		assert.ok(run.missed >= 2, `seed ${seed}: missed ${run.missed}`);
 		assert.equal(run.exitAt, TRIP_EXIT + run.missed * EXIT_GAP);
 		assert.equal(said[0], 'start');
@@ -75,7 +72,7 @@ test('never steering: dents but no crash, the exit is missed and the next one co
 		assert.ok(Math.abs(run.x) <= ROAD_EDGE + 0.001);
 		void none;
 	}
-	assert.ok(dented > 5, `only ${dented} of 25 straight drives touched a car`);
+	assert.ok(dented > 5, `only ${dented} of 25 straight drives crashed`);
 });
 
 test('after a miss the next exit can still be taken', () => {
@@ -87,17 +84,38 @@ test('after a miss the next exit can still be taken', () => {
 	assert.deepEqual(said.slice(-3), ['soon', 'now', 'exit']);
 });
 
-test('a dent slows you down and shoves you clear', () => {
-	const run = new CarRun(11, PLAN);
-	let v0 = 0;
-	for (let i = 0; i < 30 * 60 && !run.dents; i++) {
-		v0 = run.v;
-		run.step(1 / 60, false, false);
+test('a crash: stopped in the wreck, then back on the road in a free lane, untouchable for a moment', () => {
+	for (const seed of [3, 11, 19, 27]) {
+		const run = new CarRun(seed, PLAN);
+		const ev = [];
+		for (let i = 0; i < 30 * 60 && !run.wrecks; i++) {
+			run.step(1 / 60, false, false);
+			ev.push(...run.events.map((e) => e.t));
+		}
+		assert.equal(run.wrecks, 1, `seed ${seed}`);
+		assert.ok(run.crashed && run.v === 0 && ev.includes('crash'));
+		// it stands still for WRECK_HOLD (the keys do nothing), then it respawns
+		const d0 = run.dist;
+		let back = false;
+		for (let i = 0; i < Math.ceil(WRECK_HOLD * 60) + 2; i++) {
+			run.step(1 / 60, true, false);
+			if (run.events.some((e) => e.t === 'respawn')) {
+				back = true;
+				break;
+			}
+			assert.equal(run.dist, d0);
+		}
+		assert.ok(back && !run.crashed && !run.ended, `seed ${seed}: not back`);
+		assert.ok(run.v > 40 && run.safeT > SAFE_T - 0.1);
+		assert.ok(Number.isInteger(run.x), 'in a lane');
+		// nothing beside or right in front of it where it came back
+		const front = run.dist + 5.2;
+		for (const c of run.traffic) assert.ok(!(c.z < front + 5 && c.z + c.len > front - 2.6 - 1 && Math.abs(c.x - run.x) < 0.9), `seed ${seed}: came back into a car`);
+		// while it blinks nothing can crash it
+		const w = run.wrecks;
+		for (let i = 0; i < SAFE_T * 60 - 3; i++) run.step(1 / 60, false, false);
+		assert.equal(run.wrecks, w);
 	}
-	assert.ok(run.dents >= 1);
-	assert.ok(run.v < v0);
-	const front = run.dist + 5.2;
-	for (const c of run.traffic) assert.ok(!(front > c.z + 0.31 && front - 2.6 < c.z + c.len && Math.abs(run.x - c.x) < 0.5), 'still inside a car');
 });
 
 test('the exit lane: only there near the exit, the line leads into it and down the ramp', () => {

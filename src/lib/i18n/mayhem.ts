@@ -793,7 +793,7 @@ export const TRIP_TEXT = {
 	skip: 'Fast travel',
 	skipHelp: 'You know the way: fast travel skips the drive.',
 	firstHelp: 'Drive there once and fast travel opens.',
-	how: 'Steer with left and right. Follow the white line and take the exit on the right. Touching a car only dents yours.',
+	how: 'Steer with left and right. Follow the white line and take the exit on the right. Crash and you are simply put back on the road.',
 	soon: 'More places are on their way.',
 	arrived: 'You have arrived',
 	soonHere: 'Nothing to do here yet. Soon.',
@@ -805,5 +805,5 @@ export const TRIP_TEXT = {
 	left: 'Steer left',
 	right: 'Steer right',
 	hand: 'Handbrake',
-	stats: (s: number, dents: number, missed: number) => `${s} s on the road · ${dents === 0 ? 'not a scratch' : dents === 1 ? '1 dent' : `${dents} dents`}${missed ? ` · ${missed} missed ${missed === 1 ? 'exit' : 'exits'}` : ''}`
+	stats: (s: number, dents: number, missed: number) => `${s} s on the road · ${dents === 0 ? 'not a scratch' : dents === 1 ? '1 crash' : `${dents} crashes`}${missed ? ` · ${missed} missed ${missed === 1 ? 'exit' : 'exits'}` : ''}`
 };
