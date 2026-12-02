@@ -103,7 +103,7 @@
 
 	const KEY = 'mw4-camo-grind:mayhem';
 	/** `cash` = every dollar ever looted on this device, `spent` = dollars spent on Armory attachments (wallet = cash − spent); `parts` = the old Gun Parts (no longer used) */
-	type Camp = { done?: Record<string, LevelRecord>; skills?: SkillId[]; tree?: number; armory?: unknown; parts?: number; cash?: number; spent?: number; found?: string[]; simBest?: number; kills?: number; ws?: unknown; cave?: CaveSave; homeBest?: number; gym?: unknown; barber?: unknown; garage?: unknown; respec?: number; brawl?: unknown; knock?: unknown; boot?: number; clicker?: unknown };
+	type Camp = { done?: Record<string, LevelRecord>; skills?: SkillId[]; tree?: number; armory?: unknown; parts?: number; cash?: number; spent?: number; found?: string[]; simBest?: number; kills?: number; ws?: unknown; cave?: CaveSave; homeBest?: number; gym?: unknown; barber?: unknown; garage?: unknown; respec?: number; fines?: number; brawl?: unknown; knock?: unknown; boot?: number; clicker?: unknown };
 	type Saved = { op?: SquadOp; gun?: string; mute?: boolean; level?: string; camp?: Camp; settings?: unknown; hq?: { seen?: string[]; secret?: boolean }; reset?: number; czIntro?: number };
 	function readSaved(): Saved {
 		try {
@@ -397,7 +397,13 @@
 	});
 	// cash paid for taking skills back in the skill tree (skills.ts respecFee)
 	const respecPaid = $derived(cleanCash(camp.respec));
-	const wallet = $derived(Math.max(0, looted - spent - ws.spent - barber.spent - garage.spent - respecPaid));
+	// fines from the police on a drive (carRun.ts "THE POLICE"): never more than you have
+	const finesPaid = $derived(cleanCash(camp.fines));
+	const wallet = $derived(Math.max(0, looted - spent - ws.spent - barber.spent - garage.spent - respecPaid - finesPaid));
+	function tripFine(n: number) {
+		const pay = Math.min(wallet, Math.max(0, Math.round(n)));
+		if (pay > 0) setCamp({ fines: finesPaid + pay });
+	}
 	function carBuy(id: string): boolean {
 		const r = buyCar(garage, id, wallet);
 		if (r.result !== 'ok') return false;
@@ -3061,7 +3067,7 @@
 		{#key trip.n}
 			<div class="mh-practice">
 				<div class="mh-practice-box">
-					<MadnessTrip place={trip.place} skip={trip.skip} ride={tripRide} keys={settings.keys} {sfx} {touchy} shake={settings.shake} onseen={tripSeen} onclose={endTrip} />
+					<MadnessTrip place={trip.place} skip={trip.skip} ride={tripRide} keys={settings.keys} {sfx} {touchy} shake={settings.shake} onseen={tripSeen} onfine={tripFine} onclose={endTrip} />
 				</div>
 			</div>
 		{/key}

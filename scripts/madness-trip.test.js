@@ -2,10 +2,11 @@
 // right, a crash that only holds you up (back on the road), the next exit after a miss, the places you can drive to.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CarRun, SAFE_T, WRECK_HOLD, EXIT_GAP, guideX, makeTraffic, NAV_SOON, RAMP_IN, RAMP_X, rampWidth, rampX, ROAD_EDGE, TRIP_EXIT, TRIP_VMAX, tripSteer } from '../src/lib/mayhem/carRun.ts';
+import { BUST_HOLD, CHASE_T, CarRun, FINE, HIT, RIVAL_LEN, SAFE_T, WRECK_HOLD, EXIT_GAP, guideX, makeTraffic, NAV_SOON, RAMP_IN, RAMP_X, rampWidth, rampX, ROAD_EDGE, TRIP_EXIT, TRIP_VMAX, tripSteer } from '../src/lib/mayhem/carRun.ts';
 import { canSkip, cleanTrips, HOME, markSeen, PLACES, placeOf, planTo } from '../src/lib/mayhem/trips.ts';
 
-const PLAN = { place: 'skeddbar', name: 'Skeddbar' };
+const PLAN = { place: 'skeddbar', name: 'Skeddbar', police: 'never' };
+const CHASE = { place: 'skeddbar', name: 'Skeddbar', police: 'always' };
 
 function drive(run, steer, max = 90) {
 	const said = [];
@@ -161,4 +162,141 @@ test('places: ids are unique, home is not a destination, fast travel only after 
 	// junk in storage is cleaned, known places are kept
 	assert.deepEqual(cleanTrips({ seen: ['skeddbar', 'skeddbar', 7, 'x'] }), { v: 1, seen: ['skeddbar'] });
 	assert.deepEqual(cleanTrips('junk'), { v: 1, seen: [] });
+});
+
+// ---------- the police ----------
+
+/** steps a run and gathers what the police said */
+function chase(run, steer, max = 90) {
+	const said = [];
+	let fine = 0;
+	for (let i = 0; i < max * 60 && !run.ended; i++) {
+		const s = steer(run);
+		run.step(1 / 60, s.left, s.right, s.hand ?? false);
+		for (const e of run.events) {
+			if (e.t === 'cop') said.push(e.k);
+			if (e.t === 'fine') fine += e.n;
+		}
+		const c = run.cop;
+		// while it chases, the patrol car is never inside a traffic car
+		if (c && !c.gone && !run.busted && !run.crashed && !run.exiting)
+			for (const t of run.traffic) assert.ok(!(c.z < t.z + t.len - 0.01 && c.z + RIVAL_LEN > t.z + 0.01 && Math.abs(c.x - t.x) < HIT - 0.01), 'the patrol car is inside traffic');
+	}
+	return { said, fine };
+}
+
+test('the police: never when switched off, by chance otherwise, at most one chase a trip', () => {
+	let chases = 0;
+	for (let seed = 1; seed <= 200; seed++) {
+		const off = new CarRun(seed, PLAN);
+		const a = chase(off, tripSteer);
+		assert.deepEqual(a.said, [], `seed ${seed}`);
+		assert.equal(off.fines, 0);
+		const run = new CarRun(seed, { place: 'skeddbar', name: 'Skeddbar' });
+		const b = chase(run, tripSteer);
+		assert.ok(run.ended && run.won, `seed ${seed}: the trip must still end`);
+		const on = b.said.filter((k) => k === 'on').length;
+		assert.ok(on <= 1, `seed ${seed}: ${on} chases`);
+		if (on) chases++;
+		assert.equal(b.fine, run.fines * FINE);
+	}
+	// a quarter of the trips, plus some after a crash
+	assert.ok(chases > 30 && chases < 110, `${chases} of 200 trips had a chase`);
+});
+
+test('the police: a driver who ignores them is pulled over, fined once, and still arrives', () => {
+	let busted = 0;
+	for (let seed = 1; seed <= 40; seed++) {
+		const run = new CarRun(seed, CHASE);
+		// (holds the lane while they are on it: no steering, no brake)
+		const { said, fine } = chase(run, (r) => (r.cop && !r.cop.gone ? { left: false, right: false } : tripSteer(r)));
+		assert.ok(run.won, `seed ${seed}`);
+		assert.equal(said[0], 'on');
+		assert.ok(run.fines <= 1);
+		assert.equal(fine, run.fines * FINE);
+		if (run.fines) {
+			busted++;
+			assert.deepEqual(said.slice(0, 3), ['on', 'busted', 'free'], `seed ${seed}`);
+		} else assert.ok(said.includes('lost'), `seed ${seed}: ${said}`);
+		assert.ok(!run.cop || run.cop.gone, 'the patrol car has given up by the end');
+	}
+	// (many of them crash into the traffic instead, and a crash is not a fine)
+	assert.ok(busted >= 8, `only ${busted} of 40 drivers who ignored the police were caught`);
+});
+
+test('the police: pulled over = you stand still for a moment with the patrol car beside you, then roll on untouchable', () => {
+	let run = null;
+	for (let seed = 1; seed < 20 && !run?.busted; seed++) {
+		run = new CarRun(seed, CHASE);
+		for (let i = 0; i < 60 * 60 && !run.busted && !run.ended; i++) {
+			const s = tripSteer(run);
+			run.step(1 / 60, s.left, s.right);
+		}
+	}
+	assert.ok(run.busted && run.cop);
+	for (let i = 0; i < 90; i++) run.step(1 / 60, true, false);
+	assert.ok(run.v < 1, 'stopped');
+	assert.ok(Math.abs(run.cop.z - (run.dist + 5.2 - 2.6)) < 2.5, 'the patrol car stands beside you');
+	let fine = 0;
+	for (let i = 0; i < BUST_HOLD * 60 && run.busted; i++) {
+		run.step(1 / 60, false, false);
+		for (const e of run.events) if (e.t === 'fine') fine += e.n;
+	}
+	assert.ok(!run.busted && run.fines === 1 && fine === FINE);
+	assert.equal(run.cop, null);
+	assert.ok(run.safeT > SAFE_T - 0.1);
+});
+
+/** a driver who watches the mirror: keeps away from the patrol car's side, brakes it past when pinned at the edge */
+function dodger(run) {
+	const base = tripSteer(run);
+	const c = run.cop;
+	if (!c || c.gone || run.exitAt - run.at < 110) return base;
+	const front = run.dist + 5.2, rear = front - 2.6;
+	const beside = c.z < front + 0.5 && c.z + RIVAL_LEN > rear - 0.5;
+	if (!beside) return base;
+	// it is turning in (or about to): a lane away if there is room on that side, else the handbrake
+	const away = Math.sign(run.x - c.x) || 1;
+	const room = away > 0 ? 2.4 - run.x : run.x + 2.4;
+	if (c.ramX === null && c.besideT < 0.45) return { left: false, right: false };
+	// (only into a lane with no traffic beside or just ahead of you)
+	const lane = run.x + away * 1.1;
+	const open = room > 1 && run.traffic.every((t) => t.z > front + 12 || t.z + t.len < rear - 1 || (Math.abs(t.x - lane) > 1 && Math.abs((t.to ?? t.x) - lane) > 1));
+	return open ? { left: away < 0, right: away > 0 } : { left: false, right: false, hand: true };
+}
+
+test('the police can be shaken off: keeping away and braking them past gets most drivers through unfined', () => {
+	let clean = 0, lost = 0;
+	for (let seed = 1; seed <= 40; seed++) {
+		const run = new CarRun(seed, CHASE);
+		const { said } = chase(run, dodger);
+		assert.ok(run.won, `seed ${seed}`);
+		if (!run.fines) clean++;
+		if (said.includes('lost')) lost++;
+		assert.ok(run.chaseT <= CHASE_T + 0.1);
+	}
+		// (a simple bot: it sometimes steers into them or into the traffic; a touch is a fine)
+	assert.ok(clean >= 18, `only ${clean} of 40 dodging drivers got away`);
+	assert.ok(lost >= 18);
+});
+
+test('the police on an empty road: hold your lane and they have you within seconds; one lane away in time and they miss', () => {
+	for (let seed = 1; seed <= 20; seed++) {
+		const run = new CarRun(seed, CHASE);
+		run.traffic = [];
+		for (let i = 0; i < 60 * 60 && !run.cop; i++) run.step(1 / 60, false, false);
+		assert.ok(run.cop, 'they turn up');
+		for (let i = 0; i < 7 * 60 && !run.busted; i++) run.step(1 / 60, false, false);
+		assert.ok(run.busted, `seed ${seed}: not caught after ${run.chaseT.toFixed(1)} s`);
+		assert.ok(run.chaseT < 7);
+	}
+	// the swerve is committed: step a lane away as it turns in and it misses
+	const run = new CarRun(2, CHASE);
+	run.traffic = [];
+	for (let i = 0; i < 60 * 60 && !(run.cop && run.cop.ramX !== null); i++) run.step(1 / 60, false, false);
+	const c = run.cop;
+	assert.ok(c && c.ramX !== null && !run.busted);
+	const away = Math.sign(run.x - c.x) || 1;
+	for (let i = 0; i < 30 && run.cop?.ramX !== null; i++) run.step(1 / 60, away < 0, away > 0);
+	assert.ok(!run.busted, 'dodged the swerve');
 });

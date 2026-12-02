@@ -14,7 +14,7 @@
 	 */
 	import { onDestroy, onMount, untrack } from 'svelte';
 	import { TRIP_TEXT as T } from '#lib/i18n/mayhem.ts';
-	import { CarRun, TRIP_VMAX, V0 } from '#lib/mayhem/carRun.ts';
+	import { CarRun, FINE, TRIP_VMAX, V0 } from '#lib/mayhem/carRun.ts';
 	import { drawCarRun } from '#lib/mayhem/carRunArt.ts';
 	import type { Keys } from '#lib/mayhem/controls.ts';
 	import type { RideDraw } from '#lib/mayhem/garage.ts';
@@ -34,9 +34,11 @@
 		shake: boolean;
 		/** you got there by driving: fast travel opens for this place */
 		onseen: (id: string) => void;
+		/** the police fined you: the page takes it off the wallet */
+		onfine: (n: number) => void;
 		onclose: () => void;
 	}
-	let { place, skip, ride, keys, sfx, touchy, shake, onseen, onclose }: Props = $props();
+	let { place, skip, ride, keys, sfx, touchy, shake, onseen, onfine, onclose }: Props = $props();
 
 	const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 	const dest = untrack(() => place);
@@ -126,7 +128,7 @@
 			onclose();
 			return;
 		}
-		if (r) stats = T.stats(Math.round(r.t), r.wrecks, r.missed);
+		if (r) stats = T.stats(Math.round(r.t), r.wrecks, r.missed) + (r.fines ? ` · ${T.fined(r.fines * FINE)}` : '');
 		onseen(dest.id);
 		phase = 'there';
 		requestAnimationFrame(() => (dark = 0));
@@ -156,6 +158,7 @@
 			for (const e of r.events) {
 				if (e.t === 'crash') sfx.play({ t: 'car', e: 'crash' });
 				else if (e.t === 'respawn') sfx.play({ t: 'car', e: 'start' });
+				else if (e.t === 'fine') onfine(e.n);
 				else if (e.t === 'near' || e.t === 'pass') sfx.play({ t: 'car', e: 'pass' });
 				else if (e.t === 'nav') sfx.clip(`gps-${e.k}`, false);
 			}
@@ -167,7 +170,17 @@
 		const on = !paused && !r.ended;
 		const engine = on && !r.crashed;
 		sfx.hold(paused);
-		sfx.ambience(engine ? { 'bil-motor': { vol: r.exiting ? 0.55 : 0.75 + 0.2 * k, rate: 0.82 + 0.26 * k } } : null);
+		// the siren follows the patrol car: louder the closer it is, gone when they give up
+		const cop = r.cop;
+		const near = cop && !cop.gone ? Math.max(0.25, 1 - Math.abs(cop.z - r.dist - 4) / 70) : 0;
+		sfx.ambience(
+			on
+				? {
+						...(engine ? { 'bil-motor': { vol: r.exiting ? 0.55 : 0.75 + 0.2 * k, rate: 0.82 + 0.26 * k } } : {}),
+						...(near > 0 ? { 'polis-siren': { vol: near, rate: 1 } } : {})
+					}
+				: null
+		);
 		sfx.drift(engine && r.skid > 0.02 ? { speed: 0, skid: r.skid, drifting: true, finished: false, skidOnly: true } : null);
 		// the road fills the box (the same 16:9 as the game's stage)
 		const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -246,7 +259,7 @@
 
 	onMount(() => {
 		sfx.unlock();
-		sfx.preload(['bil-motor', 'bil-start', 'bil-forbi', 'bil-krasch', 'gps-start', 'gps-soon', 'gps-now', 'gps-miss', 'gps-exit']);
+		sfx.preload(['bil-motor', 'bil-start', 'bil-forbi', 'bil-krasch', 'polis-siren', 'gps-start', 'gps-soon', 'gps-now', 'gps-miss', 'gps-exit']);
 		tripPic('skylt');
 		window.addEventListener('keydown', keydown, true);
 		window.addEventListener('keyup', keyup, true);

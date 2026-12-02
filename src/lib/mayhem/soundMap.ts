@@ -43,6 +43,7 @@ export const CLIPS = {
 	'bil-krasch': { vol: 0.9, max: 4 },
 	'bil-mal': { vol: 0.7 },
 	// the navigator's voice on a trip (trips.ts, 2026-12-02): one line at a time, a new one cuts the last
+	'polis-siren': { vol: 0.5, loop: true },
 	'gps-start': { vol: 0.85, solo: true },
 	'gps-soon': { vol: 0.85, solo: true },
 	'gps-now': { vol: 0.9, solo: true },
