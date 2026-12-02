@@ -59,8 +59,8 @@ export const FIGHT_PAD: PadMap<'left' | 'right' | 'up' | 'down' | 'p' | 'h' | 'k
 	l2: ['p', 'k'],
 	r3: ['t']
 };
-/** Super Snapa Smash: ✕ jumps (up does too), □ attack, △ smash, ○ special, L1 / R1 / L2 shield, R2 grab, R3 taunt */
-export const KNOCK_PAD: PadMap<'left' | 'right' | 'up' | 'down' | 'a' | 'b' | 's' | 'g' | 't'> = {
+/** Super Snapa Smash: ✕ jumps (up does too), □ attack, △ smash, ○ special, L1 / R1 shield, L2 dash, R2 grab, R3 taunt */
+export const KNOCK_PAD: PadMap<'left' | 'right' | 'up' | 'down' | 'a' | 'b' | 's' | 'g' | 't' | 'd'> = {
 	left: ['left'],
 	right: ['right'],
 	up: ['up'],
@@ -71,7 +71,7 @@ export const KNOCK_PAD: PadMap<'left' | 'right' | 'up' | 'down' | 'a' | 'b' | 's
 	circle: ['s'],
 	l1: ['g'],
 	r1: ['g'],
-	l2: ['g'],
+	l2: ['d'],
 	r2: ['g', 'a'],
 	r3: ['t']
 };

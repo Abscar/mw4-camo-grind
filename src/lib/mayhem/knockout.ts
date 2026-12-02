@@ -22,8 +22,10 @@ export interface KIn {
 	s: boolean;
 	g: boolean;
 	t: boolean;
+	/** dash (a double tap of left / right does it too) */
+	d: boolean;
 }
-export const NO_KIN: KIn = { left: false, right: false, up: false, down: false, a: false, b: false, s: false, g: false, t: false };
+export const NO_KIN: KIn = { left: false, right: false, up: false, down: false, a: false, b: false, s: false, g: false, t: false, d: false };
 
 export interface Plat {
 	x0: number;
@@ -80,6 +82,11 @@ const JUMP = -11.8;
 const HOP = -8;
 /** let go of jump this early in a rise and it is cut short (a tap = a short hop, a hold = a full jump) */
 const JUMP_CUT_F = 8;
+/** the dash (2026-12-02, the user: "någon slags dash"): a burst along the ground, or once per jump through the air */
+export const BURST = 9.5;
+export const BURST_F = 9;
+/** two taps of a direction this close together = a dash */
+const TAP_F = 12;
 /** hit inside this many frames of raising the shield = a perfect shield */
 export const PARRY_F = 4;
 /** frames the attacker stands frozen after a perfect shield */
@@ -137,6 +144,10 @@ export interface KMove {
 	next?: string;
 	/** keeps sliding along the ground */
 	slide?: boolean;
+	/** a hit bounces the attacker back up this fast */
+	bounce?: number;
+	/** keeps its push for as long as it is active (a dive) */
+	holdV?: boolean;
 }
 
 export const KMOVES: Record<string, KMove> = {
@@ -144,7 +155,7 @@ export const KMOVES: Record<string, KMove> = {
 	ftilt: { start: 5, active: 3, recover: 12, dmg: 8, base: 22, grow: 0.85, angle: 35, box: [32, 40, 42, 24], pose: 'kick' },
 	utilt: { start: 4, active: 5, recover: 12, dmg: 7, base: 24, grow: 0.8, angle: 86, box: [8, 86, 44, 44], pose: 'upper' },
 	dtilt: { start: 3, active: 3, recover: 9, dmg: 6, base: 18, grow: 0.55, angle: 74, box: [30, 10, 44, 20], pose: 'lowkick' },
-	fsmash: { start: 12, active: 4, recover: 24, dmg: 15, base: 30, grow: 1.25, angle: 38, box: [34, 46, 48, 34], pose: 'heavy', heavy: true, charge: true },
+	fsmash: { start: 12, active: 4, recover: 24, dmg: 15, base: 30, grow: 1.25, angle: 38, box: [34, 46, 48, 34], pose: 'heavy', heavy: true, charge: true, vx: 3.2 },
 	usmash: { start: 9, active: 5, recover: 24, dmg: 14, base: 30, grow: 1.2, angle: 88, box: [6, 94, 50, 56], pose: 'upper', heavy: true, charge: true },
 	dsmash: { start: 7, active: 4, recover: 26, dmg: 13, base: 28, grow: 1.1, angle: 26, box: [0, 10, 104, 24], pose: 'sweep', heavy: true, charge: true, both: true },
 	nair: { start: 3, active: 10, recover: 6, dmg: 7, base: 18, grow: 0.7, angle: 48, box: [8, 30, 60, 44], pose: 'jumpkick', both: true, landLag: 6 },
@@ -155,13 +166,15 @@ export const KMOVES: Record<string, KMove> = {
 	// specials: the rage punch (armoured lunge), the dash strike, the rising uppercut (the way back), the stomp
 	nspec: { start: 16, active: 5, recover: 26, dmg: 18, base: 34, grow: 1.1, angle: 40, box: [36, 46, 50, 36], pose: 'rage', heavy: true, armor: true, vx: 5.5 },
 	sspec: { start: 8, active: 9, recover: 20, dmg: 9, base: 24, grow: 0.75, angle: 44, box: [26, 34, 48, 40], pose: 'jumpkick', vx: 9.5 },
-	uspec: { start: 4, active: 15, recover: 8, dmg: 8, base: 26, grow: 0.7, angle: 80, box: [10, 70, 44, 60], pose: 'upper', vy: -13.6, helpless: true, landLag: 12 },
+	uspec: { start: 4, active: 15, recover: 8, dmg: 8, base: 26, grow: 0.7, angle: 80, box: [10, 70, 44, 60], pose: 'upper', vy: -13.6, landLag: 12 },
 	dspec: { start: 10, active: 30, recover: 22, dmg: 12, base: 26, grow: 0.9, angle: 62, box: [0, 14, 70, 40], pose: 'axe', heavy: true, both: true, vy: 16, landLag: 20 },
 	grab: { start: 6, active: 3, recover: 24, dmg: 0, base: 0, grow: 0, angle: 0, box: [24, 44, 32, 40], pose: 'throw', grab: true },
 	// the jab string (attack, attack, attack) and the running attack
 	jab2: { start: 2, active: 2, recover: 9, dmg: 2.5, base: 7, grow: 0.08, angle: 70, box: [26, 50, 32, 22], pose: 'heavy', next: 'jab3' },
-	jab3: { start: 4, active: 3, recover: 16, dmg: 5, base: 24, grow: 0.75, angle: 38, box: [32, 42, 42, 28], pose: 'kick' },
+	jab3: { start: 4, active: 3, recover: 16, dmg: 5, base: 24, grow: 0.75, angle: 38, box: [32, 42, 42, 28], pose: 'kick', vx: 2.6 },
 	dash: { start: 5, active: 8, recover: 15, dmg: 8, base: 24, grow: 0.7, angle: 58, box: [26, 34, 46, 44], pose: 'jumpkick', vx: 6.6, slide: true },
+	// the dive kick (down + attack in the air): a diagonal plunge that bounces off whoever it hits
+	dive: { start: 5, active: 18, recover: 10, dmg: 8, base: 20, grow: 0.7, angle: 52, box: [14, 8, 36, 36], pose: 'jumpkick', vx: 6.4, vy: 9.5, landLag: 12, bounce: 8.5, holdV: true },
 	getup: { start: 14, active: 4, recover: 12, dmg: 7, base: 22, grow: 0.5, angle: 45, box: [28, 30, 46, 40], pose: 'kick' }
 };
 const THROWS = {
@@ -186,6 +199,7 @@ export type KState =
 	| 'roll'
 	| 'spot'
 	| 'airdodge'
+	| 'burst'
 	| 'ledge'
 	| 'climb'
 	| 'hold'
@@ -258,6 +272,19 @@ export interface KFighter {
 	techCd: number;
 	/** frames locked in the shield after it took a hit */
 	sstun: number;
+	/** the air dash is used (back when you land, grab the ledge or get hit); frames before the next dash */
+	airDash: boolean;
+	dashCd: number;
+	/**
+	 * the rising uppercut is used (back when you land, grab the ledge or get hit). In the air it leaves your jumps alone,
+	 * so jump / uppercut / jump in any order; started from the GROUND it takes your jumps (the user, 2026-12-02)
+	 */
+	upUsed: boolean;
+	/** the last direction tapped and how long ago (double tap = dash); this step's dash wish */
+	tapDir: number;
+	tapT: number;
+	dashGo: number;
+	dashBtn: boolean;
 }
 
 export type KEvent =
@@ -273,6 +300,7 @@ export type KEvent =
 	| { t: 'throw'; by: number; to: number }
 	| { t: 'ledge'; who: number }
 	| { t: 'dodge'; who: number }
+	| { t: 'dash'; who: number; air: boolean }
 	| { t: 'ko'; who: number; by: number; x: number; y: number; side: 'l' | 'r' | 't' | 'b'; last: boolean }
 	| { t: 'respawn'; who: number }
 	| { t: 'count'; n: number }
@@ -347,7 +375,14 @@ export function newKnockout(o: { fighters?: number; stocks?: number; stage?: str
 			jumpT: 0,
 			techT: 0,
 			techCd: 0,
-			sstun: 0
+			sstun: 0,
+			airDash: false,
+			upUsed: false,
+			dashCd: 0,
+			tapDir: 0,
+			tapT: 99,
+			dashGo: 0,
+			dashBtn: false
 		});
 	}
 	return { stage, f, phase: 'intro', phaseT: 0, frame: 0, events: [], winner: -1, ledges: [-1, -1] };
@@ -382,6 +417,8 @@ function landReset(f: KFighter) {
 	f.helpless = false;
 	f.airDodged = false;
 	f.sideUsed = false;
+	f.airDash = false;
+	f.upUsed = false;
 	f.ledgeGrabs = 0;
 }
 /** the ground under a fighter's feet: [x0, x1] of what they stand on */
@@ -433,6 +470,8 @@ function launch(st: KnockState, by: KFighter | null, to: KFighter, dmg: number, 
 	to.techT = 0;
 	to.techCd = 0;
 	to.sstun = 0;
+	to.airDash = false;
+	to.upUsed = false;
 	to.flash = 6;
 	to.helpless = false;
 	to.other = -1;
@@ -457,6 +496,31 @@ function used(f: KFighter, k: 'a' | 'b' | 's' | 'up') {
 	if (f.buf && f.buf.k === k) f.buf = null;
 }
 
+/** start a dash if one was asked for this step: along the ground, or (once per jump) any way through the air */
+function tryBurst(st: KnockState, f: KFighter, i: KIn): boolean {
+	if (!f.dashGo && !f.dashBtn) return false;
+	if (f.dashCd > 0) return false;
+	const side = i.left !== i.right;
+	let dx = f.dashGo || (side ? (i.right ? 1 : -1) : 0);
+	let dy = 0;
+	if (!f.grounded) {
+		if (f.airDash || f.helpless) return false;
+		dy = i.up ? -1 : i.down ? 1 : 0;
+		if (!dx && !dy) dx = f.facing;
+		f.airDash = true;
+	} else if (!dx) dx = f.facing;
+	const len = Math.hypot(dx, dy) || 1;
+	f.vx = (dx / len) * BURST;
+	f.vy = f.grounded ? 0 : (dy / len) * BURST * 0.82;
+	if (dx) f.facing = dx > 0 ? 1 : -1;
+	const air = !f.grounded;
+	set(f, 'burst');
+	f.dashCd = BURST_F + 16;
+	f.jumpT = 0;
+	st.events.push({ t: 'dash', who: f.i, air });
+	return true;
+}
+
 /** start an attack from the ground by button + direction; true when something started */
 function groundAttack(f: KFighter, i: KIn): boolean {
 	const side = i.left !== i.right;
@@ -468,6 +532,10 @@ function groundAttack(f: KFighter, i: KIn): boolean {
 		face();
 		startMove(f, i.up ? 'uspec' : i.down ? 'dspec' : side ? 'sspec' : 'nspec');
 		if (f.move === 'sspec') f.sideUsed = true;
+		if (f.move === 'uspec') {
+			f.upUsed = true;
+			f.jumps = 0;
+		}
 		return true;
 	}
 	if (want(f, i, 'b')) {
@@ -491,8 +559,10 @@ function airAttack(f: KFighter, i: KIn): boolean {
 	if (want(f, i, 's')) {
 		used(f, 's');
 		if (i.up) {
+			if (f.upUsed) return false;
 			if (side) f.facing = i.right ? 1 : -1;
 			startMove(f, 'uspec');
+			f.upUsed = true;
 			return true;
 		}
 		if (i.down) {
@@ -513,7 +583,8 @@ function airAttack(f: KFighter, i: KIn): boolean {
 	if (k) {
 		used(f, k);
 		const fwd = side && (i.right ? 1 : -1) === f.facing;
-		startMove(f, i.up ? 'uair' : i.down ? 'dair' : side ? (fwd ? 'fair' : 'bair') : 'nair');
+		// down + attack = the dive kick, down + smash = the spike
+		startMove(f, i.up ? 'uair' : i.down ? (k === 'a' ? 'dive' : 'dair') : side ? (fwd ? 'fair' : 'bair') : 'nair');
 		return true;
 	}
 	return false;
@@ -541,6 +612,7 @@ function control(st: KnockState, f: KFighter, i: KIn) {
 				set(f, 'squat');
 				return;
 			}
+			if (tryBurst(st, f, i)) return;
 			if (pressed(f, i, 't')) {
 				set(f, 'taunt');
 				st.events.push({ t: 'taunt', who: f.i });
@@ -582,6 +654,8 @@ function control(st: KnockState, f: KFighter, i: KIn) {
 			if (want(f, i, 's')) {
 				used(f, 's');
 				startMove(f, 'uspec');
+				f.upUsed = true;
+				f.jumps = 0;
 				return;
 			}
 			if (want(f, i, 'b')) {
@@ -614,6 +688,7 @@ function control(st: KnockState, f: KFighter, i: KIn) {
 			if (pressed(f, i, 'down') && f.vy > -1) f.vy = FAST_FALL;
 			if (f.helpless) return;
 			if (airAttack(f, i)) return;
+			if (tryBurst(st, f, i)) return;
 			if (pressed(f, i, 'g') && !f.airDodged) {
 				f.airDodged = true;
 				set(f, 'airdodge');
@@ -652,7 +727,7 @@ function control(st: KnockState, f: KFighter, i: KIn) {
 				return;
 			}
 			if (f.grounded) f.vx *= m.slide && f.t >= m.start ? 0.93 : 0.8;
-			else if (side && f.move !== 'sspec' && f.move !== 'dspec') {
+			else if (side && f.move !== 'sspec' && f.move !== 'dspec' && f.move !== 'dive') {
 				f.vx += dir * AIR_ACC * 0.7;
 				if (Math.abs(f.vx) > AIR) f.vx = Math.sign(f.vx) * AIR;
 			}
@@ -662,6 +737,10 @@ function control(st: KnockState, f: KFighter, i: KIn) {
 					f.vy = m.vy;
 					if (m.vy < 0) leaveGround(f);
 				}
+			}
+			if (m.holdV && !f.grounded && f.t > m.start && f.t < m.start + m.active && f.hitIds.length === 0) {
+				f.vx = (m.vx ?? 0) * f.facing;
+				f.vy = m.vy ?? f.vy;
 			}
 			if (f.move === 'sspec' && f.t > m.start && f.t < m.start + m.active) f.vy = Math.min(f.vy, 0.6);
 			if (f.t >= m.start + m.active + m.recover) {
@@ -746,6 +825,45 @@ function control(st: KnockState, f: KFighter, i: KIn) {
 		case 'spot': {
 			f.vx = 0;
 			if (f.t >= 20) set(f, 'idle');
+			return;
+		}
+		case 'burst': {
+			// a few frames in you can act out of it: the running attack, a jump that keeps the speed, any air attack
+			if (f.t >= 3) {
+				if (f.grounded) {
+					if (want(f, i, 'a') && !i.up && !i.down) {
+						used(f, 'a');
+						startMove(f, 'dash');
+						return;
+					}
+					if (groundAttack(f, i)) return;
+					if (want(f, i, 'up')) {
+						used(f, 'up');
+						set(f, 'squat');
+						return;
+					}
+				} else {
+					if (airAttack(f, i)) return;
+					if (want(f, i, 'up')) {
+						f.vx *= 0.75;
+						set(f, 'air');
+						return;
+					}
+				}
+			}
+			if (f.t >= BURST_F) {
+				if (f.grounded) {
+					const d = Math.sign(f.vx) || f.facing;
+					f.vx = d * RUN;
+					f.runT = DASH_F;
+					f.state = i.left !== i.right ? 'run' : 'idle';
+					f.t = 0;
+				} else {
+					f.vx *= 0.5;
+					f.vy *= 0.35;
+					set(f, 'air');
+				}
+			}
 			return;
 		}
 		case 'airdodge': {
@@ -868,7 +986,7 @@ function physics(st: KnockState, f: KFighter, i: KIn) {
 	if (f.state === 'ledge' || f.state === 'climb' || f.state === 'held' || f.state === 'halo' || f.state === 'dead' || f.state === 'out') return;
 	const groundedBefore = f.grounded;
 	if (!f.grounded) {
-		if (f.state !== 'airdodge') {
+		if (f.state !== 'airdodge' && f.state !== 'burst') {
 			const cap = f.vy > FALL ? Math.max(FALL, f.vy) : FALL;
 			f.vy = Math.min(cap, f.vy + (f.state === 'hurt' ? HURT_GRAV : GRAV));
 		}
@@ -880,7 +998,7 @@ function physics(st: KnockState, f: KFighter, i: KIn) {
 
 	if (f.grounded) {
 		const [x0, x1] = floorOf(st, f);
-		const stuck = f.state !== 'idle' && f.state !== 'run' && f.state !== 'hurt';
+		const stuck = f.state !== 'idle' && f.state !== 'run' && f.state !== 'hurt' && f.state !== 'burst';
 		if (f.x < x0 || f.x > x1) {
 			if (stuck) {
 				f.x = Math.max(x0, Math.min(x1, f.x));
@@ -948,6 +1066,8 @@ function physics(st: KnockState, f: KFighter, i: KIn) {
 					set(f, 'lag');
 					f.stunT = n;
 				}
+			} else if (f.state === 'burst') {
+				set(f, 'idle');
 			} else if (f.state === 'air' || f.state === 'airdodge') {
 				const was = f.state;
 				// landing spent (after the rising special) or out of an air dodge costs a moment
@@ -975,7 +1095,7 @@ function physics(st: KnockState, f: KFighter, i: KIn) {
 		}
 	}
 	// grab the ledge: falling, hands by the corner, not holding ▼
-	if ((f.state === 'air' || (f.state === 'hurt' && f.stunT <= 0)) && f.vy >= 0 && f.ledgeCd <= 0 && !i.down) {
+	if ((f.state === 'air' || f.state === 'burst' || (f.state === 'hurt' && f.stunT <= 0)) && f.vy >= 0 && f.ledgeCd <= 0 && !i.down) {
 		for (let k = 0; k < 2; k++) {
 			const lx = k === 0 ? S.main.x0 : S.main.x1;
 			const out = k === 0 ? f.x <= lx : f.x >= lx;
@@ -988,6 +1108,8 @@ function physics(st: KnockState, f: KFighter, i: KIn) {
 				f.jumps = Math.max(f.jumps, 1);
 				f.airDodged = false;
 				f.sideUsed = false;
+				f.airDash = false;
+				f.upUsed = false;
 				// only the first grab since standing makes you safe (no hiding on the ledge)
 				if (f.ledgeGrabs === 0) f.inv = Math.max(f.inv, 34);
 				f.ledgeGrabs++;
@@ -1100,6 +1222,11 @@ function hits(st: KnockState) {
 			let dir: 1 | -1 = (m.back ? -1 : 1) * a.facing === 1 ? 1 : -1;
 			if (m.both) dir = v.x >= a.x ? 1 : -1;
 			launch(st, a, v, dmg, m.base * (m.charge ? mult : 1), m.grow, m.angle, dir, !!m.heavy, x, y);
+			if (m.bounce && !a.grounded) {
+				a.vy = -m.bounce;
+				a.vx = -a.facing * 1.5;
+				a.t = Math.max(a.t, m.start + m.active);
+			}
 		}
 	}
 }
@@ -1196,6 +1323,21 @@ export function knockStep(st: KnockState, ins: KIn[]) {
 				f.jumpT = 0;
 			}
 		}
+		// a dash: its button, or two quick taps of the same direction
+		if (f.dashCd > 0) f.dashCd--;
+		f.dashGo = 0;
+		f.dashBtn = pressed(f, i, 'd');
+		if (f.tapT < 99) f.tapT++;
+		for (const d of [-1, 1] as const) {
+			if (!pressed(f, i, d < 0 ? 'left' : 'right')) continue;
+			if (f.tapDir === d && f.tapT <= TAP_F) {
+				f.dashGo = d;
+				f.tapT = 99;
+			} else {
+				f.tapDir = d;
+				f.tapT = 0;
+			}
+		}
 		// the tech window: shield pressed while flying from a hit (no mashing: a miss must wait)
 		if (f.techT > 0) f.techT--;
 		if (f.techCd > 0) f.techCd--;
@@ -1206,7 +1348,7 @@ export function knockStep(st: KnockState, ins: KIn[]) {
 		control(st, f, i);
 		physics(st, f, i);
 		// remember a press that could not be used yet
-		for (const k of ['a', 'b', 's', 'up'] as const) if (!f.ate && pressed(f, i, k) && (f.state === 'attack' || f.state === 'lag' || f.state === 'squat')) f.buf = { k, t: 7 };
+		for (const k of ['a', 'b', 's', 'up'] as const) if (!f.ate && pressed(f, i, k) && (f.state === 'attack' || f.state === 'lag' || f.state === 'squat' || f.state === 'burst')) f.buf = { k, t: 7 };
 		if (f.buf && --f.buf.t <= 0) f.buf = null;
 		f.prev = { ...i };
 	}
@@ -1273,7 +1415,7 @@ export class KnockBot {
 	input(st: KnockState, me: number): KIn {
 		const o = this.think(st, me);
 		// a button must come up before it counts as pressed again
-		for (const k of ['a', 's', 'g'] as const) if (o[k] && this.last[k] && !(k === 'g' && this.shieldT > 0)) o[k] = false;
+		for (const k of ['a', 's', 'g', 'd'] as const) if (o[k] && this.last[k] && !(k === 'g' && this.shieldT > 0)) o[k] = false;
 		if (o.b && this.last.b && this.holdB <= 0) o.b = false;
 		if (o.up && this.last.up && this.holdUp <= 0) o.up = false;
 		if (o.down && this.last.down && st.f[me].state !== 'idle') o.down = false;
@@ -1336,7 +1478,11 @@ export class KnockBot {
 				if (f.y > -30 && f.jumps > 0) {
 					o.up = true;
 					this.holdUp = 4;
-				} else if (f.jumps <= 0 && (f.y > 60 || (far > 150 && f.y > -10))) {
+				} else if (f.jumps <= 0 && !f.airDash && f.dashCd <= 0 && far > 70 && f.y > -40 && f.y < 70) {
+					// out of jumps and still short: the air dash toward the stage (upward when low)
+					o.d = true;
+					if (f.y > 10) o.up = true;
+				} else if (f.jumps <= 0 && !f.upUsed && (f.y > 60 || (far > 150 && f.y > -10))) {
 					o.up = true;
 					o.s = true;
 				} else if (far > 190 && !f.sideUsed && f.y < 40) {
@@ -1429,6 +1575,15 @@ export class KnockBot {
 				o[toward] = true;
 				o.s = true;
 				return o;
+			}
+			// close the gap with a dash now and then
+			if (adx > 150 && adx < 320 && Math.abs(dy) < 30 && !tgOff && f.plat < 0 && f.dashCd <= 0 && r() < K.aggro * 0.04) {
+				const nx = f.x + (dx > 0 ? 110 : -110);
+				if (nx > S.x0 + 30 && nx < S.x1 - 30) {
+					o[toward] = true;
+					o.d = true;
+					return o;
+				}
 			}
 			// get to them, but never walk off the stage
 			const [x0, x1] = f.plat >= 0 ? [st.stage.plats[f.plat].x0, st.stage.plats[f.plat].x1] : [S.x0, S.x1];
