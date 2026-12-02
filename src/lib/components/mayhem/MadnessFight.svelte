@@ -10,7 +10,8 @@
 	 */
 	import { onDestroy, onMount, untrack, type Snippet } from 'svelte';
 	import { FIGHT_TEXT as T } from '#lib/i18n/mayhem.ts';
-	import { DUMMY_MODES, FightAi, FLOOR_Y, FPS, MOVES, NO_FIN, STAGE_H, STAGE_W, TAUNT_F, dummyInput, fightStep, newFight, newPractice, withDiff, type DummyMode, type FFighter, type FIn, type FightState, type Spark, type BrawlDiff } from '#lib/mayhem/fight.ts';
+	import { CHORD_KEYS, STYLES, pickStyle } from '#lib/mayhem/fightStyles.ts';
+	import { DUMMY_MODES, FIN_WINDOW, FightAi, FLOOR_Y, FPS, MOVES, chordMoves, NO_FIN, STAGE_H, STAGE_W, TAUNT_F, dummyInput, fightStep, newFight, newPractice, withDiff, type DummyMode, type FFighter, type FIn, type FightState, type Spark, type BrawlDiff } from '#lib/mayhem/fight.ts';
 	import BrawlSettingsBox from './BrawlSettings.svelte';
 	import { rng } from '#lib/mayhem/engine.ts';
 	import { keyLabel, type BrawlSettings, type Keys } from '#lib/mayhem/controls.ts';
@@ -33,7 +34,7 @@
 		/** the brawl's settings (difficulty, round time, key strip, on / off) and how to save a change */
 		opts: BrawlSettings;
 		onopts: (o: BrawlSettings) => void;
-		onend: (won: boolean, perfect: boolean) => void;
+		onend: (won: boolean, perfect: boolean, finisher?: boolean) => void;
 		/** practice mode (the Simulation room): a dummy that never hits back or blocks, no clock; onend = leave */
 		practice?: { dummy: DummyMode; foe: string; refill: boolean; rage: boolean } | null;
 		/** story mode (the Brawl Club, brawlStory.ts): this fight's own difficulty + round time (the settings don't change them) */
@@ -51,7 +52,10 @@
 	const start = untrack(() => ({ kind: prac ? prac.foe : kind, op, diff: prac ? ('normal' as const) : (fixed?.diff ?? opts.diff), secs: prac ? 0 : (fixed?.secs ?? opts.secs) }));
 	const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 	const skill = withDiff(start.kind, start.diff);
-	const st: FightState = newFight({}, skill, start.secs);
+	/** your fighting style: the one picked in the brawl settings, or your operator's own */
+	const myStyle = untrack(() => pickStyle(opts.style, start.op));
+	const sty = STYLES[myStyle];
+	const st: FightState = newFight({ style: myStyle }, skill, start.secs);
 	if (prac) st.practice = newPractice(prac as { dummy: DummyMode; refill: boolean; rage: boolean });
 	/** practice: the dummy's mode (a copy for the button) */
 	let dummyMode = $state<DummyMode>(prac?.dummy ?? 'stand');
@@ -63,7 +67,9 @@
 	}
 	/** practice: both fighters back to their marks (the combo records stay) */
 	function resetSpots() {
-		const fresh = newFight({}, skill, 0);
+		const fresh = newFight({ style: myStyle }, skill, 0);
+		st.fin = null;
+		st.finisher = null;
 		st.f = fresh.f;
 		st.sparks = [];
 		st.callouts = [];
@@ -215,6 +221,33 @@
 		const m: Record<string, string> = { F: L('right', '▶'), B: L('left', '◀'), U: L('jump', '▲'), D: L('down', '▼'), P: atkL.p, H: atkL.h, K: atkL.k, X: atkL.x, T: atkL.t };
 		return { t: m[tok] ?? tok, c: tok.toLowerCase() };
 	}
+	/** what a move is like, in a few words for the guide (a multi-hit move counts its hits) */
+	function moveNote(id: string): string {
+		const N = T.guide.moveNote;
+		const m = MOVES[id];
+		let last = m;
+		let n = 1;
+		while (last.then) {
+			last = MOVES[last.then];
+			n++;
+		}
+		const bits: string[] = [N[m.level]];
+		if (n > 1) bits.push(N.hits(n));
+		if (last.down) bits.push(N.down);
+		if (m.launch) bits.push(N.launch);
+		if (m.armor) bits.push(N.armor);
+		return bits.join(' · ');
+	}
+	/** the guide's lists for your style: its four buttons, its combos, its three specials and its finisher */
+	const rows: Record<'basics' | 'combos' | 'specials', { k: string; t: string; n: string }[]> = {
+		basics: [...(['p', 'h', 'k', 'x'] as const).map((b) => ({ k: b.toUpperCase(), t: `${T.guide.btn[b]}: ${MOVES[sty.neutral[b]].name}`, n: moveNote(sty.neutral[b]) })), ...T.guide.basics.slice(4)],
+		combos: [...sty.combos, T.guide.punish],
+		specials: [
+			...chordMoves(myStyle).map(({ chord, move }) => ({ k: CHORD_KEYS[chord], t: move.name, n: `${T.guide.chordNote[chord]} · ${moveNote(sty.chords[chord])}` })),
+			{ k: sty.finisher.keys.join(' '), ...T.guide.finRow(MOVES[sty.finisher.move].name) },
+			...T.guide.specials
+		]
+	};
 	/** 'D+H P P K' → groups of keys pressed together, one after the other */
 	const steps = (k: string) => k.split(' ').map((g) => g.split('+'));
 	function mouse(e: PointerEvent) {
@@ -224,15 +257,15 @@
 		press(k, true);
 		setTimeout(() => (you[k] = false), 60);
 	}
-	function hold(k: keyof FIn | 'throw' | 'rage') {
+	/** a touch button: one key, or two at once (the throw and the three specials) */
+	const BOTH: Record<string, [keyof FIn, keyof FIn]> = { throw: ['p', 'k'], ph: ['p', 'h'], kx: ['k', 'x'], hx: ['h', 'x'] };
+	function hold(k: keyof FIn | 'throw' | 'ph' | 'kx' | 'hx') {
 		const set = (on: boolean) => {
-			if (k === 'throw') {
-				press('p', on);
-				press('k', on);
-			} else if (k === 'rage') {
-				press('h', on);
-				press('x', on);
-			} else press(k, on);
+			const two = BOTH[k];
+			if (two) {
+				press(two[0], on);
+				press(two[1], on);
+			} else press(k as keyof FIn, on);
 		};
 		return {
 			onpointerdown: (e: PointerEvent) => {
@@ -275,7 +308,7 @@
 		if (st.practice && st.phase === 'over') resetSpots();
 		if (st.phase === 'over' && !ended) {
 			ended = true;
-			setTimeout(() => onend(st.winner === 0, st.perfect && st.winner === 0), 900);
+			setTimeout(() => onend(st.winner === 0, st.perfect && st.winner === 0, st.finisher === 0), 900);
 		}
 	}
 	function onEvent(e: FightState['events'][number]) {
@@ -315,6 +348,25 @@
 			case 'taunt':
 				sfx.brawlCrowd('cheer');
 				hype = Math.min(1, hype + 0.25);
+				break;
+			case 'special':
+				sfx.brawlCrowd('ooh');
+				hype = Math.min(1, hype + 0.3);
+				break;
+			case 'finisher':
+				sfx.fight('rage');
+				sfx.brawlCrowd('cheer');
+				hype = 1;
+				live = T.guide.finisher;
+				break;
+			case 'finhit':
+				sfx.fight('ko');
+				sfx.fight('heavy');
+				sfx.brawlCrowd('ko');
+				hype = 1;
+				whiteT = 1;
+				impact(e.by, true, true);
+				for (let i = 0; i < 12; i++) fx.push({ k: 'cam', x: Math.random() * STAGE_W, y: FLOOR_Y - 64 - Math.random() * 34, vx: 0, vy: 0, t: -Math.floor(Math.random() * 40), life: 7, big: false });
 				break;
 			case 'rage':
 				sfx.fight('rage');
@@ -441,6 +493,25 @@
 				return { ff: wind > 0 ? [-10, -40] : [34, -72], hb: [-14, -64], hf: [-6, -70], lean: wind > 0 ? 0.2 : -0.45 };
 			case 'rage':
 				return { hb: wind > 0 ? [-18, -76] : [38, -70], hf: [30, -78], lean: wind > 0 ? -0.2 : 0.32 };
+			// the styles' own moves (fightStyles.ts)
+			case 'hook':
+				return { hb: wind > 0 ? [-8, -70] : [30, -75], hf: [8, -80], lean: wind > 0 ? -0.1 : 0.26 };
+			case 'body':
+				return { hb: wind > 0 ? [-6, -58] : [31, -52], hf: [10, -79], drop: 9, lean: 0.24 };
+			case 'elbow':
+				return { hf: wind > 0 ? [2, -82] : [23, -77], hb: [4, -72], lean: 0.2 };
+			case 'chop':
+				return { hf: wind > 0 ? [8, -98] : [33, -66], hb: [4, -70], lean: wind > 0 ? -0.06 : 0.14 };
+			case 'boot':
+				return { ff: wind > 0 ? [14, -30] : [39, -52], hb: [-10, -66], hf: [2, -72], lean: -0.32 };
+			case 'charge':
+				return { hf: [21, -66], hb: [17, -62], fb: [-16, 0], drop: 9, lean: 0.46 };
+			case 'dropkick':
+				return { ff: [41, -50], fb: [36, -44], hb: [-12, -62], hf: [-6, -68], lean: -0.72 };
+			case 'flipkick':
+				return { ff: wind > 0 ? [12, -18] : [22, -94], hf: [-8, -66], hb: [-12, -62], lean: wind > 0 ? -0.1 : -0.55 };
+			case 'double':
+				return { hf: wind > 0 ? [-10, -72] : [37, -71], hb: wind > 0 ? [-14, -68] : [36, -66], lean: wind > 0 ? -0.2 : 0.34 };
 		}
 		return {};
 	}
@@ -1104,7 +1175,29 @@
 			big = st.timeUp ? T.time : T.ko;
 			if (st.phaseT > 70 || st.phase === 'over') {
 				big = st.winner === 0 ? (st.perfect ? T.perfect : T.youWin) : T.youLose;
-			}
+			} else if (st.finisher !== null && st.finisher !== undefined) big = T.guide.finisher;
+		}
+		// the finisher window: your style's keys, lit as you press them, and how long is left
+		const fin = st.fin;
+		if (st.phase === 'ko' && fin && fin.by === null && fin.t <= FIN_WINDOW && st.winner === 0) {
+			const labels = sty.finisher.keys.map((k) => cap(k).t);
+			c.save();
+			c.textAlign = 'center';
+			c.font = `800 13px ${WF_FONT}`;
+			inked(c, T.guide.finish, STAGE_W / 2, 208, '#8dff4a', 4);
+			c.font = `800 17px ${WF_FONT}`;
+			const ws = labels.map((l) => c.measureText(l).width + 18);
+			let x = STAGE_W / 2 - ws.reduce((a, b) => a + b, 0) / 2;
+			labels.forEach((l, i) => {
+				inked(c, l, x + ws[i] / 2, 230, i < fin.prog ? '#8dff4a' : WF.hudText, 4);
+				x += ws[i];
+			});
+			const left = 1 - fin.t / FIN_WINDOW;
+			c.fillStyle = 'rgba(0,0,0,0.55)';
+			c.fillRect(STAGE_W / 2 - 61, 237, 122, 5);
+			c.fillStyle = '#8dff4a';
+			c.fillRect(STAGE_W / 2 - 60, 238, 120 * left, 3);
+			c.restore();
 		}
 		if (big) {
 			const pop = st.phase === 'intro' ? Math.min(1, ((st.phaseT % 60) + 1) / 8) : 1;
@@ -1174,7 +1267,7 @@
 		</ul>
 	{:else}
 		<ul class="mf-rows">
-			{#each T.guide[t] as row (row.k + row.t)}
+			{#each rows[t] as row (row.k + row.t)}
 				<li>
 					<span class="mf-combo">
 						{#each steps(row.k) as group, gi (gi)}
@@ -1221,7 +1314,9 @@
 			</div>
 			<div class="mf-pad">
 				<div class="mf-extra">
-					{#if rageReady}<button type="button" class="mf-b sm rage" aria-label={T.touch.rage} {...hold('rage')}>RAGE</button>{/if}
+					<button type="button" class="mf-b sm sp" aria-label={T.touch.ph} {...hold('ph')}>PP</button>
+					<button type="button" class="mf-b sm sp" aria-label={T.touch.kx} {...hold('kx')}>KK</button>
+					<button type="button" class="mf-b sm sp" class:rage={rageReady} aria-label={rageReady ? T.touch.rage : T.touch.hx} {...hold('hx')}>{rageReady ? 'RAGE' : 'HH'}</button>
 					<button type="button" class="mf-b sm" aria-label={T.touch.throw} {...hold('throw')}>THROW</button>
 					<button type="button" class="mf-b sm taunt" aria-label={T.touch.t} {...hold('t')}>TAUNT</button>
 				</div>
@@ -1301,7 +1396,8 @@
 						<button type="button" role="tab" class="mf-tab" aria-selected={tab === id} onclick={() => (tab = id)}>{T.guide.tabs[id]}</button>
 					{/each}
 				</div>
-				<p class="mf-legend">{touchy ? T.guide.legendTouch : T.guide.legendKeys(atkL)}</p>
+				<p class="mf-legend"><b>{T.guide.style(sty.name)}</b> · {sty.blurb}</p>
+			<p class="mf-legend">{touchy ? T.guide.legendTouch : T.guide.legendKeys(atkL)}</p>
 				<div class="mf-panel" role="tabpanel">
 					{@render moveList(tab)}
 				</div>
@@ -1461,10 +1557,27 @@
 		gap: 5px;
 	}
 	.mf-extra {
-		display: flex;
-		flex-direction: column;
-		justify-content: flex-end;
+		display: grid;
+		grid-template-columns: repeat(2, auto);
+		align-content: end;
 		gap: 5px;
+	}
+	.mf-b.sp {
+		border-color: #ff8a2a;
+		color: #ffb36b;
+	}
+	/* a phone held upright: no room beside the attack buttons, so the small ones sit in a row above the arrows */
+	@media (max-width: 520px) {
+		.mf-extra {
+			position: absolute;
+			left: 6px;
+			bottom: 55px;
+			grid-template-columns: repeat(5, 44px);
+		}
+		.mf-b.sm {
+			padding: 0;
+			font-size: 9px;
+		}
 	}
 	.mf-b.sm {
 		padding: 0 8px;

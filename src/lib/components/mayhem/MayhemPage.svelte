@@ -637,8 +637,8 @@
 	/** a Madness Brawl on screen (MadnessFight): the level holds still until it's settled */
 	let brawl = $state<{ n: number; kind: string; tag: string } | null>(null);
 	let brawlN = 0;
-	function endBrawl(won: boolean, perfect: boolean) {
-		game?.endBrawl(won, perfect);
+	function endBrawl(won: boolean, perfect: boolean, finisher = false) {
+		game?.endBrawl(won, perfect, finisher);
 		brawl = null;
 		last = 0;
 		Object.assign(input, { left: false, right: false, jump: false, down: false, fire: false, pick: false, dash: false, sprint: false });

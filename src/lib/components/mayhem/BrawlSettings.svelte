@@ -6,6 +6,7 @@
 	 */
 	import { FIGHT_TEXT as T } from '#lib/i18n/mayhem.ts';
 	import { BRAWL_DIFFS, ROUND_TIMES } from '#lib/mayhem/fight.ts';
+	import { STYLE_PICKS, STYLES } from '#lib/mayhem/fightStyles.ts';
 	import { ATK_RESERVED, bindAtk, BRAWL_BTNS, DEFAULT_ATK, keyLabel, type BrawlBtn, type BrawlSettings } from '#lib/mayhem/controls.ts';
 
 	interface Props {
@@ -49,6 +50,14 @@
 		<div class="bs-seg">
 			{#each BRAWL_DIFFS as d (d)}
 				<button type="button" role="radio" aria-checked={value.diff === d} class:on={value.diff === d} data-d={d} onclick={() => set({ diff: d })}>{T.set.diffs[d]}</button>
+			{/each}
+		</div>
+	</div>
+	<div class="bs-row" role="radiogroup" aria-label={T.set.style}>
+		<span class="bs-l">{T.set.style}<small>{value.style === 'auto' ? T.set.styleAuto : STYLES[value.style].blurb}{live ? ' · ' + T.set.styleLive : ''}</small></span>
+		<div class="bs-seg">
+			{#each STYLE_PICKS as s (s)}
+				<button type="button" role="radio" aria-checked={value.style === s} class:on={value.style === s} data-style={s} onclick={() => set({ style: s })}>{s === 'auto' ? T.set.styleAutoName : STYLES[s].name}</button>
 			{/each}
 		</div>
 	</div>

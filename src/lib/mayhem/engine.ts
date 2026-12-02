@@ -1865,7 +1865,7 @@ export class Mayhem {
 	}
 
 	/** the brawl is over: you won = they're out cold (scores like a takedown), you lost = you go down */
-	endBrawl(won: boolean, perfect = false) {
+	endBrawl(won: boolean, perfect = false, finisher = false) {
 		const e = this.brawl;
 		this.brawl = null;
 		this.#brawlCool = 2.5;
@@ -1873,8 +1873,10 @@ export class Mayhem {
 		const p = this.player;
 		if (won) {
 			p.safeT = Math.max(p.safeT, 1.2);
-			this.#label = perfect ? 'PERFECT K.O.' : 'K.O.';
+			this.#label = finisher ? (perfect ? 'PERFECT FINISHER' : 'FINISHER K.O.') : perfect ? 'PERFECT K.O.' : 'K.O.';
 			if (perfect) this.score += 500;
+			// the finisher after the knockout blow (fight.ts): a bonus for the show
+			if (finisher) this.score += 300;
 			this.slowT = 0.5;
 			this.shake = Math.max(this.shake, 8);
 			this.#damage(e, 9999, false, p, p.facing * 420, -320);

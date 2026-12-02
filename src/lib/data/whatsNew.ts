@@ -30,6 +30,14 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
 		text: 'The game is off the site while it is being finished. It comes back when there is a version worth showing.'
 	},
 	{
+		id: 'madness-brawl-styles',
+		date: '2026-12-02',
+		kind: 'new',
+		title: 'Madness Brawl: styles and finishers',
+		text: 'Four fighting styles, specials on two buttons at once, combos up to 7 hits and a finisher after the knockout. Pick your style under ⚙.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-super-snapa-smash',
 		date: '2026-12-02',
 		kind: 'update',

@@ -564,6 +564,7 @@ export const FIGHT_TEXT = {
 		['D+X', 'Sweep'],
 		['D+H', 'Uppercut'],
 		['P+K', 'Throw'],
+		['H+X', 'Special'],
 		['T', 'Taunt']
 	] as [string, string][],
 	/**
@@ -578,6 +579,15 @@ export const FIGHT_TEXT = {
 		openLabel: 'Show all moves and how to fight (the fight waits)',
 		title: 'HOW TO FIGHT',
 		firstTitle: 'MADNESS BRAWL',
+		style: (n: string) => `Your style: ${n}`,
+		/** the finisher prompt after a knockout blow, and its row in the guide */
+		finish: 'FINISH IT!',
+		finisher: 'FINISHER!',
+		finRow: (n: string) => ({ t: `Finisher: ${n}`, n: 'Right after the blow that knocks them out: press these one after the other, quickly' }),
+		chordNote: { ph: 'Both punches at once', kx: 'Both kicks at once', hx: 'Both heavies at once' } as Record<string, string>,
+		moveNote: { high: 'High', mid: 'Mid', low: 'Low', throw: 'Grab: goes through a block', down: 'knocks down', launch: 'launches', armor: 'can’t be interrupted', hits: (n: number) => `${n} hits` },
+		btn: { p: 'Light punch', h: 'Heavy punch', k: 'Light kick', x: 'Heavy kick' } as Record<string, string>,
+		punish: { k: 'B P', t: 'Block, then punish', n: 'Block a heavy, then hit back: they can’t defend while they recover' },
 		firstSub: 'No gun, so it’s fists. One round, 60 seconds: knock them out, or have more health when the clock runs out.',
 		go: 'FIGHT!',
 		back: 'Back to the fight',
@@ -622,12 +632,14 @@ export const FIGHT_TEXT = {
 			{ k: 'P+K', t: 'Throw', n: 'Up close. Goes through a block; a crouch dodges it' },
 			{ k: 'P', t: 'Throw break', n: 'Press a punch right as they grab you' },
 			{ k: 'T', t: 'Taunt', n: 'A quick drag on a holk (hold for a longer one). Open to a counter, but the next hit does +20 %' },
-			{ k: 'H+X', t: 'Holk Rage', n: 'Once, under 30 % health: a huge hit that can’t be interrupted' },
+			{ k: 'H+X', t: 'Holk Rage', n: 'Once, under 30 % health: replaces the special with a huge hit that can’t be interrupted' },
 			{ k: 'U K', t: 'Jump kick', n: 'Light in the air; heavy (H or X) = flying kick' }
 		],
 		tips: [
 			'Once you start an attack it has to finish: you can’t block in the middle of it, only chain the next hit of a combo. Don’t mash.',
 			'Hit them while they wind up an attack = COUNTER (extra damage).',
+			'Two buttons at once = a special: both punches, both kicks or both heavies. Each fighting style has its own three (pick your style under ⚙).',
+			'Knocked them out? Quickly press your style’s finisher keys (shown on screen) for one last big blow and a bonus.',
 			'Light attacks are fast and safe, heavy attacks are slow and hit hard: start with lights, finish with heavies.',
 			'Jabs and the heel kick are high (crouch under them), kicks and heavy punches are mid (block standing), low kicks and sweeps are low (block low).',
 			'Blocking a lot? They’ll throw you. Crouch to dodge throws, or press a punch as they grab you.',
@@ -635,7 +647,7 @@ export const FIGHT_TEXT = {
 			'Mouse: left click = light punch, right click = light kick. Esc pauses. ⚙ at the top right: difficulty and round time.'
 		]
 	},
-	touch: { left: 'Back / block', right: 'Forward', up: 'Jump', down: 'Crouch', p: 'Light punch', h: 'Heavy punch', k: 'Light kick', x: 'Heavy kick', t: 'Taunt', throw: 'Throw', rage: 'Holk Rage' },
+	touch: { ph: 'Special: both punches', kx: 'Special: both kicks', hx: 'Special: both heavies', left: 'Back / block', right: 'Forward', up: 'Jump', down: 'Crouch', p: 'Light punch', h: 'Heavy punch', k: 'Light kick', x: 'Heavy kick', t: 'Taunt', throw: 'Throw', rage: 'Holk Rage' },
 	/** the brawl's own settings (BrawlSettings.svelte) */
 	set: {
 		title: 'Madness Brawl',
@@ -650,6 +662,10 @@ export const FIGHT_TEXT = {
 			hard: 'Faster, blocks more, combos you',
 			brutal: 'Reacts at once, blocks a lot, hits hard. Good luck'
 		},
+		style: 'Fighting style',
+		styleAutoName: 'Auto',
+		styleAuto: 'Your operator’s own style',
+		styleLive: 'counts from the next brawl',
 		time: 'Round time',
 		timeHelp: 'How long the clock runs; ∞ = no clock',
 		timeLive: 'Counts from the next brawl',

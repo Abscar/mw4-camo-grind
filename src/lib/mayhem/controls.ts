@@ -6,6 +6,7 @@
  */
 import type { Input } from './engine.ts';
 import { BRAWL_DIFFS, ROUND_TIMES, type BrawlDiff, type RoundTime } from './fight.ts';
+import { STYLE_PICKS, type StylePick } from './fightStyles.ts';
 
 export type Action = 'left' | 'right' | 'jump' | 'down' | 'slide' | 'sprint' | 'dive' | 'pick' | 'knife' | 'gadget' | 'dash' | 'nade' | 'holk' | 'call' | 'emote' | 'pause';
 export const ACTIONS: { a: Action; name: string }[] = [
@@ -69,6 +70,8 @@ export interface BrawlSettings {
 	strip: boolean;
 	/** the four attack keys (2026-11-30, the user: "precis som WASD … likadant 2 steg bort, H U J K som attackknappar") */
 	atk: BrawlKeys;
+	/** your fighting style (fightStyles.ts): 'auto' = your operator's own */
+	style: StylePick;
 }
 /** p light punch · h heavy punch · k light kick · x heavy kick (fight.ts FBtn) */
 /** p h k x = the four attacks, t = the taunt (2026-11-30: a quick drag on a holk) */
@@ -79,7 +82,7 @@ export const BRAWL_BTNS: readonly BrawlBtn[] = ['p', 'h', 'k', 'x', 't'];
 export const DEFAULT_ATK: BrawlKeys = { p: 'KeyH', h: 'KeyU', k: 'KeyJ', x: 'KeyK', t: 'KeyT' };
 /** keys an attack can't take: Esc and P pause the brawl, the arrows move */
 export const ATK_RESERVED = new Set(['Escape', 'KeyP', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
-export const DEFAULT_BRAWL: BrawlSettings = { on: true, diff: 'normal', secs: 60, strip: true, atk: DEFAULT_ATK };
+export const DEFAULT_BRAWL: BrawlSettings = { on: true, diff: 'normal', secs: 60, strip: true, atk: DEFAULT_ATK, style: 'auto' };
 /** puts `code` on attack `b`; the attack that had it gets `b`'s old key (a swap, never two on one key) */
 export function bindAtk(atk: BrawlKeys, b: BrawlBtn, code: string): BrawlKeys {
 	if (ATK_RESERVED.has(code) || !CODE.test(code)) return atk;
@@ -111,7 +114,8 @@ export function cleanBrawl(v: unknown): BrawlSettings {
 		diff: BRAWL_DIFFS.includes(o.diff as BrawlDiff) ? (o.diff as BrawlDiff) : DEFAULT_BRAWL.diff,
 		secs: (ROUND_TIMES as readonly number[]).includes(o.secs as number) ? (o.secs as RoundTime) : DEFAULT_BRAWL.secs,
 		strip: typeof o.strip === 'boolean' ? o.strip : DEFAULT_BRAWL.strip,
-		atk: cleanAtk(o.atk)
+		atk: cleanAtk(o.atk),
+		style: STYLE_PICKS.includes(o.style as StylePick) ? (o.style as StylePick) : DEFAULT_BRAWL.style
 	};
 }
 export type Speed = 'slow' | 'calm' | 'fast';

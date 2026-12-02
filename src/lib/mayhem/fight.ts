@@ -21,6 +21,8 @@
  *  - hitting someone in their own start-up = COUNTER (more damage); combos scale down hit by hit
  */
 
+import { CHORDS, STYLES, STYLE_MOVES, type Chord, type StyleId, type Tok } from './fightStyles.ts';
+
 export const FPS = 60;
 /** the arena in fight units (the page scales it to the screen); walls at both ends */
 export const STAGE_W = 640;
@@ -43,6 +45,9 @@ const GETUP_F = 16;
 const CHORD_F = 3;
 const TAP_F = 12;
 export const RAGE_AT = 0.3;
+/** the finisher (2026-12-02, the user: "final punch finisher"): frames after the knockout blow in which the winner can
+ *  enter their style's key combination; done in time = they run in for one last big blow */
+export const FIN_WINDOW = 110;
 /**
  * The taunt (2026-11-30, the user: "håller inne T så tar min gubbe snabbt fram en holk och tar ett bloss … en halv
  * sekund / en sekund"): TAUNT_F frames for a tap, held T stretches the drag up to TAUNT_MAX. You can't block or act
@@ -73,7 +78,7 @@ export interface FIn {
 export const NO_FIN: FIn = { left: false, right: false, up: false, down: false, p: false, k: false, h: false, x: false };
 
 export type Level = 'high' | 'mid' | 'low' | 'throw';
-export type PoseKey = 'jab' | 'jab2' | 'cross' | 'kick' | 'round' | 'axe' | 'heavy' | 'upper' | 'sweep' | 'lowjab' | 'lowkick' | 'spin' | 'throw' | 'jumpkick' | 'jumpheavy' | 'rage' | 'knee';
+export type PoseKey = 'jab' | 'jab2' | 'cross' | 'kick' | 'round' | 'axe' | 'heavy' | 'upper' | 'sweep' | 'lowjab' | 'lowkick' | 'spin' | 'throw' | 'jumpkick' | 'jumpheavy' | 'rage' | 'knee' | 'hook' | 'body' | 'elbow' | 'chop' | 'boot' | 'charge' | 'dropkick' | 'flipkick' | 'double';
 
 export interface Move {
 	name: string;
@@ -97,6 +102,12 @@ export interface Move {
 	/** steps forward during start-up, px a frame */
 	step?: number;
 	next?: Partial<Record<FBtn, string>>;
+	/** a multi-hit move: this one goes straight on into the next when it touched them (hit or blocked) */
+	then?: string;
+	/** a special (two buttons at once): its name is called out */
+	special?: boolean;
+	/** a finisher: only started after the knockout blow */
+	fin?: boolean;
 	pose: PoseKey;
 }
 
@@ -104,16 +115,16 @@ export const MOVES: Record<string, Move> = {
 	// light punch: the fastest thing you have, chains on
 	jab: { name: 'Jab', level: 'high', start: 6, active: 3, recover: 10, dmg: 6, reach: 44, hitstun: 16, blockstun: 10, push: 1.4, next: { p: 'jab2', h: 'cross', k: 'jabKick' }, pose: 'jab' },
 	jab2: { name: 'Jab', level: 'high', start: 7, active: 3, recover: 11, dmg: 7, reach: 44, hitstun: 17, blockstun: 11, push: 1.6, next: { p: 'cross', h: 'cross', k: 'jabKick' }, pose: 'jab2' },
-	cross: { name: 'Cross', level: 'mid', start: 10, active: 3, recover: 18, dmg: 12, reach: 52, hitstun: 22, blockstun: 14, push: 4.5, step: 1.2, next: { x: 'spin' }, pose: 'cross' },
-	jabKick: { name: 'Snap kick', level: 'mid', start: 10, active: 4, recover: 16, dmg: 12, reach: 58, hitstun: 22, blockstun: 13, push: 3.6, pose: 'knee' },
+	cross: { name: 'Cross', level: 'mid', start: 10, active: 3, recover: 18, dmg: 12, reach: 52, hitstun: 22, blockstun: 14, push: 4.5, step: 1.2, next: { x: 'spin', h: 'upper' }, pose: 'cross' },
+	jabKick: { name: 'Snap kick', level: 'mid', start: 10, active: 4, recover: 16, dmg: 12, reach: 58, hitstun: 22, blockstun: 13, push: 3.6, step: 1, next: { k: 'round', x: 'spin' }, pose: 'knee' },
 	// light kick: a quick mid with reach
 	kick: { name: 'Front kick', level: 'mid', start: 8, active: 3, recover: 14, dmg: 9, reach: 60, hitstun: 19, blockstun: 12, push: 2.6, next: { k: 'round', x: 'axe' }, pose: 'kick' },
-	round: { name: 'Roundhouse', level: 'high', start: 13, active: 4, recover: 20, dmg: 15, reach: 64, hitstun: 26, blockstun: 16, push: 4, down: true, pose: 'round' },
+	round: { name: 'Roundhouse', level: 'high', start: 13, active: 4, recover: 20, dmg: 15, reach: 64, hitstun: 26, blockstun: 16, push: 4, down: true, next: { x: 'axe' }, pose: 'round' },
 	axe: { name: 'Axe kick', level: 'mid', start: 15, active: 4, recover: 22, dmg: 18, reach: 60, hitstun: 28, blockstun: 16, push: 3, down: true, step: 1, pose: 'axe' },
 	// heavy punch: slow, hurts, pushes them away
-	heavy: { name: 'Haymaker', level: 'mid', start: 16, active: 4, recover: 23, dmg: 19, reach: 56, hitstun: 30, blockstun: 18, push: 6, step: 1.6, next: { x: 'spin' }, pose: 'heavy' },
+	heavy: { name: 'Haymaker', level: 'mid', start: 16, active: 4, recover: 23, dmg: 19, reach: 56, hitstun: 30, blockstun: 18, push: 6, step: 1.6, next: { x: 'spin', h: 'upper' }, pose: 'heavy' },
 	// heavy kick: a high spinning heel kick that knocks down (duck it and punish)
-	spin: { name: 'Spinning heel kick', level: 'high', start: 15, active: 4, recover: 22, dmg: 17, reach: 68, hitstun: 28, blockstun: 16, push: 4.5, down: true, pose: 'spin' },
+	spin: { name: 'Spinning heel kick', level: 'high', start: 15, active: 4, recover: 22, dmg: 17, reach: 68, hitstun: 28, blockstun: 16, push: 4.5, down: true, next: { x: 'axe' }, pose: 'spin' },
 	upper: { name: 'Uppercut', level: 'mid', start: 13, active: 3, recover: 10, dmg: 14, reach: 46, hitstun: 30, blockstun: 16, push: 1, launch: 8.4, pose: 'upper' },
 	sweep: { name: 'Sweep', level: 'low', start: 13, active: 4, recover: 22, dmg: 11, reach: 64, hitstun: 24, blockstun: 12, push: 2, down: true, pose: 'sweep' },
 	lowjab: { name: 'Low jab', level: 'low', start: 7, active: 2, recover: 12, dmg: 5, reach: 46, hitstun: 14, blockstun: 9, push: 1.2, pose: 'lowjab' },
@@ -121,7 +132,8 @@ export const MOVES: Record<string, Move> = {
 	throw: { name: 'Throw', level: 'throw', start: 8, active: 3, recover: 26, dmg: 22, reach: 30, hitstun: 0, blockstun: 0, push: 0, down: true, pose: 'throw' },
 	jumpkick: { name: 'Jump kick', level: 'mid', start: 5, active: 10, recover: 6, dmg: 11, reach: 56, hitstun: 22, blockstun: 12, push: 3, pose: 'jumpkick' },
 	jumpheavy: { name: 'Flying kick', level: 'mid', start: 8, active: 8, recover: 8, dmg: 16, reach: 60, hitstun: 26, blockstun: 14, push: 4.5, pose: 'jumpheavy' },
-	rage: { name: 'Holk Rage', level: 'mid', start: 14, active: 5, recover: 30, dmg: 32, reach: 66, hitstun: 40, blockstun: 24, push: 7, launch: 9, armor: true, step: 2.6, pose: 'rage' }
+	rage: { name: 'Holk Rage', level: 'mid', start: 14, active: 5, recover: 30, dmg: 32, reach: 66, hitstun: 40, blockstun: 24, push: 7, launch: 9, armor: true, step: 2.6, pose: 'rage' },
+	...STYLE_MOVES
 };
 
 export type FState = 'idle' | 'walk' | 'crouch' | 'jump' | 'attack' | 'block' | 'hit' | 'air' | 'down' | 'getup' | 'ko' | 'dash' | 'taunt';
@@ -173,6 +185,10 @@ export interface FFighter {
 	tauntEnd?: number;
 	/** frames left of the taunt's bonus (+20 % on the next hit) */
 	swag?: number;
+	/** the fighting style (fightStyles.ts): buttons, strings, specials, finisher */
+	style: StyleId;
+	/** this move touched them (hit or blocked): a multi-hit move goes on */
+	connected?: boolean;
 }
 
 export interface Spark {
@@ -189,6 +205,9 @@ export type FEvent =
 	| { t: 'throw'; by: 0 | 1 }
 	| { t: 'rage'; by: 0 | 1 }
 	| { t: 'taunt'; by: 0 | 1 }
+	| { t: 'special'; by: 0 | 1 }
+	| { t: 'finisher'; by: 0 | 1 }
+	| { t: 'finhit'; by: 0 | 1 }
 	| { t: 'land'; heavy: boolean }
 	| { t: 'bell' }
 	| { t: 'fight' }
@@ -228,6 +247,21 @@ export interface FightState {
 	stats: { hits: number; best: number; blocked: number };
 	/** practice mode (the Simulation room): a dummy that never fights back, endless clock */
 	practice?: Practice | null;
+	/** the finisher after a knockout: the window, how far into the key combination the winner is, and once it's on */
+	fin?: Finish | null;
+	/** who landed a finisher (null = nobody) */
+	finisher?: 0 | 1 | null;
+}
+
+export interface Finish {
+	/** frames since the knockout blow */
+	t: number;
+	/** keys of the combination entered so far */
+	prog: number;
+	prev: Partial<Record<Tok, boolean>> | null;
+	/** the finisher is on: who does it, and whether they're still running in */
+	by: 0 | 1 | null;
+	run: boolean;
 }
 
 /** what the practice dummy does: stands, crouches or hops (it never attacks or blocks) */
@@ -290,14 +324,17 @@ export interface FighterSpec {
 	dmg?: number;
 	speed?: number;
 	heavyArmor?: boolean;
+	style?: StyleId;
 }
 
 function fighter(x: number, facing: 1 | -1, s: FighterSpec): FFighter {
 	const hp = s.hp ?? 100;
+	const sty = STYLES[s.style ?? 'street'] ?? STYLES.street;
 	return {
+		style: sty.id,
 		x, y: 0, vx: 0, vy: 0, facing, hp, maxHp: hp, trail: hp, state: 'idle', t: 0, move: null, queued: null, hitDone: false,
 		stun: 0, low: false, guard: false, combo: 0, comboDmg: 0, rage: false, rageUsed: false, pend: null, prev: { ...NO_FIN }, tapF: 0, tapB: 0,
-		dmgMult: s.dmg ?? 1, speed: s.speed ?? 1, heavyArmor: !!s.heavyArmor, walk: 0, flash: 0, serial: 0, brk: 0
+		dmgMult: (s.dmg ?? 1) * sty.dmg, speed: (s.speed ?? 1) * sty.speed, heavyArmor: !!s.heavyArmor, walk: 0, flash: 0, serial: 0, brk: 0
 	};
 }
 
@@ -318,8 +355,15 @@ export function newFight(you: FighterSpec = {}, them: FighterSpec = {}, secs: nu
 		sparks: [],
 		callouts: [],
 		events: [],
-		stats: { hits: 0, best: 0, blocked: 0 }
+		stats: { hits: 0, best: 0, blocked: 0 },
+		fin: null,
+		finisher: null
 	};
+}
+
+/** what a button does after a move, in this fighter's style */
+export function nextOf(f: FFighter, id: string): Partial<Record<FBtn, string>> {
+	return STYLES[f.style].next[id] ?? MOVES[id].next ?? {};
 }
 
 /** free to act (walk, block, start a move) */
@@ -351,9 +395,14 @@ function startMove(st: FightState, i: 0 | 1, id: string) {
 		st.callouts.push({ text: 'HOLK RAGE!', side: i, t: 0, tone: 'rage' });
 		st.shake = Math.max(st.shake, 6);
 	}
+	if (MOVES[id].special) {
+		st.events.push({ t: 'special', by: i });
+		st.callouts.push({ text: MOVES[id].name.toUpperCase() + '!', side: i, t: 0, tone: 'info' });
+	}
 	f.move = id;
 	f.queued = null;
 	f.hitDone = false;
+	f.connected = false;
 	f.serial++;
 	f.low = false;
 	f.guard = false;
@@ -368,13 +417,20 @@ function startMove(st: FightState, i: 0 | 1, id: string) {
 /** which move a fresh press starts in neutral */
 function pickMove(f: FFighter, i: FIn, b: FBtn, chord: FBtn | null): string | null {
 	const has = (x: FBtn) => b === x || chord === x;
+	const sty = STYLES[f.style];
 	if (has('p') && has('k')) return 'throw';
 	if (has('h') && has('x') && f.rage && !f.rageUsed) return 'rage';
+	// the style's specials: both punches, both kicks, both heavies
+	if (f.state !== 'jump') {
+		if (has('h') && has('x')) return sty.chords.hx;
+		if (has('p') && has('h')) return sty.chords.ph;
+		if (has('k') && has('x')) return sty.chords.kx;
+	}
 	// a chord that isn't a move: the first button counts
 	if (f.state === 'jump') return b === 'h' || b === 'x' ? 'jumpheavy' : 'jumpkick';
-	if (i.down) return ({ p: 'lowjab', h: 'upper', k: 'lowkick', x: 'sweep' } as const)[b];
+	if (i.down) return sty.low[b];
 	if (b === 'h' && holdsFwd(f, i)) return 'upper';
-	return ({ p: 'jab', h: 'heavy', k: 'kick', x: 'spin' } as const)[b];
+	return sty.neutral[b];
 }
 
 function readInput(st: FightState, idx: 0 | 1, inp: FIn) {
@@ -394,8 +450,8 @@ function readInput(st: FightState, idx: 0 | 1, inp: FIn) {
 
 	if (f.state === 'attack' && f.move) {
 		// follow-ups: buffered from the start-up on, they fire when the active frames are done
-		const m = MOVES[f.move];
-		for (const b of fresh) if (m.next?.[b]) f.queued = m.next[b]!;
+		const nx = nextOf(f, f.move);
+		for (const b of fresh) if (nx[b]) f.queued = nx[b]!;
 	} else if (f.state === 'jump' && !f.move && fresh.length) {
 		startMove(st, idx, fresh.some((b) => b === 'h' || b === 'x') ? 'jumpheavy' : 'jumpkick');
 	} else if (neutral(f) && grounded(f) && inp.t && !f.prev.t && !fresh.length && !f.pend) {
@@ -469,8 +525,8 @@ function readInput(st: FightState, idx: 0 | 1, inp: FIn) {
 function bufferOnly(st: FightState, idx: 0 | 1, inp: FIn) {
 	const f = st.f[idx];
 	if (f.state === 'attack' && f.move) {
-		const m = MOVES[f.move];
-		for (const b of BTNS) if (inp[b] && !f.prev[b] && m.next?.[b]) f.queued = m.next[b]!;
+		const nx = nextOf(f, f.move);
+		for (const b of BTNS) if (inp[b] && !f.prev[b] && nx[b]) f.queued = nx[b]!;
 	}
 	if ((inp.p && !f.prev.p) || (inp.h && !f.prev.h)) f.brk = 10;
 	f.prev = { ...f.prev, p: inp.p, k: inp.k, h: inp.h, x: inp.x, t: inp.t };
@@ -496,7 +552,8 @@ function landHit(st: FightState, ai: 0 | 1) {
 	const m = MOVES[a.move!];
 	const dx = (d.x - a.x) * a.facing;
 	// someone lying down is stretched out along the floor: a low reaches them a bit further away
-	if (dx < -6 || dx > m.reach + BODY * 0.6 + (d.state === 'down' && m.level === 'low' ? 18 : 0)) return;
+	// someone knocked into the air is easier to reach (so the long strings and juggles hold together)
+	if (dx < -6 || dx > m.reach + BODY * 0.6 + (d.state === 'down' && m.level === 'low' ? 18 : 0) + (d.state === 'air' ? 16 : 0)) return;
 	// a ground hit (2026-11-30, the user: "om man tajmar det att man sparkar dem inom en sekund efter att de har ramlat
 	// omkull, så blir det liksom en träff"): a low move on someone lying on the floor still connects, once per knockdown,
 	// pops them a little off the floor and keeps the combo going
@@ -575,6 +632,7 @@ function landHit(st: FightState, ai: 0 | 1) {
 	const guarding = d.state === 'block' || (d.guard && neutral(d));
 	const blocking = guarding && grounded(d) && m.level !== 'throw' && (m.level === 'low' ? d.low : !d.low || m.level === 'high');
 	if (blocking && !airborne) {
+		a.connected = true;
 		setState(d, 'block');
 		d.stun = m.blockstun;
 		d.vx = -m.push * a.facing * 0.9;
@@ -586,6 +644,7 @@ function landHit(st: FightState, ai: 0 | 1) {
 		return;
 	}
 
+	a.connected = true;
 	// armour: big moves in start-up shrug a hit off (take the damage, keep going)
 	const armored = d.state === 'attack' && d.move && d.t < MOVES[d.move].start && (MOVES[d.move].armor || (d.heavyArmor && (d.move === 'heavy' || d.move === 'axe')));
 	const counter = (d.state === 'attack' && !!d.move && d.t < MOVES[d.move].start) || d.state === 'taunt';
@@ -645,8 +704,9 @@ function landHit(st: FightState, ai: 0 | 1) {
 	}
 	if (m.launch || juggle || m.down) {
 		setState(d, 'air');
-		d.vy = m.launch ?? (juggle ? 5.2 : 5.6);
-		d.vx = (m.launch ? 0.5 : juggle ? 1.2 : 2.6) * a.facing;
+		d.vy = m.launch ?? (juggle ? 5.2 : 6.2);
+		// a launcher lifts them right in front of you (wherever the string had pushed them), so the juggle is there
+		d.vx = (m.launch ? Math.max(-1.8, Math.min(0.5, (42 - dx) / 24)) : juggle ? 1.2 : 1.7) * a.facing;
 		d.y = Math.max(d.y, 0.01);
 		return;
 	}
@@ -668,8 +728,15 @@ function physics(st: FightState, i: 0 | 1) {
 			const m = MOVES[f.move!];
 			if (m.step && f.t < m.start) f.vx = m.step * f.facing;
 			else if (f.t === m.start) f.vx = 0;
-			if (f.t >= m.start && f.t < m.start + m.active && !f.hitDone) landHit(st, i);
-			if (f.t === m.start + m.active && !f.hitDone) st.events.push({ t: 'whiff', by: i });
+			if (m.fin) {
+				if (f.t === m.start) finHit(st, i);
+			} else if (f.t >= m.start && f.t < m.start + m.active && !f.hitDone) landHit(st, i);
+			if (f.t === m.start + m.active && !f.hitDone && !m.fin) st.events.push({ t: 'whiff', by: i });
+			// a multi-hit move that touched them goes straight on
+			if (m.then && f.connected && f.t >= m.start + m.active && st.phase === 'fight') {
+				startMove(st, i, m.then);
+				break;
+			}
 			if (f.queued && f.t >= m.start + m.active) {
 				const q = f.queued;
 				f.queued = null;
@@ -767,6 +834,7 @@ function physics(st: FightState, i: 0 | 1) {
 
 function separate(st: FightState) {
 	const [a, b] = st.f;
+	if (st.fin && st.fin.by !== null) return;
 	if (a.state === 'down' || b.state === 'down' || a.state === 'ko' || b.state === 'ko') return;
 	// a jump over the other one: let it pass in the air
 	if (Math.abs(a.y - b.y) > 60) return;
@@ -803,6 +871,93 @@ function endRound(st: FightState, winner: 0 | 1, timeUp: boolean) {
 	st.perfect = !timeUp && w.hp >= w.maxHp;
 	st.events.push({ t: timeUp ? 'time' : 'ko' });
 	st.callouts.length = 0;
+	// a knockout opens the finisher window for the winner
+	st.fin = timeUp ? null : { t: 0, prog: 0, prev: null, by: null, run: false };
+}
+
+/** which of the finisher's keys are down right now (F / B by where the winner faces) */
+function tokState(f: FFighter, i: FIn): Record<Tok, boolean> {
+	return { F: holdsFwd(f, i), B: holdsBack(f, i), U: i.up, D: i.down, P: i.p, H: i.h, K: i.k, X: i.x };
+}
+
+/**
+ * The finisher: right after the knockout blow the winner has FIN_WINDOW frames to enter their style's key combination
+ * (one key after the other). Done in time = they run over to the loser and land one last big blow.
+ */
+function finStep(st: FightState, ins: [FIn, FIn]) {
+	const fin = st.fin;
+	if (!fin || st.winner === null) return;
+	const w = st.winner;
+	const a = st.f[w];
+	const v = st.f[1 - w];
+	if (fin.by !== null) {
+		// running in: stop in front of them, then swing
+		if (fin.run) {
+			const dir = v.x >= a.x ? 1 : -1;
+			a.facing = dir;
+			const gap = Math.abs(v.x - a.x) - 46;
+			if (gap > 2) {
+				a.x += dir * Math.min(9, gap);
+				a.walk += 0.6;
+			} else {
+				fin.run = false;
+				a.vx = 0;
+				a.move = STYLES[a.style].finisher.move;
+				a.queued = null;
+				a.hitDone = false;
+				a.serial++;
+				setState(a, 'attack');
+			}
+		}
+		return;
+	}
+	fin.t++;
+	if (fin.t > FIN_WINDOW) return;
+	const now = tokState(a, ins[w]);
+	// keys already held when the blow landed don't count as presses
+	if (!fin.prev) {
+		fin.prev = now;
+		return;
+	}
+	const keys = STYLES[a.style].finisher.keys;
+	const fresh = (Object.keys(now) as Tok[]).filter((k) => now[k] && !fin.prev![k]);
+	fin.prev = now;
+	if (!fresh.length) return;
+	if (fresh.includes(keys[fin.prog])) fin.prog++;
+	else fin.prog = fresh.includes(keys[0]) ? 1 : 0;
+	if (fin.prog < keys.length) return;
+	// on: everything else waits for it
+	fin.by = w;
+	fin.run = true;
+	st.finisher = w;
+	st.phaseT = 0;
+	st.slow = 0;
+	st.stop = 0;
+	a.y = 0;
+	a.vy = 0;
+	a.vx = 0;
+	a.move = null;
+	a.queued = null;
+	setState(a, 'dash');
+	st.events.push({ t: 'finisher', by: w });
+	st.callouts.push({ text: 'FINISHER!', side: w, t: 0, tone: 'rage', sub: MOVES[STYLES[a.style].finisher.move].name.toUpperCase() });
+}
+
+/** the finisher's blow: the loser (already out) is sent flying one more time */
+function finHit(st: FightState, ai: 0 | 1) {
+	const a = st.f[ai];
+	const v = st.f[1 - ai];
+	a.hitDone = true;
+	setState(v, 'air');
+	v.vy = 11.5;
+	v.vx = 5.5 * a.facing;
+	v.y = Math.max(v.y, 0.01);
+	v.flash = 8;
+	st.sparks.push({ x: (a.x + v.x) / 2, y: FLOOR_Y - 66, t: 0, kind: 'counter' });
+	st.events.push({ t: 'finhit', by: ai });
+	st.shake = Math.max(st.shake, 14);
+	st.stop = 16;
+	st.slow = 80;
 }
 
 /** one 60th of a second. `you` = your keys, `them` = the AI's. */
@@ -827,6 +982,7 @@ export function fightStep(st: FightState, you: FIn, them: FIn) {
 		return;
 	}
 	if (st.phase === 'over') return;
+	if (st.phase === 'ko') finStep(st, [you, them]);
 	// hit-stop: everything holds for a few frames on a hit (the input is still read so presses aren't lost)
 	if (st.stop > 0) {
 		st.stop--;
@@ -859,7 +1015,7 @@ export function fightStep(st: FightState, you: FIn, them: FIn) {
 			// the clock ran out: more health (as a share) wins; a tie goes to you
 			endRound(st, b.hp / b.maxHp > a.hp / a.maxHp ? 1 : 0, true);
 		}
-	} else if (st.phase === 'ko' && st.phaseT >= KO_F && st.slow <= 0) {
+	} else if (st.phase === 'ko' && st.phaseT >= KO_F && st.slow <= 0 && !(st.fin && st.fin.by !== null && (st.fin.run || st.f[st.fin.by].state === 'attack'))) {
 		st.phase = 'over';
 		st.phaseT = 0;
 	}
@@ -879,11 +1035,11 @@ export interface AiSkill {
 }
 
 export const SKILL: Record<string, AiSkill & FighterSpec> = {
-	random: { react: 11, block: 0.38, aggro: 0.6, combo: 0.5, hp: 100, dmg: 1 },
-	shotty: { react: 10, block: 0.48, aggro: 0.72, combo: 0.62, hp: 100, dmg: 1.05 },
-	camper: { react: 10, block: 0.58, aggro: 0.6, combo: 0.55, hp: 100, dmg: 1 },
-	sweat: { react: 7, block: 0.68, aggro: 0.75, combo: 0.85, hp: 100, dmg: 1.05 },
-	jugg: { react: 13, block: 0.35, aggro: 0.5, combo: 0.3, hp: 170, dmg: 1.3, speed: 0.72, heavyArmor: true }
+	random: { react: 11, block: 0.38, aggro: 0.6, combo: 0.5, hp: 100, dmg: 1, style: 'street' },
+	shotty: { react: 10, block: 0.48, aggro: 0.72, combo: 0.62, hp: 100, dmg: 1.05, style: 'bruiser' },
+	camper: { react: 10, block: 0.58, aggro: 0.6, combo: 0.55, hp: 100, dmg: 1, style: 'kicker' },
+	sweat: { react: 7, block: 0.68, aggro: 0.75, combo: 0.85, hp: 100, dmg: 1.05, style: 'boxer' },
+	jugg: { react: 13, block: 0.35, aggro: 0.5, combo: 0.3, hp: 170, dmg: 1.3, speed: 0.72, heavyArmor: true, style: 'bruiser' }
 };
 
 /** the brawl's difficulty setting: easy … brutal changes how fast the enemy reacts, blocks, attacks and hits */
@@ -929,8 +1085,57 @@ const STRINGS: Record<string, Step[]> = {
 	throw: [{ p: true, k: true, n: 1 }, { n: 20 }],
 	rage: [{ h: true, x: true, n: 1 }, { n: 30 }],
 	taunt: [{ t: true, n: 1 }, { n: 40 }],
-	juggle: [{ p: true, n: 1 }, { n: 5 }, { p: true, n: 1 }, { n: 6 }, { k: true, n: 1 }, { n: 12 }]
+	juggle: [{ p: true, n: 1 }, { n: 5 }, { p: true, n: 1 }, { n: 6 }, { k: true, n: 1 }, { n: 12 }],
+	// the style's specials: both punches, both kicks, both heavies
+	sp_ph: [{ p: true, h: true, n: 1 }, { n: 26 }],
+	sp_kx: [{ k: true, x: true, n: 1 }, { n: 26 }],
+	sp_hx: [{ h: true, x: true, n: 1 }, { n: 30 }]
 };
+
+/** the keys for one group of a combo ('D+H', 'P', 'K+X') as this fighter would press them */
+export function groupKeys(f: FFighter, group: string[]): FIn {
+	const out: FIn = { ...NO_FIN };
+	for (const t of group) {
+		if (t === 'D') out.down = true;
+		else if (t === 'U') out.up = true;
+		else if (t === 'F') out[f.facing === 1 ? 'right' : 'left'] = true;
+		else if (t === 'B') out[f.facing === 1 ? 'left' : 'right'] = true;
+		else out[t.toLowerCase() as FBtn] = true;
+	}
+	return out;
+}
+
+/**
+ * Plays a combo from the guide ('P P H X', 'D+H P P K') by watching the fighter instead of counting frames: the next
+ * key goes in as soon as the move before it has started (if that move leads on) or once they're free again (a juggle).
+ * The enemy fights with it, and the tests use it to prove every listed combo is real.
+ */
+export class ComboRunner {
+	#groups: string[][];
+	#i = 0;
+	#serial = -1;
+	#wait = 0;
+	done = false;
+	constructor(k: string) {
+		this.#groups = k.split(' ').map((g) => g.split('+'));
+	}
+	input(me: FFighter): FIn {
+		if (this.done) return { ...NO_FIN };
+		const g = this.#groups[this.#i];
+		const btns = g.filter((t) => 'PHKX'.includes(t)).map((t) => t.toLowerCase() as FBtn);
+		let go = false;
+		if (neutral(me) && grounded(me) && !me.pend) go = this.#i === 0 || me.serial !== this.#serial;
+		else if (me.state === 'attack' && me.move && me.serial !== this.#serial && this.#i > 0) go = btns.length === 1 && !!nextOf(me, me.move)[btns[0]] && !me.queued;
+		if (!go) {
+			if (++this.#wait > 100) this.done = true;
+			return { ...NO_FIN };
+		}
+		this.#wait = 0;
+		this.#serial = me.serial;
+		if (++this.#i >= this.#groups.length) this.done = true;
+		return groupKeys(me, g);
+	}
+}
 
 /** plays the enemy: reacts to what you do with its own reaction time, attacks in strings, punishes, juggles */
 export class FightAi {
@@ -941,6 +1146,9 @@ export class FightAi {
 	#punished = -1;
 	#think = 30;
 	#youBlocks = 0;
+	#runner: ComboRunner | null = null;
+	/** the finisher after it knocked you out: decided once, then its keys one by one */
+	#fin: boolean | null = null;
 	#r: () => number;
 	skill: AiSkill;
 	constructor(skill: AiSkill, r: () => number) {
@@ -961,15 +1169,31 @@ export class FightAi {
 		const me = st.f[1];
 		const you = st.f[0];
 		const out: FIn = { ...NO_FIN };
-		if (st.phase !== 'fight') return out;
 		const r = this.#r;
 		const S = this.skill;
+		if (st.phase === 'ko' && st.winner === 1 && st.fin && st.fin.by === null) {
+			// knocked you out: the better ones finish it off now and then
+			this.#fin ??= r() < S.combo * 0.6;
+			const keys = STYLES[me.style].finisher.keys;
+			const at = st.fin.t - 24;
+			const k = Math.floor(at / 9);
+			if (this.#fin && at >= 0 && k < keys.length && at % 9 < 3) return groupKeys(me, [keys[k]]);
+			return out;
+		}
+		if (st.phase !== 'fight') return out;
 		const d = Math.abs(you.x - me.x);
 		if (you.state === 'block') this.#youBlocks = Math.min(6, this.#youBlocks + 0.02);
 		// knocked about: whatever it planned is off
 		if (me.state === 'hit' || me.state === 'air' || me.state === 'down' || me.state === 'ko' || (me.state === 'block' && me.stun > 0)) {
 			this.#plan = [];
+			this.#runner = null;
 			if (me.state !== 'block') this.#hold = null;
+		}
+		// in the middle of one of its style's combos
+		if (this.#runner) {
+			const keys = this.#runner.input(me);
+			if (this.#runner.done) this.#runner = null;
+			return keys;
 		}
 		// you whiffed or are still recovering right in front of it: punish (once per move)
 		if (you.move && you.state === 'attack' && you.serial !== this.#punished && neutral(me) && !this.#plan.length) {
@@ -1073,15 +1297,22 @@ export class FightAi {
 			['lowkick', 1],
 			['sweep', 1.5],
 			['upper', 1.2],
-			['throw', 0.6 + this.#youBlocks]
+			['throw', 0.6 + this.#youBlocks],
+			['sp_ph', 0.5],
+			['sp_kx', 0.5],
+			['sp_hx', me.rage && !me.rageUsed ? 0 : 0.35]
 		];
+		// its style's own combos (the better the fighter, the more often)
+		const combos = STYLES[me.style].combos;
+		combos.forEach((_, ci) => picks.push(['c:' + ci, 0.5 + S.combo]));
 		let total = 0;
 		for (const [, w] of picks) total += w;
 		let x = r() * total;
 		for (const [name, w] of picks) {
 			x -= w;
 			if (x <= 0) {
-				this.#go(name);
+				if (name.startsWith('c:')) this.#runner = new ComboRunner(combos[+name.slice(2)].k);
+				else this.#go(name);
 				break;
 			}
 		}
@@ -1093,4 +1324,9 @@ export class FightAi {
 export function fightAgainst(kind: string, diff: BrawlDiff = 'normal', secs: number = ROUND_SECS): { state: FightState; skill: AiSkill } {
 	const s = withDiff(kind, diff);
 	return { state: newFight({}, s, secs), skill: s };
+}
+
+/** the three chords, for the guide */
+export function chordMoves(style: StyleId): { chord: Chord; move: Move }[] {
+	return CHORDS.map((c) => ({ chord: c, move: MOVES[STYLES[style].chords[c]] }));
 }

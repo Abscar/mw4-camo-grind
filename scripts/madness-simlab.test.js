@@ -108,8 +108,8 @@ test('fight practice: the dummy never attacks or blocks, combos count, health re
 	assert.equal(st.f[0].hp, st.f[0].maxHp);
 	assert.ok(st.practice.bestHits >= 2 && st.practice.bestDmg > 0, 'best combo kept');
 	assert.ok(st.f[0].rage, 'rage always ready');
-	// stop and let it settle: health back
-	for (let i = 0; i < 120; i++) fightStep(st, NO_FIN, dummyInput(st));
+	// stop and let it settle: health back (the strings can end in a launch + knockdown now, so give it time to get up)
+	for (let i = 0; i < 240; i++) fightStep(st, NO_FIN, dummyInput(st));
 	assert.equal(st.f[1].hp, st.f[1].maxHp, 'health refilled after the combo');
 
 	// refill off: the dummy can be knocked out

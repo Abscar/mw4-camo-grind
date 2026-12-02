@@ -389,3 +389,186 @@ test('the taunt (T): a tap is a quick drag, holding stretches it, a hit on you i
 	assert.ok(100 - st5.f[1].hp > plainDmg, 'buffed jab');
 	assert.equal(st5.f[0].swag, 0);
 });
+
+// ---------------------------------------------------------------- styles, specials, long combos, the finisher (2026-12-02)
+
+test('every style: its buttons start real moves, its strings and specials exist, no string loops forever', async () => {
+	const { STYLES, STYLE_IDS, CHORDS } = await import('../src/lib/mayhem/fightStyles.ts');
+	const { nextOf } = await import('../src/lib/mayhem/fight.ts');
+	assert.deepEqual([...STYLE_IDS], ['street', 'boxer', 'kicker', 'bruiser'], 'style ids are stored: never rename');
+	for (const id of STYLE_IDS) {
+		const s = STYLES[id];
+		for (const b of ['p', 'h', 'k', 'x']) assert.ok(MOVES[s.neutral[b]] && MOVES[s.low[b]], `${id} ${b}`);
+		for (const c of CHORDS) assert.ok(MOVES[s.chords[c]]?.special, `${id} ${c} is a special`);
+		assert.ok(MOVES[s.finisher.move]?.fin && s.finisher.keys.length >= 3, `${id} finisher`);
+		for (const [from, nx] of Object.entries(s.next)) {
+			assert.ok(MOVES[from], `${id}: ${from}`);
+			for (const to of Object.values(nx)) assert.ok(MOVES[to], `${id}: ${from} -> ${to}`);
+		}
+		// follow every string from every button: it must end (no endless stun lock)
+		const f = { style: id };
+		const depth = (m, seen) => {
+			assert.ok(!seen.includes(m), `${id}: string loops at ${m}`);
+			return 1 + Math.max(0, ...Object.values(nextOf(f, m)).map((n) => depth(n, [...seen, m])));
+		};
+		const longest = Math.max(...['p', 'h', 'k', 'x'].map((b) => depth(s.neutral[b], [])));
+		assert.ok(longest >= 4 && longest <= 7, `${id}: longest string ${longest}`);
+	}
+	let thens = 0;
+	for (const [id, m] of Object.entries(MOVES)) {
+		if (m.then) {
+			thens++;
+			assert.ok(MOVES[m.then], `${id}.then`);
+		}
+	}
+	assert.ok(thens >= 6);
+});
+
+test('every combo in every style lands in full on a standing dummy', async () => {
+	const { STYLES, STYLE_IDS } = await import('../src/lib/mayhem/fightStyles.ts');
+	const { ComboRunner } = await import('../src/lib/mayhem/fight.ts');
+	for (const id of STYLE_IDS) {
+		assert.ok(STYLES[id].combos.length >= 5, id);
+		for (const row of STYLES[id].combos) {
+			const st = newFight({ style: id }, { hp: 9999 }, 0);
+			skipIntro(st);
+			close(st, 38);
+			const runner = new ComboRunner(row.k);
+			let best = 0;
+			for (let n = 0; n < 600 && !(runner.done && st.f[0].state === 'idle' && st.f[1].combo === 0); n++) {
+				fightStep(st, runner.input(st.f[0]), idle);
+				best = Math.max(best, st.f[1].combo);
+			}
+			const groups = row.k.split(' ').length;
+			assert.ok(best >= groups, `${id} "${row.k}": ${best} hits in one combo, wanted ${groups}`);
+			assert.ok(row.t && row.n && row.t.length <= 40);
+		}
+	}
+});
+
+test('two buttons at once = the style special; both heavies is Holk Rage only when it is ready', async () => {
+	const { STYLES, STYLE_IDS } = await import('../src/lib/mayhem/fightStyles.ts');
+	for (const id of STYLE_IDS) {
+		for (const [c, keys] of [['ph', { p: true, h: true }], ['kx', { k: true, x: true }], ['hx', { h: true, x: true }]]) {
+			const st = newFight({ style: id }, { hp: 500 });
+			skipIntro(st);
+			close(st, 36);
+			const ev = run(st, tap(keys), idle, 3);
+			assert.equal(st.f[0].move, STYLES[id].chords[c], `${id} ${c}`);
+			assert.ok(ev.some((e) => e.t === 'special' && e.by === 0));
+			ev.push(...run(st, idle, idle, 140));
+			assert.ok(st.f[1].hp < 500, `${id} ${c} hurts`);
+			assert.equal(st.f[0].state, 'idle', `${id} ${c} ends`);
+		}
+		const st = newFight({ style: id });
+		skipIntro(st);
+		close(st);
+		st.f[0].rage = true;
+		const ev = run(st, tap({ h: true, x: true }), idle, 3);
+		assert.equal(st.f[0].move, 'rage');
+		assert.ok(ev.some((e) => e.t === 'rage'));
+	}
+	// a multi-hit special lands every hit
+	const st = newFight({ style: 'boxer' }, { hp: 500 });
+	skipIntro(st);
+	close(st, 36);
+	const ev = run(st, tap({ p: true, h: true }), idle, 120);
+	assert.equal(ev.filter((e) => e.t === 'hit' && e.by === 0).length, 5, 'Machine Gun = 5 hits');
+	// whiffed: it stops after the first swing
+	const far = newFight({ style: 'boxer' });
+	skipIntro(far);
+	close(far, 300);
+	run(far, tap({ p: true, h: true }), idle, 12);
+	assert.equal(far.f[0].move, 'bx_mg1');
+	run(far, idle, idle, 40);
+	assert.equal(far.f[0].state, 'idle');
+});
+
+test('the finisher: the key combination right after the knockout blow = one last big blow', async () => {
+	const { STYLES, STYLE_IDS } = await import('../src/lib/mayhem/fightStyles.ts');
+	const { groupKeys, FIN_WINDOW } = await import('../src/lib/mayhem/fight.ts');
+	for (const id of STYLE_IDS) {
+		const st = newFight({ style: id });
+		skipIntro(st);
+		close(st);
+		st.f[1].hp = 3;
+		let n = 0;
+		while (st.phase !== 'ko' && n++ < 200) fightStep(st, n === 1 ? { ...NO_FIN, k: true } : idle, idle);
+		assert.equal(st.phase, 'ko');
+		assert.ok(st.fin && st.fin.by === null);
+		const keys = STYLES[id].finisher.keys;
+		const ev = [];
+		// one key every 8 frames, each held for 3
+		for (let i = 0; i < 60; i++) {
+			const k = Math.floor((i - 4) / 8);
+			fightStep(st, i >= 4 && k < keys.length && (i - 4) % 8 < 3 ? groupKeys(st.f[0], [keys[k]]) : idle, idle);
+			ev.push(...st.events);
+		}
+		assert.ok(ev.some((e) => e.t === 'finisher' && e.by === 0), `${id}: finisher starts`);
+		assert.equal(st.finisher, 0);
+		ev.push(...run(st, idle, idle, 900));
+		assert.ok(ev.some((e) => e.t === 'finhit' && e.by === 0), `${id}: the blow lands`);
+		assert.equal(st.phase, 'over');
+		assert.equal(st.winner, 0);
+		assert.equal(st.f[1].state, 'ko');
+	}
+	// wrong keys or too late: a plain knockout
+	const st = newFight();
+	skipIntro(st);
+	close(st);
+	st.f[1].hp = 3;
+	let n = 0;
+	while (st.phase !== 'ko' && n++ < 200) fightStep(st, n === 1 ? { ...NO_FIN, p: true } : idle, idle);
+	run(st, (i) => (i % 6 === 0 ? { ...NO_FIN, p: true } : idle), idle, 40);
+	assert.equal(st.fin.by, null);
+	run(st, idle, idle, FIN_WINDOW);
+	const late = STYLES.street.finisher.keys;
+	run(st, (i) => (i % 8 < 3 && i / 8 < late.length ? groupKeys(st.f[0], [late[Math.floor(i / 8)]]) : idle), idle, 40);
+	assert.equal(st.finisher, null, 'too late');
+	run(st, idle, idle, 400);
+	assert.equal(st.phase, 'over');
+	// the clock running out opens no finisher
+	const t = newFight();
+	skipIntro(t);
+	t.f[0].hp = 50;
+	run(t, idle, idle, ROUND_SECS * FPS + 5);
+	assert.equal(t.fin, null);
+});
+
+test('styles in the ring: every enemy kind has one, every style against every style ends', async () => {
+	const { STYLES, STYLE_IDS, opStyle, pickStyle } = await import('../src/lib/mayhem/fightStyles.ts');
+	for (const k of Object.keys(SKILL)) assert.ok(STYLES[SKILL[k].style], k);
+	assert.equal(opStyle('abscar'), 'street');
+	assert.equal(opStyle('nobody'), 'street');
+	assert.equal(pickStyle('auto', 'lars'), 'bruiser');
+	assert.equal(pickStyle('kicker', 'lars'), 'kicker');
+	assert.equal(pickStyle(undefined, 'aw'), 'boxer');
+	assert.equal(pickStyle('nonsense', 'aw'), 'boxer');
+	let fins = 0, specials = 0, long = 0;
+	for (const a of STYLE_IDS) {
+		for (const b of STYLE_IDS) {
+			for (let seed = 1; seed <= 3; seed++) {
+				// two AIs: the left one is mirrored through a swapped view of the state
+				const skill = { ...SKILL.sweat, style: b };
+				const st = newFight({ style: a }, skill);
+				const right = new FightAi(skill, rng(seed * 13));
+				const mash = rng(seed * 7);
+				let n = 0;
+				while (st.phase !== 'over' && n++ < 9000) {
+					const m = mash();
+					fightStep(st, { ...NO_FIN, right: m < 0.3, p: m > 0.5 && m < 0.62, h: m > 0.62 && m < 0.7, k: m > 0.7 && m < 0.8, x: m > 0.8 && m < 0.86, down: m > 0.9 }, right.input(st));
+					for (const e of st.events) {
+						if (e.t === 'special' && e.by === 1) specials++;
+						if (e.t === 'hit' && e.by === 1 && e.combo >= 4) long++;
+					}
+				}
+				assert.equal(st.phase, 'over', `${a} v ${b} ends`);
+				assert.ok(Number.isFinite(st.f[0].x) && Number.isFinite(st.f[1].x));
+				if (st.finisher === 1) fins++;
+			}
+		}
+	}
+	assert.ok(specials > 10, `the enemy uses specials (${specials})`);
+	assert.ok(long > 3, `the enemy lands long combos (${long})`);
+	assert.ok(fins > 0, `the enemy finishes you sometimes (${fins})`);
+});
