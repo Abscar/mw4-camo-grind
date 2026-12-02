@@ -55,6 +55,26 @@ export const CS_SPOTS: Record<CsScene, Record<SquadOp, CsSpot>> = {
 	}
 };
 
+/**
+ * Only the campfire now (user 2026-12-02: "Character selector, så kan vi köra bara den när vi sitter runt elden. Och man
+ * passar holken till den som man väljer … holken sitter kanske i deras hand"). The lineup + plane pictures and spots stay
+ * (with nextScene) so they can come back; CharSelect.svelte always shows this one.
+ */
+export const CS_SCENE: CsScene = 'barrel';
+
+/** where each one's hand nearest the fire is in the barrel picture (fractions, measured on the 1536 × 1024 GPT picture):
+ * the holk is held there. Left of the fire = right hand, right of it = left hand, so the lit end points at the fire. */
+export const CS_HANDS: Record<SquadOp, { readonly x: number; readonly y: number }> = {
+	abscar: { x: 228 / W, y: 566 / H },
+	phillestar: { x: 364 / W, y: 558 / H },
+	lars: { x: 542 / W, y: 556 / H },
+	jeeven: { x: 704 / W, y: 538 / H },
+	ingman: { x: 883 / W, y: 546 / H },
+	aw: { x: 1047 / W, y: 557 / H },
+	joker: { x: 1190 / W, y: 556 / H },
+	meili: { x: 1342 / W, y: 570 / H }
+};
+
 /** the words on the screen (English like the rest of the game) */
 export const CS_TEXT = {
 	title: 'Choose your operator',
