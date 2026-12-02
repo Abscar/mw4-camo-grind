@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-bar-card-full-glow',
+		date: '2026-12-02',
+		kind: 'update',
+		title: 'Madness: only FULL glows on the card',
+		text: 'On the MADNESS BAR FULL card, MADNESS BAR is now chrome and only the word FULL glows orange.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-bar-card-painted',
 		date: '2026-12-01',
 		kind: 'update',
