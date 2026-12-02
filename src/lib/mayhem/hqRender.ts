@@ -20,6 +20,7 @@ import { drawMates, drawPet, goldLookOf, heliPaint, lightMode, liveRoomExtras, l
 import { filmGrade, filmGrain } from './render.ts';
 import { livePgarage, stillPgarageProps, stillPgarageWall } from './hqPrivateGarageArt.ts';
 import { HELI_K, HELI_X, deploySign, landingPad, type PadInfo } from './hqPadArt.ts';
+import { infoScreen } from './hqTvArt.ts';
 import { PAD as HELIPAD } from './hq.ts';
 import { CHROME_EDGE, WF, WF_FONT, baked, chromeGrad, hotEdge, litCol, memoGrad, shadeCol, sideGrad } from './warfilm.ts';
 import { hasRoomPic, onRoomPic, roomPic } from './roomPics.ts';
@@ -2144,6 +2145,8 @@ function live(c: Ctx, r: Room, t: number, o: HqDrawOpts) {
 	if (r.id === 'pgarage') livePgarage(c, t, P);
 	if (r.id === 'dealer' || r.id === 'garage') liveCarHall(c, r.id, t, o.ride ?? null, o.carsOwned ?? [], P);
 	if (r.id === 'club') liveClub(c, t, o.club ?? null);
+	// the War room's info screen (hqTvArt.ts): static for now, the storyline's screen later
+	if (r.id === 'war') infoScreen(c, t, o.reduce);
 	liveRoomExtras(c, r, t, deco);
 }
 /** P = the room is a painted picture (roomPics.ts): skip what the picture already shows, put the rest at its spots */

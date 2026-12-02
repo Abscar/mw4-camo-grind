@@ -134,6 +134,8 @@ export const CLIPS = {
 	'gym-vikter': { vol: 0.6, gap: 0.5, stop: ['gym-lyft'] },
 	// 15. the HQ's rooms
 	'hq-rum': { vol: 0.35, solo: true, gap: 0.4, max: 2.2 },
+	// the War room's info screen on static (hqTvArt.ts), louder as you walk up to it (MadnessHQ tvHiss)
+	'hq-tv-brus': { vol: 1, loop: true },
 	'customize-byt': { vol: 0.5, solo: true, gap: 0.12 },
 	'customize-spara': { vol: 0.55, gap: 0.3 },
 	'workshop-uppgradera': { vol: 0.55, solo: true, max: 4 },
