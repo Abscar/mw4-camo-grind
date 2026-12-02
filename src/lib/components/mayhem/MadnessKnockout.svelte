@@ -122,6 +122,9 @@
 	const dir = (a: 'left' | 'right' | 'jump' | 'down') => keys[a].filter(Boolean);
 	const keyOf = $derived.by(() => {
 		const m = new Map<string, keyof KIn>();
+		// dash: either Shift (set first, so a key you bound to something else keeps its job); two taps of a direction work too
+		m.set('ShiftLeft', 'd');
+		m.set('ShiftRight', 'd');
 		for (const k of [...dir('left'), 'ArrowLeft']) m.set(k, 'left');
 		for (const k of [...dir('right'), 'ArrowRight']) m.set(k, 'right');
 		for (const k of [...dir('jump'), 'ArrowUp']) m.set(k, 'up');
@@ -137,7 +140,7 @@
 	});
 	/** a controller has been used: the key caps show its buttons */
 	let padOn = $state(false);
-	const lab = $derived(padOn && !touchy ? { a: '□', b: '△', s: '○', g: 'R1' } : { a: keyLabel(atk.p), b: keyLabel(atk.h), s: keyLabel(atk.k), g: keyLabel(atk.x) });
+	const lab = $derived(padOn && !touchy ? { a: '□', b: '△', s: '○', g: 'R1', d: 'L2' } : { a: keyLabel(atk.p), b: keyLabel(atk.h), s: keyLabel(atk.k), g: keyLabel(atk.x), d: 'Shift' });
 	function press(k: keyof KIn, on: boolean) {
 		you[k] = on;
 		if (on) tapped[k] = true;
@@ -263,6 +266,8 @@
 				return { t: touchy ? 'SPEC' : lab.s, c: 's' };
 			case 'G':
 				return { t: touchy ? 'SHIELD' : lab.g, c: 'g' };
+			case 'X':
+				return { t: touchy ? 'DASH' : lab.d, c: 'd' };
 		}
 		return { t: tok, c: '' };
 	}
@@ -355,6 +360,11 @@
 				fx.push({ k: 'ring', x: e.x, y: e.y, t: 0, life: 18, big: true, col: '#ffffff' });
 				fx.push({ k: 'word', x: st.f[e.to].x, y: st.f[e.to].y - BODY_H - 26, t: 0, life: 50, big: false, text: T.perfect });
 				if (e.to === 0) live = T.perfect;
+				break;
+			case 'dash':
+				if (e.who === 0) sfx.fight('whiff');
+				if (e.air) fx.push({ k: 'ring', x: st.f[e.who].x, y: st.f[e.who].y - BODY_H / 2, t: 0, life: 12, big: false, col: COLORS[e.who] });
+				else fx.push({ k: 'dust', x: st.f[e.who].x, y: st.f[e.who].y, t: 0, life: 14, big: true });
 				break;
 			case 'tech':
 				fx.push({ k: 'dust', x: st.f[e.who].x, y: st.f[e.who].y, t: 0, life: 14, big: true });
@@ -516,6 +526,9 @@
 			case 'air':
 			case 'airdodge':
 				return { ...base, onGround: false, strike: { hf: f.helpless ? [8, -60] : guard.hf, hb: f.helpless ? [-8, -62] : guard.hb, ff: [10, -16], fb: [-4, -10] } };
+			case 'burst':
+				// the dash: leaning hard into it, one arm back
+				return { ...base, onGround: f.grounded, drop: 9, lean: 0.5, strike: { hf: [18, -64], hb: [-16, -60], ff: [15, f.grounded ? 0 : -8], fb: [-17, f.grounded ? 0 : -4] } };
 			case 'shield':
 				return { ...base, drop: 6, lean: -0.06, strike: { hf: [11, -82], hb: [9, -78], ff: GUARD.ff, fb: [-13, 0] } };
 			case 'stun':
@@ -906,7 +919,7 @@
 
 	{#if !touchy && !result}
 		<p class="kn-keys" aria-hidden="true">
-			<span><b>{lab.a}</b> {T.strip.a}</span><span><b>{lab.b}</b> {T.strip.b}</span><span><b>{lab.s}</b> {T.strip.s}</span><span><b>{lab.g}</b> {T.strip.g}</span>
+			<span><b>{lab.a}</b> {T.strip.a}</span><span><b>{lab.b}</b> {T.strip.b}</span><span><b>{lab.s}</b> {T.strip.s}</span><span><b>{lab.g}</b> {T.strip.g}</span><span><b>{lab.d}</b> {T.strip.d}</span>
 		</p>
 	{/if}
 
@@ -922,6 +935,7 @@
 				<div class="kn-extra">
 					<button type="button" class="kn-b sm" aria-label={T.touch.grab} {...hold('grab')}>GRAB</button>
 					<button type="button" class="kn-b sm" aria-label={T.touch.t} {...hold('t')}>TAUNT</button>
+					<button type="button" class="kn-b sm d" aria-label={T.touch.d} {...hold('d')}>DASH</button>
 				</div>
 				<div class="kn-four">
 					<button type="button" class="kn-b atk b" aria-label={T.touch.b} {...hold('b')}>SMASH</button>
@@ -1197,6 +1211,10 @@
 		border-color: #c48aff;
 		color: #c48aff;
 	}
+	.kn-b.d {
+		border-color: #9fe8b0;
+		color: #9fe8b0;
+	}
 	.kn-four {
 		display: grid;
 		grid-template-columns: repeat(2, 52px);
@@ -1413,6 +1431,10 @@
 	kbd[data-k='b'] {
 		color: #ff8a2a;
 		border-color: #ff8a2a;
+	}
+	kbd[data-k='d'] {
+		color: #9fe8b0;
+		border-color: #9fe8b0;
 	}
 	kbd[data-k='g'] {
 		color: #c48aff;

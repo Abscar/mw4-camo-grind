@@ -741,6 +741,7 @@ export const KNOCK_TEXT = {
 			{ k: 'L', t: 'Move', n: 'In the air too.' },
 			{ k: 'U', t: 'Jump', n: 'Again in the air for a second jump. A short tap = a short hop.' },
 			{ k: 'D', t: 'Drop through a thin platform', n: 'In the air: fall fast.' },
+			{ k: 'X', t: 'Dash', n: 'Or tap a direction twice. Along the ground, or once per jump through the air (any direction).' },
 			{ k: 'A', t: 'Attack', n: 'Quick hits that build percent.' },
 			{ k: 'B', t: 'Smash', n: 'The big hit that sends them flying. Hold to charge it.' },
 			{ k: 'S', t: 'Special', n: 'Four of them, by direction.' },
@@ -753,10 +754,12 @@ export const KNOCK_TEXT = {
 			{ k: 'U+A', t: 'Uppercut', n: 'Pops them up.' },
 			{ k: 'D+A', t: 'Low kick', n: 'Quick, safe.' },
 			{ k: 'B', t: 'Smash', n: 'Also with up, or down (hits both sides). Hold = stronger.' },
-			{ k: 'U A', t: 'Air attacks', n: 'Attack in the air: forward, back, up, or down for a spike.' },
+			{ k: 'U A', t: 'Air attacks', n: 'Attack in the air: forward, back or up. Down + Smash is a spike.' },
+			{ k: 'U D+A', t: 'Dive kick', n: 'Down + Attack in the air: a diagonal plunge that bounces off whoever it hits.' },
+			{ k: 'X A', t: 'Dash attack', n: 'Attack out of a dash: the sliding kick on the ground, any air attack with the speed in the air.' },
 			{ k: 'S', t: 'Rage punch', n: 'Slow, armoured, huge.' },
 			{ k: 'L+S', t: 'Dash strike', n: 'Flies sideways. Once per jump.' },
-			{ k: 'U+S', t: 'Rising uppercut', n: 'Your way back to the stage. No more moves until you land.' },
+			{ k: 'U+S', t: 'Rising uppercut', n: 'Up + Special: the last little bit back to the stage. Once until you land. In the air you keep your jumps, so mix them in any order; from the ground you cannot jump after it.' },
 			{ k: 'D+S', t: 'Stomp', n: 'Plunge straight down.' }
 		],
 		defence: [
@@ -770,15 +773,15 @@ export const KNOCK_TEXT = {
 		],
 		tips: [
 			'The number by your name is your percent. White is fine, orange is danger, red means the next smash is goodbye.',
-			'Knocked off? Jump again, then up + Special to climb back. Grab the edge of the platform and press toward the stage.',
+			'Knocked off? You have your jumps, one dash and one rising uppercut (up + Special), in any order. Grab the edge of the platform and press toward the stage.',
 			'Low percent: build damage with quick attacks. High percent: finish with a Smash near the edge.',
 			'A shield stops everything except a grab. A grab loses to a quick attack.',
 			'Hold a direction as a big hit lands to bend where you fly: up or toward the stage can save your life.',
 			'A tap of jump is a short hop, a held jump is a full one. Short hop + attack is the fastest way to pressure.'
 		]
 	},
-	touch: { left: 'Left', right: 'Right', up: 'Jump', down: 'Down', a: 'Attack', b: 'Smash', s: 'Special', g: 'Shield', grab: 'Grab', t: 'Taunt' },
-	strip: { a: 'Attack', b: 'Smash', s: 'Special', g: 'Shield' }
+	touch: { left: 'Left', right: 'Right', up: 'Jump', down: 'Down', a: 'Attack', b: 'Smash', s: 'Special', g: 'Shield', grab: 'Grab', t: 'Taunt', d: 'Dash' },
+	strip: { a: 'Attack', b: 'Smash', s: 'Special', g: 'Shield', d: 'Dash' }
 };
 
 /** the navigator in your car and a trip on the highway (trips.ts, MadnessNavigator / MadnessTrip) */

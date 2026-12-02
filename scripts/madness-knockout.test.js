@@ -1,7 +1,7 @@
 // Madness Knockout (mayhem/knockout.ts): the platform fighter's rules, played by the test.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BODY_H, KILL_SPEED, PARRY_LAG, hitLag, KMOVES, KNOCK_DEFAULTS, KnockBot, MATCH_MAX_F, NO_KIN, PAID_WINS_A_DAY, SHIELD_MAX, STAGES, cleanKnock, cleanKnockSettings, knockStep, launchSpeed, newKnockout, recordKnock, standings, winPay } from '../src/lib/mayhem/knockout.ts';
+import { BURST, BURST_F, BODY_H, KILL_SPEED, PARRY_LAG, hitLag, KMOVES, KNOCK_DEFAULTS, KnockBot, MATCH_MAX_F, NO_KIN, PAID_WINS_A_DAY, SHIELD_MAX, STAGES, cleanKnock, cleanKnockSettings, knockStep, launchSpeed, newKnockout, recordKnock, standings, winPay } from '../src/lib/mayhem/knockout.ts';
 
 const rng = (seed) => () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
 const none = () => ({ ...NO_KIN });
@@ -474,4 +474,221 @@ test('a jab keeps them on the floor; a finishing blow is flagged and freezes lon
 		}
 	}
 	assert.ok(kill);
+});
+
+// ---------- 2026-12-02: movement moves (dash, the last-bit uppercut, the dive kick) ----------
+
+test('a dash: the button or two taps of a direction; a burst along the ground you can attack out of', () => {
+	for (const how of ['button', 'taps']) {
+		const st = ready({ fighters: 2 });
+		const a = st.f[0];
+		a.x = -200;
+		st.f[1].x = 280;
+		const x = a.x;
+		if (how === 'button') knockStep(st, [{ ...NO_KIN, right: true, d: true }]);
+		else {
+			knockStep(st, [{ ...NO_KIN, right: true }]);
+			knockStep(st, []);
+			knockStep(st, []);
+			knockStep(st, [{ ...NO_KIN, right: true }]);
+		}
+		assert.equal(a.state, 'burst', how);
+		run(st, BURST_F - 1, () => [{ ...NO_KIN, right: true }]);
+		assert.ok(a.x > x + BURST * (BURST_F - 2), `${how}: ${a.x - x}`);
+		run(st, 3, () => [{ ...NO_KIN, right: true }]);
+		assert.equal(a.state, 'run', 'it runs on');
+	}
+	const st = ready({ fighters: 2 });
+	st.f[0].x = -200;
+	st.f[1].x = 280;
+	knockStep(st, [{ ...NO_KIN, right: true, d: true }]);
+	run(st, 3);
+	knockStep(st, [{ ...NO_KIN, a: true }]);
+	assert.equal(st.f[0].move, 'dash', 'attack out of a dash = the running attack');
+	// one slow tap, then another much later, is not a dash
+	const st2 = ready({ fighters: 2 });
+	knockStep(st2, [{ ...NO_KIN, right: true }]);
+	run(st2, 30);
+	knockStep(st2, [{ ...NO_KIN, right: true }]);
+	assert.notEqual(st2.f[0].state, 'burst');
+});
+
+test('the air dash: once per jump, any direction, no falling while it lasts; back after landing', () => {
+	const st = ready({ fighters: 2 });
+	const a = st.f[0];
+	a.x = 0;
+	run(st, 14, (k) => [{ ...NO_KIN, up: true }]);
+	assert.equal(a.grounded, false);
+	const y = a.y;
+	const x = a.x;
+	knockStep(st, [{ ...NO_KIN, left: true, d: true }]);
+	assert.equal(a.state, 'burst');
+	run(st, BURST_F - 2);
+	assert.ok(Math.abs(a.y - y) < 1, 'level');
+	assert.ok(a.x < x - 60);
+	run(st, 4);
+	assert.equal(a.grounded, false);
+	a.dashCd = 0;
+	knockStep(st, [{ ...NO_KIN, right: true, d: true }]);
+	assert.notEqual(a.state, 'burst', 'only one per jump');
+	run(st, 90);
+	assert.equal(a.grounded, true);
+	assert.equal(a.airDash, false);
+	// upward: it climbs
+	const st2 = ready({ fighters: 2 });
+	const b = st2.f[0];
+	b.x = 0;
+	run(st2, 22, () => [{ ...NO_KIN, up: true }]);
+	const y2 = b.y;
+	knockStep(st2, [{ ...NO_KIN, up: true, d: true }]);
+	run(st2, BURST_F);
+	assert.ok(b.y < y2 - 50, String(b.y - y2));
+});
+
+test('the rising uppercut is yours to throw: never by itself, once per fall, and it leaves your jumps alone in the air', () => {
+	const air = () => {
+		const st = ready({ fighters: 2 });
+		const a = st.f[0];
+		a.x = 0;
+		a.y = -300;
+		a.vy = 0;
+		a.grounded = false;
+		a.state = 'air';
+		a.jumps = 2;
+		return { st, a };
+	};
+	const upper = (st) => knockStep(st, [{ ...NO_KIN, up: true, s: true }]);
+	const jump = (st) => knockStep(st, [{ ...NO_KIN, up: true }]);
+	const settle = (st, a) => {
+		for (let k = 0; k < 40 && a.state === 'attack'; k++) knockStep(st, []);
+	};
+	// out of jumps, pressing jump does nothing by itself
+	{
+		const { st, a } = air();
+		a.jumps = 0;
+		a.vy = 3;
+		jump(st);
+		assert.equal(a.move, null);
+	}
+	// uppercut first, then both jumps
+	{
+		const { st, a } = air();
+		upper(st);
+		assert.equal(a.move, 'uspec');
+		settle(st, a);
+		assert.equal(a.jumps, 2);
+		jump(st);
+		knockStep(st, []);
+		jump(st);
+		assert.equal(a.jumps, 0);
+		knockStep(st, []);
+		upper(st);
+		assert.equal(a.move, null, 'only one uppercut per fall');
+	}
+	// a jump, the uppercut, then the other jump
+	{
+		const { st, a } = air();
+		jump(st);
+		knockStep(st, []);
+		upper(st);
+		assert.equal(a.move, 'uspec');
+		settle(st, a);
+		assert.equal(a.jumps, 1);
+		const vy = a.vy;
+		jump(st);
+		assert.ok(a.vy < vy - 5, 'the second jump still works');
+	}
+	// both jumps, then the uppercut
+	{
+		const { st, a } = air();
+		jump(st);
+		knockStep(st, []);
+		jump(st);
+		knockStep(st, []);
+		upper(st);
+		assert.equal(a.move, 'uspec');
+	}
+});
+
+test('an uppercut from the ground takes your jumps; landing gives everything back', () => {
+	const st = ready({ fighters: 2 });
+	const a = st.f[0];
+	st.f[1].x = 250;
+	knockStep(st, [{ ...NO_KIN, up: true, s: true }]);
+	assert.equal(a.move, 'uspec');
+	let top = 0;
+	for (let k = 0; k < 30; k++) {
+		knockStep(st, [{ ...NO_KIN, up: k % 4 === 0 }]);
+		top = Math.min(top, a.y);
+	}
+	assert.equal(a.jumps, 0);
+	assert.ok(top > -175, `no jump on top of it (${top})`);
+	run(st, 120);
+	assert.equal(a.grounded, true);
+	assert.equal(a.jumps, 2);
+	assert.equal(a.upUsed, false);
+});
+
+test('jump, jump, dash, uppercut gets you back from far out where two jumps alone do not', () => {
+	const back = (full) => {
+		const st = ready({ fighters: 2 });
+		const a = st.f[0];
+		a.x = st.stage.main.x0 - 330;
+		a.y = 60;
+		a.vy = 0;
+		a.vx = 0;
+		a.grounded = false;
+		a.state = 'air';
+		a.jumps = 1;
+		let step = 0;
+		for (let k = 0; k < 260; k++) {
+			const i = { ...NO_KIN, right: true };
+			if (step === 0) {
+				i.up = true;
+				step = 1;
+			} else if (full && step === 1 && a.vy > 1) {
+				i.d = true;
+				step = 2;
+			} else if (full && step === 2 && a.state === 'air' && a.vy > 3) {
+				i.up = true;
+				i.s = true;
+				step = 3;
+			}
+			knockStep(st, [i]);
+			if (a.state === 'ledge' || a.grounded) return true;
+			if (a.state === 'dead') return false;
+		}
+		return false;
+	};
+	assert.equal(back(false), false, 'the double jump alone falls short');
+	assert.equal(back(true), true);
+});
+
+test('the dive kick: down + attack in the air plunges diagonally and bounces off a hit; down + smash is still the spike', () => {
+	const st = ready({ fighters: 2 });
+	const [a, b] = st.f;
+	a.x = -60;
+	a.y = -120;
+	a.grounded = false;
+	a.state = 'air';
+	a.facing = 1;
+	b.x = 0;
+	knockStep(st, [{ ...NO_KIN, down: true, a: true }]);
+	assert.equal(a.move, 'dive');
+	let hit = false;
+	let bounced = false;
+	for (let k = 0; k < 40; k++) {
+		knockStep(st, []);
+		if (st.events.some((e) => e.t === 'hit' && e.to === 1)) hit = true;
+		if (hit && a.vy < 0) bounced = true;
+	}
+	assert.ok(hit, 'it came down on them');
+	assert.ok(bounced, 'and bounced off');
+	const st2 = ready({ fighters: 2 });
+	const c = st2.f[0];
+	c.y = -120;
+	c.grounded = false;
+	c.state = 'air';
+	knockStep(st2, [{ ...NO_KIN, down: true, b: true }]);
+	assert.equal(c.move, 'dair');
 });
