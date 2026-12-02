@@ -648,8 +648,8 @@
 	let muted = $state(false);
 	// ---------- the headquarters (MadnessHQ.svelte): its stations open a panel ----------
 	let station = $state<Station | null>(null);
-	/** where you stand when the HQ opens: the locker room at first, the helipad after a mission */
-	let hqAt = $state<RoomId>('locker');
+	/** where you stand when the HQ opens: the War room at first, the helipad after a mission */
+	let hqAt = $state<RoomId>('war');
 	/** the level being played now (the campaign's `level`, or the Simulation room's SIM_LEVEL) */
 	// raw: a deep $state proxy is a different object, so LEVELS.indexOf(playing) was -1 and the HUD crashed (shortNo)
 	let playing = $state.raw<Level>(LEVELS[0]);

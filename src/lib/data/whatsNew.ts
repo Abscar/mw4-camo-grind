@@ -46,6 +46,14 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
 		tab: 'madness'
 	},
 	{
+		id: 'madness-hq-new-layout',
+		date: '2026-12-02',
+		kind: 'update',
+		title: 'A smaller HQ on four levels',
+		text: 'Nine places instead of fourteen, with stairs and ladders between levels. The gym is in the Brawl Club; settings are on Esc.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-super-snapa-smash',
 		date: '2026-12-02',
 		kind: 'update',

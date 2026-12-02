@@ -50,7 +50,7 @@ export const WS_TEXT = {
 		empty: (n: number) => `Take $${fmt(n)}`,
 		nothing: 'Nothing printed yet',
 		took: (n: number) => `+$${fmt(n)} from the printer`,
-		comms: 'Upgrade the Comms room for a faster printer.'
+		comms: 'Upgrade the Satellite dish for a faster printer.'
 	},
 	burgerIntro: 'Burger stuff for your HQ, paid with your burgers (the casino money), not the cash from the levels. It follows you to your other devices.',
 	noSquad: 'Join a squad to get burgers and spend them here.',

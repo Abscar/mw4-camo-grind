@@ -54,7 +54,7 @@ export const WS_ITEMS: WsItem[] = [
 	up('up-armory', 'Armory', '🔪', 'More throwing knives on your belt at the start (and you carry more).', [1200, 5000, 16000], ['Knife rack', 'Glass wall', 'Black vault']),
 	up('up-lab', 'Augment lab', '🧪', 'Cash machines in the lab: more cash from everything you loot.', [2000, 8000, 25000], ['Bubbling flasks', 'Server rack', 'Server hall']),
 	up('up-war', 'War room', '🗺', 'A bounty board: extra cash every time you clear a level.', [1500, 6000, 18000], ['Corkboard', 'Holo board', 'Command deck']),
-	up('up-comms', 'Comms room', '📡', 'A satellite dish feeds the money printer: it prints faster.', [1500, 6000, 18000], ['Rooftop antenna', 'Dish', 'Satellite uplink']),
+	up('up-comms', 'Satellite dish', '📡', 'A satellite dish feeds the money printer: it prints faster.', [1500, 6000, 18000], ['Rooftop antenna', 'Dish', 'Satellite uplink']),
 	up('up-sim', 'Simulation room', '🧟', 'Better holo-emitters: more HP when you start a simulation.', [1000, 4000, 12000], ['Old projectors', 'Holo panels', 'Full holo-deck']),
 	up('up-locker', 'Squad bunks', '🛏', 'Beds for the squad: your mates hang out in the HQ and talk to you.', [800, 3500, 12000], ['Two bunks', 'Four bunks', 'The whole squad']),
 	// ---- the money printer (5 levels) + the vault ----
@@ -80,7 +80,7 @@ export const WS_ITEMS: WsItem[] = [
 	look('pet-cat', 'pet', 'HQ cat', '🐈', 2500),
 	look('pet-drone', 'pet', 'Buddy drone', '🛸', 6000, 'military'),
 	// ---- luxury: one-off showpieces around the HQ ----
-	lux('lx-poster', 'Squad posters', '🖼', 'Posters of the squad in the locker room.', 1500, 'military'),
+	lux('lx-poster', 'Squad posters', '🖼', 'Posters of the squad in the Armory.', 1500, 'military'),
 	lux('lx-jukebox', 'Jukebox', '🎵', 'A glowing jukebox in the workshop.', 8000, 'party'),
 	lux('lx-arcade', 'Arcade cabinet', '🕹', 'A blinking arcade cabinet in the workshop.', 15000, 'luxury'),
 	lux('lx-aquarium', 'Shark tank', '🦈', 'A big tank with sharks in the war room.', 25000, 'luxury'),

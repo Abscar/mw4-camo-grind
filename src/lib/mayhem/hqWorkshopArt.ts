@@ -4,7 +4,7 @@
  * the pet that follows you, the squad mates on their bunks and the light modes. Our own drawings.
  * hqRender.ts calls these: the `still*` ones go into its cached room pictures, the `live*` ones every frame.
  */
-import { CEILS, FLOORS, PILE_X, VAULT_X, floorOf, type Hq, type Room } from './hq.ts';
+import { CEILS, FLOORS, PILE_X, VAULT_X, type Hq, type Room } from './hq.ts';
 import { paintFigure, type Look } from './painter.ts';
 import type { WsDeco } from './workshop.ts';
 import { WF, WF_FONT, chromeGrad, CHROME_EDGE, groundShadow, lightGrad, litBox, smokeBall } from './warfilm.ts';
@@ -1840,31 +1840,6 @@ function extras(c: Ctx, r: Room, d: WsDeco | null) {
 	if (!d) return;
 	const bot = FLOORS[r.floor];
 	switch (r.id) {
-		case 'locker': {
-			if (has(d, 'lx-poster')) {
-				// two squad posters over the lockers: printed card, a little faded, lit from the upper left
-				for (const [x, col, txt] of [
-					[196, '#34465a', 'SQUAD'],
-					[300, '#5a2e34', 'NO.1']
-				] as const) {
-					c.fillStyle = 'rgba(6,8,8,0.45)';
-					c.fillRect(x + 2, 64, 40, 50);
-					litBox(c, x, 62, 40, 50, 1, '#2a2218');
-					c.fillStyle = grad(c, 64, 110, [
-						[0, col],
-						[1, '#100e0c']
-					]);
-					c.fillRect(x + 3, 65, 34, 44);
-					c.fillStyle = lightGrad(c, x + 12, 72, 16, 28, '#c8bea8');
-					c.beginPath();
-					c.arc(x + 20, 80, 7, 0, Math.PI * 2);
-					c.fill();
-					c.fillRect(x + 12, 88, 16, 12);
-					stencilWF(c, txt, x + 20, 107, 7, '#e8c88a');
-				}
-			}
-			break;
-		}
 		case 'war': {
 			const n = lv(d, 'up-war');
 			if (n) {
@@ -1912,6 +1887,32 @@ function extras(c: Ctx, r: Room, d: WsDeco | null) {
 			break;
 		}
 		case 'armory': {
+			if (has(d, 'lx-poster')) {
+				// two squad posters on the Armory's bare wall (they hung in the Locker room until it went, 2026-12-02):
+				// printed card, a little faded, lit from the upper left
+				c.save();
+				c.translate(0, 268);
+				for (const [x, col, txt] of [
+					[296, '#34465a', 'SQUAD'],
+					[346, '#5a2e34', 'NO.1']
+				] as const) {
+					c.fillStyle = 'rgba(6,8,8,0.45)';
+					c.fillRect(x + 2, 64, 40, 50);
+					litBox(c, x, 62, 40, 50, 1, '#2a2218');
+					c.fillStyle = grad(c, 64, 110, [
+						[0, col],
+						[1, '#100e0c']
+					]);
+					c.fillRect(x + 3, 65, 34, 44);
+					c.fillStyle = lightGrad(c, x + 12, 72, 16, 28, '#c8bea8');
+					c.beginPath();
+					c.arc(x + 20, 80, 7, 0, Math.PI * 2);
+					c.fill();
+					c.fillRect(x + 12, 88, 16, 12);
+					stencilWF(c, txt, x + 20, 107, 7, '#e8c88a');
+				}
+				c.restore();
+			}
 			const n = lv(d, 'up-armory');
 			if (n) {
 				// a knife wall over the ammo crates
@@ -2178,10 +2179,10 @@ export function heliPaint(d: WsDeco | null): { body: string; pods: boolean; gold
 
 /** where mates stand (feet x, floor) */
 export const MATE_SPOTS: { x: number; f: 0 | 1 }[] = [
-	{ x: 398, f: 0 },
-	{ x: 580, f: 0 },
-	{ x: 395, f: 1 },
-	{ x: 1305, f: 1 },
+	{ x: 3300, f: 1 },
+	{ x: 644, f: 0 },
+	{ x: 445, f: 1 },
+	{ x: 2130, f: 1 },
 	{ x: 615, f: 1 },
 	{ x: 1160, f: 0 },
 	{ x: 1890, f: 0 }
@@ -2189,7 +2190,7 @@ export const MATE_SPOTS: { x: number; f: 0 | 1 }[] = [
 
 export function drawMates(c: Ctx, hq: Hq, mates: HqMate[], t: number, vis: (x0: number, x1: number, y0: number, y1: number) => boolean) {
 	const p = hq.p;
-	const pf = floorOf(p.y);
+	const pf = hq.floor;
 	mates.slice(0, MATE_SPOTS.length).forEach((m, i) => {
 		const s = MATE_SPOTS[i];
 		const y = FLOORS[s.f];
@@ -2248,7 +2249,7 @@ export function drawPet(c: Ctx, hq: Hq, t: number, d: WsDeco | null) {
 	const id = d?.pet;
 	if (!id) return;
 	const p = hq.p;
-	const fy = FLOORS[floorOf(p.y)];
+	const fy = FLOORS[hq.floor];
 	const want = p.x - p.facing * 34;
 	const dt = petAt ? Math.min(0.05, Math.max(0, t - petAt)) : 0;
 	petAt = t;

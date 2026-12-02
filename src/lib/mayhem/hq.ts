@@ -51,7 +51,7 @@ export const CEILS = [20, 282] as const;
 export const VIEW_H = 270;
 
 export type Station = 'operator' | 'levels' | 'deploy' | 'gun' | 'skills' | 'settings' | 'sim' | 'workshop' | 'cave' | 'gym' | 'barber' | 'dealer' | 'garage' | 'brawl' | 'clicker';
-export type RoomId = 'locker' | 'war' | 'heli' | 'armory' | 'lab' | 'comms' | 'sim' | 'workshop' | 'gym' | 'barber' | 'dealer' | 'garage' | 'pgarage' | 'club';
+export type RoomId = 'war' | 'heli' | 'armory' | 'lab' | 'sim' | 'workshop' | 'gym' | 'barber' | 'dealer' | 'garage' | 'pgarage' | 'club';
 
 export interface Room {
 	id: RoomId;
@@ -72,14 +72,12 @@ export interface Room {
 export const PAD = { x0: 1030, x1: 1365, h: 123 } as const;
 export const DEPLOY_X = 1396;
 export const ROOMS: Room[] = [
-	{ id: 'locker', floor: 0, x0: 0, x1: 480, station: 'operator', sx: 190 },
 	{ id: 'war', floor: 0, x0: 480, x1: 960, station: 'levels', sx: 735 },
 	{ id: 'heli', floor: 0, x0: 960, x1: 1440, station: 'deploy', sx: DEPLOY_X },
 	{ id: 'workshop', floor: 0, x0: 1440, x1: 2400, station: 'workshop', sx: 1660 },
 	{ id: 'pgarage', floor: 0, x0: PGARAGE_X, x1: PGARAGE_X + 480, station: null, sx: 2600 },
 	{ id: 'armory', floor: 1, x0: 0, x1: 480, station: 'gun', sx: 230 },
 	{ id: 'lab', floor: 1, x0: 480, x1: 960, station: 'skills', sx: 735 },
-	{ id: 'comms', floor: 1, x0: 960, x1: 1440, station: 'settings', sx: 1220 },
 	{ id: 'sim', floor: 1, x0: 1440, x1: 2400, station: 'sim', sx: 1920 },
 	{ id: 'gym', floor: 1, x0: 2400, x1: 2880, station: 'gym', sx: 2650 },
 	{ id: 'barber', floor: 1, x0: 2880, x1: 3360, station: 'barber', sx: 3150 },
@@ -100,13 +98,6 @@ export const SPOTS: { station: Station; floor: 0 | 1; sx: number; id: RoomId }[]
 ];
 export const ROOM_BY_ID = new Map(ROOMS.map((r) => [r.id, r]));
 
-/** ladders between the floors (x of the middle) */
-export const LADDERS = [400, 1020, PGARAGE_X + 448] as const;
-/**
- * The top floor is two walkable stretches: the HQ + Workshop (up to its wall), and the private garage behind it.
- * Which one an x is on (the basement is all one).
- */
-export const segOf = (x: number, f: 0 | 1) => (f === 0 && x >= PGARAGE_X ? 1 : 0);
 /** one-way ledges you can jump onto (and drop through with down) */
 export interface Ledge {
 	x: number;
@@ -114,12 +105,10 @@ export interface Ledge {
 	w: number;
 }
 export const LEDGES: Ledge[] = [
-	{ x: 34, y: 179, w: 92 }, // the top bunk (the painted bunk's mattress, 2026-12-01)
 	{ x: 560, y: 186, w: 104 }, // the war room catwalk
 	{ x: 880, y: 140, w: 64 }, // a high vent ledge only a double jump reaches (the secret stash)
 	{ x: 290, y: 447, w: 74 }, // ammo crates (the painted AMMO crate's lid)
 	{ x: 842, y: 432, w: 96 }, // the lab catwalk
-	{ x: 1330, y: 444, w: 70 }, // the comms server rack (the painted rack's top)
 	{ x: 1534, y: 401, w: 130 }, // the simulation room's observation walkways (the painted ones, 2026-12-01)
 	{ x: 2220, y: 392, w: 123 },
 	{ x: 1768, y: 162, w: 110 }, // the workshop's tool loft (the painted loft shelf)
@@ -128,7 +117,182 @@ export const LEDGES: Ledge[] = [
 /** the landing platform's ledge: no station can be used from up there */
 export const PAD_LEDGE = LEDGES.length - 1;
 /** the secret: standing on the vent ledge opens the hidden stash (an easter egg, nothing to win) */
-export const SECRET_LEDGE = 2;
+export const SECRET_LEDGE = 1;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The layout (2026-12-02, the user: "skala av HQ … lite mer höjdskillnad och randomness, mer intressant att gå mellan
+// rummen"). Every room keeps the coordinates its art was made in ("art space": two floors, FLOORS / CEILS, the old
+// straight HQ) so nothing that draws or stands in a room had to move. Where a room really is in the building is a
+// separate thing: PLACE gives each area's spot in the world, OFF the shift from art space to the world. You are
+// always IN one area (Hq.at) with your position in that area's art space; walking through a side of an area that
+// joins another one (JOINS) puts you in that one, a ladder (LADDERS) takes you between two areas above each other.
+// Short stairwells (STAIRS, areas with a sloping floor) join rooms that sit half a floor apart.
+
+/** somewhere you can walk: a room, or a stairwell between two rooms (room = null, the floor slopes y0 → y1) */
+export interface Area {
+	key: string;
+	room: Room | null;
+	floor: 0 | 1;
+	x0: number;
+	x1: number;
+	/** the floor's height at x0 and at x1 (art space) */
+	y0: number;
+	y1: number;
+}
+/**
+ * a stairwell: how wide it is, how far its floor drops from left to right, and how wide the flat landings at its upper and lower end are
+ * (the steps are the stretch between the landings; the painted picture, roomPics 'stairs', is made to these numbers)
+ */
+export const STAIR_W = 192;
+export const STAIR_LAND = [62, 23] as const;
+export const STAIR_DROP = 88;
+/** how tall a stairwell is over its floor */
+export const STAIR_H = FLOORS[1] - CEILS[1];
+const stairArea = (i: number): Area => ({ key: `s${i + 1}`, room: null, floor: 1, x0: 6000 + i * 400, x1: 6000 + i * 400 + STAIR_W, y0: FLOORS[1], y1: FLOORS[1] + STAIR_DROP });
+export const STAIRS: Area[] = [stairArea(0), stairArea(1), stairArea(2)];
+export const AREAS: Area[] = [...ROOMS.map((r) => ({ key: r.id as string, room: r, floor: r.floor, x0: r.x0, x1: r.x1, y0: FLOORS[r.floor], y1: FLOORS[r.floor] })), ...STAIRS];
+export const AREA = new Map(AREAS.map((a) => [a.key, a]));
+/** the floor's height under x in an area */
+export const groundAt = (a: Area, x: number) => (a.y0 === a.y1 ? a.y0 : a.y0 + (a.y1 - a.y0) * Math.max(0, Math.min(1, (x - a.x0 - STAIR_LAND[0]) / (a.x1 - a.x0 - STAIR_LAND[0] - STAIR_LAND[1]))));
+/** the ceiling over x in an area (the Helipad is open sky, but you still can't jump out of the picture) */
+export const ceilAt = (a: Area, x: number) => (a.room ? CEILS[a.floor] : groundAt(a, x) - STAIR_H);
+/** where an area's picture starts (the Helipad's sky reaches higher than a ceiling) */
+export const topOf = (a: Area) => (a.key === 'heli' ? -40 : a.room ? CEILS[a.floor] : a.y0 - STAIR_H);
+
+/**
+ * Where each area is in the building: the world x of its left side and the world height of its floor there.
+ * Four levels: the Helipad up on the roof; the War room, the Barbershop and (half a floor down) the Workshop; the
+ * Armory, the lab and (half a floor down) the Simulation room; in the cellar the Brawl Club with its gym corner and,
+ * down a few steps, the car hall (dealer, garage, your own garage).
+ */
+const PLACE: Record<string, [number, number]> = {
+	heli: [780, 0],
+	war: [0, 270],
+	barber: [480, 270],
+	s1: [960, 270],
+	workshop: [1152, 358],
+	armory: [0, 580],
+	lab: [480, 580],
+	s2: [960, 580],
+	sim: [1152, 668],
+	gym: [240, 920],
+	club: [720, 920],
+	s3: [1200, 920],
+	dealer: [1392, 1008],
+	garage: [1872, 1008],
+	pgarage: [2352, 1008]
+};
+/** art space → the world: add this to a position in that area */
+export const OFF = new Map(AREAS.map((a) => [a.key, { dx: PLACE[a.key][0] - a.x0, dy: PLACE[a.key][1] - a.y0 }]));
+export const offOf = (key: string) => OFF.get(key)!;
+/** an area's box in the world (its floor line is the bottom) */
+export function worldBox(a: Area) {
+	const o = offOf(a.key);
+	return { x0: a.x0 + o.dx, x1: a.x1 + o.dx, top: topOf(a) + o.dy, y0: a.y0 + o.dy, y1: a.y1 + o.dy };
+}
+/** the whole building's box in the world */
+export const WORLD = (() => {
+	const b = AREAS.map(worldBox);
+	return { x0: Math.min(...b.map((v) => v.x0)), x1: Math.max(...b.map((v) => v.x1)), y0: Math.min(...b.map((v) => v.top)), y1: Math.max(...b.map((v) => Math.max(v.y0, v.y1))) };
+})();
+/** the area under a point in the world (a tap), if any */
+export function areaAtWorld(wx: number, wy: number): Area | null {
+	for (const a of AREAS) {
+		const b = worldBox(a);
+		if (wx >= b.x0 && wx < b.x1 && wy >= b.top - (a.room ? 0 : 0) && wy <= Math.max(b.y0, b.y1) + 14) return a;
+	}
+	return null;
+}
+
+/** two areas side by side: a's right side opens into b's left side (door = a wall with a doorway, else wide open) */
+export interface Join {
+	a: string;
+	b: string;
+	door: boolean;
+}
+export const JOINS: Join[] = [
+	{ a: 'war', b: 'barber', door: true },
+	{ a: 'barber', b: 's1', door: true },
+	{ a: 's1', b: 'workshop', door: true },
+	{ a: 'armory', b: 'lab', door: true },
+	{ a: 'lab', b: 's2', door: true },
+	{ a: 's2', b: 'sim', door: true },
+	{ a: 'gym', b: 'club', door: false },
+	{ a: 'club', b: 's3', door: true },
+	{ a: 's3', b: 'dealer', door: true },
+	{ a: 'dealer', b: 'garage', door: false },
+	{ a: 'garage', b: 'pgarage', door: true }
+];
+
+/** the stretch of areas joined side by side that an area is part of: its left and right end in the world (the camera stays on it) */
+export function rowBox(key: string): { x0: number; x1: number } {
+	let l = key;
+	let r = key;
+	for (let j; (j = JOINS.find((x) => x.b === l)); ) l = j.a;
+	for (let j; (j = JOINS.find((x) => x.a === r)); ) r = j.b;
+	return { x0: worldBox(AREA.get(l)!).x0, x1: worldBox(AREA.get(r)!).x1 };
+}
+
+/** a ladder between a room and the one under it: where it stands in each (art space) and how tall it is */
+export interface Ladder {
+	top: string;
+	bot: string;
+	/** its x in the world, in the top room and in the bottom room */
+	wx: number;
+	tx: number;
+	bx: number;
+	h: number;
+}
+const ladder = (top: string, bot: string, wx: number): Ladder => ({ top, bot, wx, tx: wx - offOf(top).dx, bx: wx - offOf(bot).dx, h: PLACE[bot][1] - PLACE[top][1] });
+export const LADDERS: Ladder[] = [ladder('heli', 'barber', 840), ladder('war', 'armory', 392), ladder('lab', 'gym', 554)];
+
+/** where the ladders stand in a room (its art space): their tops and their feet */
+export const laddersIn = (key: string): number[] => LADDERS.flatMap((l) => [...(l.top === key ? [l.tx] : []), ...(l.bot === key ? [l.bx] : [])]);
+
+/**
+ * Rooms that count as one place on the map and in the room banner: the gym corner is part of the Brawl Club, the
+ * garage and your own garage are part of the car hall.
+ */
+const ZONE: Partial<Record<RoomId, RoomId>> = { gym: 'club', garage: 'dealer', pgarage: 'dealer' };
+export const zoneOf = (id: RoomId): RoomId => ZONE[id] ?? id;
+/** the places on the map (one per zone) */
+export const ZONES: Room[] = ROOMS.filter((r) => zoneOf(r.id) === r.id);
+/** which level of the building a room is on: 0 the roof, 1 the upper floor, 2 the lower floor, 3 the cellar */
+export const tierOf = (id: RoomId): 0 | 1 | 2 | 3 => {
+	const y = PLACE[id][1];
+	return y < 100 ? 0 : y < 450 ? 1 : y < 800 ? 2 : 3;
+};
+
+// the ways between areas, for walking somewhere by yourself
+type Hop = { to: string; side: 1 | -1 } | { to: string; ladder: number; down: boolean };
+const HOPS = new Map<string, Hop[]>(AREAS.map((a) => [a.key, []]));
+for (const j of JOINS) {
+	HOPS.get(j.a)!.push({ to: j.b, side: 1 });
+	HOPS.get(j.b)!.push({ to: j.a, side: -1 });
+}
+LADDERS.forEach((l, i) => {
+	HOPS.get(l.top)!.push({ to: l.bot, ladder: i, down: true });
+	HOPS.get(l.bot)!.push({ to: l.top, ladder: i, down: false });
+});
+/** the first step of the shortest way from one area to another, and how many steps it is (null = no way) */
+export function wayTo(from: string, to: string): { hop: Hop | null; n: number } | null {
+	if (from === to) return { hop: null, n: 0 };
+	const seen = new Map<string, { first: Hop; n: number }>();
+	let edge: { key: string; first: Hop | null; n: number }[] = [{ key: from, first: null, n: 0 }];
+	while (edge.length) {
+		const next: typeof edge = [];
+		for (const e of edge)
+			for (const h of HOPS.get(e.key)!) {
+				if (h.to === from || seen.has(h.to)) continue;
+				const first = e.first ?? h;
+				seen.set(h.to, { first, n: e.n + 1 });
+				if (h.to === to) return { hop: first, n: e.n + 1 };
+				next.push({ key: h.to, first, n: e.n + 1 });
+			}
+		edge = next;
+	}
+	return null;
+}
 
 const GRAV = 1500;
 const WALK = 150;
@@ -154,6 +318,7 @@ export const HQ_NO_INPUT: HqInput = { left: false, right: false, jump: false, do
 export type HqEvent = { t: 'jump'; n: number } | { t: 'land' } | { t: 'step' } | { t: 'room'; id: RoomId } | { t: 'arrive'; station: Station } | { t: 'secret' } | { t: 'dash' } | { t: 'rep'; n: number } | { t: 'liftEnd' };
 
 export interface Walker {
+	/** where you are, in the art space of the area you are in (Hq.at) */
 	x: number;
 	y: number;
 	vx: number;
@@ -162,6 +327,7 @@ export interface Walker {
 	onGround: boolean;
 	/** standing on ledge i (-1 = a floor) */
 	ledge: number;
+	/** on ladder i (LADDERS), else null. While climbing you count as in the ladder's bottom room. */
 	climbing: number | null;
 	jumps: number;
 	drop: number;
@@ -171,19 +337,26 @@ export interface Walker {
 	stepAt: number;
 }
 
+/** which art-space floor a height is on */
 export const floorOf = (y: number): 0 | 1 => (y > FLOORS[0] + 10 ? 1 : 0);
+/** the room at a spot in art space */
 export function roomAt(x: number, y: number): Room {
 	const f = floorOf(y);
 	return ROOMS.find((r) => r.floor === f && x >= r.x0 && x < r.x1) ?? ROOMS.find((r) => r.floor === f)!;
 }
+/** the area a fixed ledge is in */
+const LEDGE_KEY: string[] = LEDGES.map((l) => roomAt(l.x + l.w / 2, l.y + 20).id);
 
 export class Hq {
 	p: Walker;
 	events: HqEvent[] = [];
 	t = 0;
+	/** the place you are in, as the map and the banner name it (zoneOf) */
 	room: RoomId;
-	/** walking somewhere by itself (a tap on a station) */
-	target: { x: number; floor: 0 | 1; station: Station | null } | null = null;
+	/** the area you are in */
+	at: Area;
+	/** walking somewhere by itself (a tap on a station): x in the art space of area `key` */
+	target: { x: number; key: string; station: Station | null } | null = null;
 	secretFound = false;
 	/** the vault is bought: its door is open (workshop.ts) */
 	vaultOpen = false;
@@ -201,20 +374,40 @@ export class Hq {
 	pose = 0;
 	#prev: HqInput = { ...HQ_NO_INPUT };
 
-	constructor(at: RoomId = 'locker') {
-		const r = ROOM_BY_ID.get(at) ?? ROOMS[0];
+	constructor(at: RoomId = 'war') {
+		const r = ROOM_BY_ID.get(at) ?? ROOM_BY_ID.get('war')!;
+		this.at = AREA.get(r.id)!;
 		this.p = { x: r.sx - 60, y: FLOORS[r.floor], vx: 0, vy: 0, facing: 1, onGround: true, ledge: -1, climbing: null, jumps: 0, drop: 0, dashT: 0, dashCool: 0, walk: 0, stepAt: 0 };
-		this.room = r.id;
+		this.room = zoneOf(r.id);
+	}
+
+	/** the art-space floor of the area you are in */
+	get floor(): 0 | 1 {
+		return this.at.floor;
+	}
+	/** where you are in the world (the camera, the drawing) */
+	get wx() {
+		return this.p.x + offOf(this.at.key).dx;
+	}
+	get wy() {
+		return this.p.y + offOf(this.at.key).dy;
+	}
+	/** the world height of the floor of the place you are in (while climbing: between the two rooms) */
+	get wFloor() {
+		const o = offOf(this.at.key);
+		const p = this.p;
+		if (p.climbing === null) return groundAt(this.at, p.x) + o.dy;
+		const L = LADDERS[p.climbing];
+		const k = Math.max(0, Math.min(1, (this.at.y0 - p.y) / L.h));
+		return this.at.y0 + o.dy - L.h * k;
 	}
 
 	/** the station you stand at, if any */
 	near(): Room | null {
 		const p = this.p;
-		if (p.climbing !== null || !p.onGround || p.ledge === PAD_LEDGE) return null;
-		const f = floorOf(p.y);
-		for (const r of ROOMS) if (r.station && r.floor === f && Math.abs(p.x - r.sx) < NEAR) return r;
-		if (f === CAVE_DOOR.floor && Math.abs(p.x - CAVE_DOOR.sx) < NEAR) return { ...ROOM_BY_ID.get('armory')!, station: 'cave', sx: CAVE_DOOR.sx };
-		if (f === CLICKER_SPOT.floor && Math.abs(p.x - CLICKER_SPOT.sx) < NEAR) return { ...ROOM_BY_ID.get('heli')!, station: 'clicker', sx: CLICKER_SPOT.sx };
+		const r = this.at.room;
+		if (!r || p.climbing !== null || !p.onGround || p.ledge === PAD_LEDGE) return null;
+		for (const s of SPOTS) if (s.id === r.id && Math.abs(p.x - s.sx) < NEAR) return s.station === r.station ? r : { ...r, station: s.station, sx: s.sx };
 		return null;
 	}
 
@@ -225,11 +418,16 @@ export class Hq {
 		return null;
 	}
 
-	/** walk to a station by yourself (up or down a ladder if needed) */
+	/** walk to a station by yourself (through the doors, up or down the ladders) */
 	goTo(station: Station) {
 		this.lift = null;
 		const r = SPOTS.find((x) => x.station === station);
-		if (r) this.target = { x: r.sx, floor: r.floor, station };
+		if (r) this.target = { x: r.sx, key: r.id, station };
+	}
+	/** walk to a spot in an area by yourself (a tap) */
+	walkTo(key: string, x: number) {
+		const a = AREA.get(key);
+		if (a) this.target = { x: this.clampIn(a, x), key, station: null };
 	}
 	/** fast travel (the map): stand in front of a room's station at once */
 	teleport(id: RoomId) {
@@ -237,6 +435,7 @@ export class Hq {
 		if (!r) return;
 		this.lift = null;
 		const p = this.p;
+		this.at = AREA.get(r.id)!;
 		p.x = r.sx - 34;
 		p.y = FLOORS[r.floor];
 		p.vx = p.vy = 0;
@@ -306,20 +505,23 @@ export class Hq {
 		let up = inp.jump;
 		let downHeld = inp.down;
 
-		// walking by itself: to the ladder first when the station is on the other floor
+		// walking by itself: through the doors and along the ladders that lead to the target's area
 		if (this.target) {
 			const tg = this.target;
-			const f = floorOf(p.y);
 			if (p.climbing !== null) {
-				// up only if this ladder's top is on the stretch you're going to
-				up = tg.floor === 0 && segOf(p.climbing, 0) === segOf(tg.x, 0);
+				const L = LADDERS[p.climbing];
+				up = (wayTo(L.top, tg.key)?.n ?? 99) < (wayTo(L.bot, tg.key)?.n ?? 99);
 				downHeld = !up;
-			} else if (f !== tg.floor || segOf(p.x, f) !== segOf(tg.x, tg.floor)) {
-				// down a ladder on your stretch, or (in the basement) up one whose top is on the target's stretch
-				const ok = LADDERS.filter((l) => segOf(l, 0) === (f === 0 ? segOf(p.x, 0) : segOf(tg.x, 0)));
-				const lx = ok.reduce((a, b) => (Math.abs(b - p.x) < Math.abs(a - p.x) ? b : a), ok[0] as number);
-				if (Math.abs(lx - p.x) > 6) want = Math.sign(lx - p.x);
-				else this.#climb(lx, f === 0 ? 1 : -1);
+			} else if (tg.key !== this.at.key) {
+				const hop = wayTo(this.at.key, tg.key)?.hop;
+				if (!hop) this.target = null;
+				else if ('side' in hop) want = hop.side;
+				else {
+					const L = LADDERS[hop.ladder];
+					const lx = hop.down ? L.tx : L.bx;
+					if (Math.abs(lx - p.x) > 6 || !p.onGround || p.ledge >= 0) want = Math.sign(lx - p.x);
+					else this.#climb(hop.ladder, hop.down ? 1 : -1);
+				}
 			} else if (Math.abs(tg.x - p.x) > 5) want = Math.sign(tg.x - p.x);
 			else {
 				this.target = null;
@@ -332,13 +534,20 @@ export class Hq {
 		p.drop -= dt;
 
 		if (p.climbing !== null) {
+			const L = LADDERS[p.climbing];
+			const bot = this.at;
 			p.vx = 0;
 			p.vy = up ? -CLIMB : downHeld ? CLIMB : 0;
 			p.y += p.vy * dt;
 			p.walk += Math.abs(p.vy) * dt * 0.05;
-			if (p.y <= FLOORS[0] && p.vy < 0) this.#standOn(FLOORS[0]);
-			else if (p.y >= FLOORS[1]) this.#standOn(FLOORS[1]);
-			else if (want && p.y > CEILS[1] + BODY_TOP) {
+			const h = bot.y0 - p.y;
+			if (h >= L.h && p.vy < 0) {
+				// out at the top: you are in the upper room now
+				this.at = AREA.get(L.top)!;
+				p.x = L.tx;
+				this.#standOn(this.at.y0);
+			} else if (h <= 0) this.#standOn(bot.y0);
+			else if (want && h < FLOORS[bot.floor] - CEILS[bot.floor] - BODY_TOP) {
 				// let go in the bottom room: drop to its floor
 				p.climbing = null;
 				p.onGround = false;
@@ -350,18 +559,16 @@ export class Hq {
 		}
 
 		// start climbing: down at a ladder's top, up at its foot
-		const lad = LADDERS.find((lx) => Math.abs(lx - p.x) < 16);
-		if (lad !== undefined && p.onGround && p.ledge < 0) {
-			const f = floorOf(p.y);
-			if (f === 0 && press('down')) {
-				this.#climb(lad, 1);
-				this.#prev = { ...inp };
-				return;
-			}
-			if (f === 1 && press('jump') && !manualJumpWanted(inp)) {
-				this.#climb(lad, -1);
-				this.#prev = { ...inp };
-				return;
+		if (p.onGround && p.ledge < 0) {
+			const k = this.at.key;
+			const i = LADDERS.findIndex((L) => (L.top === k && Math.abs(L.tx - p.x) < 16) || (L.bot === k && Math.abs(L.bx - p.x) < 16));
+			if (i >= 0) {
+				const top = LADDERS[i].top === k;
+				if (top ? press('down') : press('jump') && !manualJumpWanted(inp)) {
+					this.#climb(i, top ? 1 : -1);
+					this.#prev = { ...inp };
+					return;
+				}
 			}
 		}
 
@@ -397,16 +604,26 @@ export class Hq {
 			p.ledge = -1;
 		}
 
-		// move + land
-		const py = p.y;
+		// move (through a side that joins another area: you are in that one now) + land
+		let py = p.y;
 		if (!p.onGround) p.vy = Math.min(900, p.vy + GRAV * (p.vy < 0 && !inp.jump && !this.target ? 1.8 : 1) * dt);
-		p.x = this.clampX(floorOf(p.y), p.x + p.vx * dt, p.x);
+		const nx = p.x + p.vx * dt;
+		const yWas = p.y;
+		const from = this.at;
+		const jl = JOINS.find((j) => j.b === from.key);
+		const jr = JOINS.find((j) => j.a === from.key);
+		if (nx < from.x0 && jl) this.#enter(AREA.get(jl.a)!, nx - from.x0, -1);
+		else if (nx >= from.x1 && jr) this.#enter(AREA.get(jr.b)!, nx - from.x1, 1);
+		else p.x = this.clampIn(from, nx);
+		py += p.y - yWas;
+		const a = this.at;
+		const g = groundAt(a, p.x);
 		if (!p.onGround) {
 			p.y += p.vy * dt;
-			const f = floorOf(py);
 			// head against the ceiling
-			if (p.y - BODY_TOP < CEILS[f] && p.vy < 0) {
-				p.y = CEILS[f] + BODY_TOP;
+			const top = ceilAt(a, p.x);
+			if (p.y - BODY_TOP < top && p.vy < 0) {
+				p.y = top + BODY_TOP;
 				p.vy = 0;
 			}
 			let land: number | null = null;
@@ -414,14 +631,14 @@ export class Hq {
 			if (p.vy >= 0) {
 				if (p.drop <= 0)
 					for (let i = 0; i <= LEDGES.length; i++) {
+						if ((LEDGE_KEY[i] ?? 'workshop') !== a.key) continue;
 						const l = this.ledgeAt(i);
 						if (l && py <= l.y && p.y >= l.y && p.x > l.x && p.x < l.x + l.w && (land === null || l.y < land)) {
 							land = l.y;
 							li = i;
 						}
 					}
-				const fl = FLOORS[f];
-				if (land === null && py <= fl && p.y >= fl) land = fl;
+				if (land === null && p.y >= g) land = g;
 			}
 			if (land !== null) {
 				const hard = p.vy > 380;
@@ -445,7 +662,7 @@ export class Hq {
 				p.onGround = false;
 				p.ledge = -1;
 			}
-		}
+		} else p.y = g; // the floor (a stairwell's slopes)
 		if (p.onGround && Math.abs(p.vx) > 40) {
 			p.walk += Math.abs(p.vx) * dt * 0.05;
 			if (p.walk - p.stepAt > 1.45) {
@@ -457,20 +674,41 @@ export class Hq {
 		this.#prev = { ...inp };
 	}
 
-	/** how far right you can walk on a floor (the vault door stops you until it's bought, the garage wall after it) */
-	rightEdge(f: 0 | 1) {
-		return f === 0 ? (this.vaultOpen ? PGARAGE_X - 14 : VAULT_X - 16) : FLOOR_W[f] - 14;
-	}
-	/** keep x on the stretch of floor `from` is on (the private garage is walled off from the Workshop) */
-	clampX(f: 0 | 1, x: number, from = x) {
-		if (segOf(from, f) === 1) return Math.max(PGARAGE_X + 14, Math.min(FLOOR_W[0] - 14, x));
-		return Math.max(14, Math.min(this.rightEdge(f), x));
+	/**
+	 * keep x inside an area: a side with a wall stops you 14 in from it, a side that joins another area is open
+	 * (the vault's door stops you in the Workshop until the vault is bought)
+	 */
+	clampIn(a: Area, x: number) {
+		const open = (side: 'a' | 'b') => JOINS.some((j) => j[side] === a.key);
+		let hi = open('a') ? a.x1 - 0.01 : a.x1 - 14;
+		if (a.key === 'workshop' && !this.vaultOpen) hi = VAULT_X - 16;
+		return Math.max(open('b') ? a.x0 : a.x0 + 14, Math.min(hi, x));
 	}
 
-	#climb(lx: number, dir: 1 | -1) {
+	/** step through a side into the next area: `over` = how far past the side you got, dir = which way you walk */
+	#enter(n: Area, over: number, dir: 1 | -1) {
 		const p = this.p;
-		p.climbing = lx;
-		p.x = lx;
+		const from = this.at;
+		// the two floors meet at the side you walk through
+		const dy = dir > 0 ? n.y0 - from.y1 : n.y1 - from.y0;
+		p.x = dir > 0 ? n.x0 + over : n.x1 + over;
+		p.y += dy;
+		if (p.ledge >= 0) {
+			p.ledge = -1;
+			p.onGround = false;
+		}
+		this.at = n;
+	}
+	#climb(i: number, dir: 1 | -1) {
+		const p = this.p;
+		const L = LADDERS[i];
+		// on a ladder you count as in its bottom room, however high up you are
+		if (dir > 0) {
+			this.at = AREA.get(L.bot)!;
+			p.y = this.at.y0 - L.h;
+		}
+		p.climbing = i;
+		p.x = L.bx;
 		p.vx = 0;
 		p.vy = dir * CLIMB;
 		p.onGround = false;
@@ -487,10 +725,18 @@ export class Hq {
 		p.ledge = ledge;
 	}
 	#roomCheck() {
-		const r = roomAt(this.p.x, this.p.y);
-		if (r.id !== this.room) {
-			this.room = r.id;
-			this.events.push({ t: 'room', id: r.id });
+		const r = this.at.room;
+		if (!r) return; // a stairwell: still the room you came from
+		// on a ladder: the upper room until you are well down it
+		let id = zoneOf(r.id);
+		const p = this.p;
+		if (p.climbing !== null) {
+			const L = LADDERS[p.climbing];
+			if (this.at.y0 - p.y > L.h - 60) id = zoneOf(L.top as RoomId);
+		}
+		if (id !== this.room) {
+			this.room = id;
+			this.events.push({ t: 'room', id });
 		}
 	}
 }

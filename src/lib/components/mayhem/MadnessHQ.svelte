@@ -8,7 +8,7 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import type { RideDraw } from '#lib/mayhem/garage.ts';
-	import { Hq, HQ_NO_INPUT, FLOORS, FLOOR_W, HQ_W, ROOMS, ROOM_BY_ID, SPOTS, VIEW_H, floorOf, type HqEvent, type HqInput, type RoomId, type Station } from '#lib/mayhem/hq.ts';
+	import { Hq, HQ_NO_INPUT, FLOORS, HQ_W, ROOM_BY_ID, SPOTS, VIEW_H, ZONES, areaAtWorld, offOf, rowBox, tierOf, zoneOf, type HqEvent, type HqInput, type RoomId, type Station } from '#lib/mayhem/hq.ts';
 	import { drawHq } from '#lib/mayhem/hqRender.ts';
 	import { loadCarSprites } from '#lib/mayhem/carSprites.ts';
 	import type { GunKind } from '#lib/mayhem/guns.ts';
@@ -37,7 +37,7 @@
 		keys,
 		pickLabel = 'E',
 		stats,
-		startAt = 'locker',
+		startAt = 'war',
 		go = null,
 		seen = [],
 		secret = false,
@@ -109,7 +109,8 @@
 		window.setTimeout(() => (pops = pops.filter((p) => p.id !== id)), tone === 'lv' ? 3200 : 1300);
 	}
 	hq.secretFound = untrack(() => secret);
-	const seenSet = new Set<RoomId>(untrack(() => seen.filter((s): s is RoomId => ROOM_BY_ID.has(s as RoomId))));
+	// (rooms that share a place on the map count as that place: zoneOf; rooms that are gone are dropped)
+	const seenSet = new Set<RoomId>(untrack(() => seen.filter((s): s is RoomId => ROOM_BY_ID.has(s as RoomId)).map(zoneOf)));
 	seenSet.add(hq.room);
 	let seenList = $state<RoomId[]>([...seenSet]);
 	// the page reads its save after this component starts: take in what it remembers when it arrives
@@ -119,8 +120,8 @@
 		untrack(() => {
 			let grew = false;
 			for (const id of s)
-				if (ROOM_BY_ID.has(id as RoomId) && !seenSet.has(id as RoomId)) {
-					seenSet.add(id as RoomId);
+				if (ROOM_BY_ID.has(id as RoomId) && !seenSet.has(zoneOf(id as RoomId))) {
+					seenSet.add(zoneOf(id as RoomId));
 					grew = true;
 				}
 			if (grew) seenList = [...seenSet];
@@ -162,9 +163,11 @@
 	const STATION_NAME = $derived<Record<Station, string>>({ ...M.hq.stations, deploy: M.hq.deployTo(stats.levelName) });
 
 	function camTarget() {
-		const p = hq.p;
-		const tx = Math.max(0, Math.min(FLOOR_W[floorOf(p.y)] - viewW, p.x - viewW / 2));
-		const ty = Math.max(0, Math.min(VIEW_H, ((p.y - FLOORS[0]) * VIEW_H) / (FLOORS[1] - FLOORS[0])));
+		// along the stretch of rooms you are on (a stretch narrower than the screen sits in the middle), and at the height
+		// of the floor of the place you are in: each room fills the screen's height like before, wherever it is in the building
+		const row = rowBox(hq.at.key);
+		const tx = row.x1 - row.x0 <= viewW ? (row.x0 + row.x1 - viewW) / 2 : Math.max(row.x0, Math.min(row.x1 - viewW, hq.wx - viewW / 2));
+		const ty = hq.wFloor - (hq.at.floor === 0 ? FLOORS[0] : FLOORS[1] - VIEW_H);
 		return { tx, ty };
 	}
 
@@ -349,24 +352,28 @@
 		const r = box.getBoundingClientRect();
 		const wx = cam.x + ((e.clientX - r.left) / r.width) * viewW;
 		const wy = cam.y + ((e.clientY - r.top) / r.height) * VIEW_H;
-		const f = floorOf(wy);
 		if (holk.frozen || onRoof) return;
+		// the room (or stairwell) under the tap, and the spot in its own art space
+		const area = areaAtWorld(wx, wy);
+		if (!area) return;
+		const ax = wx - offOf(area.key).dx;
+		const ay = wy - offOf(area.key).dy;
 		// the fire escape (an easter egg): walk there, or go up when you're there
-		if (f === ROOF_STAIRS.floor && Math.abs(ROOF_STAIRS.x - wx) < 24 && wy < ROOF_STAIRS.y) {
+		if (area.key === 'heli' && Math.abs(ROOF_STAIRS.x - ax) < 24 && ay < ROOF_STAIRS.y) {
 			if (roofNear) onRoof = true;
-			else hq.target = { x: ROOF_STAIRS.x, floor: f, station: null };
+			else hq.walkTo('heli', ROOF_STAIRS.x);
 			return;
 		}
 		// the side quest's spot (not the hidden bag): walk there, or use it when you're there
 		const qs = HOLK_STEPS[holk.step];
-		if (qs && qs.id !== 'bag' && qs.floor === f && Math.abs(qs.x - wx) < 50) {
+		if (qs && qs.id !== 'bag' && qs.room === area.key && Math.abs(qs.x - ax) < 50) {
 			if (holk.near) holk.use();
-			else hq.target = { x: qs.x, floor: f, station: null };
+			else hq.walkTo(area.key, qs.x);
 			return;
 		}
 		// a tap on the Burger Clicker's big screen means its button
-		const onScreen = wx > PAD_SCREEN.x0 && wx < PAD_SCREEN.x1 && wy > PAD_SCREEN.y0 && wy < PAD_SCREEN.y1;
-		const st = onScreen ? SPOTS.find((x) => x.station === 'clicker') : SPOTS.filter((x) => x.floor === f && Math.abs(x.sx - wx) < 64).sort((a, b) => Math.abs(a.sx - wx) - Math.abs(b.sx - wx))[0];
+		const onScreen = area.key === 'heli' && ax > PAD_SCREEN.x0 && ax < PAD_SCREEN.x1 && ay > PAD_SCREEN.y0 && ay < PAD_SCREEN.y1;
+		const st = onScreen ? SPOTS.find((x) => x.station === 'clicker') : SPOTS.filter((x) => x.id === area.key && Math.abs(x.sx - ax) < 64).sort((a, b) => Math.abs(a.sx - ax) - Math.abs(b.sx - ax))[0];
 		if (hq.lift) {
 			if (st?.station === 'gym') return;
 			stopLift();
@@ -374,7 +381,7 @@
 		if (st?.station) {
 			if (hq.near()?.station === st.station) useStation(st.station);
 			else hq.goTo(st.station);
-		} else hq.target = { x: hq.clampX(f, wx), floor: f, station: null };
+		} else hq.walkTo(area.key, ax);
 	}
 
 	function hold(k: keyof HqInput) {
@@ -391,12 +398,19 @@
 		};
 	}
 
+	/* The side quest's and the rooftop's own prompts work in their room's art space (hq.ts): give them the camera in it */
+	const HELI_OFF = offOf('heli');
+	const questOff = $derived(offOf(HOLK_STEPS[holk.step]?.room ?? 'heli'));
+	/** where each place sits on the map: column, row (the roof on top, the cellar at the bottom) */
+	const MAP_CELL: Partial<Record<RoomId, [number, number]>> = { heli: [2, 1], war: [1, 2], barber: [2, 2], workshop: [3, 2], armory: [1, 3], lab: [2, 3], sim: [3, 3], club: [2, 4], dealer: [3, 4] };
+
 	/** where the "use" prompt sits on screen (% of the box) */
 	const promptAt = $derived.by(() => {
 		if (!near) return null;
 		const r = SPOTS.find((x) => x.station === near)!;
 		// (deploy: a little higher, clear of the Workshop door's sign behind the stairs)
-		return { left: ((r.sx - camX) / viewW) * 100, top: ((FLOORS[r.floor] - (near === 'deploy' ? 176 : 150) - camY) / VIEW_H) * 100 };
+		const off = offOf(r.id);
+		return { left: ((r.sx + off.dx - camX) / viewW) * 100, top: ((FLOORS[r.floor] + off.dy - (near === 'deploy' ? 176 : 150) - camY) / VIEW_H) * 100 };
 	});
 </script>
 
@@ -409,7 +423,7 @@
 	{#if banner}
 		{#key banner.n}
 			<p class="hq-banner font-head" aria-live="polite">
-				<small>{M.hq.floorName[ROOM_BY_ID.get(banner.id)!.floor]}</small><span>{M.hq.rooms[banner.id]}</span>
+				<small>{M.hq.floorName[tierOf(banner.id)]}</small><span>{M.hq.rooms[banner.id]}</span>
 			</p>
 		{/key}
 	{/if}
@@ -431,8 +445,8 @@
 		</div>
 	{/if}
 
-	<HolkQuest run={holk} {camX} {camY} {viewW} {touchy} {pickLabel} />
-	<RooftopView bind:open={onRoof} near={roofNear && !lifting} {look} grow={grow ?? 0} {camX} {camY} {viewW} {touchy} {pickLabel} />
+	<HolkQuest run={holk} camX={camX - questOff.dx} camY={camY - questOff.dy} {viewW} {touchy} {pickLabel} />
+	<RooftopView bind:open={onRoof} near={roofNear && !lifting} {look} grow={grow ?? 0} camX={camX - HELI_OFF.dx} camY={camY - HELI_OFF.dy} {viewW} {touchy} {pickLabel} />
 
 	{#if near && promptAt && !lifting && !holk.near && !holk.frozen && !roofNear && !onRoof}
 		<button type="button" class="hq-use" style:left="{promptAt.left}%" style:top="{promptAt.top}%" onclick={use}>
@@ -447,7 +461,7 @@
 		</button>
 		<span class="hq-map-t font-head">{M.hq.map}</span>
 		<div class="hq-map-g" id="hq-map-g">
-			{#each ROOMS as r (r.id)}
+			{#each ZONES as r (r.id)}
 				{@const known = seenList.includes(r.id)}
 				<button
 					type="button"
@@ -455,8 +469,8 @@
 					class:here={room === r.id}
 					class:known
 					data-room={r.id}
-					style:grid-column={r.id === 'gym' || r.id === 'pgarage' ? 5 : r.id === 'barber' ? 6 : Math.floor(r.x0 / 480) + 1}
-					style:grid-row={r.floor + 1}
+					style:grid-column={MAP_CELL[r.id]?.[0]}
+					style:grid-row={MAP_CELL[r.id]?.[1]}
 					disabled={!known}
 					aria-label={known ? M.hq.travel(M.hq.rooms[r.id], r.station ? M.hq.stations[r.station] : '') : M.hq.unknown}
 					title={known ? M.hq.rooms[r.id] : M.hq.unknown}
@@ -845,7 +859,7 @@
 	}
 	.hq-map-g {
 		display: grid;
-		grid-template-columns: repeat(6, 44px);
+		grid-template-columns: repeat(3, 44px);
 		gap: 7px 6px;
 	}
 	/* doors between rooms and the two ladders, drawn like a map */
@@ -855,7 +869,7 @@
 		position: absolute;
 		pointer-events: none;
 	}
-	.hq-cell:not([data-room='heli']):not([data-room='workshop']):not([data-room='pgarage']):not([data-room='barber'])::before {
+	.hq-cell:is([data-room='war'], [data-room='barber'], [data-room='armory'], [data-room='lab'], [data-room='club'])::before {
 		left: 100%;
 		top: 50%;
 		width: 7px;
@@ -863,9 +877,9 @@
 		margin-top: -1.5px;
 		background: #3a3a30;
 	}
-	.hq-cell[data-room='locker']::after,
 	.hq-cell[data-room='heli']::after,
-	.hq-cell[data-room='pgarage']::after {
+	.hq-cell[data-room='war']::after,
+	.hq-cell[data-room='lab']::after {
 		top: 100%;
 		left: 50%;
 		width: 3px;
@@ -873,7 +887,7 @@
 		margin-left: -1.5px;
 		background: repeating-linear-gradient(#c89a20 0 2px, transparent 2px 4px);
 	}
-	.hq-cell.known:not(:nth-child(3n))::before {
+	.hq-cell.known::before {
 		background: #8a7a58;
 	}
 	.hq-cell.here {
@@ -1120,19 +1134,6 @@
 		}
 		.hq-map.open .hq-map-g {
 			margin: 7px 7px 0;
-		}
-		/* the folded board reflows into 4 columns (top floor on the first row, the basement's 8 rooms on the next two) so
-		   it fits a 360 px phone with 44 px keys; the wide map's door lines at a row's end are dropped */
-		.hq-map-g {
-			grid-template-columns: repeat(4, 44px);
-			gap: 7px 6px;
-		}
-		.hq-cell {
-			grid-column: auto !important;
-			grid-row: auto !important;
-		}
-		.hq-cell:nth-child(4n)::before {
-			display: none;
 		}
 		.hq-banner span {
 			max-width: calc(100cqw - 150px);

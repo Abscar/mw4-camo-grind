@@ -2,7 +2,7 @@
 // reachable, clear of stations and the side quest's spots; the wallpaper sizes and file names are sane.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { FLOORS, LADDERS, NEAR, SPOTS, roomAt } from '../src/lib/mayhem/hq.ts';
+import { FLOORS, NEAR, SPOTS, laddersIn, roomAt } from '../src/lib/mayhem/hq.ts';
 import { STEPS } from '../src/lib/mayhem/holkQuest.ts';
 import { ROOF_STAIRS, ROOF_TEXT, STAIRS_W, WALLPAPERS, fileName, nearRoof } from '../src/lib/mayhem/rooftop.ts';
 
@@ -13,9 +13,9 @@ test('the fire escape stands on the Helipad floor, inside the room', () => {
 });
 
 test('clear of every station and the side quest, not on top of a ladder', () => {
-	for (const s of SPOTS) if (s.floor === ROOF_STAIRS.floor) assert.ok(Math.abs(s.sx - ROOF_STAIRS.x) > NEAR + 30, s.station);
-	for (const s of STEPS) if (s.floor === ROOF_STAIRS.floor) assert.ok(Math.abs(s.x - ROOF_STAIRS.x) > 70, s.id);
-	for (const lx of LADDERS) assert.ok(Math.abs(lx - ROOF_STAIRS.x) >= 30, `ladder ${lx}`);
+	for (const s of SPOTS) if (s.id === 'heli') assert.ok(Math.abs(s.sx - ROOF_STAIRS.x) > NEAR + 30, s.station);
+	for (const s of STEPS) if (s.room === 'heli') assert.ok(Math.abs(s.x - ROOF_STAIRS.x) > 70, s.id);
+	for (const lx of laddersIn('heli')) assert.ok(Math.abs(lx - ROOF_STAIRS.x) >= 30, `ladder ${lx}`);
 });
 
 test('near only when standing on the floor right there', () => {

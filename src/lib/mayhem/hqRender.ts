@@ -6,7 +6,7 @@
  * props, lamps and moving bits (screens, LEDs, rotors, bubbles, radar …). Everything that never moves is drawn once per
  * room into a cache canvas (`roomCache`), so a frame only blits those and draws the moving parts, the player and the light.
  */
-import { BARBER_X, CARS_X, CLUB_X, CEILS, FLOORS, FLOOR_W, GYM_X, HQ_W, LADDERS, LEDGES, ROOMS, ROOM_W, SECRET_LEDGE, roomW, type Hq, type Room, type RoomId } from './hq.ts';
+import { AREA, AREAS, CEILS, CLUB_X, FLOORS, JOINS, LADDERS, LEDGES, SECRET_LEDGE, STAIR_H, WORLD, offOf, roomAt, roomW, topOf, worldBox, zoneOf, type Area, type Hq, type Ladder, type Room, type RoomId } from './hq.ts';
 import type { GunKind } from './guns.ts';
 import { CLIMB_REACH, paintFigure, LOOKS, type GunPic, type Look } from './painter.ts';
 import { decoKey, type WsDeco } from './workshop.ts';
@@ -18,7 +18,7 @@ import { liveClub, stillClub, type ClubDraw } from './brawlClubArt.ts';
 import type { RideDraw } from './garage.ts';
 import { drawMates, drawPet, goldLookOf, heliPaint, lightMode, liveRoomExtras, liveWorkshop, stillFloor, stillPaint, stillRoomExtras, stillWorkshopProps, stillWorkshopWall, type HqMate } from './hqWorkshopArt.ts';
 import { filmGrade, filmGrain } from './render.ts';
-import { livePgarage, stillPgarageDivider, stillPgarageProps, stillPgarageWall } from './hqPrivateGarageArt.ts';
+import { livePgarage, stillPgarageProps, stillPgarageWall } from './hqPrivateGarageArt.ts';
 import { HELI_K, HELI_X, deploySign, landingPad, type PadInfo } from './hqPadArt.ts';
 import { PAD as HELIPAD } from './hq.ts';
 import { CHROME_EDGE, WF, WF_FONT, baked, chromeGrad, hotEdge, litCol, memoGrad, shadeCol, sideGrad } from './warfilm.ts';
@@ -72,12 +72,10 @@ const GOLD_ABSCAR = goldLookOf(LOOKS.abscar);
  * the accents that tell rooms apart kept but dulled (STILGUIDE: strong colour only on fire, the eye, coins, meters)
  */
 const TONE: Record<RoomId, [string, string, string]> = {
-	locker: ['#3d3c31', '#22221b', '#e8c890'],
 	war: ['#30332c', '#181b17', '#a8cf86'],
 	heli: ['#1c262b', '#a07a52', '#ffc46a'],
 	armory: ['#3e352b', '#1f1b16', '#f0a860'],
 	lab: ['#2a3330', '#151c1b', '#86cfc0'],
-	comms: ['#2e2d33', '#17171b', '#b0b6d6'],
 	sim: ['#1b252b', '#0d1316', '#82cde0'],
 	workshop: ['#2a2622', '#16130f', '#ecc07a'],
 	gym: ['#2b2224', '#151012', '#e8907e'],
@@ -88,20 +86,16 @@ const TONE: Record<RoomId, [string, string, string]> = {
 	club: ['#2c1e1a', '#140d0e', '#ffb070']
 };
 /** the rooms this file draws itself (the rest have their own art modules); they get the war-film light pass */
-const OWN: ReadonlySet<RoomId> = new Set(['locker', 'war', 'heli', 'armory', 'lab', 'comms', 'sim']);
+const OWN: ReadonlySet<RoomId> = new Set(['war', 'heli', 'armory', 'lab', 'sim']);
 
 /** ceiling lamps: x, which floor, colour, cone half-width at the floor (warm tungsten, a hint of each room's accent) */
 const LAMPS: { x: number; f: 0 | 1; col: string; w: number; room: RoomId }[] = [
-	{ x: 120, f: 0, col: '#ffd9a0', w: 110, room: 'locker' },
-	{ x: 318, f: 0, col: '#ffd9a0', w: 120, room: 'locker' },
 	{ x: 735, f: 0, col: '#dfe3a4', w: 170, room: 'war' },
 	{ x: 560, f: 0, col: '#ffe0b0', w: 90, room: 'war' },
 	{ x: 120, f: 1, col: '#ffb868', w: 110, room: 'armory' },
 	{ x: 300, f: 1, col: '#ffb868', w: 110, room: 'armory' },
 	{ x: 735, f: 1, col: '#bfe4d4', w: 150, room: 'lab' },
 	{ x: 892, f: 1, col: '#ffe4c0', w: 70, room: 'lab' },
-	{ x: 1220, f: 1, col: '#d6d4e4', w: 140, room: 'comms' },
-	{ x: 1090, f: 1, col: '#ffdcb0', w: 90, room: 'comms' },
 	{ x: 1620, f: 1, col: '#a8d8e4', w: 120, room: 'sim' },
 	{ x: 1920, f: 1, col: '#c8e6ea', w: 170, room: 'sim' },
 	{ x: 2220, f: 1, col: '#a8d8e4', w: 120, room: 'sim' },
@@ -119,9 +113,6 @@ const LAMPS: { x: number; f: 0 | 1; col: string; w: number; room: RoomId }[] = [
 	{ x: CLUB_X + 321, f: 1, col: '#ffd6a0', w: 160, room: 'club' },
 	{ x: 2636, f: 0, col: '#e6ecd6', w: 150, room: 'pgarage' }
 ];
-
-/** the walls with a door between rooms, per floor (the basement goes on into the simulation room) */
-const WALLS_AT: Record<0 | 1, number[]> = { 0: [ROOM_W, ROOM_W * 2, HQ_W], 1: [ROOM_W, ROOM_W * 2, HQ_W, GYM_X, BARBER_X, CARS_X, CLUB_X] };
 
 const rnd = (i: number) => {
 	const r = Math.sin(i * 12.9898 + 78.233) * 43758.5453;
@@ -148,97 +139,131 @@ export function drawHq(c: Ctx, hq: Hq, o: HqDrawOpts) {
 
 	const vw = o.pw / o.scale;
 	const vh = o.ph / o.scale;
-	const vis = (x0: number, x1: number, y0: number, y1: number) => x1 > o.cam.x && x0 < o.cam.x + vw && y1 > o.cam.y && y0 < o.cam.y + vh;
-
-	// the still parts, one cached picture per room
-	for (const r of ROOMS) {
-		const [y0, y1] = BAND[r.floor];
-		if (vis(r.x0, r.x1, y0, y1)) blitRoom(c, r, o);
-	}
-
-	// moving parts
-	if (vis(960, 1440, -40, 282)) sky(c, t, !o.reduce);
-	for (const r of ROOMS) {
-		const [y0, y1] = BAND[r.floor];
-		if (vis(r.x0, r.x1, y0, y1)) live(c, r, t, o);
-	}
-
-	o.under?.(c, t, hq);
-	// the squad on their bunks, your pet
-	if (o.mates?.length) drawMates(c, hq, o.mates, t, vis);
-	drawPet(c, hq, hq.t, deco);
-
-	// you
-	const p = hq.p;
-	if (p.climbing === null) {
-		// a soft contact shadow, nudged right (away from the light on the left)
-		c.fillStyle = memoGrad(c, 'hq-shadow', () => {
-			const sh = c.createRadialGradient(0, 0, 0, 0, 0, 20);
-			sh.addColorStop(0, 'rgba(10,12,10,0.55)');
-			sh.addColorStop(1, 'rgba(10,12,10,0)');
-			return sh;
-		});
+	// the areas on screen (the camera is in the world; each area's drawing is in its own art space, see hq.ts)
+	const shown = AREAS.filter((a) => {
+		const b = worldBox(a);
+		return b.x1 + 20 > o.cam.x && b.x0 - 20 < o.cam.x + vw && Math.max(b.y0, b.y1) + 50 > o.cam.y && b.top - 30 < o.cam.y + vh;
+	});
+	/** draw in an area's art space (clip = only inside that area's picture) */
+	const inArea = (a: Area, fn: () => void, clip = true) => {
+		const off = offOf(a.key);
 		c.save();
-		c.translate(p.x + 3, p.y);
-		c.scale(1, 0.25);
-		c.beginPath();
-		c.arc(0, 0, 20, 0, Math.PI * 2);
-		c.fill();
+		c.translate(off.dx, off.dy);
+		if (clip) {
+			const top = topOf(a);
+			c.beginPath();
+			c.rect(a.x0, top, a.x1 - a.x0, Math.max(a.y0, a.y1) + 9 - top);
+			c.clip();
+		}
+		fn();
 		c.restore();
+	};
+	const all = () => true;
+
+	// the building round the rooms, then the still parts: one cached picture per room
+	outside(c, o.cam.x, o.cam.y, vw, vh);
+	for (const a of shown) shell(c, a);
+	for (const a of shown) {
+		if (a.room) blitRoom(c, a.room, o);
+		else stairwell(c, a);
 	}
-	if (p.climbing !== null) {
-		// on a ladder: the climbing pose, hands and feet on the real rungs (ladder() draws them from FLOORS[0] - 28)
-		const rung = FLOORS[0] - 28;
-		paintFigure(
-			c,
-			o.look,
-			p.climbing - 7 * p.facing,
-			p.y,
-			1,
-			{ facing: p.facing, aim: p.facing > 0 ? -1.2 : Math.PI + 1.2, walk: p.walk, onGround: true, vx: 0, recoil: 0, gun: null, punch: 0, t: hq.t, climb: rung + CLIMB_REACH - p.y },
-			7
-		);
-	} else if (hq.lift) {
-		// training: pressing a plate overhead (gym.ts)
-		const g = o.grow ?? 0;
-		const { pose, hand } = liftPose(hq.lift, hq.repT, hq.t, p.facing);
-		paintBuilt(c, o.look, p.x, p.y, 1, pose, 7, null, g);
-		const hx = p.x + p.facing * hand[0] * growSize(g) * growWide(g);
-		const hy = p.y + hand[1] * growSize(g);
-		c.fillStyle = '#9aa0a8';
-		c.fillRect(hx - 1.5, hy - 5, 3, 10);
-		drawPlate(c, hx, hy, 12 + 3 * g);
-	} else {
-		const aim = 0.55;
-		paintBuilt(
-			c,
-			o.look,
-			p.x,
-			p.y,
-			1,
-			{ facing: p.facing, aim: p.facing > 0 ? aim : Math.PI - aim, walk: p.walk, onGround: p.onGround, vx: p.vx, recoil: 0, gun: o.gunKind, punch: 0, t: hq.t, pose: hq.pose || undefined },
-			7,
-			o.gun,
-			o.grow ?? 0
-		);
+	building(c, shown, o.names ?? {});
+
+	// moving parts, the side quest's props, the squad on their bunks
+	for (const a of shown) {
+		const r = a.room;
+		if (!r) continue;
+		inArea(a, () => {
+			if (r.id === 'heli') sky(c, t, !o.reduce);
+			live(c, r, t, o);
+			o.under?.(c, t, hq);
+			if (o.mates?.length) drawMates(c, hq, o.mates, t, all);
+		});
 	}
 
-	o.over?.(c, t, hq);
-	// light over everything, then the rooms you haven't found yet
-	light(c, t, vis);
+	// you (and your pet), in the area you are in
+	inArea(
+		hq.at,
+		() => {
+			drawPet(c, hq, hq.t, deco);
+			const p = hq.p;
+			if (p.climbing === null) {
+				// a soft contact shadow, nudged right (away from the light on the left)
+				c.fillStyle = memoGrad(c, 'hq-shadow', () => {
+					const sh = c.createRadialGradient(0, 0, 0, 0, 0, 20);
+					sh.addColorStop(0, 'rgba(10,12,10,0.55)');
+					sh.addColorStop(1, 'rgba(10,12,10,0)');
+					return sh;
+				});
+				c.save();
+				c.translate(p.x + 3, p.y);
+				c.scale(1, 0.25);
+				c.beginPath();
+				c.arc(0, 0, 20, 0, Math.PI * 2);
+				c.fill();
+				c.restore();
+			}
+			if (p.climbing !== null) {
+				// on a ladder: the climbing pose, hands and feet on the real rungs (ladder() draws them from its top - 28)
+				const L = LADDERS[p.climbing];
+				const rung = hq.at.y0 - L.h - 28;
+				paintFigure(
+					c,
+					o.look,
+					L.bx - 7 * p.facing,
+					p.y,
+					1,
+					{ facing: p.facing, aim: p.facing > 0 ? -1.2 : Math.PI + 1.2, walk: p.walk, onGround: true, vx: 0, recoil: 0, gun: null, punch: 0, t: hq.t, climb: rung + CLIMB_REACH - p.y },
+					7
+				);
+			} else if (hq.lift) {
+				// training: pressing a plate overhead (gym.ts)
+				const g = o.grow ?? 0;
+				const { pose, hand } = liftPose(hq.lift, hq.repT, hq.t, p.facing);
+				paintBuilt(c, o.look, p.x, p.y, 1, pose, 7, null, g);
+				const hx = p.x + p.facing * hand[0] * growSize(g) * growWide(g);
+				const hy = p.y + hand[1] * growSize(g);
+				c.fillStyle = '#9aa0a8';
+				c.fillRect(hx - 1.5, hy - 5, 3, 10);
+				drawPlate(c, hx, hy, 12 + 3 * g);
+			} else {
+				const aim = 0.55;
+				paintBuilt(
+					c,
+					o.look,
+					p.x,
+					p.y,
+					1,
+					{ facing: p.facing, aim: p.facing > 0 ? aim : Math.PI - aim, walk: p.walk, onGround: p.onGround, vx: p.vx, recoil: 0, gun: o.gunKind, punch: 0, t: hq.t, pose: hq.pose || undefined },
+					7,
+					o.gun,
+					o.grow ?? 0
+				);
+			}
+		},
+		false
+	);
+
+	// what goes over you, the light, then the rooms you haven't found yet
+	for (const a of shown) {
+		const r = a.room;
+		if (!r) continue;
+		inArea(a, () => {
+			o.over?.(c, t, hq);
+			light(c, t, r.id);
+		});
+	}
 	lightMode(c, t, deco, { x: o.cam.x, y: o.cam.y, w: vw, h: vh });
-	for (const r of ROOMS) {
-		if (o.seen.has(r.id)) continue;
-		const rw = roomW(r);
-		const top = CEILS[r.floor];
-		const bot = FLOORS[r.floor];
-		if (!vis(r.x0, r.x1, top, bot)) continue;
+	for (const a of shown) {
+		const r = a.room;
+		if (!r || o.seen.has(zoneOf(r.id))) continue;
+		const b = worldBox(a);
 		c.fillStyle = 'rgba(6,7,6,0.8)';
-		c.fillRect(r.x0 + 9, r.id === 'heli' ? -40 : top, rw - 18, bot - (r.id === 'heli' ? -40 : top));
+		c.fillRect(b.x0, b.top, b.x1 - b.x0, b.y0 - b.top);
 		c.fillStyle = 'rgba(216,210,196,0.13)';
 		c.font = `700 90px ${WF_FONT}`;
 		c.textAlign = 'center';
-		c.fillText('?', r.x0 + rw / 2, (top + bot) / 2 + 32);
+		c.fillText('?', (b.x0 + b.x1) / 2, (Math.max(b.top, b.y0 - 230) + b.y0) / 2 + 32);
 		c.textAlign = 'left';
 	}
 	// the war film's colour grade and grain over the whole picture, like over the levels (render.ts)
@@ -250,59 +275,60 @@ export function drawHq(c: Ctx, hq: Hq, o: HqDrawOpts) {
 // ---------------------------------------------------------------------------------------------------------------------
 // the cache: each room's still parts drawn once (the whole scene, clipped to the room's band)
 
-/** the world band each floor's cache covers */
-const BAND: Record<0 | 1, [number, number]> = { 0: [-40, 284], 1: [248, 580] };
-const PAD = 3;
 let cacheK = 0;
 let cacheNames = '';
 const rooms = new Map<RoomId, HTMLCanvasElement>();
 // a painted room picture that arrives late: redraw that room's cached picture
 onRoomPic((id) => rooms.delete(id));
+/** how far under its floor line a room's cached picture reaches (the floor's front edge) */
+const UNDER = 8;
 
 function blitRoom(c: Ctx, r: Room, o: HqDrawOpts) {
 	const rw = roomW(r);
 	const k = Math.min(3, Math.max(1, Math.ceil(o.scale * 2) / 2));
-	const nk = JSON.stringify(o.names ?? {}) + decoKey(deco);
+	const nk = decoKey(deco);
 	if (k !== cacheK || nk !== cacheNames) {
 		rooms.clear();
 		cacheK = k;
 		cacheNames = nk;
 	}
-	const [y0, y1] = BAND[r.floor];
+	const a = AREA.get(r.id)!;
+	const y0 = topOf(a);
+	const h = FLOORS[r.floor] + UNDER - y0;
 	let cv = rooms.get(r.id);
 	if (!cv) {
 		cv = document.createElement('canvas');
-		cv.width = Math.ceil((rw + PAD * 2) * k);
-		cv.height = Math.ceil((y1 - y0) * k);
+		cv.width = Math.ceil(rw * k);
+		cv.height = Math.ceil(h * k);
 		const g = cv.getContext('2d');
 		if (g) {
-			g.setTransform(k, 0, 0, k, -(r.x0 - PAD) * k, -y0 * k);
+			g.setTransform(k, 0, 0, k, -r.x0 * k, -y0 * k);
 			g.beginPath();
-			g.rect(r.x0 - PAD, y0, rw + PAD * 2, y1 - y0);
+			g.rect(r.x0, y0, rw, h);
 			g.clip();
-			still(g, o.names ?? {});
+			still(g, r);
 		}
 		rooms.set(r.id, cv);
 	}
-	c.drawImage(cv, r.x0 - PAD, y0, rw + PAD * 2, y1 - y0);
+	const off = offOf(r.id);
+	c.drawImage(cv, r.x0 + off.dx, y0 + off.dy, rw, h);
 }
 
-function still(c: Ctx, names: Partial<Record<RoomId, string>>) {
-	// rock / earth round the base
-	c.fillStyle = '#0d0e0c';
-	c.fillRect(-60, -60, FLOOR_W[1] + 120, 700);
-	for (const r of ROOMS) wall(c, r);
-	for (const r of ROOMS) props(c, r);
-	structure(c);
-	stillPgarageDivider(c);
-	for (const lx of LADDERS) ladder(c, lx);
-	LEDGES.forEach((l, i) => ledge(c, i, l.x, l.y, l.w));
-	for (const r of ROOMS) if (!hasRoomPic(r.id)) vignette(c, r);
-	// the war-film light pass over this file's own rooms, then what must stay bright: the hot edges, the door signs
-	for (const r of ROOMS) if (OWN.has(r.id) && !hasRoomPic(r.id)) roomGrade(c, r.x0, r.x1, r.id === 'heli' ? -40 : CEILS[r.floor], FLOORS[r.floor], r.id === 'heli' ? 0.12 : 0.32);
-	for (const r of ROOMS) hotEdge(c, r.x0, r.x1, FLOORS[r.floor], 0.55);
-	doorSigns(c, names);
-	for (const r of ROOMS) if (!hasRoomPic(r.id)) lampFixtures(c, r);
+/** a room's still parts (art space): its wall or painted picture, its props, its floor edge, its catwalks */
+function still(c: Ctx, r: Room) {
+	wall(c, r);
+	props(c, r);
+	floorTop(c, r);
+	LEDGES.forEach((l, i) => {
+		if (roomAt(l.x + l.w / 2, l.y + 20).id === r.id) ledge(c, i, l.x, l.y, l.w);
+	});
+	if (!hasRoomPic(r.id)) {
+		vignette(c, r);
+		// the war-film light pass over this file's own rooms
+		if (OWN.has(r.id)) roomGrade(c, r.x0, r.x1, r.id === 'heli' ? -40 : CEILS[r.floor], FLOORS[r.floor], r.id === 'heli' ? 0.12 : 0.32);
+	}
+	hotEdge(c, r.x0, r.x1, FLOORS[r.floor], 0.55);
+	if (!hasRoomPic(r.id)) lampFixtures(c, r);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -474,33 +500,6 @@ function wallBase(c: Ctx, r: Room) {
 	const x1 = r.x1;
 	c.lineWidth = 1;
 	switch (r.id) {
-		case 'locker': {
-			// cinder blocks above, olive paint below
-			for (let y = top, row = 0; y < bot - 58; y += 13, row++) {
-				c.fillStyle = 'rgba(0,0,0,0.28)';
-				c.fillRect(x0, y, rw, 1);
-				c.fillStyle = 'rgba(255,255,255,0.035)';
-				c.fillRect(x0, y + 1, rw, 1);
-				for (let x = x0 + (row % 2 ? 17 : 0); x < x1; x += 34) {
-					c.fillStyle = 'rgba(0,0,0,0.25)';
-					c.fillRect(x, y, 1, 13);
-					if (rnd(x * 3 + y) > 0.82) {
-						c.fillStyle = 'rgba(255,255,255,0.03)';
-						c.fillRect(x + 1, y + 1, 33, 12);
-					}
-				}
-			}
-			c.fillStyle = grad(c, bot - 58, bot, [
-				[0, '#40432f'],
-				[1, '#23251b']
-			]);
-			c.fillRect(x0, bot - 58, rw, 58);
-			c.fillStyle = '#585a44';
-			c.fillRect(x0, bot - 60, rw, 3);
-			c.fillStyle = 'rgba(0,0,0,0.3)';
-			c.fillRect(x0, bot - 57, rw, 2);
-			break;
-		}
 		case 'war': {
 			// riveted steel plates
 			for (let y = top + 4; y < bot; y += 44)
@@ -579,26 +578,6 @@ function wallBase(c: Ctx, r: Room) {
 			c.fillRect(x0, bot - 22, rw, 22);
 			c.fillStyle = 'rgba(134,207,192,0.35)';
 			c.fillRect(x0, bot - 23, rw, 1.5);
-			break;
-		}
-		case 'comms': {
-			// acoustic foam wedges
-			for (let y = top + 30, row = 0; y < bot - 20; y += 18, row++)
-				for (let x = x0; x < x1; x += 18) {
-					const flip = (row + Math.floor((x - x0) / 18)) % 2;
-					c.fillStyle = 'rgba(255,255,255,0.035)';
-					c.beginPath();
-					if (flip) (c.moveTo(x, y), c.lineTo(x + 18, y), c.lineTo(x + 9, y + 18));
-					else (c.moveTo(x, y), c.lineTo(x, y + 18), c.lineTo(x + 18, y + 9));
-					c.fill();
-					c.fillStyle = 'rgba(0,0,0,0.22)';
-					c.beginPath();
-					if (flip) (c.moveTo(x, y + 18), c.lineTo(x + 18, y + 18), c.lineTo(x + 9, y));
-					else (c.moveTo(x + 18, y), c.lineTo(x + 18, y + 18), c.lineTo(x, y + 9));
-					c.fill();
-				}
-			c.fillStyle = '#19191d';
-			c.fillRect(x0, bot - 20, rw, 20);
 			break;
 		}
 		case 'sim': {
@@ -727,160 +706,6 @@ function props(c: Ctx, r: Room) {
 function propsBase(c: Ctx, r: Room) {
 	const bot = FLOORS[r.floor];
 	switch (r.id) {
-		case 'locker': {
-			// poster: a skull with red eyes
-			box(c, 46, 58, 58, 76, '#1b1110', '#3a1e18');
-			c.fillStyle = grad(c, 60, 134, [
-				[0, '#7a1c10'],
-				[1, '#2a0a06']
-			]);
-			c.fillRect(49, 61, 52, 70);
-			c.fillStyle = '#d9d2c4';
-			c.beginPath();
-			c.ellipse(75, 88, 13, 14, 0, 0, Math.PI * 2);
-			c.fill();
-			c.fillRect(68, 98, 14, 8);
-			c.fillStyle = '#1a0806';
-			c.beginPath();
-			c.ellipse(70, 88, 4, 3.6, 0, 0, Math.PI * 2);
-			c.ellipse(80, 88, 4, 3.6, 0, 0, Math.PI * 2);
-			c.fill();
-			c.fillStyle = '#ff3b2f';
-			c.fillRect(69, 87, 2, 2);
-			c.fillRect(79, 87, 2, 2);
-			stencil(c, 'ABSCAR', 75, 124, 9, '#e0b878', 'center');
-			// GRIND MORE poster
-			box(c, 140, 66, 46, 58, '#1d1b13', '#3a3420');
-			hazard(c, 143, 69, 40, 6);
-			stencil(c, 'GRIND', 163, 92, 11, '#e0662a', 'center');
-			stencil(c, 'MORE', 163, 106, 11, '#e0662a', 'center');
-			stencil(c, '24/7', 163, 118, 7, '#c9b98a', 'center');
-			// bunk bed
-			const post = (x: number) => {
-				c.fillStyle = hgrad(c, x, x + 5, [
-					[0, '#2a2620'],
-					[0.4, '#5a5446'],
-					[1, '#24201a']
-				]);
-				c.fillRect(x, 146, 5, bot - 146);
-			};
-			post(31);
-			post(124);
-			for (const y of [196, 236]) {
-				c.fillStyle = '#3d3a30';
-				c.fillRect(31, y + 6, 98, 4);
-				c.fillStyle = grad(c, y - 3, y + 7, [
-					[0, '#5d6b48'],
-					[1, '#3b4630']
-				]);
-				round(c, 34, y - 3, 92, 10, 3);
-				c.fill();
-				c.fillStyle = 'rgba(0,0,0,0.25)';
-				c.fillRect(84, y - 3, 2, 10);
-				c.fillStyle = '#ddd6c2';
-				round(c, 37, y - 8, 24, 8, 3);
-				c.fill();
-				c.fillStyle = 'rgba(0,0,0,0.12)';
-				c.fillRect(37, y - 3, 24, 2);
-			}
-			// the bunk's little ladder
-			c.fillStyle = '#4a463a';
-			c.fillRect(110, 196, 2, bot - 196);
-			for (let y = 204; y < bot; y += 11) c.fillRect(110, y, 14, 2);
-			// dog tags on the post
-			c.strokeStyle = '#8a8a80';
-			c.beginPath();
-			c.moveTo(126, 150);
-			c.lineTo(129, 166);
-			c.stroke();
-			c.fillStyle = '#c8c8c0';
-			round(c, 126, 165, 6, 9, 2);
-			c.fill();
-			// four lockers
-			for (let i = 0; i < 4; i++) {
-				const x = 250 + i * 35;
-				c.fillStyle = hgrad(c, x, x + 32, [
-					[0, '#6a6c56'],
-					[0.15, '#585c48'],
-					[0.6, '#454a3a'],
-					[1, '#2c3634']
-				]);
-				c.fillRect(x, 118, 32, bot - 118);
-				c.fillStyle = 'rgba(255,215,160,0.18)';
-				c.fillRect(x, 118, 32, 0.8);
-				c.fillStyle = 'rgba(0,0,0,0.5)';
-				c.fillRect(x + 32, 118, 2, bot - 118);
-				for (let v = 0; v < 5; v++) {
-					c.fillStyle = 'rgba(0,0,0,0.55)';
-					c.fillRect(x + 7, 128 + v * 5, 18, 2);
-					c.fillStyle = 'rgba(255,255,255,0.08)';
-					c.fillRect(x + 7, 130 + v * 5, 18, 1);
-				}
-				box(c, x + 8, 160, 16, 8, '#c9c4ad');
-				stencil(c, `0${i + 1}`, x + 16, 167, 7, '#2a2a20', 'center');
-				c.fillStyle = ['#c8642a', '#7aa060', '#7884a8', '#c8a448'][i];
-				c.fillRect(x + 8, 172, 16, 3);
-				c.fillStyle = '#9aa69c';
-				c.fillRect(x + 26, 186, 2, 16);
-				for (let v = 0; v < 3; v++) {
-					c.fillStyle = 'rgba(0,0,0,0.5)';
-					c.fillRect(x + 7, bot - 30 + v * 5, 18, 2);
-				}
-			}
-			// a sticker or two
-			c.fillStyle = '#d0aa48';
-			c.beginPath();
-			c.arc(296, 214, 5, 0, Math.PI * 2);
-			c.fill();
-			c.fillStyle = '#1b1b10';
-			c.fillRect(294, 212, 1.5, 1.5);
-			c.fillRect(297.5, 212, 1.5, 1.5);
-			c.fillStyle = '#b83a2a';
-			c.save();
-			c.translate(361, 140);
-			c.rotate(-0.2);
-			c.fillRect(-9, -4, 18, 8);
-			stencil(c, 'GG', 0, 3, 7, '#fff', 'center');
-			c.restore();
-			grindBoard(c, 396, 116);
-			// bench in front of the lockers
-			c.fillStyle = '#5a4630';
-			c.fillRect(244, bot - 20, 128, 5);
-			c.fillStyle = '#3a2c1c';
-			c.fillRect(244, bot - 15, 128, 2);
-			c.fillStyle = '#2a2a26';
-			c.fillRect(252, bot - 15, 4, 15);
-			c.fillRect(362, bot - 15, 4, 15);
-			// boots + a towel on the bench
-			c.fillStyle = '#1f1a14';
-			round(c, 340, bot - 31, 14, 11, 3);
-			c.fill();
-			round(c, 355, bot - 31, 14, 11, 3);
-			c.fill();
-			c.fillStyle = '#c8d0c0';
-			c.fillRect(270, bot - 25, 24, 5);
-			// the plant by the TV
-			c.fillStyle = '#5a3a24';
-			c.beginPath();
-			c.moveTo(434, bot);
-			c.lineTo(458, bot);
-			c.lineTo(461, bot - 18);
-			c.lineTo(431, bot - 18);
-			c.fill();
-			c.fillStyle = '#6e4a2e';
-			c.fillRect(429, bot - 21, 34, 4);
-			for (let i = 0; i < 7; i++) {
-				const ang = -Math.PI / 2 + (i - 3) * 0.38;
-				leaf(c, 446, bot - 22, ang, 18 + (3 - Math.abs(i - 3)) * 5, i % 2 ? '#4a6634' : '#5c7a3e');
-			}
-			// wall TV (its picture moves)
-			c.fillStyle = '#2a2a2a';
-			c.fillRect(444, 98, 4, 10);
-			bezel(c, 422, 62, 48, 32, '#0b0d10');
-			// the low sun coming in through a barred slit window, falling on the lockers
-			duskWindow(c, 198, 44, 40, 38, bot);
-			break;
-		}
 		case 'war': {
 			// the squad banner by the door
 			c.fillStyle = '#3a3a34';
@@ -1108,66 +933,6 @@ function propsBase(c: Ctx, r: Room) {
 			// shelf with jars above the catwalk
 			c.fillStyle = '#2a3a3c';
 			c.fillRect(846, 392, 92, 3);
-			break;
-		}
-		case 'comms': {
-			// big sign
-			box(c, 1312, 420, 84, 16, '#16161a', 'rgba(176,182,214,0.6)');
-			stencil(c, 'UPLINK', 1354, 432, 9, '#c0c4dc', 'center');
-			// radar console
-			c.fillStyle = grad(c, 410, 500, [
-				[0, '#36363c'],
-				[1, '#1a1a1e']
-			]);
-			c.fillRect(1046, 410, 88, 90);
-			sideLight(c, 1046, 410, 88, 90);
-			c.fillStyle = '#4a4a50';
-			c.fillRect(1046, 410, 88, 3);
-			bezel(c, 1052, 328, 76, 76, '#04080c');
-			for (let i = 0; i < 8; i++) {
-				c.fillStyle = ['#d8703a', '#9ccf7a', '#d8b452', '#a0a8d0'][i % 4];
-				c.fillRect(1056 + i * 9, 422, 5, 4);
-			}
-			c.fillStyle = '#0c0b14';
-			c.fillRect(1056, 436, 68, 20);
-			// desk
-			c.fillStyle = grad(c, bot - 42, bot - 34, [
-				[0, '#48474c'],
-				[1, '#2a2a2e']
-			]);
-			c.fillRect(1150, bot - 42, 144, 8);
-			c.fillStyle = 'rgba(255,215,160,0.2)';
-			c.fillRect(1150, bot - 42, 144, 0.7);
-			c.fillStyle = '#242428';
-			c.fillRect(1156, bot - 34, 40, 34);
-			c.fillRect(1284, bot - 34, 6, 34);
-			for (let v = 0; v < 3; v++) (c.fillStyle = '#323236'), c.fillRect(1160, bot - 30 + v * 11, 32, 9), (c.fillStyle = '#6a6a70'), c.fillRect(1173, bot - 26 + v * 11, 6, 2);
-			// keyboard, mic, mug
-			c.fillStyle = '#121120';
-			c.fillRect(1200, bot - 46, 40, 4);
-			c.fillStyle = '#2a2944';
-			c.fillRect(1262, bot - 58, 2, 16);
-			c.fillStyle = '#3a3a50';
-			round(c, 1258, bot - 64, 10, 8, 3);
-			c.fill();
-			c.fillStyle = '#d0d0d8';
-			round(c, 1276, bot - 52, 9, 10, 2);
-			c.fill();
-			// office chair
-			chair(c, 1196, bot, 1);
-			// server racks
-			rack(c, 1330, 448, 70, 52);
-			rack(c, 1404, 318, 32, 182);
-			// cable bundle hanging from the ceiling
-			c.strokeStyle = '#0b0a14';
-			c.lineWidth = 2;
-			for (let i = 0; i < 4; i++) {
-				c.beginPath();
-				c.moveTo(1300, 290);
-				c.quadraticCurveTo(1350 + i * 4, 330 + i * 6, 1410 + i * 5, 318);
-				c.stroke();
-			}
-			c.lineWidth = 1;
 			break;
 		}
 		case 'sim': {
@@ -1828,94 +1593,144 @@ function gunShape(c: Ctx, x: number, y: number, kind: 'rifle' | 'sniper' | 'shot
 // ---------------------------------------------------------------------------------------------------------------------
 // the building: slabs, ceilings, pipes, walls with doors
 
-function structure(c: Ctx) {
-	// roof over the top floor (the helipad is open sky)
-	c.fillStyle = grad(c, -40, CEILS[0], [
-		[0, '#1c1d19'],
-		[1, '#3a3b33']
-	]);
-	c.fillRect(0, -40, 960, CEILS[0] + 40);
-	c.fillRect(HQ_W, -40, FLOOR_W[0] - HQ_W, CEILS[0] + 40);
-	c.fillStyle = '#4c4c42';
-	c.fillRect(0, CEILS[0] - 2, 960, 2);
-	c.fillRect(HQ_W, CEILS[0] - 2, FLOOR_W[0] - HQ_W, 2);
-	slab(FLOORS[0], CEILS[1], c);
-	slab(FLOORS[1], FLOORS[1] + 80, c);
-	// pipes and cable trays under the ceilings
-	pipe(c, 0, 960, CEILS[0] + 4, 7, '#5c5d52');
-	pipe(c, 0, 960, CEILS[0] + 13, 5, '#6a3826');
-	pipe(c, HQ_W, FLOOR_W[0], CEILS[0] + 4, 7, '#5c5d52');
-	pipe(c, 0, FLOOR_W[1], CEILS[1] + 3, 7, '#5c5d52');
-	pipe(c, 0, FLOOR_W[1], CEILS[1] + 12, 4, '#3c5258');
-	valve(c, 290, CEILS[0] + 7);
-	valve(c, 640, CEILS[1] + 6);
-	valve(c, 1180, CEILS[1] + 6);
-	// floor surfaces (a strip seen from just above)
-	for (const r of ROOMS) floorTop(c, r);
-	// walls between rooms, each with a door and a sign naming the room behind it
-	for (const f of [0, 1] as const)
-		for (const wx of WALLS_AT[f]) {
-			const top = f === 0 && (wx === 960 || wx === HQ_W) ? -40 : CEILS[f];
-			const bot = FLOORS[f];
-			const doorTop = bot - 124;
-			// a concrete pillar, lit on its left face, teal on its right
-			c.fillStyle = sideGrad(c, wx - 10, wx + 10, '#34352e');
-			c.fillRect(wx - 10, top, 20, doorTop - top);
-			c.fillStyle = 'rgba(10,14,14,0.35)';
-			for (let y = top + 30; y < doorTop - 8; y += 46) c.fillRect(wx - 10, y, 20, 1);
-			// the doorway: a dark gap, a steel frame, hazard edges
-			c.fillStyle = 'rgba(8,10,10,0.4)';
-			c.fillRect(wx - 10, doorTop, 20, bot - doorTop);
-			c.fillStyle = sideGrad(c, wx - 13, wx + 13, WF.steel);
-			c.fillRect(wx - 13, doorTop - 6, 26, 6);
-			c.fillStyle = litCol(WF.steelDark);
-			c.fillRect(wx - 13, doorTop, 4, bot - doorTop);
-			c.fillStyle = shadeCol(WF.steelDark);
-			c.fillRect(wx + 9, doorTop, 4, bot - doorTop);
-			c.fillStyle = 'rgba(255,215,160,0.2)';
-			c.fillRect(wx - 13, doorTop, 0.8, bot - doorTop);
-			hazard(c, wx - 13, doorTop - 6, 26, 3);
-		}
-	// the outer walls
-	c.fillStyle = hgrad(c, -60, 10, [
-		[0, '#0d0e0c'],
-		[1, '#22241f']
-	]);
-	c.fillRect(-60, -40, 70, 640);
-	c.fillRect(FLOOR_W[1] - 6, CEILS[1] - 34, 66, 420);
-	c.fillRect(FLOOR_W[0] - 6, -40, 66, FLOORS[0] + 44);
+/** what is outside the building: the dusk sky over the roof line (the Helipad stands up there), dark earth below it */
+function outside(c: Ctx, x: number, y: number, w: number, h: number) {
+	const roof = 34;
+	if (y < roof) {
+		c.fillStyle = memoGrad(c, 'hq-outside', () => {
+			const g = c.createLinearGradient(0, WORLD.y0, 0, roof);
+			g.addColorStop(0, '#0b1418');
+			g.addColorStop(0.55, '#14252a');
+			g.addColorStop(1, '#3a2c22');
+			return g;
+		});
+		c.fillRect(x, y, w, roof - y);
+	}
+	c.fillStyle = '#0d0e0c';
+	c.fillRect(x, Math.max(y, roof), w, y + h - Math.max(y, roof));
 }
-/** the signs naming the room behind each door, one each side, and a small amber lamp over the door */
-function doorSigns(c: Ctx, names: Partial<Record<RoomId, string>>) {
-	for (const f of [0, 1] as const)
-		for (const wx of WALLS_AT[f]) {
-			const doorTop = FLOORS[f] - 124;
-			const left = ROOMS.find((r) => r.floor === f && r.x1 === wx);
-			const right = ROOMS.find((r) => r.floor === f && r.x0 === wx);
-			const sy = doorTop - 22;
-			if (left && right) {
-				doorSign(c, wx - 16, sy, (names[right.id] ?? '').toUpperCase(), 'right', f);
-				doorSign(c, wx + 16, sy, (names[left.id] ?? '').toUpperCase(), 'left', f);
+
+/** the concrete an area sits in: a casing round it and the slab under its floor */
+function shell(c: Ctx, a: Area) {
+	const b = worldBox(a);
+	const w = b.x1 - b.x0;
+	if (a.key === 'heli') {
+		// the Helipad is open: only the roof deck it stands on
+		slab(b.x0 - 14, w + 28, b.y0, b.y0 + 40, c);
+		return;
+	}
+	c.fillStyle = '#1d1e1a';
+	if (a.room) c.fillRect(b.x0 - 14, b.top - 18, w + 28, b.y0 - b.top + 18);
+	else {
+		// a stairwell: from its upper end's ceiling down to under its lower end's floor
+		c.fillRect(b.x0, b.y0 - STAIR_H - 18, w, b.y1 - b.y0 + STAIR_H + 18);
+		slab(b.x0, w, b.y1, b.y1 + 40, c);
+		return;
+	}
+	c.fillStyle = '#34352e';
+	c.fillRect(b.x0 - 14, b.top - 18, w + 28, 1);
+	slab(b.x0 - 14, w + 28, b.y0, b.y0 + 40, c);
+}
+
+/** doors between rooms with their signs, and the ladders (world space) */
+function building(c: Ctx, shown: Area[], names: Partial<Record<RoomId, string>>) {
+	const on = new Set(shown.map((a) => a.key));
+	for (const j of JOINS) {
+		if (!j.door || (!on.has(j.a) && !on.has(j.b))) continue;
+		const a = AREA.get(j.a)!;
+		const b = AREA.get(j.b)!;
+		const ba = worldBox(a);
+		const bb = worldBox(b);
+		const wx = ba.x1;
+		const bot = ba.y1;
+		// a stairwell's side: the frame stands in the room's wall
+		const top = Math.min(a.room ? ba.top : bb.top, b.room ? bb.top : ba.top);
+		doorway(c, wx, top, bot);
+		// the signs: the room behind the door (through a stairwell: the room at its other end)
+		const beyond = (k: string, dir: 1 | -1): Room | null => {
+			let cur = AREA.get(k)!;
+			while (!cur.room) {
+				const n = JOINS.find((x) => (dir > 0 ? x.a : x.b) === cur.key);
+				if (!n) return null;
+				cur = AREA.get(dir > 0 ? n.b : n.a)!;
 			}
-			c.fillStyle = WF.steelDark;
-			c.fillRect(wx - 4, doorTop - 13, 8, 2);
-			c.fillStyle = '#ffb44a';
-			c.beginPath();
-			c.arc(wx, doorTop - 11, 2.6, Math.PI, 0);
-			c.fill();
-			glow(c, wx, doorTop - 11, 12, '#ff9a3a', 0.28);
-		}
+			return cur.room;
+		};
+		const sy = bot - 124 - 22;
+		const right = beyond(j.b, 1);
+		const left = beyond(j.a, -1);
+		if (right && a.room) doorSign(c, wx - 16, sy, (names[zoneOf(right.id)] ?? '').toUpperCase(), 'right');
+		if (left && b.room) doorSign(c, wx + 16, sy, (names[zoneOf(left.id)] ?? '').toUpperCase(), 'left');
+	}
+	for (const L of LADDERS) if (on.has(L.top) || on.has(L.bot)) ladder(c, L);
 }
-function doorSign(c: Ctx, x: number, y: number, text: string, align: 'left' | 'right', f: 0 | 1) {
+
+/** a wall with a doorway between two rooms: a concrete pillar, a steel frame, hazard edges, an amber lamp */
+function doorway(c: Ctx, wx: number, top: number, bot: number) {
+	const doorTop = bot - 124;
+	// a concrete pillar, lit on its left face, teal on its right
+	c.fillStyle = sideGrad(c, wx - 10, wx + 10, '#34352e');
+	c.fillRect(wx - 10, top, 20, doorTop - top);
+	c.fillStyle = 'rgba(10,14,14,0.35)';
+	for (let y = top + 30; y < doorTop - 8; y += 46) c.fillRect(wx - 10, y, 20, 1);
+	// the doorway: a dark gap, a steel frame, hazard edges
+	c.fillStyle = 'rgba(8,10,10,0.4)';
+	c.fillRect(wx - 10, doorTop, 20, bot - doorTop);
+	c.fillStyle = sideGrad(c, wx - 13, wx + 13, WF.steel);
+	c.fillRect(wx - 13, doorTop - 6, 26, 6);
+	c.fillStyle = litCol(WF.steelDark);
+	c.fillRect(wx - 13, doorTop, 4, bot - doorTop);
+	c.fillStyle = shadeCol(WF.steelDark);
+	c.fillRect(wx + 9, doorTop, 4, bot - doorTop);
+	c.fillStyle = 'rgba(255,215,160,0.2)';
+	c.fillRect(wx - 13, doorTop, 0.8, bot - doorTop);
+	hazard(c, wx - 13, doorTop - 6, 26, 3);
+	c.fillStyle = WF.steelDark;
+	c.fillRect(wx - 4, doorTop - 13, 8, 2);
+	c.fillStyle = '#ffb44a';
+	c.beginPath();
+	c.arc(wx, doorTop - 11, 2.6, Math.PI, 0);
+	c.fill();
+	glow(c, wx, doorTop - 11, 12, '#ff9a3a', 0.28);
+}
+
+/**
+ * A stairwell between two rooms half a floor apart: its painted picture (roomPics.ts 'stairs': as wide as the well, its
+ * bottom edge the lower floor's line, made to hq.ts STAIR_W / STAIR_DROP / STAIR_LAND), else a plain concrete well.
+ */
+function stairwell(c: Ctx, a: Area) {
+	const b = worldBox(a);
+	const w = b.x1 - b.x0;
+	const img = hasRoomPic('stairs' as RoomId) ? roomPic('stairs' as RoomId) : null;
+	if (img) {
+		const h = (w * img.naturalHeight) / img.naturalWidth;
+		c.drawImage(img, b.x0, b.y1 - h, w, h);
+		return;
+	}
+	c.fillStyle = '#23241f';
+	c.beginPath();
+	c.moveTo(b.x0, b.y0 - STAIR_H);
+	c.lineTo(b.x1, b.y1 - STAIR_H);
+	c.lineTo(b.x1, b.y1);
+	c.lineTo(b.x0, b.y0);
+	c.closePath();
+	c.fill();
+	c.fillStyle = '#4a4a40';
+	c.beginPath();
+	c.moveTo(b.x0, b.y0);
+	c.lineTo(b.x1, b.y1);
+	c.lineTo(b.x1, b.y1 + UNDER);
+	c.lineTo(b.x0, b.y0 + UNDER);
+	c.closePath();
+	c.fill();
+}
+function doorSign(c: Ctx, x: number, y: number, text: string, align: 'left' | 'right') {
 	if (!text.trim()) return;
 	c.font = `700 8px ${WF_FONT}`;
 	// the arrow is drawn as a little triangle: Bahnschrift has no ◀ ▶, and the fallback font's glyph ran into the
 	// first letter ("◀ V/AR ROOM")
 	const AR = 9;
 	const w = c.measureText(text).width + 10 + AR;
-	// in the basement the ladders run past the signs: step round them
-	const lad = f === 1 ? LADDERS.find((lx) => (align === 'left' ? lx + 22 > x && lx - 22 < x + w : lx - 22 < x && lx + 22 > x - w)) : undefined;
-	if (lad !== undefined) x = align === 'left' ? lad + 24 : lad - 24;
 	const bx = align === 'left' ? x : x - w;
 	warSign(c, bx, y, w, text, align === 'left' ? x + 5 + AR : x - 5 - AR, align);
 	const ax = align === 'left' ? x + 5 : x - 5;
@@ -1942,31 +1757,29 @@ function valve(c: Ctx, x: number, y: number) {
 	c.fillStyle = '#444';
 	c.fillRect(x - 1, y, 2, 5);
 }
-function slab(y0: number, y1: number, c: Ctx) {
+function slab(x0: number, sw: number, y0: number, y1: number, c: Ctx) {
 	c.fillStyle = grad(c, y0, y1, [
 		[0, '#4a4a40'],
 		[0.25, '#2f302a'],
 		[1, '#1a1b17']
 	]);
-	const sw = FLOOR_W[1];
-	c.fillRect(0, y0, sw, y1 - y0);
-	for (let i = 0; i < 420; i++) {
-		c.fillStyle = rnd(i + y0) > 0.5 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.18)';
-		c.fillRect(rnd(i * 3 + y0) * sw, y0 + 8 + rnd(i * 5 + y0) * (y1 - y0 - 10), 1.5, 1.5);
+	c.fillRect(x0, y0, sw, y1 - y0);
+	const n = Math.round(sw * 0.09);
+	for (let i = 0; i < n; i++) {
+		c.fillStyle = rnd(i + y0 + x0) > 0.5 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.18)';
+		c.fillRect(x0 + rnd(i * 3 + y0 + x0) * sw, y0 + 8 + rnd(i * 5 + y0) * (y1 - y0 - 10), 1.5, 1.5);
 	}
 	c.fillStyle = 'rgba(0,0,0,0.35)';
-	for (let x = 0; x < sw; x += 120) c.fillRect(x, y0 + 8, 1, y1 - y0 - 8);
+	for (let x = x0 + 60; x < x0 + sw; x += 120) c.fillRect(x, y0 + 8, 1, y1 - y0 - 8);
 }
 function floorTop(c: Ctx, r: Room) {
 	const rw = roomW(r);
 	const y = FLOORS[r.floor];
 	const col: Record<RoomId, [string, string]> = {
-		locker: ['#4a4a3c', '#2a2b22'],
 		war: ['#4c4e46', '#2c2e28'],
 		heli: ['#4c4b42', '#2a2a24'],
 		armory: ['#4e473c', '#2e2a22'],
 		lab: ['#5e6662', '#323a38'],
-		comms: ['#3a3940', '#202024'],
 		sim: ['#1e2c32', '#0e171b'],
 		workshop: ['#4a4038', '#2a241e'],
 		gym: ['#2a2a2e', '#18181b'],
@@ -1999,9 +1812,6 @@ function floorTop(c: Ctx, r: Room) {
 	} else if (r.id === 'armory') {
 		c.fillStyle = 'rgba(196,154,54,0.7)';
 		c.fillRect(r.x0, y + 5, rw, 1.5);
-	} else if (r.id === 'locker') {
-		c.fillStyle = 'rgba(0,0,0,0.2)';
-		for (let x = r.x0; x < r.x1; x += 32) c.fillRect(x, y, 1, 8);
 	} else if (r.id === 'sim') {
 		c.fillStyle = 'rgba(110,200,225,0.22)';
 		for (let x = r.x0; x < r.x1; x += 24) c.fillRect(x, y, 1, 8);
@@ -2240,14 +2050,17 @@ function holoCatGuy(c: Ctx, x: number, y: number, t: number, a: number) {
 	}
 }
 
-function ladder(c: Ctx, lx: number) {
-	const top = FLOORS[0] - 34;
-	const bot = FLOORS[1];
-	// the hole in the floor
+function ladder(c: Ctx, L: Ladder) {
+	const lx = L.wx;
+	const yTop = worldBox(AREA.get(L.top)!).y0;
+	const bb = worldBox(AREA.get(L.bot)!);
+	const top = yTop - 34;
+	const bot = bb.y0;
+	// the hole in the floor, down to the room below
 	c.fillStyle = '#060706';
-	c.fillRect(lx - 16, FLOORS[0], 32, CEILS[1] - FLOORS[0]);
-	hazard(c, lx - 22, FLOORS[0], 6, 8);
-	hazard(c, lx + 16, FLOORS[0], 6, 8);
+	c.fillRect(lx - 16, yTop, 32, bb.top - yTop + 2);
+	hazard(c, lx - 22, yTop, 6, 8);
+	hazard(c, lx + 16, yTop, 6, 8);
 	// guard rail at the top
 	c.fillStyle = litCol('#a8852e');
 	c.fillRect(lx - 20, top - 2, 3, 36);
@@ -2283,9 +2096,9 @@ function ladder(c: Ctx, lx: number) {
 }
 
 function ledge(c: Ctx, i: number, x: number, y: number, w: number) {
-	if (i === 0 || i === 3 || i === 5) return; // the bunk, the crates and the server rack draw themselves
+	if (i === 2) return; // the ammo crates draw themselves
 	// a painted room has its catwalks in the picture (the secret sill stays: it's a hint)
-	const room = ROOMS.find((r) => r.floor === (y < FLOORS[0] ? 0 : 1) && x >= r.x0 && x < r.x1);
+	const room = roomAt(x + w / 2, y + 20);
 	if (i !== SECRET_LEDGE && room && hasRoomPic(room.id)) return;
 	if (i === SECRET_LEDGE) {
 		// a narrow sill under the vent
@@ -2299,7 +2112,7 @@ function ledge(c: Ctx, i: number, x: number, y: number, w: number) {
 		return;
 	}
 	// a catwalk: grating, railing, supports
-	const col = i === 4 ? '#3e4c4c' : '#45483e';
+	const col = i === 3 ? '#3e4c4c' : '#45483e';
 	c.fillStyle = col;
 	c.fillRect(x, y, w, 5);
 	c.fillStyle = 'rgba(0,0,0,0.5)';
@@ -2316,7 +2129,7 @@ function ledge(c: Ctx, i: number, x: number, y: number, w: number) {
 	c.strokeStyle = shade(col, -0.35);
 	c.lineWidth = 2;
 	c.beginPath();
-	if (i === 4) {
+	if (i === 3) {
 		c.moveTo(x + 6, y + 5);
 		c.lineTo(x + 6, FLOORS[1]);
 		c.moveTo(x + w - 6, y + 5);
@@ -2376,82 +2189,6 @@ function liveBase(c: Ctx, r: Room, t: number, o: HqDrawOpts, P = false) {
 		c.restore();
 	}
 	switch (r.id) {
-		case 'locker': {
-			// TV: a flickering montage-ish picture
-			const ph = Math.floor(t * 2) % 3;
-			// (the painted TV's screen is a little narrower)
-			const tvW = P ? 41 : 48;
-			c.fillStyle = ['#1e2a30', '#2e2016', '#1c261c'][ph];
-			c.fillRect(422, 63, tvW, P ? 31 : 32);
-			c.fillStyle = 'rgba(255,255,255,0.08)';
-			for (let y = 63; y < 94; y += 2) c.fillRect(422, y, tvW, 1);
-			c.fillStyle = ['#e0763a', '#e0bc5a', '#a8cf86'][ph];
-			c.fillRect(432 + ((t * 30) % (tvW - 20)), 76, 6, 6);
-			c.fillStyle = '#fff';
-			c.fillRect(424, 65, 8, 2);
-			// the painted locker already holds Abscar's kit
-			if (P) break;
-			// the open locker with your spare kit
-			const x = r.sx;
-			c.fillStyle = hgrad(c, x - 24, x + 24, [
-				[0, '#6a6c56'],
-				[0.2, '#585c48'],
-				[1, '#2c3634']
-			]);
-			c.fillRect(x - 24, bot - 122, 48, 122);
-			c.fillStyle = '#0b0f0c';
-			c.fillRect(x - 20, bot - 116, 40, 112);
-			c.fillStyle = '#2a3430';
-			c.fillRect(x - 20, bot - 96, 40, 2);
-			// helmet on the shelf
-			c.fillStyle = o.look.top;
-			c.beginPath();
-			c.arc(x - 6, bot - 98, 8, Math.PI, 0);
-			c.fill();
-			c.fillStyle = o.look.accent;
-			c.fillRect(x - 14, bot - 99, 16, 2);
-			// the hanging top
-			c.fillStyle = '#6a6a60';
-			c.fillRect(x - 1, bot - 92, 2, 5);
-			c.fillStyle = o.look.top;
-			c.beginPath();
-			c.moveTo(x - 14, bot - 84);
-			c.lineTo(x - 4, bot - 88);
-			c.lineTo(x + 4, bot - 88);
-			c.lineTo(x + 14, bot - 84);
-			c.lineTo(x + 11, bot - 46);
-			c.lineTo(x - 11, bot - 46);
-			c.fill();
-			c.fillStyle = 'rgba(0,0,0,0.25)';
-			c.fillRect(x - 1, bot - 86, 2, 40);
-			c.fillStyle = o.look.accent;
-			c.fillRect(x - 8, bot - 78, 6, 4);
-			c.fillStyle = o.look.pants ?? o.look.top;
-			c.fillRect(x - 8, bot - 40, 16, 4);
-			// boots
-			c.fillStyle = '#1a1612';
-			round(c, x - 14, bot - 14, 12, 10, 3);
-			c.fill();
-			round(c, x + 2, bot - 14, 12, 10, 3);
-			c.fill();
-			// the open door, swung out
-			c.save();
-			c.translate(x + 24, bot - 122);
-			c.transform(1, 0.22, 0, 1, 0, 0);
-			c.fillStyle = hgrad(c, 0, 16, [
-				[0, '#525646'],
-				[1, '#2e3634']
-			]);
-			c.fillRect(0, 0, 16, 122);
-			c.fillStyle = 'rgba(0,0,0,0.45)';
-			for (let v = 0; v < 4; v++) c.fillRect(3, 10 + v * 5, 10, 2);
-			c.fillStyle = '#c8a448';
-			c.beginPath();
-			c.arc(8, 60, 4, 0, Math.PI * 2);
-			c.fill();
-			c.restore();
-			break;
-		}
 		case 'war': {
 			// mission markers on the big screen + a scan line
 			const marks: [number, number][] = [
@@ -2720,87 +2457,6 @@ function liveBase(c: Ctx, r: Room, t: number, o: HqDrawOpts, P = false) {
 				c.fillRect(x - 1, 369, 16, 4);
 			}
 			augmentTube(c, r.sx, bot, t, o);
-			break;
-		}
-		case 'comms': {
-			// radar sweep
-			const cx = P ? 1087 : 1090;
-			const cy = 366;
-			c.save();
-			c.beginPath();
-			c.rect(1052, 328, 76, 76);
-			c.clip();
-			c.strokeStyle = 'rgba(150,215,120,0.25)';
-			if (!P) {
-				for (const rr of [12, 24, 36]) (c.beginPath(), c.arc(cx, cy, rr, 0, Math.PI * 2), c.stroke());
-				c.beginPath();
-				c.moveTo(cx - 38, cy);
-				c.lineTo(cx + 38, cy);
-				c.moveTo(cx, cy - 38);
-				c.lineTo(cx, cy + 38);
-				c.stroke();
-			}
-			const a = t * 1.6;
-			for (let k = 0; k < 14; k++) {
-				c.fillStyle = `rgba(150,215,120,${0.22 * (1 - k / 14)})`;
-				c.beginPath();
-				c.moveTo(cx, cy);
-				c.arc(cx, cy, 38, a - (k + 1) * 0.06, a - k * 0.06);
-				c.fill();
-			}
-			for (const [bx, by, ph] of [
-				[1076, 352, 1.2],
-				[1108, 380, 3.9],
-				[1100, 346, 5.1]
-			] as const) {
-				const d = (((a - ph) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
-				c.fillStyle = `rgba(255,80,60,${Math.max(0, 1 - d / 2.5)})`;
-				c.fillRect(bx - 1.5, by - 1.5, 3, 3);
-			}
-			c.restore();
-			// console's little screen
-			c.fillStyle = '#9ea6c8';
-			for (let i = 0; i < 6; i++) c.fillRect(1059 + i * 11, 452 - ((i * 7 + Math.floor(t * 4)) % 12), 7, ((i * 7 + Math.floor(t * 4)) % 12) + 2);
-			// desk screens with waves
-			for (let i = 0; i < 3; i++) {
-				// (the painted desk has three bigger monitors)
-				const x = P ? 1159 + i * 42.5 : 1166 + i * 40;
-				const w = P ? 33 : 32;
-				const mid = P ? bot - 72 : bot - 66;
-				if (!P) bezel(c, x, bot - 78, 32, 24, '#06061a');
-				c.strokeStyle = ['#a8b0d8', '#9ccf7a', '#e09a70'][i];
-				c.beginPath();
-				for (let k = 0; k <= w; k++) {
-					const yy = mid + Math.sin(k * 0.5 + t * (3 + i) + i) * (4 + i * 1.5) * Math.sin(t + k * 0.1);
-					if (k) c.lineTo(x + k, yy);
-					else c.moveTo(x, yy);
-				}
-				c.stroke();
-			}
-			// mug steam
-			for (let i = 0; i < 3; i++) {
-				const k = (t * 0.6 + i / 3) % 1;
-				c.fillStyle = `rgba(220,220,240,${0.3 * (1 - k)})`;
-				c.beginPath();
-				c.arc(1280 + Math.sin(k * 6 + i) * 2, bot - 54 - k * 18, 2 + k * 3, 0, Math.PI * 2);
-				c.fill();
-			}
-			// rack LEDs
-			for (const [x0, y0, w, h] of P
-				? ([
-						[1326, 446, 66, 44],
-						[1398, 324, 32, 168]
-					] as const)
-				: ([
-						[1330, 448, 70, 52],
-						[1404, 318, 32, 182]
-					] as const))
-				for (let yy = y0 + 7, row = 0; yy < y0 + h - 4; yy += 8, row++)
-					for (let k = 0; k < (w > 40 ? 4 : 2); k++) {
-						const on2 = Math.sin(t * (4 + k) + row * 1.7 + k * 2.3 + x0) > 0.1;
-						c.fillStyle = on2 ? (k === 0 ? '#9ccf7a' : k === 1 ? '#a8b0d8' : '#d8b452') : '#1a1a2a';
-						c.fillRect(x0 + w - 8 - k * 5, yy, 2.5, 2);
-					}
 			break;
 		}
 		case 'sim': {
@@ -3521,7 +3177,7 @@ function augmentTube(c: Ctx, x: number, bot: number, t: number, o: HqDrawOpts) {
 // ---------------------------------------------------------------------------------------------------------------------
 // light: lamp cones and floating dust, added on top
 
-function light(c: Ctx, t: number, vis: (x0: number, x1: number, y0: number, y1: number) => boolean) {
+function light(c: Ctx, t: number, room: RoomId) {
 	c.save();
 	c.globalCompositeOperation = 'lighter';
 	LAMPS.forEach((l, li) => {
@@ -3529,9 +3185,8 @@ function light(c: Ctx, t: number, vis: (x0: number, x1: number, y0: number, y1: 
 		const bot = FLOORS[l.f];
 		// the cones lean a little to the right: the light in the world comes from the left (STILGUIDE §2)
 		const lean = l.w * 0.16;
-		if (!vis(l.x - l.w, l.x + l.w + lean, top, bot)) return;
-		// a painted room has its light in the picture
-		if (hasRoomPic(l.room)) return;
+		// one room at a time; a painted room has its light in the picture
+		if (l.room !== room || hasRoomPic(l.room)) return;
 		const flick = (l.room === 'armory' && Math.sin(t * 23) > 0.97) || (l.room === 'pgarage' && Math.sin(t * 0.9) > 0.985 && Math.sin(t * 41) > 0) ? 0.5 : 1;
 		// gradients are made once per lamp (and flicker state) and reused every frame
 		c.fillStyle = memoGrad(c, `cone${li}|${flick}`, () => {

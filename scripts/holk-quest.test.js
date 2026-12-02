@@ -2,7 +2,7 @@
 // reachable and clear of stations / ladders / squad bunks, the bag lies on the tool loft, saved steps are read safely.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { FLOORS, FLOOR_W, Hq, HQ_NO_INPUT, LADDERS, LEDGES, ROOMS, SPOTS, NEAR, VAULT_X, roomAt } from '../src/lib/mayhem/hq.ts';
+import { FLOORS, Hq, HQ_NO_INPUT, LEDGES, ROOMS, SPOTS, NEAR, VAULT_X, laddersIn, roomAt } from '../src/lib/mayhem/hq.ts';
 import { INTRO, STEPS, nearStep, parseStep } from '../src/lib/mayhem/holkQuest.ts';
 
 test('the steps: unique ids, the bag first and the lighting last', () => {
@@ -23,10 +23,9 @@ test('every spot is inside its room, walkable, and clear of stations, ladders an
 		assert.equal(r.floor, s.floor, s.id);
 		assert.ok(s.x > r.x0 + 20 && s.x < r.x1 - 20, `${s.id} inside ${r.id}`);
 		assert.equal(roomAt(s.x, FLOORS[s.floor]).id, s.room, s.id);
-		assert.ok(s.x < FLOOR_W[s.floor] - 14, s.id);
-		if (s.floor === 0) assert.ok(s.x < VAULT_X - 16, `${s.id} not behind the vault door`);
-		for (const st of SPOTS) if (st.floor === s.floor) assert.ok(Math.abs(st.sx - s.x) > NEAR + 40, `${s.id} vs station ${st.station}`);
-		if (s.id !== 'bag') for (const lx of LADDERS) assert.ok(Math.abs(lx - s.x) > 50, `${s.id} vs ladder ${lx}`);
+		if (s.room === 'workshop') assert.ok(s.x < VAULT_X - 16, `${s.id} not behind the vault door`);
+		for (const st of SPOTS) if (st.id === s.room) assert.ok(Math.abs(st.sx - s.x) > NEAR + 40, `${s.id} vs station ${st.station}`);
+		if (s.id !== 'bag') for (const lx of laddersIn(s.room)) assert.ok(Math.abs(lx - s.x) > 50, `${s.id} vs ladder ${lx}`);
 		if (s.id === 'bag') assert.ok(LEDGES.some((l) => l.y === s.y && s.x > l.x + 10 && s.x < l.x + l.w - 10), 'the bag lies on a ledge');
 		else assert.equal(s.y, FLOORS[s.floor], s.id);
 	}

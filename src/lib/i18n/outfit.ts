@@ -8,7 +8,7 @@ export const outfitText = {
 	back: 'Back to HQ',
 	done: 'Done: to the HQ',
 	introTitle: 'Welcome to the squad!',
-	introText: 'First things first: make your operator yours. You can come back to the Barbershop in the basement any time.',
+	introText: 'First things first: make your operator yours. You can come back to the Barbershop any time.',
 	tabs: { colours: 'Colours', hair: 'Hair', hat: 'Hat', face: 'Face', neck: 'Neck', back: 'Back' } satisfies Record<'colours' | GearSlot, string>,
 	col: {
 		skin: 'Skin',

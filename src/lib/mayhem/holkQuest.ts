@@ -34,7 +34,7 @@ const F0 = FLOORS[0];
 const F1 = FLOORS[1];
 
 /**
- * The steps in order. Spots keep clear of the stations (NEAR 46), the ladders (400, 1020) and the squad mates'
+ * The steps in order. Spots keep clear of the stations (NEAR 46), the ladders (hq.ts LADDERS) and the squad mates'
  * bunks (MATE_SPOTS in hqWorkshopArt.ts). The bag is the only one with no marker: you have to find it.
  */
 export const STEPS: Step[] = [
@@ -53,32 +53,32 @@ export const STEPS: Step[] = [
 	},
 	{
 		id: 'papers',
-		room: 'locker',
-		x: 292,
-		floor: 0,
-		y: F0,
+		room: 'armory',
+		x: 330,
+		floor: 1,
+		y: F1,
 		who: 'jeeven',
 		taps: 1,
-		todo: 'Buy long papers from Da Jeeven (Locker room)',
+		todo: 'Buy long papers from Da Jeeven (Armory)',
 		prompt: 'Buy long papers',
 		done: { who: 'Da Jeeven', line: 'Long papers. Normal price 20. Squad price 25.' }
 	},
 	{
 		id: 'cigs',
-		room: 'comms',
-		x: 1112,
+		room: 'sim',
+		x: 1790,
 		floor: 1,
 		y: F1,
 		who: 'ingman',
 		taps: 1,
-		todo: 'Buy a pack of cigs from the machine (Comms room)',
+		todo: 'Buy a pack of cigs from the machine (Simulation room)',
 		prompt: 'Buy cigs',
 		done: { who: 'Ingman', line: 'Machine only has menthol. Take it or leave it.' }
 	},
 	{
 		id: 'crutch',
 		room: 'war',
-		x: 868,
+		x: 524,
 		floor: 0,
 		y: F0,
 		who: 'lars',
@@ -95,7 +95,7 @@ export const STEPS: Step[] = [
 		y: F1,
 		who: 'aw',
 		taps: 1,
-		todo: 'Borrow a lighter from AW (Gym)',
+		todo: 'Borrow a lighter from AW (Brawl Club)',
 		prompt: 'Borrow the lighter',
 		done: { who: 'AW', line: 'My lucky lighter. I want it back. I never get it back.' }
 	},
