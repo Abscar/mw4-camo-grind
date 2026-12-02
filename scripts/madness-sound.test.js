@@ -17,7 +17,7 @@ const files = readdirSync(DIR)
 
 test('every clip has its file, every file its clip', () => {
 	assert.deepEqual(files, [...CLIP_NAMES].sort());
-	assert.equal(files.length, 93);
+	assert.equal(files.length, 94); // 93 from LJUDLISTA + the MADNESS BAR FULL jingle (2026-12-01)
 	// plain names only: they end up in addresses
 	for (const f of files) assert.match(f, /^[a-z0-9-]+$/, f);
 });

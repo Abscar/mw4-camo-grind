@@ -9,7 +9,7 @@ import trackUrl from '#lib/assets/mayhem/menu/motorway-rumble.mp3?url';
 import { TRACK, songPos } from './titleTrack.ts';
 
 const KEY = 'mw4-camo-grind:madness-title-music';
-const VOL = 0.55;
+const VOL = 0.28; // halved 2026-12-01 (the user: "sänk musiken i main menyn med hälften typ")
 
 let ctx: AudioContext | null = null;
 let buffer: AudioBuffer | null = null;

@@ -22,7 +22,7 @@
  */
 import { drawCarRun, drawMunchHud } from './carRunArt.ts';
 import { drawArenaFx, fireSpots, isTall, paintArena, paintUpper, UH } from './levelBackArt.ts';
-import { drawMadnessCard } from './madnessCardArt.ts';
+import { drawMadnessCard, warmCard } from './madnessCardArt.ts';
 import { drawShowdownScreen, drawShowdownWorld } from './showdownArt.ts';
 import { drawDrift } from './driftArt.ts';
 import { CAR_RIDE, DRIFT_RIDE, drawRideArriving } from './rideArt.ts';
@@ -1120,5 +1120,6 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	drawShowdownScreen(c, g, VW, VH);
 	if (g.home) drawHomeHud(c, g, VW);
 	if (g.munchT > 0) drawMunchHud(c, g.munchT, g.munchAte, VW, VH, g.t);
+	warmCard();
 	if (g.madnessCard >= 0) drawMadnessCard(c, g.madnessCard, VW, VH, SPECIAL_DELAY, v.shake !== false, g.nextSpecial, g.madnessFills - 1);
 }

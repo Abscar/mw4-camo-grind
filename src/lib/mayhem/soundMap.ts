@@ -136,7 +136,9 @@ export const CLIPS = {
 	'gunsmith-montera': { vol: 0.6, solo: true },
 	// 16. in the levels
 	portal: { vol: 0.55, gap: 0.2, max: 2.5 },
-	'port-rum': { vol: 0.6, gap: 0.3, max: 3 }
+	'port-rum': { vol: 0.6, gap: 0.3, max: 3 },
+	// 17. the MADNESS BAR FULL card: a short jingle (2026-12-01, ElevenLabs, ritningar/till-designer/26-madness-bar-full jingel-2)
+	'madness-full': { vol: 0.75, gap: 1, max: 1.6 }
 } as const satisfies Record<string, Clip>;
 
 export type ClipName = keyof typeof CLIPS;
@@ -161,11 +163,13 @@ export const SPECIAL_GROUPS: Partial<Record<SpecialKind, string[]>> = {
 	roll: ['rulla']
 };
 /** the specials that make a sound the moment they start: fetched while the Madness bar fills */
-export const STARTERS: ClipName[] = ['munchies-mage', 'showdown-klocka', 'showdown-nedrakning', 'squad-flyg', 'squad-radio', 'squad-skarm'];
+export const STARTERS: ClipName[] = ['madness-full', 'munchies-mage', 'showdown-klocka', 'showdown-nedrakning', 'squad-flyg', 'squad-radio', 'squad-skarm'];
 
 /** the recorded sound(s) a game event plays; null = it has none (the synth sound plays as before) */
 export function clipsFor(e: GameEvent): ClipName[] | null {
 	switch (e.t) {
+		case 'madness':
+			return ['madness-full'];
 		case 'special':
 			return e.k === 'munchies' ? ['munchies-mage'] : e.k === 'showdown' ? ['showdown-klocka', 'showdown-nedrakning'] : null;
 		case 'car':

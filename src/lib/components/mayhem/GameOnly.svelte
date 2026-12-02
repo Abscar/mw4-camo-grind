@@ -13,6 +13,7 @@
 	import { setGameMode } from '#lib/gameMode.svelte.ts';
 	import type { Component } from 'svelte';
 	import TitleDrive from './TitleDrive.svelte';
+	import logoUrl from '#lib/assets/mayhem/menu/logo.webp';
 	import { musicOn, setMusicOn, startMusic, stopMusic, pauseMusic } from '#lib/mayhem/titleMusic.ts';
 
 	type GameProps = { active: boolean; onclose: () => void };
@@ -169,44 +170,15 @@
 	<div class="ts-grain" aria-hidden="true"></div>
 
 	<div class="ts-front">
-		<h1 class="ts-logo">
+		<!-- the logo is a GPT picture (2026-12-01, the user picked idea 1 'krom & eld' of five; orders in
+		     ritningar/till-designer/25-logo): chrome ABSCARS with the red eye, molten MADNESS. It slams in, then a light
+		     sweep runs across the letters (masked by the picture itself) -->
+		<h1 class="ts-logo" style:--logo="url({logoUrl})">
 			<span class="sr-only">Abscars Madness</span>
-			<svg viewBox="0 0 700 250" aria-hidden="true">
-				<defs>
-					<linearGradient id="ts-hot" x1="0" y1="0" x2="0" y2="1">
-						<stop offset="0" stop-color="#fffbe8" />
-						<stop offset="0.28" stop-color="#ffd84a" />
-						<stop offset="0.58" stop-color="#ff7417" />
-						<stop offset="0.86" stop-color="#c4170c" />
-						<stop offset="1" stop-color="#6e0805" />
-					</linearGradient>
-					<linearGradient id="ts-bronze" x1="0" y1="0" x2="0" y2="1">
-						<stop offset="0" stop-color="#fff1cf" />
-						<stop offset="0.45" stop-color="#d9a55a" />
-						<stop offset="0.5" stop-color="#7a4a1c" />
-						<stop offset="1" stop-color="#e8bc78" />
-					</linearGradient>
-					<linearGradient id="ts-sheen" x1="0" y1="0" x2="1" y2="0">
-						<stop offset="0" stop-color="#fff" stop-opacity="0" />
-						<stop offset="0.5" stop-color="#fff" stop-opacity="0.85" />
-						<stop offset="1" stop-color="#fff" stop-opacity="0" />
-					</linearGradient>
-					<clipPath id="ts-word"><text x="6" y="222" class="ts-big">MADNESS</text></clipPath>
-				</defs>
-				<!-- ABSCARS: bronze plate letters with a red HUD tick on each side -->
-				<g class="ts-top">
-					<path d="M8 62h26M8 62v-14" class="ts-tick" />
-					<text x="48" y="76" class="ts-small">ABSCARS</text>
-					<path d="M8 62h26" class="ts-tick" transform="translate(372 0)" />
-				</g>
-				<!-- MADNESS: a dark bevel behind, the hot fill, a light sweep across -->
-				<g class="ts-slam">
-					<text x="12" y="230" class="ts-big ts-big-shadow">MADNESS</text>
-					<text x="6" y="222" class="ts-big ts-big-edge">MADNESS</text>
-					<text x="6" y="222" class="ts-big ts-big-fill">MADNESS</text>
-					<g clip-path="url(#ts-word)"><rect class="ts-sweep" x="-260" y="100" width="180" height="140" fill="url(#ts-sheen)" /></g>
-				</g>
-			</svg>
+			<span class="ts-slam" aria-hidden="true">
+				<img src={logoUrl} alt="" width="1400" height="518" draggable="false" />
+				<i class="ts-sweep"></i>
+			</span>
 		</h1>
 
 		<nav class="ts-menu" aria-label="Main menu">
@@ -344,60 +316,19 @@
 	.ts-logo {
 		margin: 0;
 		line-height: 0;
-		filter: drop-shadow(0 0 22px rgb(255 70 20 / 0.45)) drop-shadow(0 10px 18px rgb(0 0 0 / 0.8));
-	}
-	.ts-logo svg {
-		width: 100%;
-		height: auto;
-		overflow: visible;
-	}
-	.ts-small {
-		font-family: Bahnschrift, 'DIN Alternate', 'Roboto Condensed', 'Arial Narrow', sans-serif;
-		font-weight: 700;
-		font-stretch: condensed;
-		font-size: 50px;
-		letter-spacing: 0.42em;
-		fill: url(#ts-bronze);
-		stroke: #2a1406;
-		stroke-width: 1.2px;
-		paint-order: stroke;
-	}
-	.ts-tick {
-		fill: none;
-		stroke: var(--red);
-		stroke-width: 3;
-		stroke-linecap: round;
-		filter: drop-shadow(0 0 4px var(--red));
-	}
-	.ts-big {
-		font-family: Bahnschrift, 'DIN Alternate', 'Roboto Condensed', Impact, 'Arial Black', sans-serif;
-		font-weight: 900;
-		font-stretch: condensed;
-		font-size: 168px;
-		letter-spacing: 0.01em;
-	}
-	.ts-big-shadow {
-		fill: #1a0302;
-		stroke: #1a0302;
-		stroke-width: 10px;
-		stroke-linejoin: round;
-	}
-	.ts-big-edge {
-		fill: none;
-		stroke: #3b0603;
-		stroke-width: 9px;
-		stroke-linejoin: round;
-	}
-	.ts-big-fill {
-		fill: url(#ts-hot);
-		stroke: rgb(255 240 210 / 0.55);
-		stroke-width: 1.2px;
-	}
-	.ts-top {
-		animation: ts-fade-up 0.8s 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+		filter: drop-shadow(0 10px 18px rgb(0 0 0 / 0.75));
 	}
 	.ts-slam {
-		transform-box: fill-box;
+		position: relative;
+		display: block;
+	}
+	.ts-slam img {
+		display: block;
+		width: 100%;
+		height: auto;
+		user-select: none;
+	}
+	.ts-slam {
 		transform-origin: 30% 60%;
 		animation:
 			ts-slam 0.55s 0.85s cubic-bezier(0.3, 1.6, 0.5, 1) both,
@@ -434,15 +365,24 @@
 		}
 	}
 	.ts-sweep {
+		position: absolute;
+		inset: 0;
+		pointer-events: none;
+		background: linear-gradient(105deg, transparent 40%, rgb(255 255 255 / 0.55) 50%, transparent 60%) no-repeat;
+		background-size: 60% 100%;
+		background-position: -80% 0;
+		mix-blend-mode: overlay;
+		-webkit-mask: var(--logo) center / 100% 100% no-repeat;
+		mask: var(--logo) center / 100% 100% no-repeat;
 		animation: ts-sweep 6s 2.2s ease-in-out infinite;
 	}
 	@keyframes ts-sweep {
 		0% {
-			transform: translateX(0) skewX(-20deg);
+			background-position: -80% 0;
 		}
 		35%,
 		100% {
-			transform: translateX(1100px) skewX(-20deg);
+			background-position: 220% 0;
 		}
 	}
 	@keyframes ts-fade-up {
@@ -812,7 +752,6 @@
 	@media (prefers-reduced-motion: reduce) {
 		.ts,
 		.ts-grain,
-		.ts-top,
 		.ts-slam,
 		.ts-sweep,
 		.ts-menu > :global(*),

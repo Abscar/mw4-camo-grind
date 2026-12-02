@@ -58,6 +58,7 @@
 	import MadnessGarage from './MadnessGarage.svelte';
 	import { buyCar, buyPart as buyGaragePart, cleanGarage, OFFER_BY_ID, rideOf, setActive, type Garage } from '#lib/mayhem/garage.ts';
 	import { GARAGE_TEXT } from '#lib/i18n/garage.ts';
+	import { GUIDES, GUIDE_TEXT, guideFor, type GuideId, type GuideKey, type GuideOpt } from '#lib/mayhem/pauseGuide.ts';
 	import { setCarSprite } from '#lib/mayhem/carViewsArt.ts';
 	import { loadCarSprites, warmCar } from '#lib/mayhem/carSprites.ts';
 	import v70BackPic from '#lib/assets/v70-back.webp';
@@ -669,6 +670,10 @@
 	let pauseSettings = $state(false);
 	/** which half of the settings shows: the game's own or Madness Brawl's (2026-11-30) */
 	let setTab = $state<'game' | 'brawl'>('game');
+	/** the pause screen's own card (pauseGuide.ts, 2026-12-01): how to play whatever was on screen + its settings */
+	let guideId = $state<GuideId>('level');
+	let guideTab = $state<'how' | 'set'>('how');
+	const guide = $derived(GUIDES[guideId]);
 	function saveSettings(s: Settings) {
 		settings = s;
 		saved = { ...saved, settings: s };
@@ -1410,6 +1415,18 @@
 		if (screen !== 'play' || game?.over || brawl) return;
 		paused = on;
 		if (on) {
+			const g = game;
+			guideId = guideFor({
+				special: g?.special,
+				munching: (g?.munchT ?? 0) > 0,
+				squadIn: !!g?.allies.length,
+				speedrun: !!playing.speedrun,
+				cave: !!playing.cave,
+				sim: !!playing.sim,
+				home: !!playing.home,
+				tutorial: playing.id === TUTORIAL_ID
+			});
+			guideTab = 'how';
 			sfx.drift(null);
 			Object.assign(input, { left: false, right: false, jump: false, down: false, fire: false, pick: false, holk: false, dash: false, nade: false, knife: false, gadget: false, sprint: false, dive: false });
 			sprintOn = false;
@@ -1684,6 +1701,135 @@
 	</div>
 {/snippet}
 
+{#snippet bindRow(act: { a: Action; name: string })}
+		<div class="mh-bind" role="listitem">
+			<span class="mh-bind-name">{act.name}</span>
+			{#each [0, 1] as const as slot (slot)}
+				{@const k = settings.keys[act.a][slot]}
+				{@const wait = listening?.a === act.a && listening.slot === slot}
+				<span class="mh-keycell">
+					<button
+						type="button"
+						class="mh-keybtn"
+						class:wait
+						class:empty={!k}
+						data-bind-wait={wait || undefined}
+						aria-label={M.set.bindLabel(act.name, slot + 1, keyLabel(k))}
+						onclick={() => (listening = wait ? null : { a: act.a, slot })}
+					>
+						{wait ? M.set.press : keyLabel(k)}
+					</button>
+					{#if k && !wait}
+						<button type="button" class="mh-keyx" aria-label={M.set.clearLabel(act.name, keyLabel(k))} onclick={() => saveSettings({ ...settings, keys: unbind(settings.keys, act.a, slot) })}>×</button>
+					{/if}
+				</span>
+			{/each}
+		</div>
+{/snippet}
+
+{#snippet keyCaps(keys: readonly GuideKey[])}
+	{#each keys as k (k)}
+		{#if k === 'mouse' || k === 'click' || k === 'holdClick' || k === 'arrows' || k === 'gas' || k === 'space'}
+			<kbd class="mh-kcap mouse">{GUIDE_TEXT.key[k]}</kbd>
+		{:else}
+			{@const ks = settings.keys[k].filter(Boolean)}
+			{#if ks.length}<kbd class="mh-kcap">{ks.map(keyLabel).join(' / ')}</kbd>{:else}<kbd class="mh-kcap empty">–</kbd>{/if}
+		{/if}
+	{/each}
+{/snippet}
+
+{#snippet guideOpt(o: GuideOpt)}
+	{#if o === 'speed'}
+		<div class="mh-speed" role="radiogroup" aria-label={M.set.speed}>
+			<span class="mh-speed-l">{M.set.speed}<small>{M.set.speedHelp}</small></span>
+			<div class="mh-speed-b">
+				{#each SPEEDS as sp (sp)}
+					<button type="button" role="radio" aria-checked={settings.speed === sp} class:on={settings.speed === sp} onclick={() => saveSettings({ ...settings, speed: sp })}>{M.set.speeds[sp]}</button>
+				{/each}
+			</div>
+		</div>
+	{:else if o === 'shortHop'}
+		<label class="mh-check">
+			<input type="checkbox" checked={settings.shortHop} onchange={(e) => saveSettings({ ...settings, shortHop: e.currentTarget.checked })} />
+			<span>{M.set.shortHop}<small>{M.set.shortHopHelp}</small></span>
+		</label>
+	{:else if o === 'shake'}
+		<label class="mh-check">
+			<input type="checkbox" checked={settings.shake} onchange={(e) => saveSettings({ ...settings, shake: e.currentTarget.checked })} />
+			<span>{M.set.shake}</span>
+		</label>
+	{:else if o === 'hints'}
+		<label class="mh-check">
+			<input type="checkbox" checked={settings.hints} onchange={(e) => saveSettings({ ...settings, hints: e.currentTarget.checked })} />
+			<span>{M.set.hints}</span>
+		</label>
+	{:else if o === 'car'}
+		<div class="mh-speed" role="radiogroup" aria-label={GARAGE_TEXT.settings.title}>
+			<span class="mh-speed-l">{GARAGE_TEXT.settings.title}<small>{garage.own.length ? GARAGE_TEXT.settings.help : GARAGE_TEXT.settings.none}</small></span>
+			{#if garage.own.length}
+				<div class="mh-speed-b">
+					<button type="button" role="radio" aria-checked={!garage.active} class:on={!garage.active} onclick={() => garageSet(setActive(garage, null))}>{GARAGE_TEXT.settings.own}</button>
+					{#each garage.own as id (id)}
+						<button type="button" role="radio" aria-checked={garage.active === id} class:on={garage.active === id} onclick={() => garageSet(setActive(garage, id))}>{OFFER_BY_ID.get(id)?.nick ?? id}</button>
+					{/each}
+				</div>
+			{/if}
+		</div>
+	{/if}
+{/snippet}
+
+{#snippet pauseGuide()}
+	<div class="mh-guide">
+		<div class="mh-settabs" role="tablist" aria-label={guide.title}>
+			<button type="button" role="tab" aria-selected={guideTab === 'how'} class:on={guideTab === 'how'} onclick={() => (guideTab = 'how')}>
+				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 14.2a1.1 1.1 0 1 1 0-2.2 1.1 1.1 0 0 1 0 2.2Zm1.2-4.6v.6h-2.3v-1c0-1.2.8-1.8 1.5-2.3.5-.4.9-.7.9-1.2 0-.6-.5-1-1.3-1-.8 0-1.3.4-1.5 1.1L8.4 8c.4-1.6 1.8-2.6 3.7-2.6 2.1 0 3.6 1.2 3.6 2.9 0 1.3-.9 2-1.6 2.6-.5.4-.9.7-.9 1.1Z" /></svg>
+				{GUIDE_TEXT.tabs.how}
+			</button>
+			<button type="button" role="tab" aria-selected={guideTab === 'set'} class:on={guideTab === 'set'} onclick={() => (guideTab = 'set')}>
+				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-1.7-1L15 3.5h-4L10.7 6a7.6 7.6 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 1.7 1l.3 2.5h4l.3-2.5a7.6 7.6 0 0 0 1.7-1l2.4 1 2-3.4zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z" /></svg>
+				{GUIDE_TEXT.tabs.set}
+			</button>
+		</div>
+		{#if guideTab === 'how'}
+			<div class="mh-guide-how" data-guide={guideId}>
+				<h3 class="mh-h3 font-head">{guide.title}</h3>
+				<p class="mh-guide-goal">{guide.goal}</p>
+				<ul class="mh-guide-steps">
+					{#each guide.steps as st (st.text)}
+						<li>
+							{#if st.keys.length}<span class="mh-guide-keys">{@render keyCaps(st.keys)}</span>{/if}
+							<span class="mh-guide-do">{st.text}</span>
+						</li>
+					{/each}
+				</ul>
+				{#if guide.win}<p class="mh-guide-win"><b>{GUIDE_TEXT.win}</b> {guide.win}</p>{/if}
+			</div>
+		{:else}
+			<div class="mh-guide-set">
+				<h3 class="mh-h3 font-head">{GUIDE_TEXT.setTitle(guide.title)}</h3>
+				<label class="mh-range">
+					<span>{M.set.volume} <b class="num">{Math.round(settings.volume * 100)}%</b></span>
+					<input type="range" min="0" max="100" step="5" value={Math.round(settings.volume * 100)} oninput={(e) => saveSettings({ ...settings, volume: Number(e.currentTarget.value) / 100 })} />
+				</label>
+				<label class="mh-check">
+					<input type="checkbox" checked={!muted} onchange={toggleMute} />
+					<span>{M.set.sound}</span>
+				</label>
+				{#each guide.opts as o (o)}{@render guideOpt(o)}{/each}
+				<p class="mh-guide-sub">{GUIDE_TEXT.keysFor}</p>
+				{#if guide.binds.length}
+					<div class="mh-binds" role="list">
+						{#each ACTIONS.filter((a) => guide.binds.includes(a.a)) as act (act.a)}{@render bindRow({ a: act.a, name: guide.names?.[act.a] ?? act.name })}{/each}
+					</div>
+				{:else}
+					<p class="mh-note">{GUIDE_TEXT.noKeys}</p>
+				{/if}
+				<button type="button" class="mh-btn sm mh-guide-all" onclick={() => (pauseSettings = true)}>⚙ {GUIDE_TEXT.allSettings}</button>
+			</div>
+		{/if}
+	</div>
+{/snippet}
+
 {#snippet gameSet()}
 	<div class="mh-set">
 		<div class="mh-set-keys">
@@ -1693,31 +1839,7 @@
 			</div>
 			<p class="mh-note">{M.set.keysHelp}</p>
 			<div class="mh-binds" role="list">
-				{#each ACTIONS as act (act.a)}
-					<div class="mh-bind" role="listitem">
-						<span class="mh-bind-name">{act.name}</span>
-						{#each [0, 1] as const as slot (slot)}
-							{@const k = settings.keys[act.a][slot]}
-							{@const wait = listening?.a === act.a && listening.slot === slot}
-							<span class="mh-keycell">
-								<button
-									type="button"
-									class="mh-keybtn"
-									class:wait
-									class:empty={!k}
-									data-bind-wait={wait || undefined}
-									aria-label={M.set.bindLabel(act.name, slot + 1, keyLabel(k))}
-									onclick={() => (listening = wait ? null : { a: act.a, slot })}
-								>
-									{wait ? M.set.press : keyLabel(k)}
-								</button>
-								{#if k && !wait}
-									<button type="button" class="mh-keyx" aria-label={M.set.clearLabel(act.name, keyLabel(k))} onclick={() => saveSettings({ ...settings, keys: unbind(settings.keys, act.a, slot) })}>×</button>
-								{/if}
-							</span>
-						{/each}
-					</div>
-				{/each}
+				{#each ACTIONS as act (act.a)}{@render bindRow(act)}{/each}
 				<div class="mh-bind locked" role="listitem"><span class="mh-bind-name">{M.set.mouse}</span><span class="mh-fixed">{M.set.mouseKeys}</span></div>
 				<div class="mh-bind locked" role="listitem"><span class="mh-bind-name">{M.set.escName}</span><span class="mh-fixed">Esc</span></div>
 			</div>
@@ -1844,7 +1966,7 @@
 			{/if}
 			{#if screen === 'play' && !playing.home}
 				<!-- the radar (radar.ts): its own element, top left, just under the HUD's top bar -->
-				<canvas bind:this={radarEl} class="mh-radar" class:driving={hud.driving || hud.cine} class:compact={hudCompact} aria-hidden="true"></canvas>
+				<canvas bind:this={radarEl} class="mh-radar" class:driving={hud.driving || hud.cine || paused} class:compact={hudCompact} aria-hidden="true"></canvas>
 			{/if}
 			{#if screen === 'play'}
 				<!-- HUD: the war film's letterbox (STILGUIDE §7). Two thin film bars, the meters live in them; on touch / narrow
@@ -1989,7 +2111,8 @@
 								<button type="button" class="mh-btn primary" onclick={() => (pauseSettings = false)}>{M.set.back}</button>
 							</div>
 						{:else}
-						<div class="mh-pop pause">
+						<div class="mh-pop pause guided">
+							<div class="mh-pause-main">
 							<p class="mh-cover-k font-head">{titleOf(playing)}</p>
 							<p class="mh-cover-t font-head">{M.paused}</p>
 							<p class="mh-cover-s">{M.pausedHint}</p>
@@ -2012,6 +2135,8 @@
 									</div>
 								{/if}
 							</div>
+							</div>
+							{@render pauseGuide()}
 						</div>
 						{/if}
 					</div>
@@ -3634,6 +3759,177 @@
 	}
 	.mh-pop.pause {
 		width: min(100%, 380px);
+	}
+	/* the pause card with its "how to play" + settings for whatever was on screen (pauseGuide.ts, 2026-12-01) */
+	.mh-pop.pause.guided {
+		width: min(100%, 900px);
+		display: grid;
+		grid-template-columns: minmax(0, 330px) minmax(0, 1fr);
+		align-items: start;
+		gap: clamp(14px, 2.4vw, 26px);
+	}
+	.mh-pause-main {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 8px;
+		align-self: center;
+	}
+	.mh-guide {
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		text-align: left;
+		padding: 12px 14px 14px;
+		border-radius: var(--mx-r-lg, 10px);
+		background:
+			linear-gradient(180deg, rgb(255 255 255 / 0.035), transparent 70%),
+			var(--mx-well);
+		box-shadow:
+			inset 0 2px 6px rgb(0 0 0 / 0.45),
+			0 1px 0 rgb(255 255 255 / 0.05);
+		max-height: min(70vh, 560px);
+		overflow-y: auto;
+	}
+	.mh-guide .mh-settabs {
+		width: 100%;
+		margin: 0;
+	}
+	.mh-guide-how,
+	.mh-guide-set {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 9px;
+	}
+	.mh-guide .mh-h3 {
+		margin: 2px 0 0;
+		min-width: 0;
+		white-space: normal;
+	}
+	.mh-guide-goal {
+		font-size: 14px;
+		line-height: 1.45;
+		color: #ece4d0;
+	}
+	.mh-guide-steps {
+		display: grid;
+		gap: 3px;
+		margin: 0;
+		padding: 4px;
+		list-style: none;
+		border-radius: 6px;
+		background: rgb(0 0 0 / 0.18);
+	}
+	.mh-guide-steps li {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 6px 10px;
+		min-height: 38px;
+		padding: 5px 8px;
+		border-radius: 6px;
+		font-size: 13px;
+		line-height: 1.35;
+	}
+	.mh-guide-steps li:nth-child(odd) {
+		background: rgb(255 255 255 / 0.03);
+	}
+	.mh-guide-keys {
+		display: inline-flex;
+		flex: 0 1 auto;
+		flex-wrap: wrap;
+		gap: 4px;
+		max-width: 100%;
+	}
+	.mh-guide-keys .mh-kcap {
+		flex: none;
+	}
+	.mh-guide-do {
+		flex: 1 1 180px;
+		min-width: 0;
+		color: rgb(236 228 208 / 0.88);
+	}
+	/* a keycap like the key boxes in Settings, smaller and not clickable */
+	.mh-kcap {
+		display: inline-flex;
+		align-items: center;
+		min-height: 26px;
+		padding: 0 8px 2px;
+		border-radius: 5px;
+		border: 1px solid rgb(255 255 255 / 0.15);
+		border-bottom-color: rgb(0 0 0 / 0.6);
+		background: linear-gradient(180deg, #4a4c3a 0%, #34352a 60%, #26271f 100%);
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.13),
+			inset 0 -2px 0 rgb(0 0 0 / 0.35),
+			0 2px 0 #060706;
+		color: #fff;
+		font: 800 12px/1 'Bahnschrift', 'Segoe UI', sans-serif;
+		letter-spacing: 0.03em;
+		white-space: nowrap;
+	}
+	.mh-kcap.mouse {
+		background: linear-gradient(180deg, #5a4630 0%, #3f3122 60%, #2c2218 100%);
+		color: var(--mx-gold, #e8b84a);
+	}
+	.mh-kcap.empty {
+		border-style: dashed;
+		background: rgb(0 0 0 / 0.2);
+		box-shadow: none;
+		color: rgb(255 255 255 / 0.35);
+	}
+	.mh-guide-win {
+		padding: 8px 10px;
+		border-radius: 6px;
+		font-size: 13px;
+		line-height: 1.4;
+		background: linear-gradient(90deg, rgb(232 184 74 / 0.14), rgb(232 184 74 / 0.03));
+		box-shadow: inset 2px 0 0 var(--mx-gold, #e8b84a);
+	}
+	.mh-guide-win b {
+		color: var(--mx-gold, #e8b84a);
+		text-transform: uppercase;
+		letter-spacing: 0.06em;
+		font-size: 11px;
+		margin-right: 4px;
+	}
+	.mh-guide-sub {
+		margin-top: 4px;
+		font: 800 12px Bahnschrift, sans-serif;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--mx-dim);
+	}
+	.mh-guide .mh-binds {
+		margin-top: 0;
+	}
+	/* the guide column is narrower than the full settings: smaller key boxes so the names get room */
+	.mh-guide .mh-bind {
+		grid-template-columns: minmax(0, 1fr) 84px 84px;
+	}
+	.mh-guide-all {
+		justify-self: start;
+		min-height: 44px;
+	}
+	/* a phone on its side: a narrower left column so the guide gets room */
+	@media (max-width: 959px) and (min-width: 760px), (max-height: 520px) and (min-width: 600px) {
+		.mh-pop.pause.guided {
+			grid-template-columns: minmax(0, 250px) minmax(0, 1fr);
+			width: 100%;
+		}
+		.mh-guide {
+			max-height: calc(100vh - 60px);
+		}
+	}
+	@media (max-width: 759px) and (min-height: 521px), (max-width: 599px) {
+		.mh-pop.pause.guided {
+			grid-template-columns: minmax(0, 1fr);
+			width: min(100%, 520px);
+		}
+		.mh-guide {
+			max-height: none;
+		}
 	}
 	/* the small Esc menu (HQ / results): lighter dim than the pause, a narrow card */
 	.mh-esc-cover {

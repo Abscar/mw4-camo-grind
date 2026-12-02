@@ -59,9 +59,9 @@ export { FLOOR, CEIL };
 /** the background tile width (render.ts repeats the arena picture every W) */
 export const W = 960;
 export const H = 540;
-/** the camera shows this much of the world (it follows the player). 2026-12-01 the user: "lite mer utzoomat" → 560 × 315 (was 480 × 270, 2×) */
-export const VW = 560;
-export const VH = 315;
+/** the camera in the levels shows this much of the world (it follows the player). 2026-12-01 the user: "lite mer utzoomat", then "mer utzoomat" (HQ keeps its own zoom, hq.ts VIEW_H) → 640 × 360 (was 480 × 270, 2×) */
+export const VW = 640;
+export const VH = 360;
 // ~15 % slower than the first version (run), jumps rise slower, with the same jump heights (speed × 0.86, gravity × 0.74; run 255 vs 300; chapter 2 needs the reach)
 const GRAV = 1700;
 const RUN = 255;
@@ -196,7 +196,7 @@ export const SHOWDOWN = { aim: 6, rate: 260, max: 2400, gap: 0.13, after: 0.8, t
  * kul snabb title screen … Madness bar full … let's fucking go … bilen kommer över hela skärmen"). The world holds
  * still meanwhile (render.ts drawMadnessCard, `madnessCard` = seconds into it).
  */
-export const SPECIAL_DELAY = 2.1;
+export const SPECIAL_DELAY = 1.5; // 2.1 until 2026-12-01 (the user: the card between the minigames "ska vara ganska snabb")
 /** a minigame special's title card before it fills the screen */
 export const MINI_ARRIVE = 1;
 /** the squad airdrop (2026-11-29): three of the squad parachute in and fight with you this long */

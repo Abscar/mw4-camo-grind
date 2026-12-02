@@ -23,6 +23,38 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-bar-card-painted',
+		date: '2026-12-01',
+		kind: 'update',
+		title: 'Madness: a faster, painted bar-full card',
+		text: 'The MADNESS BAR FULL card is repainted in chrome and fire, takes 1.5 s instead of 2, and plays a short jingle.',
+		tab: 'madness'
+	},
+	{
+		id: 'madness-zoom-out-2',
+		date: '2026-12-01',
+		kind: 'update',
+		title: 'Madness: even wider view',
+		text: 'The camera in the Abscars Madness levels is pulled back further, so you see much more around you. The HQ looks the same.',
+		tab: 'madness'
+	},
+	{
+		id: 'madness-pause-guide',
+		date: '2026-12-01',
+		kind: 'update',
+		title: 'Madness: how to play in the pause',
+		text: 'Pause in any minigame or level and you see how that game is played, with your own keys, plus the settings that belong to it.',
+		tab: 'madness'
+	},
+	{
+		id: 'madness-title-logo',
+		date: '2026-12-01',
+		kind: 'update',
+		title: 'Madness: a new chrome-and-fire logo',
+		text: 'The title menu has a new logo: chrome ABSCARS with a red eye over burning MADNESS. The menu music is also half as loud.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-speedrun-gear',
 		date: '2026-12-01',
 		kind: 'new',

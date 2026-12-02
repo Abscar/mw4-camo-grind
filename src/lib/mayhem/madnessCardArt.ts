@@ -1,5 +1,5 @@
 /**
- * The MADNESS BAR FULL title card (2026-11-29), screen units (vw × vh), t = seconds into it, about 2 s. A flash, black
+ * The MADNESS BAR FULL title card (2026-11-29), screen units (vw × vh), t = seconds into it, about 1.5 s (2.1 s until 2026-12-01). A flash, black
  * bars slam in, a tilted band with the two lines, and something tears across the whole screen. Since the second
  * round (the user: "lite olika animationer, lite olika texter … bilen kan vi behålla till driftingen och highway
  * run") the look follows the special that comes next (madnessCard.ts): the car only before the driving ones; a
@@ -22,6 +22,71 @@ import { fireGlow, flame, memoGrad, sideGrad, smokeBall, WF, WF_FONT } from './w
 import { dustPuff, fireFill, heliSilhouette, wfPanel, wfText } from './specialFilm.ts';
 
 type Ctx = CanvasRenderingContext2D;
+
+/*
+ * GPT-painted (2026-12-01, the user: "göra om den med GPT … ska vara ganska snabb … någon liten snabb jingle"): the
+ * four headlines in the title logo's chrome-and-fire style and a riveted steel plate for the band, from
+ * ritningar/till-designer/26-madness-bar-full (trimmed to assets/mayhem/card/*.webp). The hack card keeps its own green
+ * code look. Until the pictures have loaded (or in Node tests, where import.meta.glob doesn't exist) the old drawn band
+ * and text are the fallback.
+ */
+let CARD_FILES: Record<string, string> = {};
+try {
+	CARD_FILES = import.meta.glob('../assets/mayhem/card/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
+} catch {
+	CARD_FILES = {};
+}
+const CARD_URLS = new Map<string, string>(Object.entries(CARD_FILES).map(([path, url]) => [path.replace(/^.*\/(.+)\.webp$/, '$1'), url]));
+const cardImgs = new Map<string, HTMLImageElement>();
+function cardPic(name: string): HTMLImageElement | null {
+	const url = CARD_URLS.get(name);
+	if (!url || typeof Image === 'undefined') return null;
+	let img = cardImgs.get(name);
+	if (!img) {
+		img = new Image();
+		img.decoding = 'async';
+		img.src = url;
+		cardImgs.set(name, img);
+	}
+	return img.complete && img.naturalWidth > 0 ? img : null;
+}
+/** start loading the card's pictures (render.ts calls it every frame; cheap once they're in) */
+export function warmCard() {
+	if (cardImgs.size < CARD_URLS.size) for (const k of CARD_URLS.keys()) cardPic(k);
+}
+/** which painted headline goes with which line of CARD_HEADS */
+const HEAD_PIC: Readonly<Record<string, string>> = {
+	'MADNESS BAR FULL': 'head-1',
+	'MADNESS MAXED OUT': 'head-2',
+	'THE BAR IS FULL': 'head-3',
+	'MAXIMUM MADNESS': 'head-4'
+};
+/** the steel plate tinted a little toward the style's colour, cached per style and size */
+const plates = new Map<string, HTMLCanvasElement>();
+function tintedPlate(img: HTMLImageElement, style: CardStyle, w: number, h: number, px: number): HTMLCanvasElement | null {
+	if (typeof document === 'undefined') return null;
+	const W = Math.max(1, Math.round(w * px)), H = Math.max(1, Math.round(h * px));
+	const key = style + ':' + W + 'x' + H;
+	let cv = plates.get(key);
+	if (cv) return cv;
+	cv = document.createElement('canvas');
+	cv.width = W;
+	cv.height = H;
+	const g = cv.getContext('2d');
+	if (!g) return null;
+	// three slices: the riveted ends keep their shape, the plain middle stretches
+	const sw = img.naturalWidth, sh = img.naturalHeight, cap = Math.round(sw * 0.085), dcap = Math.min(W / 2, cap * (H / sh));
+	g.imageSmoothingQuality = 'high';
+	g.drawImage(img, 0, 0, cap, sh, 0, 0, dcap, H);
+	g.drawImage(img, cap, 0, sw - cap * 2, sh, dcap, 0, W - dcap * 2, H);
+	g.drawImage(img, sw - cap, 0, cap, sh, W - dcap, 0, dcap, H);
+	g.globalCompositeOperation = 'source-atop';
+	g.globalAlpha = 0.28;
+	g.fillStyle = PAL[style].band;
+	g.fillRect(0, 0, W, H);
+	plates.set(key, cv);
+	return cv;
+}
 
 type Pal = { tint: string; band: string; band2: string; stripe: string; ink: string; flash: string };
 const PAL: Record<CardStyle, Pal> = {
@@ -51,7 +116,7 @@ export function drawMadnessCard(c: Ctx, t: number, vw: number, vh: number, total
 	const P = PAL[style];
 	const px = c.getTransform().a || 1; // device px per screen unit (shadowBlur ignores the transform)
 	const fadeOut = Math.max(0, Math.min(1, (total - t) / 0.25));
-	const shaking = shake && t < 1.6;
+	const shaking = shake && t < 1.1;
 	const sx = shaking ? (Math.random() - 0.5) * 4 : 0;
 	const sy = shaking ? (Math.random() - 0.5) * 4 : 0;
 	c.save();
@@ -81,74 +146,110 @@ export function drawMadnessCard(c: Ctx, t: number, vw: number, vh: number, total
 	c.save();
 	c.translate(vw / 2 + sx, vh / 2 + sy);
 	c.rotate(style === 'west' ? 0.05 : style === 'hack' ? 0 : -0.08);
-	const bw = Math.min(1, t / 0.22);
+	const plateImg = style === 'hack' ? null : cardPic('band');
+	const headImg = style === 'hack' ? null : cardPic(HEAD_PIC[head] ?? '');
+	const bw = Math.min(1, t / 0.16);
 	const bh = 120;
-	c.save();
-	c.beginPath();
-	c.rect(-vw * 0.7 * bw, -bh / 2 - 14, vw * 1.4 * bw, bh + 28);
-	c.clip();
-	// a soft shadow under the band (down and right, away from the light)
-	c.save();
-	c.shadowColor = 'rgba(4,3,2,0.7)';
-	c.shadowBlur = 14 * px;
-	c.shadowOffsetY = 6 * px;
-	c.shadowOffsetX = 3 * px;
-	const g = c.createLinearGradient(-vw * 0.3, -bh / 2, vw * 0.2, bh / 2);
-	g.addColorStop(0, P.band);
-	g.addColorStop(0.55, P.band2);
-	g.addColorStop(1, P.band2);
-	c.fillStyle = g;
-	c.fillRect(-vw, -bh / 2, vw * 2, bh);
-	c.restore();
-	// warm light from the left across the band, teal on the right
-	const lg = c.createLinearGradient(-vw / 2, 0, vw / 2, 0);
-	lg.addColorStop(0, 'rgba(255,200,140,0.12)');
-	lg.addColorStop(0.5, 'rgba(255,200,140,0)');
-	lg.addColorStop(1, 'rgba(29,58,66,0.25)');
-	c.fillStyle = lg;
-	c.fillRect(-vw, -bh / 2, vw * 2, bh);
-	c.fillStyle = P.stripe;
-	if (style === 'breach') {
-		// worn black-and-yellow hazard tape along both edges
-		const off = (t * 120) % 48;
-		for (const yy of [-bh / 2, bh / 2 - 14]) {
-			for (let x = -vw - 48; x < vw + 48; x += 48) {
+	if (plateImg) {
+		// the painted steel plate (GPT), sliding open from the middle; the breach keeps its hazard tape on the edges
+		const pw = Math.min(vw * 0.94, 760), ph = 150;
+		const plate = tintedPlate(plateImg, style, pw, ph, px);
+		if (plate) {
+			c.save();
+			c.shadowColor = 'rgba(4,3,2,0.7)';
+			c.shadowBlur = 16 * px;
+			c.shadowOffsetY = 7 * px;
+			c.shadowOffsetX = 3 * px;
+			c.drawImage(plate, (-pw / 2) * bw, -ph / 2, pw * bw, ph);
+			c.restore();
+		}
+		if (style === 'breach') {
+			c.save();
+			c.beginPath();
+			c.rect((-pw / 2 + 40) * bw, -ph / 2, (pw - 80) * bw, ph);
+			c.clip();
+			c.fillStyle = P.stripe;
+			const off = (t * 120) % 48;
+			for (const yy of [-ph / 2 + 22, ph / 2 - 34]) {
+				for (let x = -pw / 2 - 48; x < pw / 2 + 48; x += 48) {
+					c.beginPath();
+					c.moveTo(x + off, yy);
+					c.lineTo(x + off + 24, yy);
+					c.lineTo(x + off + 10, yy + 12);
+					c.lineTo(x + off - 14, yy + 12);
+					c.fill();
+				}
+			}
+			c.restore();
+		}
+	} else {
+		c.save();
+		c.beginPath();
+		c.rect(-vw * 0.7 * bw, -bh / 2 - 14, vw * 1.4 * bw, bh + 28);
+		c.clip();
+		// a soft shadow under the band (down and right, away from the light)
+		c.save();
+		c.shadowColor = 'rgba(4,3,2,0.7)';
+		c.shadowBlur = 14 * px;
+		c.shadowOffsetY = 6 * px;
+		c.shadowOffsetX = 3 * px;
+		const g = c.createLinearGradient(-vw * 0.3, -bh / 2, vw * 0.2, bh / 2);
+		g.addColorStop(0, P.band);
+		g.addColorStop(0.55, P.band2);
+		g.addColorStop(1, P.band2);
+		c.fillStyle = g;
+		c.fillRect(-vw, -bh / 2, vw * 2, bh);
+		c.restore();
+		// warm light from the left across the band, teal on the right
+		const lg = c.createLinearGradient(-vw / 2, 0, vw / 2, 0);
+		lg.addColorStop(0, 'rgba(255,200,140,0.12)');
+		lg.addColorStop(0.5, 'rgba(255,200,140,0)');
+		lg.addColorStop(1, 'rgba(29,58,66,0.25)');
+		c.fillStyle = lg;
+		c.fillRect(-vw, -bh / 2, vw * 2, bh);
+		c.fillStyle = P.stripe;
+		if (style === 'breach') {
+			// worn black-and-yellow hazard tape along both edges
+			const off = (t * 120) % 48;
+			for (const yy of [-bh / 2, bh / 2 - 14]) {
+				for (let x = -vw - 48; x < vw + 48; x += 48) {
+					c.beginPath();
+					c.moveTo(x + off, yy);
+					c.lineTo(x + off + 24, yy);
+					c.lineTo(x + off + 10, yy + 14);
+					c.lineTo(x + off - 14, yy + 14);
+					c.fill();
+				}
+			}
+		} else if (style === 'hack') {
+			// scanlines
+			for (let y = -bh / 2; y < bh / 2; y += 3) c.fillRect(-vw, y, vw * 2, 1);
+		} else {
+			const off = (t * 120) % 40;
+			for (let x = -vw - 40; x < vw + 40; x += 40) {
 				c.beginPath();
-				c.moveTo(x + off, yy);
-				c.lineTo(x + off + 24, yy);
-				c.lineTo(x + off + 10, yy + 14);
-				c.lineTo(x + off - 14, yy + 14);
+				c.moveTo(x + off, -bh / 2);
+				c.lineTo(x + off + 20, -bh / 2);
+				c.lineTo(x + off - 10, bh / 2);
+				c.lineTo(x + off - 30, bh / 2);
 				c.fill();
 			}
 		}
-	} else if (style === 'hack') {
-		// scanlines
-		for (let y = -bh / 2; y < bh / 2; y += 3) c.fillRect(-vw, y, vw * 2, 1);
-	} else {
-		const off = (t * 120) % 40;
-		for (let x = -vw - 40; x < vw + 40; x += 40) {
-			c.beginPath();
-			c.moveTo(x + off, -bh / 2);
-			c.lineTo(x + off + 20, -bh / 2);
-			c.lineTo(x + off - 10, bh / 2);
-			c.lineTo(x + off - 30, bh / 2);
-			c.fill();
-		}
+		// the light inner lip under the top edge, a darker one over the bottom edge
+		c.fillStyle = 'rgba(255,220,170,0.16)';
+		c.fillRect(-vw, -bh / 2 + 2.5, vw * 2, 1.2);
+		c.fillStyle = 'rgba(0,0,0,0.3)';
+		c.fillRect(-vw, bh / 2 - 4, vw * 2, 1.5);
+		// the thin yellow glow edge (top and bottom)
+		c.save();
+		c.fillStyle = style === 'hack' ? 'rgba(74,255,138,0.85)' : 'rgba(255,196,60,0.85)';
+		c.shadowColor = style === 'hack' ? 'rgba(40,255,120,0.8)' : 'rgba(255,120,24,0.85)';
+		c.shadowBlur = 6 * px;
+		c.fillRect(-vw, -bh / 2, vw * 2, 1.4);
+		c.fillRect(-vw, bh / 2 - 1.4, vw * 2, 1.4);
+		c.restore();
+		c.restore();
 	}
-	// the light inner lip under the top edge, a darker one over the bottom edge
-	c.fillStyle = 'rgba(255,220,170,0.16)';
-	c.fillRect(-vw, -bh / 2 + 2.5, vw * 2, 1.2);
-	c.fillStyle = 'rgba(0,0,0,0.3)';
-	c.fillRect(-vw, bh / 2 - 4, vw * 2, 1.5);
-	// the thin yellow glow edge (top and bottom)
-	c.save();
-	c.fillStyle = style === 'hack' ? 'rgba(74,255,138,0.85)' : 'rgba(255,196,60,0.85)';
-	c.shadowColor = style === 'hack' ? 'rgba(40,255,120,0.8)' : 'rgba(255,120,24,0.85)';
-	c.shadowBlur = 6 * px;
-	c.fillRect(-vw, -bh / 2, vw * 2, 1.4);
-	c.fillRect(-vw, bh / 2 - 1.4, vw * 2, 1.4);
-	c.restore();
-	c.restore();
 	// the words: slam in big, settle (the hack: typed out and glitching instead)
 	const slam = (txt: string, y: number, size: number, from: number, fill: string, fire: boolean) => {
 		if (t < from) return;
@@ -162,17 +263,30 @@ export function drawMadnessCard(c: Ctx, t: number, vw: number, vh: number, total
 		c.restore();
 	};
 	if (style === 'hack') {
-		glitch(c, head, -22, 32, 0.12, t, '#d8ffe6', fadeOut);
-		glitch(c, line, 26, 28, 0.7, t, P.ink, fadeOut);
+		glitch(c, head, -22, 32, 0.06, t, '#d8ffe6', fadeOut);
+		glitch(c, line, 26, 28, 0.32, t, P.ink, fadeOut);
 	} else {
-		slam(head, -22, 36, 0.12, '', true);
-		const wob = t > 0.75 ? Math.sin(t * 40) * 1.5 : 0;
+		if (headImg) {
+			// the painted headline slams in big and settles, sticking out over the plate's top edge
+			if (t >= 0.06) {
+				const k = Math.min(1, (t - 0.06) / 0.14);
+				const sc = 2.6 - 1.6 * k;
+				const hw = Math.min(vw * 0.86, 640), hh = (hw * headImg.naturalHeight) / headImg.naturalWidth;
+				c.save();
+				c.translate(0, -30);
+				c.scale(sc, sc);
+				c.globalAlpha = fadeOut * k;
+				c.drawImage(headImg, -hw / 2, -hh / 2, hw, hh);
+				c.restore();
+			}
+		} else slam(head, -22, 36, 0.06, '', true);
+		const wob = t > 0.4 ? Math.sin(t * 40) * 1.5 : 0;
 		c.rotate(wob * 0.01);
-		slam(line, 26, 28, 0.7, P.ink, false);
+		slam(line, headImg ? 38 : 26, 28, 0.32, P.ink, false);
 	}
 	c.restore();
 	// the thing that tears across the screen
-	const ct = (t - 0.95) / 0.85;
+	const ct = (t - 0.45) / 0.8;
 	across(c, style, t, ct, vw, vh, bar, kind, px);
 	// the first flash (warm)
 	if (t < 0.16) {
@@ -319,7 +433,7 @@ drawRideArriving(c, DRIFT_RIDE, x, y, t, true, dsize);
 		c.scale(1.7, 1.7);
 		drawRevolver(c, t * 9);
 		c.restore();
-		const tx = vw + 60 - (vw + 160) * Math.min(1.2, (t - 0.5) / 1.3);
+		const tx = vw + 60 - (vw + 160) * Math.min(1.2, (t - 0.3) / 0.9);
 		const ty = vh - bar - 14 - Math.abs(Math.sin(t * 7)) * 22;
 		tumbleweed(c, tx, ty, -t * 8);
 	} else if (style === 'food') {
@@ -341,9 +455,9 @@ drawRideArriving(c, DRIFT_RIDE, x, y, t, true, dsize);
 		bigHolk(c, x, y, t);
 	} else if (style === 'breach') {
 		// a countdown slams in at the side, then the blast
-		const n = 3 - Math.floor((t - 0.6) / 0.33);
-		if (t > 0.6 && n >= 1) {
-			const k = ((t - 0.6) % 0.33) / 0.33;
+		const n = 3 - Math.floor((t - 0.35) / 0.25);
+		if (t > 0.35 && n >= 1) {
+			const k = ((t - 0.35) % 0.25) / 0.25;
 			c.save();
 			c.translate(vw * 0.9, vh * 0.24);
 			c.scale(1.6 - k * 0.6, 1.6 - k * 0.6);
@@ -351,7 +465,7 @@ drawRideArriving(c, DRIFT_RIDE, x, y, t, true, dsize);
 			wfText(c, String(n), 0, 0, 40, 'fire', { weight: 800, glow: true });
 			c.restore();
 		}
-		const b = (t - 1.6) / 0.4;
+		const b = (t - 1.1) / 0.35;
 		if (b > 0 && b < 1.2) {
 			const r = 30 + b * vw * 0.6;
 			const g = c.createRadialGradient(vw / 2, vh / 2, 0, vw / 2, vh / 2, r);
@@ -377,7 +491,7 @@ drawRideArriving(c, DRIFT_RIDE, x, y, t, true, dsize);
 		for (let i = 0; i < 3; i++) {
 			const x = vw / 2 + (i - 1) * (w + 8);
 			const y = vh * 0.2;
-			const stop = 1.0 + i * 0.22;
+			const stop = 0.6 + i * 0.15;
 			const rg = c.createLinearGradient(0, y - 26, 0, y + 26);
 			rg.addColorStop(0, '#9a927e');
 			rg.addColorStop(0.3, '#e8dec6');
@@ -409,9 +523,9 @@ drawRideArriving(c, DRIFT_RIDE, x, y, t, true, dsize);
 			c.lineWidth = 1;
 			c.strokeRect(x - w / 2, y - 26, w, 52);
 		}
-		if (t > 1.5) {
+		if (t > 1.0) {
 			for (let i = 0; i < 16; i++) {
-				const k = t - 1.5;
+				const k = t - 1.0;
 				const a = hash(i) * Math.PI * 2;
 				const x = vw / 2 + Math.cos(a) * k * (180 + hash(i + 3) * 200);
 				const y = vh * 0.2 + Math.sin(a) * k * 120 + k * k * 300;
@@ -427,7 +541,7 @@ drawRideArriving(c, DRIFT_RIDE, x, y, t, true, dsize);
 		gunship(c, x, vh * 0.2 + Math.sin(t * 3) * 6, t, vh);
 	} else if (style === 'hack') {
 		// a progress bar fills under the band
-		const k = Math.max(0, Math.min(1, (t - 0.5) / 1.2));
+		const k = Math.max(0, Math.min(1, (t - 0.3) / 0.85));
 		const w = vw * 0.5;
 		c.strokeStyle = '#28ff78';
 		c.lineWidth = 2;
