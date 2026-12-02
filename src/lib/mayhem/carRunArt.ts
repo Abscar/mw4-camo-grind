@@ -30,6 +30,7 @@ import { tripPic } from './tripPics.ts';
 import { drawSedanBack, SEDAN_BACK_H } from './sedanArt.ts';
 import type { RideDraw } from './garage.ts';
 import { drawRideBack } from './rideArt.ts';
+import { canSpin } from './carViewsArt.ts';
 import { chromeGrad, fireGlow, flame, groundShadow, hotEdge, memoGrad, mix, baked, sideGrad, smokeBall, sparks, topGrad, WF, WF_FONT } from './warfilm.ts';
 import { dustPuff, gradeScreen, letterbox, slantBar, wfPanel, wfText } from './specialFilm.ts';
 
@@ -491,7 +492,8 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 			// (a trip: just back on the road after a crash the car blinks while nothing can touch it)
 			if (run.safeT > 0 && Math.floor(run.t * 9) % 2) c.globalAlpha = 0.35;
 			c.translate(px, py);
-			c.rotate(run.yaw * 0.45);
+			// (a car with pictures painted round it turns for real in drawRideBack: only a slight lean here)
+			c.rotate(run.yaw * (ride && canSpin(ride.model, ride.tune) ? 0.1 : 0.45));
 			c.translate(-px, -py);
 			if (ride) drawRideBack(c, ride, px, py, carW, run);
 			else carBack(c, px, py, carW, run, shake);

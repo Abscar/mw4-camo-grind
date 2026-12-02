@@ -12,7 +12,8 @@
 import { CAR_MODELS, drawCarModel, STOCK_TUNE } from './carModelsArt.ts';
 import { fireGlow, flame, groundShadow, smokeBall } from './warfilm.ts';
 import { dustPuff } from './specialFilm.ts';
-import { drawCarModelBack, drawCarModelTop } from './carViewsArt.ts';
+import { drawCarModelBack, drawCarModelTop, drawCarPart, drawCarSpin, spinSize } from './carViewsArt.ts';
+import { slideDeg, wreckDeg, wreckParts, wreckSlide } from './carSpin.ts';
 import type { RideDraw } from './garage.ts';
 
 type Ctx = CanvasRenderingContext2D;
@@ -64,10 +65,13 @@ export function drawRideArriving(c: Ctx, ride: RideDraw, x: number, y: number, t
  * From behind for the road dash: smoke when sliding, a lean when steering, the shadow, the car (no driver in the rear glass: the user, 2026-11-30), crash smoke and
  * fire (no exhaust flame any more, 2026-12-02). (x, y) = where its wheels touch the road, `w` = its width in canvas pixels.
  */
-export function drawRideBack(c: Ctx, ride: RideDraw, x: number, y: number, w: number, run: { t: number; vx: number; crashed: boolean; hold: number }) {
+export function drawRideBack(c: Ctx, ride: RideDraw, x: number, y: number, w: number, run: { t: number; vx: number; crashed: boolean; hold: number; yaw?: number; spinDir?: number }) {
 	const tilt = run.crashed ? 0 : Math.max(-0.12, Math.min(0.12, run.vx * 0.03));
+	// a car with pictures painted round it (carSpin.ts) turns for real: the tail swings out in a slide, a wreck spins
+	const way = run.spinDir ?? 1;
+	const deg = run.crashed ? wreckDeg(run.hold, way) : slideDeg(run.yaw ?? 0, run.vx);
 	c.save();
-	c.translate(x, y);
+	c.translate(x + (run.crashed ? wreckSlide(run.hold, way) * w : 0), y);
 	const slide = run.crashed ? 0 : Math.min(1, Math.abs(run.vx) / 3.5);
 	const h0 = w * 0.8;
 	if (slide > 0.2)
@@ -76,9 +80,12 @@ export function drawRideBack(c: Ctx, ride: RideDraw, x: number, y: number, w: nu
 			const side = i % 2 ? 1 : -1;
 			dustPuff(c, side * w * (0.45 + k * 0.25) - run.vx * w * 0.05 * k, -h0 * (0.05 + k * 0.4), w * (0.1 + k * 0.26), 0.5 * slide * (1 - k));
 		}
-	c.rotate(tilt);
-	groundShadow(c, 0, 0, w * 0.6, 0.6);
-	const h = drawCarModelBack(c, ride.model, w, { tune: ride.tune, glow: run.crashed, t: run.t });
+	const turned = spinSize(ride.model, w, deg, ride.tune);
+	// (turned for real it only leans a little: the picture already shows the angle)
+	c.rotate(turned ? tilt * 0.4 : tilt);
+	groundShadow(c, 0, 0, turned ? turned.half * 1.05 : w * 0.6, 0.6);
+	if (turned) drawCarSpin(c, ride.model, w, deg, { tune: ride.tune, t: run.t });
+	const h = turned ? turned.h : drawCarModelBack(c, ride.model, w, { tune: ride.tune, glow: run.crashed, t: run.t });
 	// a slammed car (coilovers, the garage's lowering) scrapes under the rear tyre on the side it leans to in a hard turn
 	const low = (ride.model.lower ?? 0) + Math.max(0, Math.min(3, ride.tune.drop)) * 1.6;
 	if (!run.crashed && low >= 4 && Math.abs(run.vx) > 0.8) {
@@ -112,14 +119,35 @@ export function drawRideBack(c: Ctx, ride: RideDraw, x: number, y: number, w: nu
 	}
 	// smoke + fire after a crash (the exhaust flame while driving was taken out, 2026-12-02, the user)
 	if (run.crashed) {
+		// (a spinning wreck: the smoke and the fire come once it slows down)
+		const lit = turned ? Math.max(0, Math.min(1, (run.hold - 0.45) / 0.4)) : 1;
+		c.save();
+		c.globalAlpha = lit;
 		for (let i = 0; i < 6; i++) {
 			const sy = -h - ((run.hold * 60 + i * 18) % 90) * (w / 200);
-			smokeBall(c, Math.sin(i * 2 + run.hold * 3) * w * 0.14, sy, w * (0.16 + i * 0.05), 0.7 - i * 0.08);
+			smokeBall(c, Math.sin(i * 2 + run.hold * 3) * w * 0.14, sy, w * (0.16 + i * 0.05), (0.7 - i * 0.08) * lit);
 		}
-		fireGlow(c, 0, -h * 0.85, w * 0.45, 0.45);
-		flame(c, 0, -h * 0.72, w * 0.4, h * 0.5, run.t, 2);
+		if (lit > 0 && turned) {
+			// (it has stopped nose toward you: the fire sits low on the bonnet, not in the glass)
+			fireGlow(c, 0, -h * 0.5, w * 0.5, 0.4 * lit);
+			flame(c, way * w * 0.06, -h * 0.5, w * 0.22 * lit, h * 0.3 * lit, run.t, 2);
+		} else if (lit > 0) {
+			fireGlow(c, 0, -h * 0.85, w * 0.45, 0.45 * lit);
+			flame(c, 0, -h * 0.72, w * 0.4 * lit, h * 0.5 * lit, run.t, 2);
+		}
+		c.restore();
 	}
 	c.restore();
+	// the parts it throws: bumper, a wheel, a mirror, glass (from where it was hit, over the car)
+	if (run.crashed && turned)
+		for (const p of wreckParts(run.hold, way)) {
+			c.save();
+			c.translate(x + p.x * w, y - p.y * w - p.size * w * 0.12);
+			c.rotate(p.rot);
+			c.globalAlpha = p.alpha;
+			drawCarPart(c, ride.model, p.part, p.size * w);
+			c.restore();
+		}
 }
 
 /** From above on the drift oval, at the drift car's spot and heading (the same 1.3 zoom the old coupé had). */

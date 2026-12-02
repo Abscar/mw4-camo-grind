@@ -140,6 +140,13 @@ export const NAV_SOON = 360;
 export const NAV_NOW = 125;
 /** a trip: a crash keeps you in the wreck this long; back on the road nothing can touch you for SAFE_T */
 export const WRECK_HOLD = 1.2;
+/** which way a hit spins you: the corner that struck stops, the rest of the car swings round it (toward the thing
+ *  you hit); dead centre = the way you were steering */
+export function spinWay(x: number, hitX: number, vx: number): 1 | -1 {
+	const d = hitX - x;
+	if (Math.abs(d) > 0.05) return d > 0 ? 1 : -1;
+	return vx < 0 ? -1 : 1;
+}
 export const SAFE_T = 1.8;
 /** the car rolls down the exit this long before the trip ends */
 const EXIT_HOLD = 2;
@@ -383,6 +390,8 @@ export class CarRun {
 	driftT = 0;
 	yaw = 0;
 	skid = 0;
+	/** the way a crash spins your car (carSpin.ts): + = the nose swings right (you hit something on your right) */
+	spinDir = 1;
 	/** the last drift's pay and seconds since it (the call-out) */
 	lastDrift = 0;
 	driftShow = 99;
@@ -460,6 +469,7 @@ export class CarRun {
 	/** a trip: a crash stops you in the wreck (the traffic drives on); #respawn puts you back on the road */
 	#wreck(c: Traffic, rearEnd: boolean) {
 		if (rearEnd) this.dist = c.z - CAR_FRONT - 0.3;
+		this.spinDir = spinWay(this.x, c.x, this.vx);
 		this.crashed = true;
 		this.hold = 0;
 		this.v = 0;
@@ -834,6 +844,7 @@ export class CarRun {
 					this.#wreck(c, rearEnd);
 					return;
 				}
+				this.spinDir = spinWay(this.x, c.x, this.vx);
 				this.crashed = true;
 				this.hit = c;
 				// ran into its back: show the car right behind it
