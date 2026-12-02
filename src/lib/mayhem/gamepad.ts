@@ -39,42 +39,79 @@ export function readPad(p: PadLike): Record<PadBtn, boolean> {
 /** a game's layout: what each pad button holds down in the game (a shoulder button can hold two at once) */
 export type PadMap<K extends string> = Partial<Record<PadBtn, readonly K[]>>;
 
+// ---------- which button does what (2026-12-02, the user: "även inställningar för knapptryck") ----------
+/** the buttons you can put an action on (the d-pad / stick always move, OPTIONS always pauses) */
+export const BINDABLE: readonly PadBtn[] = ['square', 'triangle', 'cross', 'circle', 'l1', 'r1', 'l2', 'r2', 'l3', 'r3', 'share'];
+export type FightKey = 'left' | 'right' | 'up' | 'down' | 'p' | 'h' | 'k' | 'x' | 't';
+export type KnockKey = 'left' | 'right' | 'up' | 'down' | 'a' | 'b' | 's' | 'g' | 't' | 'd';
+/** Braddah's actions: the four attacks, the two-button moves on one finger, the taunt */
+export type FightAct = 'p' | 'h' | 'k' | 'x' | 'ph' | 'kx' | 'hx' | 'pk' | 't';
+/** Super Snapa Smash's actions (g2 = a second shield button) */
+export type KnockAct = 'a' | 'b' | 's' | 'up' | 'g' | 'g2' | 'd' | 'ga' | 't';
+export const FIGHT_ACTS: readonly FightAct[] = ['p', 'h', 'k', 'x', 'ph', 'kx', 'hx', 'pk', 't'];
+export const KNOCK_ACTS: readonly KnockAct[] = ['a', 'b', 's', 'up', 'g', 'g2', 'd', 'ga', 't'];
+/** what an action holds down in the game */
+export const FIGHT_KEYS: Record<FightAct, readonly FightKey[]> = { p: ['p'], h: ['h'], k: ['k'], x: ['x'], ph: ['p', 'h'], kx: ['k', 'x'], hx: ['h', 'x'], pk: ['p', 'k'], t: ['t'] };
+export const KNOCK_KEYS: Record<KnockAct, readonly KnockKey[]> = { a: ['a'], b: ['b'], s: ['s'], up: ['up'], g: ['g'], g2: ['g'], d: ['d'], ga: ['g', 'a'], t: ['t'] };
+/** an action's button ('' = on no button). STORED in the settings: never rename an action or a button */
+export type PadBinds<A extends string> = Record<A, PadBtn | ''>;
 /**
  * Braddah: the face buttons are the four attacks in the same diamond as the touch buttons (punches left, kicks
  * right, heavy on top). The shoulders are the two-button moves with one finger: R1 both punches, R2 both kicks,
  * L1 both heavies (= RAGE when it glows), L2 the throw. R3 (press the right stick) taunts.
  */
-export const FIGHT_PAD: PadMap<'left' | 'right' | 'up' | 'down' | 'p' | 'h' | 'k' | 'x' | 't'> = {
-	left: ['left'],
-	right: ['right'],
-	up: ['up'],
-	down: ['down'],
-	square: ['p'],
-	triangle: ['h'],
-	cross: ['k'],
-	circle: ['x'],
-	r1: ['p', 'h'],
-	r2: ['k', 'x'],
-	l1: ['h', 'x'],
-	l2: ['p', 'k'],
-	r3: ['t']
-};
+export const DEFAULT_FIGHT_BINDS: PadBinds<FightAct> = { p: 'square', h: 'triangle', k: 'cross', x: 'circle', ph: 'r1', kx: 'r2', hx: 'l1', pk: 'l2', t: 'r3' };
 /** Super Snapa Smash: ✕ jumps (up does too), □ attack, △ smash, ○ special, L1 / R1 shield, L2 dash, R2 grab, R3 taunt */
-export const KNOCK_PAD: PadMap<'left' | 'right' | 'up' | 'down' | 'a' | 'b' | 's' | 'g' | 't' | 'd'> = {
-	left: ['left'],
-	right: ['right'],
-	up: ['up'],
-	down: ['down'],
-	cross: ['up'],
-	square: ['a'],
-	triangle: ['b'],
-	circle: ['s'],
-	l1: ['g'],
-	r1: ['g'],
-	l2: ['d'],
-	r2: ['g', 'a'],
-	r3: ['t']
-};
+export const DEFAULT_KNOCK_BINDS: PadBinds<KnockAct> = { a: 'square', b: 'triangle', s: 'circle', up: 'cross', g: 'r1', g2: 'l1', d: 'l2', ga: 'r2', t: 'r3' };
+export interface PadSettings {
+	fight: PadBinds<FightAct>;
+	knock: PadBinds<KnockAct>;
+}
+export const DEFAULT_PAD: PadSettings = { fight: DEFAULT_FIGHT_BINDS, knock: DEFAULT_KNOCK_BINDS };
+
+/** puts `btn` on `act`; the action that had it gets `act`'s old button (a swap, never two on one button) */
+export function bindPad<A extends string>(binds: PadBinds<A>, act: A, btn: PadBtn): PadBinds<A> {
+	if (!BINDABLE.includes(btn)) return binds;
+	const out = { ...binds };
+	const other = (Object.keys(binds) as A[]).find((o) => o !== act && binds[o] === btn);
+	if (other) out[other] = binds[act];
+	out[act] = btn;
+	return out;
+}
+/** a saved layout, checked: a junk or doubled button falls back to the default (or to nothing if that is taken) */
+export function cleanBinds<A extends string>(raw: unknown, def: PadBinds<A>): PadBinds<A> {
+	const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+	const acts = Object.keys(def) as A[];
+	const out = {} as PadBinds<A>;
+	const used = new Set<string>();
+	for (const a of acts) {
+		const b = o[a];
+		if (typeof b === 'string' && (BINDABLE as readonly string[]).includes(b) && !used.has(b)) {
+			out[a] = b as PadBtn;
+			used.add(b);
+		} else out[a] = '';
+	}
+	// an action the save left empty on purpose stays empty; one it never had (or had junk on) gets its default
+	for (const a of acts) if (!out[a] && o[a] !== '' && def[a] && !used.has(def[a])) used.add((out[a] = def[a]));
+	return out;
+}
+export function cleanPad(raw: unknown): PadSettings {
+	const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+	return { fight: cleanBinds(o.fight, DEFAULT_FIGHT_BINDS), knock: cleanBinds(o.knock, DEFAULT_KNOCK_BINDS) };
+}
+/** a layout as the reader wants it: the d-pad / stick move, each bound button holds its action's keys */
+export function padMap<A extends string, K extends string>(binds: PadBinds<A>, keys: Record<A, readonly K[]>): PadMap<K | 'left' | 'right' | 'up' | 'down'> {
+	const m: PadMap<K | 'left' | 'right' | 'up' | 'down'> = { left: ['left'], right: ['right'], up: ['up'], down: ['down'] };
+	for (const a of Object.keys(binds) as A[]) {
+		const b: PadBtn | '' = binds[a];
+		if (b) m[b] = [...(m[b] ?? []), ...keys[a]];
+	}
+	return m;
+}
+/** what to show for an action: its button's label, or a dash */
+export const padLabel = (b: PadBtn | '') => (b ? PAD_LABEL[b] : '–');
+export const FIGHT_PAD: PadMap<FightKey> = padMap(DEFAULT_FIGHT_BINDS, FIGHT_KEYS);
+export const KNOCK_PAD: PadMap<KnockKey> = padMap(DEFAULT_KNOCK_BINDS, KNOCK_KEYS);
 
 export interface PadPoll<K extends string> {
 	/** game keys that went down / came up since the last poll */
@@ -94,6 +131,11 @@ export class PadReader<K extends string> {
 		this.map = map;
 		this.get = get;
 		this.keys = [...new Set(PAD_BTNS.flatMap((b) => map[b] ?? []))];
+	}
+	/** a new layout from the settings counts from the next poll */
+	setMap(map: PadMap<K>) {
+		this.map = map;
+		this.keys = [...new Set([...this.keys, ...PAD_BTNS.flatMap((b) => map[b] ?? [])])];
 	}
 	/** null = no controller */
 	poll(): PadPoll<K> | null {
@@ -117,7 +159,7 @@ export class PadReader<K extends string> {
 }
 
 /** the first controller the browser knows (it only shows one after a button on it was pressed) */
-export function firstPad(): PadLike | null {
+export function firstPad(): (PadLike & { id?: string }) | null {
 	try {
 		const all = typeof navigator !== 'undefined' && typeof navigator.getGamepads === 'function' ? navigator.getGamepads() : [];
 		for (const p of all) if (p && p.connected && p.buttons.length >= 16) return p;
@@ -126,6 +168,9 @@ export function firstPad(): PadLike | null {
 	}
 	return null;
 }
+
+/** a controller's name as the browser gives it, without the "(STANDARD GAMEPAD Vendor: … Product: …)" tail */
+export const padName = (id: string | undefined) => (id ?? '').replace(/\s*\(.*$/, '').trim().slice(0, 48);
 
 /** where a menu's focus goes: one step back (-1) or on (+1), stopping at the ends */
 export const menuNext = (at: number, n: number, step: -1 | 1) => (n <= 0 ? -1 : at < 0 ? 0 : Math.min(n - 1, Math.max(0, at + step)));

@@ -13,7 +13,7 @@
 	import { BODY_H, FPS, KMOVES, KnockBot, NO_KIN, SHIELD_MAX, inPlay, knockStep, newKnockout, standings, type KEvent, type KFighter, type KIn, type KPose, type KnockSettings, type KnockState } from '#lib/mayhem/knockout.ts';
 	import { rng } from '#lib/mayhem/engine.ts';
 	import { keyLabel, type BrawlSettings, type Keys } from '#lib/mayhem/controls.ts';
-	import { KNOCK_PAD, PadReader, menuStep } from '#lib/mayhem/gamepad.ts';
+	import { KNOCK_KEYS, KNOCK_PAD, PadReader, menuStep, padLabel, padMap, type KnockAct, type KnockKey, type PadBinds } from '#lib/mayhem/gamepad.ts';
 	import { LOOKS, contactShadow, paintFigure, type Look, type Pose } from '#lib/mayhem/painter.ts';
 	import { paintTauntHolk, tauntFrame } from '#lib/mayhem/tauntArt.ts';
 	import { myLook as ownLook } from '#lib/mayhem/myLook.ts';
@@ -30,6 +30,8 @@
 		names: Record<string, string>;
 		keys: Keys;
 		atk: BrawlSettings['atk'];
+		/** which controller button does what (the settings) */
+		pad: PadBinds<KnockAct>;
 		sfx: MayhemSound;
 		touchy: boolean;
 		shake: boolean;
@@ -38,7 +40,7 @@
 		onresult: (place: number, kos: number) => { pay: number };
 		onclose: () => void;
 	}
-	let { op, names, keys, atk, sfx, touchy, shake, setup, onresult, onclose }: Props = $props();
+	let { op, names, keys, atk, pad: binds, sfx, touchy, shake, setup, onresult, onclose }: Props = $props();
 
 	const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 	const cfg = untrack(() => ({ ...setup, op }));
@@ -141,13 +143,14 @@
 	});
 	/** a controller has been used: the key caps show its buttons */
 	let padOn = $state(false);
-	const lab = $derived(padOn && !touchy ? { a: '□', b: '△', s: '○', g: 'R1', d: 'L2' } : { a: keyLabel(atk.p), b: keyLabel(atk.h), s: keyLabel(atk.k), g: keyLabel(atk.x), d: 'Shift' });
+	const lab = $derived(padOn && !touchy ? { a: padLabel(binds.a), b: padLabel(binds.b), s: padLabel(binds.s), g: padLabel(binds.g || binds.g2), d: padLabel(binds.d) } : { a: keyLabel(atk.p), b: keyLabel(atk.h), s: keyLabel(atk.k), g: keyLabel(atk.x), d: 'Shift' });
 	function press(k: keyof KIn, on: boolean) {
 		you[k] = on;
 		if (on) tapped[k] = true;
 	}
 	// ---------- a PlayStation controller (gamepad.ts): read once a frame ----------
-	const pad = new PadReader(KNOCK_PAD);
+	const pad = new PadReader<KnockKey>(KNOCK_PAD);
+	$effect(() => pad.setMap(padMap(binds, KNOCK_KEYS)));
 	function pollPad() {
 		const r = pad.poll();
 		if (!r) return;
@@ -256,7 +259,7 @@
 			case 'L':
 				return { t: touchy || padOn ? '◀ ▶' : `${L('left', '◀')} / ${L('right', '▶')}`, c: '' };
 			case 'U':
-				return { t: padOn && !touchy ? '✕ ▲' : L('jump', '▲'), c: '' };
+				return { t: padOn && !touchy ? (binds.up ? `${padLabel(binds.up)} ▲` : '▲') : L('jump', '▲'), c: '' };
 			case 'D':
 				return { t: L('down', '▼'), c: '' };
 			case 'A':

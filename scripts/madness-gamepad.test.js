@@ -85,3 +85,46 @@ test('menuNext: steps through a menu and stops at the ends', () => {
 	assert.equal(menuNext(0, 3, -1), 0);
 	assert.equal(menuNext(0, 0, 1), -1);
 });
+
+test('layouts you choose yourself: a swap never leaves two actions on one button', async () => {
+	const { BINDABLE, DEFAULT_FIGHT_BINDS, DEFAULT_KNOCK_BINDS, FIGHT_KEYS, KNOCK_KEYS, bindPad, cleanBinds, cleanPad, padMap, padName } = await import('../src/lib/mayhem/gamepad.ts');
+	// the defaults are the layout the game always had
+	assert.deepEqual(padMap(DEFAULT_FIGHT_BINDS, FIGHT_KEYS), FIGHT_PAD);
+	assert.deepEqual(padMap(DEFAULT_KNOCK_BINDS, KNOCK_KEYS), KNOCK_PAD);
+	// light punch onto ✕ (the light kick's button): they swap
+	const b = bindPad(DEFAULT_FIGHT_BINDS, 'p', 'cross');
+	assert.equal(b.p, 'cross');
+	assert.equal(b.k, 'square');
+	assert.equal(new Set(Object.values(b)).size, Object.keys(b).length);
+	assert.equal(DEFAULT_FIGHT_BINDS.p, 'square', 'the defaults are not touched');
+	// a free button: nothing else moves; the d-pad and OPTIONS can't be taken
+	assert.equal(bindPad(DEFAULT_FIGHT_BINDS, 't', 'l3').t, 'l3');
+	assert.equal(bindPad(DEFAULT_FIGHT_BINDS, 'p', 'up'), DEFAULT_FIGHT_BINDS);
+	assert.equal(bindPad(DEFAULT_FIGHT_BINDS, 'p', 'options'), DEFAULT_FIGHT_BINDS);
+	assert.ok(!BINDABLE.includes('options') && !BINDABLE.includes('left'));
+	// the new layout is what the reader feels
+	let now = fake(['cross']);
+	const r = new PadReader(FIGHT_PAD, () => now);
+	r.setMap(padMap(b, FIGHT_KEYS));
+	assert.deepEqual(r.poll().changes, [['p', true]]);
+	// saved copies: junk and doubles fall back, an action left empty stays empty, unknown saves = the defaults
+	assert.deepEqual(cleanPad(null), { fight: DEFAULT_FIGHT_BINDS, knock: DEFAULT_KNOCK_BINDS });
+	assert.deepEqual(cleanBinds(b, DEFAULT_FIGHT_BINDS), b);
+	const c = cleanBinds({ p: 'cross', h: 'cross', k: 'up', x: 7, t: '' }, DEFAULT_FIGHT_BINDS);
+	assert.equal(c.p, 'cross');
+	assert.equal(c.h, 'triangle', 'a doubled button: back to its default');
+	assert.equal(c.k, '', 'its default is taken: on no button');
+	assert.equal(c.x, 'circle');
+	assert.equal(c.t, '');
+	assert.equal(new Set(Object.values(c).filter(Boolean)).size, Object.values(c).filter(Boolean).length);
+	assert.equal(padName('DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)'), 'DualSense Wireless Controller');
+	assert.equal(padName(undefined), '');
+});
+
+test('the saved settings carry the controller layout', async () => {
+	const { cleanBrawl, DEFAULT_BRAWL } = await import('../src/lib/mayhem/controls.ts');
+	const { DEFAULT_PAD, bindPad } = await import('../src/lib/mayhem/gamepad.ts');
+	assert.deepEqual(cleanBrawl({}).pad, DEFAULT_PAD, 'a save from before: the defaults');
+	const mine = { ...DEFAULT_PAD, knock: bindPad(DEFAULT_PAD.knock, 'up', 'circle') };
+	assert.deepEqual(cleanBrawl({ ...DEFAULT_BRAWL, pad: mine }).pad, mine);
+});

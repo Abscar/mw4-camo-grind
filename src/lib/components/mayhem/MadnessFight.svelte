@@ -15,7 +15,7 @@
 	import BrawlSettingsBox from './BrawlSettings.svelte';
 	import { rng } from '#lib/mayhem/engine.ts';
 	import { keyLabel, type BrawlSettings, type Keys } from '#lib/mayhem/controls.ts';
-	import { FIGHT_PAD, PadReader, menuStep } from '#lib/mayhem/gamepad.ts';
+	import { FIGHT_KEYS, FIGHT_PAD, PadReader, menuStep, padLabel, padMap, type FightKey } from '#lib/mayhem/gamepad.ts';
 	import { LOOKS, contactShadow, paintFigure, type Pose } from '#lib/mayhem/painter.ts';
 	import { paintPuff, paintTauntHolk, tauntEmber, tauntFrame, tauntMouth } from '#lib/mayhem/tauntArt.ts';
 	import { myLook as ownLook } from '#lib/mayhem/myLook.ts';
@@ -180,7 +180,8 @@
 	/** a settings screen is waiting for a new key: leave the key to it */
 	const binding = () => !!document.querySelector('[data-bind-wait]');
 	// ---------- a PlayStation controller (gamepad.ts): read once a frame ----------
-	const pad = new PadReader(FIGHT_PAD);
+	const pad = new PadReader<FightKey>(FIGHT_PAD);
+	$effect(() => pad.setMap(padMap(opts.pad.fight, FIGHT_KEYS)));
 	/** a controller has been used: the key caps show its buttons */
 	let padOn = $state(false);
 	function pollPad() {
@@ -193,6 +194,8 @@
 			else openCover('pause');
 			return;
 		}
+		// the settings: the controller is being tested / given new buttons there, so it steers nothing
+		if (cover === 'settings') return;
 		if (cover) {
 			if (r.hit.includes('circle')) closeCover();
 			else menuStep(wrap?.querySelector('.mf-cover'), r.hit);
@@ -249,7 +252,7 @@
 		pad.forget(['left', 'right', 'down']);
 		wrap?.focus();
 	}
-	const atkL = $derived(padOn && !touchy ? { p: '□', h: '△', k: '✕', x: '○', t: 'R3' } : { p: keyLabel(opts.atk.p), h: keyLabel(opts.atk.h), k: keyLabel(opts.atk.k), x: keyLabel(opts.atk.x), t: keyLabel(opts.atk.t) });
+	const atkL = $derived(padOn && !touchy ? { p: padLabel(opts.pad.fight.p), h: padLabel(opts.pad.fight.h), k: padLabel(opts.pad.fight.k), x: padLabel(opts.pad.fight.x), t: padLabel(opts.pad.fight.t) } : { p: keyLabel(opts.atk.p), h: keyLabel(opts.atk.h), k: keyLabel(opts.atk.k), x: keyLabel(opts.atk.x), t: keyLabel(opts.atk.t) });
 	/** a key strip token → its key (back / down as arrows, short) */
 	const stripKey = (tok: string) => tok.split('+').map((t) => (t === 'B' ? '◀' : t === 'D' ? '▼' : cap(t).t)).join('+');
 	/** a key token in the guide → what to press on this device */

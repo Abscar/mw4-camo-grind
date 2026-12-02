@@ -684,18 +684,18 @@ export const FIGHT_TEXT = {
 		pad: 'PlayStation controller',
 		padOn: 'Connected',
 		padOff: 'Not found: plug it in or pair it, then press any button on it',
-		padKeys: [
-			['□', 'Light punch'],
-			['△', 'Heavy punch'],
-			['✕', 'Light kick'],
-			['○', 'Heavy kick'],
-			['R1', 'Both punches'],
-			['R2', 'Both kicks'],
-			['L1', 'Both heavies · RAGE'],
-			['L2', 'Throw'],
-			['R3', 'Taunt'],
-			['OPTIONS', 'Pause']
-		] as [string, string][]
+		padName: (n: string) => (n ? `Connected: ${n}` : 'Connected'),
+		padTest: 'Test it',
+		padTestHelp: 'Press the buttons and move the left stick: each one lights up here when the game feels it.',
+		padStick: 'Left stick',
+		padFight: 'Braddah buttons',
+		padKnock: 'Super Snapa Smash buttons',
+		padHelp: 'Click an action, then press the button you want on the controller (Esc cancels). Two actions on one button swap places. The d-pad and left stick always move, OPTIONS always pauses.',
+		padReset: 'Reset',
+		padPress: 'Press…',
+		padBind: (name: string, btn: string) => `${name}: ${btn}. Click, then press a controller button`,
+		padActs: { p: 'Light punch', h: 'Heavy punch', k: 'Light kick', x: 'Heavy kick', ph: 'Both punches', kx: 'Both kicks', hx: 'Both heavies · RAGE', pk: 'Throw', t: 'Taunt' } as Record<string, string>,
+		knockActs: { a: 'Attack', b: 'Smash', s: 'Special', up: 'Jump', g: 'Shield', g2: 'Shield (2nd)', d: 'Dash', ga: 'Grab', t: 'Taunt' } as Record<string, string>
 	},
 	/** the settings tabs (pause menu, Comms room and inside a brawl) */
 	setTabs: { game: 'Game', brawl: 'Braddah' },

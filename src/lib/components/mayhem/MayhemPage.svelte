@@ -3232,7 +3232,7 @@
 			{@const setup = knock.setup}
 			<div class="mh-practice">
 				<div class="mh-practice-box">
-					<MadnessKnockout {op} names={OP_NAMES} keys={settings.keys} atk={settings.brawl.atk} {sfx} {touchy} shake={settings.shake} {setup} onresult={(place, kos) => knockResult(setup, place, kos)} onclose={() => (knock = null)} />
+					<MadnessKnockout {op} names={OP_NAMES} keys={settings.keys} atk={settings.brawl.atk} pad={settings.brawl.pad.knock} {sfx} {touchy} shake={settings.shake} {setup} onresult={(place, kos) => knockResult(setup, place, kos)} onclose={() => (knock = null)} />
 				</div>
 			</div>
 		{/key}

@@ -8,7 +8,8 @@
 	import { BRAWL_DIFFS, ROUND_TIMES } from '#lib/mayhem/fight.ts';
 	import { STYLE_PICKS, STYLES } from '#lib/mayhem/fightStyles.ts';
 	import { ATK_RESERVED, bindAtk, BRAWL_BTNS, DEFAULT_ATK, keyLabel, type BrawlBtn, type BrawlSettings } from '#lib/mayhem/controls.ts';
-	import { firstPad } from '#lib/mayhem/gamepad.ts';
+	import { untrack } from 'svelte';
+	import { BINDABLE, DEFAULT_FIGHT_BINDS, DEFAULT_KNOCK_BINDS, FIGHT_ACTS, KNOCK_ACTS, PAD_BTNS, PAD_LABEL, bindPad, firstPad, padLabel, padName, readPad, type PadBinds, type PadBtn } from '#lib/mayhem/gamepad.ts';
 
 	interface Props {
 		value: BrawlSettings;
@@ -19,13 +20,80 @@
 	let { value, onchange, live = false }: Props = $props();
 	const set = (part: Partial<BrawlSettings>) => onchange({ ...value, ...part });
 
-	// ---------- a controller (gamepad.ts): is one there? (the browser only tells after a button press) ----------
+	// ---------- a controller (gamepad.ts): is one there, which buttons are down, and giving an action a new button ----------
+	// (the browser only shows a controller after a button on it was pressed)
 	let padThere = $state(false);
+	let padId = $state('');
+	/** the buttons held right now: they light up in the test tray */
+	let padDown = $state<PadBtn[]>([]);
+	let stick = $state({ x: 0, y: 0 });
+	type PadGroup = 'fight' | 'knock';
+	/** an action waiting for its new button */
+	let padWait = $state<{ g: PadGroup; a: string } | null>(null);
+	const padGroups = $derived([
+		{ id: 'fight' as PadGroup, title: T.set.padFight, acts: FIGHT_ACTS as readonly string[], names: T.set.padActs, binds: value.pad.fight as PadBinds<string>, def: DEFAULT_FIGHT_BINDS as PadBinds<string> },
+		{ id: 'knock' as PadGroup, title: T.set.padKnock, acts: KNOCK_ACTS as readonly string[], names: T.set.knockActs, binds: value.pad.knock as PadBinds<string>, def: DEFAULT_KNOCK_BINDS as PadBinds<string> }
+	]);
+	const setBinds = (g: PadGroup, b: PadBinds<string>) => set({ pad: { ...value.pad, [g]: b } });
 	$effect(() => {
-		const look = () => (padThere = !!firstPad());
-		look();
-		const id = setInterval(look, 500);
-		return () => clearInterval(id);
+		let raf = 0;
+		let was: Partial<Record<PadBtn, boolean>> = {};
+		let key = '';
+		const tick = () => {
+			raf = requestAnimationFrame(tick);
+			const p = firstPad();
+			if (!p) {
+				if (padThere) {
+					padThere = false;
+					padDown = [];
+					key = '';
+				}
+				return;
+			}
+			if (!padThere) {
+				padThere = true;
+				padId = padName(p.id);
+			}
+			const now = readPad(p);
+			const down = PAD_BTNS.filter((b) => now[b]);
+			if (down.join() !== key) {
+				key = down.join();
+				padDown = down;
+			}
+			const x = Math.round((p.axes[0] ?? 0) * 10) / 10;
+			const y = Math.round((p.axes[1] ?? 0) * 10) / 10;
+			if (x !== stick.x || y !== stick.y) stick = { x, y };
+			const w = padWait;
+			if (w) {
+				const hit = BINDABLE.find((b) => now[b] && !was[b]);
+				if (hit) {
+					const g = padGroups.find((o) => o.id === w.g);
+					if (g) setBinds(w.g, bindPad(g.binds, w.a, hit));
+					padWait = null;
+				}
+			}
+			was = now;
+		};
+		untrack(() => (raf = requestAnimationFrame(tick)));
+		return () => cancelAnimationFrame(raf);
+	});
+	$effect(() => {
+		if (!padWait) return;
+		const esc = (e: KeyboardEvent) => {
+			if (e.code !== 'Escape') return;
+			e.preventDefault();
+			e.stopImmediatePropagation();
+			padWait = null;
+		};
+		const away = (e: PointerEvent) => {
+			if (!(e.target as HTMLElement).closest?.('[data-bind-wait]')) padWait = null;
+		};
+		window.addEventListener('keydown', esc, true);
+		window.addEventListener('pointerdown', away, true);
+		return () => {
+			window.removeEventListener('keydown', esc, true);
+			window.removeEventListener('pointerdown', away, true);
+		};
 	});
 
 	// ---------- attack keys: click one, press the new key ----------
@@ -94,11 +162,33 @@
 			{/each}
 		</div>
 	</div>
-	<div class="bs-row">
-		<span class="bs-l">{T.set.pad}<small class:ok={padThere}>{padThere ? T.set.padOn : T.set.padOff}</small></span>
-		<ul class="bs-pad">
-			{#each T.set.padKeys as k (k[0])}<li><kbd>{k[0]}</kbd>{k[1]}</li>{/each}
-		</ul>
+	<div class="bs-row" data-pad-box>
+		<span class="bs-l">{T.set.pad}<small class:ok={padThere}>{padThere ? T.set.padName(padId) : T.set.padOff}</small></span>
+		<div class="bs-test" class:off={!padThere}>
+			<span class="bs-l">{T.set.padTest}<small>{T.set.padTestHelp}</small></span>
+			<div class="bs-test-row">
+				<span class="bs-stick" role="img" aria-label={T.set.padStick} title={T.set.padStick}><i style:left="{50 + stick.x * 34}%" style:top="{50 + stick.y * 34}%"></i></span>
+				<ul class="bs-lights">
+					{#each PAD_BTNS as b (b)}<li class:lit={padDown.includes(b)} data-pb={b}>{PAD_LABEL[b]}</li>{/each}
+				</ul>
+			</div>
+		</div>
+		{#each padGroups as g (g.id)}
+			<span class="bs-head">
+				<span class="bs-l">{g.title}</span>
+				{#if g.acts.some((a) => g.binds[a] !== g.def[a])}<button type="button" class="bs-reset" data-pad-reset={g.id} onclick={() => setBinds(g.id, { ...g.def })}>{T.set.padReset}</button>{/if}
+			</span>
+			<div class="bs-keys wide">
+				{#each g.acts as a (a)}
+					{@const on = padWait?.g === g.id && padWait.a === a}
+					<button type="button" class="bs-key" class:on data-pa="{g.id}-{a}" data-bind-wait={on || undefined} aria-label={T.set.padBind(g.names[a], padLabel(g.binds[a]))} onclick={() => (padWait = on ? null : { g: g.id, a })}>
+						<span class="cap" class:empty={!g.binds[a]}>{on ? T.set.padPress : padLabel(g.binds[a])}</span>
+						<span class="nm">{g.names[a]}</span>
+					</button>
+				{/each}
+			</div>
+		{/each}
+		<small>{T.set.padHelp}</small>
 	</div>
 	<label class="bs-check">
 		<input type="checkbox" checked={value.strip} onchange={(e) => set({ strip: e.currentTarget.checked })} />
@@ -314,36 +404,68 @@
 		text-align: center;
 		color: rgb(238 247 230 / 0.66);
 	}
-	/* the controller's buttons: the same sunken tray as the keys, small caps with what each does */
+	/* the controller: a test tray (every button is a small cap that lights up while it is held, the stick a dot in
+	   a well) and the same keycaps as the attack keys for giving an action its button */
 	small.ok {
 		color: #7ee08f;
 	}
-	.bs-pad {
+	.bs-test {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-		gap: 6px 12px;
-		margin: 0;
-		padding: 10px;
-		list-style: none;
+		gap: 9px;
+		padding: 10px 12px 12px;
 		border-radius: 6px;
 		background: linear-gradient(180deg, rgb(0 0 0 / 0.42), rgb(0 0 0 / 0.26));
 		box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.5);
-		font-size: 12px;
-		font-weight: 700;
-		color: rgb(238 247 230 / 0.78);
+		transition: opacity 0.2s;
 	}
-	.bs-pad li {
+	.bs-test.off {
+		opacity: 0.55;
+	}
+	.bs-test-row {
 		display: flex;
 		align-items: center;
-		gap: 8px;
+		gap: 14px;
 	}
-	.bs-pad kbd {
+	.bs-stick {
+		position: relative;
 		flex: none;
+		width: 56px;
+		height: 56px;
+		border-radius: 50%;
+		border: 1px solid rgb(255 255 255 / 0.14);
+		background: radial-gradient(circle at 50% 35%, #2a2d35, #15171b 75%);
+		box-shadow:
+			inset 0 3px 7px rgb(0 0 0 / 0.7),
+			0 1px 0 rgb(255 255 255 / 0.08);
+	}
+	.bs-stick i {
+		position: absolute;
+		width: 22px;
+		height: 22px;
+		margin: -11px 0 0 -11px;
+		border-radius: 50%;
+		border: 1px solid rgb(255 255 255 / 0.25);
+		background: radial-gradient(circle at 40% 30%, #6a707c, #343842 70%);
+		box-shadow: 0 2px 5px rgb(0 0 0 / 0.6);
+		transition:
+			left 0.05s linear,
+			top 0.05s linear;
+	}
+	.bs-lights {
+		flex: 1;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.bs-lights li {
 		display: grid;
 		place-items: center;
-		min-width: 30px;
-		height: 26px;
-		padding: 0 6px;
+		min-width: 38px;
+		height: 32px;
+		padding: 0 8px;
 		border-radius: 6px;
 		border: 1px solid rgb(255 255 255 / 0.2);
 		border-bottom-color: rgb(0 0 0 / 0.5);
@@ -351,8 +473,25 @@
 		box-shadow:
 			inset 0 1px 0 rgb(255 255 255 / 0.22),
 			0 2px 0 #15171b;
-		color: #fff;
-		font: 900 12px Bahnschrift, sans-serif;
+		color: rgb(255 255 255 / 0.8);
+		font: 900 13px Bahnschrift, sans-serif;
+		transition:
+			background 0.08s,
+			transform 0.08s,
+			box-shadow 0.08s;
+	}
+	.bs-lights li.lit {
+		--c: var(--bs-on, #c84a5e);
+		border-color: color-mix(in srgb, var(--c) 60%, white);
+		background: linear-gradient(180deg, color-mix(in srgb, var(--c) 55%, white), var(--c) 60%, color-mix(in srgb, var(--c) 80%, black));
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.45),
+			0 0 14px -1px color-mix(in srgb, var(--c) 70%, transparent);
+		color: var(--bs-on-ink, #fff);
+		transform: translateY(2px);
+	}
+	.bs-keys.wide {
+		grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
 	}
 	.bs-key:focus-visible {
 		outline: none;
