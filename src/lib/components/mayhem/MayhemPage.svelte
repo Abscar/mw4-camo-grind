@@ -63,7 +63,8 @@
 	import MadnessCustomize from './MadnessCustomize.svelte';
 	import MadnessCarDealer from './MadnessCarDealer.svelte';
 	import MadnessGarage from './MadnessGarage.svelte';
-	import { buyCar, buyPart as buyGaragePart, cleanGarage, OFFER_BY_ID, rideOf, setActive, type Garage } from '#lib/mayhem/garage.ts';
+	import { buyCar, buyPart as buyGaragePart, cleanGarage, MODEL_BY_ID, OFFER_BY_ID, rideOf, setActive, type Garage, type RideDraw } from '#lib/mayhem/garage.ts';
+	import { STOCK_TUNE } from '#lib/mayhem/carModelsArt.ts';
 	import { GARAGE_TEXT } from '#lib/i18n/garage.ts';
 	import { GUIDES, GUIDE_TEXT, guideFor, type GuideId, type GuideKey, type GuideOpt } from '#lib/mayhem/pauseGuide.ts';
 	import { setCarSprite } from '#lib/mayhem/carViewsArt.ts';
@@ -286,6 +287,12 @@
 	} catch {
 		// (no storage: every place is new each time)
 	}
+	/* On a drive you are in the car that stands in your own garage (the user, 2026-12-02: "bilen man kör är den som står
+	   i HQ, alltså Abscars sänkta familjevagn. baken på den finns att hämta i minigamet"): the lowered estate, untouched,
+	   so its rear is his own picture (v70-back.webp); never the car picked for the minigames. */
+	const TRIP_CAR = 'v70p2';
+	const tripModel = MODEL_BY_ID.get(TRIP_CAR);
+	const tripRide: RideDraw | null = tripModel ? { model: tripModel, tune: { ...STOCK_TUNE } } : null;
 	let trip = $state<{ n: number; place: Place; skip: boolean } | null>(null);
 	let tripN = 0;
 	function startTrip(place: Place, skip: boolean) {
@@ -2820,7 +2827,7 @@
 			{:else if station === 'brawl'}
 				<MadnessBrawlClub save={brawlSave} opts={settings.brawl} onopts={(b) => saveSettings({ ...settings, brawl: b })} onstory={startStory} onpractice={startLab} knock={knockSave} onknock={startKnock} />
 			{:else if station === 'drive'}
-				<MadnessNavigator car={garage.active ? (OFFER_BY_ID.get(garage.active)?.nick ?? null) : null} {trips} ondrive={(p) => startTrip(p, false)} onskip={(p) => startTrip(p, true)} />
+				<MadnessNavigator car={OFFER_BY_ID.get(TRIP_CAR)?.nick ?? null} {trips} ondrive={(p) => startTrip(p, false)} onskip={(p) => startTrip(p, true)} />
 			{:else if station === 'dealer'}
 				<MadnessCarDealer {garage} {wallet} onbuy={carBuy} ongarage={() => openStation('garage')} />
 			{:else if station === 'garage'}
@@ -2973,7 +2980,7 @@
 		{#key trip.n}
 			<div class="mh-practice">
 				<div class="mh-practice-box">
-					<MadnessTrip place={trip.place} skip={trip.skip} {ride} keys={settings.keys} {sfx} {touchy} shake={settings.shake} onseen={tripSeen} onclose={endTrip} />
+					<MadnessTrip place={trip.place} skip={trip.skip} ride={tripRide} keys={settings.keys} {sfx} {touchy} shake={settings.shake} onseen={tripSeen} onclose={endTrip} />
 				</div>
 			</div>
 		{/key}
