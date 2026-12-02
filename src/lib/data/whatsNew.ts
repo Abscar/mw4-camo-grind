@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-super-snapa-smash',
+		date: '2026-12-02',
+		kind: 'update',
+		title: 'Knockout is now Super Snapa Smash',
+		text: 'The four-way platform fight in the Brawl Club has its real name: Super Snapa Smash. Same game, same saves.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-fresh-up',
 		date: '2026-12-02',
 		kind: 'update',
@@ -42,7 +50,7 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
 		id: 'madness-knockout',
 		date: '2026-12-02',
 		kind: 'new',
-		title: 'Madness Knockout: 4-way platform fight',
+		title: 'Super Snapa Smash: 4-way platform fight',
 		text: 'New in the Brawl Club: four on a floating helipad. Hits add percent, high percent = you fly. Knock them off!',
 		tab: 'madness'
 	},

@@ -669,9 +669,9 @@ export const FIGHT_TEXT = {
 	hint: 'Fists only: walk into an enemy to start a Madness Brawl'
 } as const;
 
-/** Madness Knockout (mayhem/knockout.ts): the platform fighter in the Brawl Club */
+/** Super Snapa Smash (the user's name for it, 2026-12-02; first called Madness Knockout; mayhem/knockout.ts): the platform fighter in the Brawl Club */
 export const KNOCK_TEXT = {
-	name: 'Madness Knockout',
+	name: 'Super Snapa Smash',
 	card: 'Four on a floating helipad. Hits add percent, and the higher your percent the further you fly. Knock the others off the screen. Last one with lives left wins.',
 	fighters: 'Fighters',
 	fightersOpt: (n: number) => (n === 2 ? '1 v 1' : `${n} fighters`),
@@ -681,7 +681,7 @@ export const KNOCK_TEXT = {
 	start: 'Start a match',
 	pay: (cash: number, left: number) => (left > 0 ? `A win pays $${cash.toLocaleString('en-US')} (${left} paid ${left === 1 ? 'win' : 'wins'} left today).` : "Today's paid wins are used up: just glory now."),
 	stats: (played: number, won: number, kos: number) => `${played} played · ${won} won · ${kos} knockouts`,
-	label: 'Madness Knockout: a platform fight. Knock the others off the stage.',
+	label: 'Super Snapa Smash: a platform fight. Knock the others off the stage.',
 	you: 'YOU',
 	go: 'GO!',
 	game: 'GAME!',
