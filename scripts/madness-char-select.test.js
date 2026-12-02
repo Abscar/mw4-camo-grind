@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { SQUAD_OPS } from '../src/lib/squad-codec.ts';
-import { CS_HANDS, CS_SCENE, CS_SCENES, CS_SPOTS, cleanOp, nextScene, stepOp } from '../src/lib/mayhem/charSelect.ts';
+import { CS_HANDS, CS_SCENE, CS_SCENES, CS_SPOTS, CS_UNLOCKED, isUnlocked, playableOp, cleanOp, nextScene, stepOp } from '../src/lib/mayhem/charSelect.ts';
 
 test('every scene has every operator, left to right in squad order, inside the picture', () => {
 	for (const sc of CS_SCENES) {
@@ -51,4 +51,13 @@ test('the campfire: everyone has a hand for the holk, on his own body', () => {
 		assert.ok(h.y > p.top && h.y < p.foot, `${op}: hand not between head and feet`);
 	}
 	assert.equal(Object.keys(CS_HANDS).length, SQUAD_OPS.length);
+});
+
+test('only Abscar is unlocked; a stored locked pick falls back to him', () => {
+	assert.deepEqual([...CS_UNLOCKED], ['abscar']);
+	assert.ok(isUnlocked('abscar'));
+	for (const op of SQUAD_OPS) if (op !== 'abscar') assert.ok(!isUnlocked(op), op);
+	assert.equal(playableOp('phillestar'), 'abscar');
+	assert.equal(playableOp('abscar'), 'abscar');
+	assert.equal(playableOp(null), 'abscar');
 });

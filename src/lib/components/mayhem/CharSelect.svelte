@@ -12,7 +12,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { SQUAD_OPS, type SquadOp } from '#lib/squad-codec.ts';
-	import { CS_HANDS, CS_SCENE, CS_SPOTS, CS_TEXT as T, stepOp } from '#lib/mayhem/charSelect.ts';
+	import { CS_HANDS, CS_SCENE, CS_SPOTS, CS_TEXT as T, isUnlocked, stepOp } from '#lib/mayhem/charSelect.ts';
+	import { ICON } from '#lib/mayhem/uiIcons.ts';
 	import { madSound } from '#lib/mayhem/sound.ts';
 	import type { ClipName } from '#lib/mayhem/soundMap.ts';
 	import { t } from '#lib/i18n/en.ts';
@@ -42,7 +43,9 @@
 	const DRIFT = 0.3;
 
 	// svelte-ignore state_referenced_locally
-	let op = $state<SquadOp>(first);
+	let op = $state<SquadOp>(isUnlocked(first) ? first : 'abscar');
+	/** bumped when PLAY is pressed on a locked one: the button shakes */
+	let nope = $state(0);
 	let vw = $state(1280);
 	let vh = $state(720);
 	/** false for the first moment: the camera starts wide on the whole squad, then leans in */
@@ -53,6 +56,8 @@
 
 	const spot = $derived(CS_SPOTS[scene][op]);
 	const hand = $derived(CS_HANDS[op]);
+	/** everyone but Abscar is locked for now (CS_UNLOCKED): you can still look and pass him the holk, not play him */
+	const locked = $derived(!isUnlocked(op));
 	/** left of the fire = right hand: the holk is flipped so its lit end points at the fire */
 	const flip = $derived(hand.x < 0.5);
 	// the picture covers the window (3:2), the camera = translate + scale on it, kept from showing an edge
@@ -76,6 +81,9 @@
 	const onScreen = (fx: number, fy: number) => ({ x: cam.x + cam.k * fx * sw, y: cam.y + cam.k * fy * sh });
 	const feet = $derived(onScreen(spot.x, spot.foot));
 		/** the bottom letterbox bar's height: the name pieces stay above it */
+	/** the smoke name under the picked one, half its CSS width (clamp 300 … 560 px, 30vw) kept inside the window */
+	const nameHalf = $derived(Math.min(vw / 2, Math.max(150, Math.min(280, vw * 0.15))));
+	const nameX = $derived(Math.max(nameHalf, Math.min(vw - nameHalf, feet.x)));
 	const bar = $derived(Math.max(64, Math.min(96, vh * 0.11)));
 
 	function sound(c: ClipName) {
@@ -92,6 +100,10 @@
 	}
 	function go() {
 		if (going) return;
+		if (locked) {
+			nope++;
+			return;
+		}
 		going = true;
 		sound('rok-storpuff');
 		const wait = reduce ? 250 : 1250;
@@ -190,7 +202,7 @@
 				style:left="{(p.x - 0.05) * 100}%"
 				style:top="{p.top * 100}%"
 				style:height="{(p.foot - p.top) * 100}%"
-				aria-label={NAMES[o]}
+				aria-label={isUnlocked(o) ? NAMES[o] : `${NAMES[o]} (${T.locked})`}
 				aria-pressed={o === op}
 				onpointermove={(e) => hover(e, o)}
 				onclick={() => tap(o)}
@@ -203,9 +215,12 @@
 	<!-- the name in smoke above the bottom bar, under the picked one -->
 	<div class="cs-name-wrap" aria-live="polite">
 		{#key op}
-			<div class="cs-smoke-name" style:left="{Math.max(vw * 0.2, Math.min(vw * 0.8, feet.x))}px" style:top="{vh - bar - 14}px">
+			<div class="cs-smoke-name" style:left="{nameX}px" style:top="{vh - bar - 14}px">
 				<img src={smokeUrl} alt="" draggable="false" />
-				<strong>{NAMES[op]}</strong>
+				<div class="cs-name-txt">
+					<strong>{NAMES[op]}</strong>
+					{#if locked}<span class="cs-locked"><img src={ICON.lock} alt="" draggable="false" />{T.locked}</span>{/if}
+				</div>
 			</div>
 		{/key}
 	</div>
@@ -225,10 +240,12 @@
 		<button type="button" class="cs-arrow" onclick={() => step(-1)} aria-label="Previous operator">
 			<img src={arrowLUrl} alt="" draggable="false" />
 		</button>
-		<button type="button" class="cs-play" onclick={go} disabled={going}>
-			<img src={buttonUrl} alt="" draggable="false" />
-			<span>{T.play}</span>
-		</button>
+		{#key nope}
+			<button type="button" class="cs-play" class:locked class:nope={nope > 0} onclick={go} disabled={going} aria-disabled={locked}>
+				<img src={buttonUrl} alt="" draggable="false" />
+				<span>{#if locked}<img class="cs-play-lock" src={ICON.lock} alt="" draggable="false" />{T.locked}{:else}{T.play}{/if}</span>
+			</button>
+		{/key}
 		<button type="button" class="cs-arrow" onclick={() => step(1)} aria-label="Next operator">
 			<img src={arrowRUrl} alt="" draggable="false" />
 		</button>
@@ -437,6 +454,31 @@
 		opacity: 0.7;
 		animation: cs-smoke 1.4s ease-out both;
 	}
+	.cs-name-txt {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 6px;
+	}
+	.cs-locked {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		font: 700 clamp(11px, 0.9vw, 15px) / 1 Bahnschrift, sans-serif;
+		letter-spacing: 0.32em;
+		text-transform: uppercase;
+		color: #d8c9b0;
+		text-shadow: 0 2px 4px rgb(0 0 0 / 0.85);
+		animation: cs-condense 1.1s ease-out both;
+	}
+	.cs-smoke-name .cs-locked img {
+		opacity: 1;
+		animation: none;
+		width: 1.5em;
+		height: 1.5em;
+		object-fit: contain;
+		filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.8));
+	}
 	.cs-smoke-name strong {
 		font: 800 clamp(24px, 2.6vw, 46px) / 1 Bahnschrift, Impact, sans-serif;
 		letter-spacing: 0.1em;
@@ -583,6 +625,37 @@
 	.cs-arrow {
 		width: clamp(46px, 3.6vw, 60px);
 	}
+	/* a locked operator: PLAY goes dull and says Locked, a press shakes it */
+	.cs-play.locked {
+		cursor: not-allowed;
+		filter: grayscale(0.85) brightness(0.7);
+	}
+	.cs-play.locked span {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		color: #cfc6b6;
+		text-shadow: 0 1px 3px rgb(0 0 0 / 0.8);
+	}
+	.cs-play .cs-play-lock {
+		width: 1.2em;
+		height: 1.2em;
+		object-fit: contain;
+		display: inline-block;
+	}
+	.cs-play.locked.nope {
+		animation: cs-nope 0.38s ease-out;
+	}
+	@keyframes cs-nope {
+		20%,
+		60% {
+			translate: -6px 0;
+		}
+		40%,
+		80% {
+			translate: 6px 0;
+		}
+	}
 	.cs-back:hover,
 	.cs-play:hover,
 	.cs-arrow:hover,
@@ -592,6 +665,11 @@
 		transform: scale(1.06);
 		filter: brightness(1.18) drop-shadow(0 0 10px rgb(255 140 40 / 0.45));
 		outline: none;
+	}
+	.cs-play.locked:hover,
+	.cs-play.locked:focus-visible {
+		transform: none;
+		filter: grayscale(0.85) brightness(0.8);
 	}
 	.cs-back:active,
 	.cs-play:active,
@@ -632,6 +710,11 @@
 	}
 
 	@media (max-width: 760px) {
+		.cs-smoke-name strong {
+			font-size: 21px;
+			letter-spacing: 0.06em;
+			white-space: nowrap;
+		}
 		.cs-keys {
 			display: none;
 		}

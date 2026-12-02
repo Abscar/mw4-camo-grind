@@ -14,7 +14,7 @@
 	import type { Component } from 'svelte';
 	import TitleDrive from './TitleDrive.svelte';
 	import CharSelect from './CharSelect.svelte';
-	import { cleanOp } from '#lib/mayhem/charSelect.ts';
+	import { playableOp } from '#lib/mayhem/charSelect.ts';
 	import type { SquadOp } from '#lib/squad-codec.ts';
 	import logoUrl from '#lib/assets/mayhem/menu/logo.webp';
 	import { musicOn, setMusicOn, startMusic, stopMusic, pauseMusic } from '#lib/mayhem/titleMusic.ts';
@@ -42,7 +42,7 @@
 	const OP_KEY = 'mw4-camo-grind:madness-op';
 	function lastOp(): SquadOp {
 		try {
-			return cleanOp(localStorage.getItem(OP_KEY));
+			return playableOp(localStorage.getItem(OP_KEY));
 		} catch {
 			return 'abscar';
 		}
