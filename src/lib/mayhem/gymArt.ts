@@ -12,6 +12,7 @@ import { CEILS, FLOORS, ROOM_BY_ID } from './hq.ts';
 import { paintFigure, type GunPic, type Look, type Pose } from './painter.ts';
 import { growBulk, growSize, growWide } from './gym.ts';
 import { WF, WF_FONT, chromeGrad, CHROME_EDGE, flame, groundShadow, lightGrad, litBox, memoGrad } from './warfilm.ts';
+import { drawSprite } from './miniPics.ts';
 import { ROOM_GLOW, cageLamp, chromeBar, liveLampGlow, stencilWF } from './roomFilm.ts';
 
 type Ctx = CanvasRenderingContext2D;
@@ -551,7 +552,7 @@ export function liveGym(c: Ctx, t: number, g: GymDraw | null, lifting: boolean, 
 			c.fillStyle = 'rgba(16,8,6,0.55)';
 			c.fillRect(RACK - 36, TOP + 18, 72, 24);
 		}
-		if (!lifting) {
+		if (!lifting && !drawSprite(c, 'gym-barbell', RACK, BOT - 50, 32, 0.5, 0.5)) {
 			chromeBar(c, RACK - 52, BOT - 52, 104, 3, 1);
 			drawPlate(c, RACK - 34, BOT - 50, 13);
 			drawPlate(c, RACK + 34, BOT - 50, 13);

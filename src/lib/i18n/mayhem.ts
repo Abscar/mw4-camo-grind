@@ -20,6 +20,8 @@ export const mayhemText = {
 		step2: 'Attachments',
 		starting: 'Starting gun',
 		pickHelp: 'Tap a gun to take it into the levels. Guns with a camo (tracker or Camo Armory) and guns you finished a level with are here.',
+		rackLeft: 'Earlier guns on the rack',
+		rackRight: 'More guns on the rack',
 		notYet: 'Finish a level with this gun in your hands to unlock attachments for it. Each level you finish with it ranks it up and opens better parts.',
 		rank: (n: number) => `Rank ${n}`,
 		clears: (n: number) => `${n} level${n === 1 ? '' : 's'} finished with it`,

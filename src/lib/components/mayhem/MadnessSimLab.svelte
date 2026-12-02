@@ -7,6 +7,7 @@
 	 */
 	import { SPECIALS } from '#lib/mayhem/engine.ts';
 	import { mayhemText as M } from '#lib/i18n/mayhem.ts';
+	import { uiPic } from '#lib/mayhem/uiIcons.ts';
 	import { madSound } from '#lib/mayhem/sound.ts';
 	import {
 		LAB_CHOICES,
@@ -76,11 +77,12 @@
 		home: ['clock', 'dogs', 'traps', 'pace'],
 		fight: ['dummy', 'foe', 'refill', 'rage']
 	};
-	const CARDS: { game: LabGame; icon: string; title: string; text: string }[] = [
-		{ game: 'zombies', icon: '🧟', title: M.sim.zombies, text: M.sim.zombiesText },
-		{ game: 'madness', icon: '⚡', title: L.madness, text: L.madnessText },
-		{ game: 'home', icon: '🏃', title: L.home, text: L.homeText },
-		{ game: 'fight', icon: '🥊', title: L.fight, text: L.fightText }
+	// pic = the GPT-painted icon (omgång 2, ui/ico-*.webp); the emoji stays as the fallback
+	const CARDS: { game: LabGame; icon: string; pic: string; title: string; text: string }[] = [
+		{ game: 'zombies', icon: '🧟', pic: 'ico-sim', title: M.sim.zombies, text: M.sim.zombiesText },
+		{ game: 'madness', icon: '⚡', pic: 'ico-madness', title: L.madness, text: L.madnessText },
+		{ game: 'home', icon: '🏃', pic: 'ico-home', title: L.home, text: L.homeText },
+		{ game: 'fight', icon: '🥊', pic: 'ico-club', title: L.fight, text: L.fightText }
 	];
 	/** the Madness Bar card: every minigame on its own, one tap = that special on repeat */
 	function bar(k: (typeof SPECIALS)[number]) {
@@ -129,7 +131,7 @@
 
 {#if showBar}
 <div class="mh-sim-card lab" data-lab="bar">
-	<p class="mh-sim-t font-head">🎰 {L.bar}</p>
+	<p class="mh-sim-t font-head">{@render ico('ico-bar', '🎰')} {L.bar}</p>
 	<p class="mh-sim-x">{L.barText}</p>
 	<div class="lab-bar">
 		{#each SPECIALS as k (k)}
@@ -142,7 +144,7 @@
 {#each CARDS.filter((x) => games.includes(x.game)) as c (c.game)}
 	{@const mine = presets.filter((p) => p.game === c.game)}
 	<div class="mh-sim-card lab" data-lab={c.game}>
-		<p class="mh-sim-t font-head">{c.icon} {c.title}</p>
+		<p class="mh-sim-t font-head">{@render ico(c.pic, c.icon)} {c.title}</p>
 		<p class="mh-sim-x">{c.text}</p>
 		{#if c.game === 'zombies'}<p class="mh-sim-best num">{M.sim.best(simBest)}</p>{/if}
 		<div class="lab-row">
@@ -192,13 +194,18 @@
 					}}
 				>
 					<input type="text" maxlength={NAME_MAX} placeholder={L.saveAs} aria-label={L.saveAs} bind:value={names[c.game]} />
-					<button type="submit" class="mh-btn" disabled={!cleanName(names[c.game])}>💾 {L.save}</button>
+					<button type="submit" class="mh-btn" disabled={!cleanName(names[c.game])}>{@render ico('ico-save', '💾')} {L.save}</button>
 				</form>
 				{#if note?.game === c.game}<p class="mh-sim-best" role="status">{note.text}</p>{/if}
 			</div>
 		{/if}
 	</div>
 {/each}
+
+{#snippet ico(name: string, emoji: string)}
+	{@const pic = uiPic(name)}
+	{#if pic}<img class="mh-ico" src={pic} alt="" draggable="false" />{:else}{emoji}{/if}
+{/snippet}
 
 <style>
 	/* the card + .mh-btn come from the shared menu skin (madness-ui.css) */

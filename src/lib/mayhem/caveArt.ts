@@ -10,6 +10,7 @@
 import type { Mayhem, Platform } from './engine.ts';
 import { CAVE_Y0, COLS, ROWS, T, isRock } from './caveMap.ts';
 import { WF, WF_FONT, fireGlow, flame, litCol, mix, shadeCol, sideGrad } from './warfilm.ts';
+import { drawSprite } from './miniPics.ts';
 
 type Ctx = CanvasRenderingContext2D;
 const CH = 320;
@@ -266,6 +267,11 @@ export function cavePlank(c: Ctx, p: Platform) {
 }
 
 function oreBoulder(c: Ctx, x: number, y: number, kind: 'iron' | 'gold', t: number, seed: number) {
+	// the GPT-painted boulder (2026-12-02 omgång 2), its sparkle still twinkles on top; the drawing is the fallback
+	if (drawSprite(c, kind === 'gold' ? 'cave-gold' : 'cave-iron', x, y + 1, 28)) {
+		if (kind === 'gold') sparkle(c, x, y, t, seed);
+		return;
+	}
 	const g = c.createLinearGradient(x - 18, y - 24, x + 18, y);
 	g.addColorStop(0, litCol('#4e4840'));
 	g.addColorStop(0.5, '#4a4540');
@@ -294,12 +300,13 @@ function oreBoulder(c: Ctx, x: number, y: number, kind: 'iron' | 'gold', t: numb
 		c.lineTo(x - 7 + a * 24, y - 3 - b * 16);
 		c.fill();
 	}
-	if (kind === 'gold') {
-		const tw = Math.max(0, Math.sin(t * 3 + seed));
-		c.fillStyle = `rgba(255,240,190,${tw})`;
-		c.fillRect(x + 4, y - 19, 2, 6);
-		c.fillRect(x + 2, y - 17, 6, 2);
-	}
+	if (kind === 'gold') sparkle(c, x, y, t, seed);
+}
+function sparkle(c: Ctx, x: number, y: number, t: number, seed: number) {
+	const tw = Math.max(0, Math.sin(t * 3 + seed));
+	c.fillStyle = `rgba(255,240,190,${tw})`;
+	c.fillRect(x + 4, y - 19, 2, 6);
+	c.fillRect(x + 2, y - 17, 6, 2);
 }
 
 function shroom(c: Ctx, x: number, y: number, t: number, seed: number) {
@@ -312,6 +319,7 @@ function shroom(c: Ctx, x: number, y: number, t: number, seed: number) {
 	c.fillStyle = gl;
 	c.fillRect(x - 22, y - 30, 44, 44);
 	c.restore();
+	if (drawSprite(c, 'cave-shroom', x + 1, y + 1, 19 + bob * 0.5)) return;
 	for (const [dx, h, r] of [
 		[-6, 9, 5],
 		[3, 13, 6.5],
@@ -333,6 +341,17 @@ function shroom(c: Ctx, x: number, y: number, t: number, seed: number) {
 }
 
 function campfire(c: Ctx, x: number, y: number, t: number, lit: boolean) {
+	// the painted furnace, workbench and fire ring; the flame itself stays live
+	if (drawSprite(c, lit ? 'cave-furnace-lit' : 'cave-furnace', x - 46, y + 1, 48)) {
+		drawSprite(c, 'cave-bench', x + 44, y + 1, 28);
+		if (drawSprite(c, 'cave-firepit', x, y + 2, 22)) {
+			if (lit) {
+				fireGlow(c, x, y - 12, 46, 0.32 + 0.06 * Math.sin(t * 11));
+				flame(c, x, y - 8, 16, 22, t, 3);
+			}
+			return;
+		}
+	}
 	// the furnace (left): a stone oven with a glowing mouth
 	const fx = x - 46;
 	c.fillStyle = sideGrad(c, fx - 14, fx + 14, '#4c463e');
@@ -480,8 +499,10 @@ export function drawCaveProps(c: Ctx, g: Mayhem, inView: (x0: number, x1: number
 	for (const it of d.items) {
 		if (cv.has(it.id) || !inView(it.x - 30, it.x + 30)) continue;
 		// a stone to lie on, a glow, a slow bob
-		c.fillStyle = sideGrad(c, it.x - 14, it.x + 14, '#4c463e');
-		c.fillRect(it.x - 14, it.y - 10, 28, 10);
+		if (!drawSprite(c, 'cave-slab', it.x, it.y + 1, 11)) {
+			c.fillStyle = sideGrad(c, it.x - 14, it.x + 14, '#4c463e');
+			c.fillRect(it.x - 14, it.y - 10, 28, 10);
+		}
 		c.save();
 		c.globalCompositeOperation = 'lighter';
 		const gl = c.createRadialGradient(it.x, it.y - 26, 0, it.x, it.y - 26, 34);
@@ -492,18 +513,20 @@ export function drawCaveProps(c: Ctx, g: Mayhem, inView: (x0: number, x1: number
 		c.restore();
 		c.save();
 		c.translate(it.x, it.y - 26 + Math.sin(t * 2.5) * 3);
-		if (it.id === 'pick') pickaxe(c);
-		else headlamp(c, t);
+		if (it.id === 'pick') drawSprite(c, 'cave-pick', 0, 0, 26, 0.5, 0.5) || pickaxe(c);
+		else drawSprite(c, 'cave-lamp', 0, 0, 13, 0.5, 0.5) || headlamp(c, t);
 		c.restore();
 	}
 	if (cv.sack && inView(cv.sack.x - 20, cv.sack.x + 20)) {
 		const s = cv.sack;
+		if (!drawSprite(c, 'cave-sack', s.x, s.y + 1, 24)) {
 		c.fillStyle = sideGrad(c, s.x - 11, s.x + 11, '#7a6040');
 		c.beginPath();
 		c.ellipse(s.x, s.y - 9, 11, 9, 0, 0, Math.PI * 2);
 		c.fill();
 		c.fillStyle = '#5a3f22';
 		c.fillRect(s.x - 4, s.y - 20, 8, 4);
+		}
 		c.fillStyle = `rgba(232,184,74,${0.6 + Math.sin(t * 6) * 0.4})`;
 		c.font = `700 12px ${WF_FONT}`;
 		c.textAlign = 'center';
@@ -521,6 +544,7 @@ export function drawCaveProps(c: Ctx, g: Mayhem, inView: (x0: number, x1: number
 		c.fillStyle = gl;
 		c.fillRect(cr.x - 90, cr.y - 130, 180, 180);
 		c.restore();
+		if (!drawSprite(c, 'cave-crystal', cr.x, cr.y + 1, 66)) {
 		c.fillStyle = '#4c463e';
 		c.fillRect(cr.x - 22, cr.y - 12, 44, 12);
 		for (const [dx, h, w, col] of [
@@ -542,6 +566,7 @@ export function drawCaveProps(c: Ctx, g: Mayhem, inView: (x0: number, x1: number
 			c.lineTo(cr.x + dx - w * 0.2, cr.y - 12 - h * 0.85);
 			c.lineTo(cr.x + dx, cr.y - 14);
 			c.fill();
+		}
 		}
 	}
 	// what E does here, over your head

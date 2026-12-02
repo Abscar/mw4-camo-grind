@@ -29,6 +29,7 @@
 	import { countAt, rateOf, type Clicker } from '#lib/mayhem/burgerClicker.ts';
 	import { PAD_SCREEN } from '#lib/mayhem/hqPadArt.ts';
 	import { TV_X } from '#lib/mayhem/hqTvArt.ts';
+	import { uiPic } from '#lib/mayhem/uiIcons.ts';
 
 	let {
 		active = true,
@@ -474,10 +475,16 @@
 		</button>
 	{/if}
 
+	<!-- the map's room icons: GPT-painted (omgång 2, ui/ico-<room>.webp), the emoji until a picture is there -->
+	{#snippet roomIco(id: RoomId)}
+		{@const pic = uiPic('ico-' + id)}
+		{#if pic}<img class="hq-ico" src={pic} alt="" draggable="false" />{:else}{M.hq.icon[id]}{/if}
+	{/snippet}
+
 	<nav class="hq-map" class:open={mapOpen} aria-label={M.hq.mapLabel}>
 		<!-- smaller screens only (CSS): the folded map, the room you are in + MAP -->
 		<button type="button" class="hq-map-tog font-head" aria-expanded={mapOpen} aria-controls="hq-map-g" onclick={() => (mapOpen = !mapOpen)}>
-			<span aria-hidden="true">{M.hq.icon[room]}</span>{M.hq.map}<i aria-hidden="true"></i>
+			<span aria-hidden="true">{@render roomIco(room)}</span>{M.hq.map}<i aria-hidden="true"></i>
 		</button>
 		<span class="hq-map-t font-head">{M.hq.map}</span>
 		<div class="hq-map-g" id="hq-map-g">
@@ -496,7 +503,7 @@
 					title={known ? M.hq.rooms[r.id] : M.hq.unknown}
 					onclick={() => (hq.teleport(r.id), (mapOpen = false))}
 				>
-					{known ? M.hq.icon[r.id] : '?'}
+					{#if known}{@render roomIco(r.id)}{:else}?{/if}
 					{#if r.station === 'skills' && stats.free > 0 && known}<i class="num">{stats.free}</i>{/if}
 				</button>
 			{/each}
@@ -906,6 +913,21 @@
 		height: 8px;
 		margin-left: -1.5px;
 		background: repeating-linear-gradient(#c89a20 0 2px, transparent 2px 4px);
+	}
+	.hq-ico {
+		display: block;
+		width: 30px;
+		height: 30px;
+		object-fit: contain;
+		margin: auto;
+		filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.7));
+		pointer-events: none;
+	}
+	.hq-map-tog .hq-ico {
+		display: inline-block;
+		width: 20px;
+		height: 20px;
+		vertical-align: middle;
 	}
 	.hq-cell.known::before {
 		background: #8a7a58;

@@ -31,6 +31,19 @@
 		type Outfit
 	} from '#lib/mayhem/outfit.ts';
 	import { outfitText as T } from '#lib/i18n/outfit.ts';
+	import { FRAME, ICON, uiPic } from '#lib/mayhem/uiIcons.ts';
+	import barberRoomPic from '#lib/assets/mayhem/hq/barber.webp';
+
+	// omgång 2 (2026-12-02): the pieces are cards in GPT-painted frames, the tabs painted plates, the stage the painted
+	// barbershop; the newer pictures (ui-item, ui-tab, barber-stage, ui-tag) take over once they're painted
+	const SKIN = [
+		`--cz-card: url(${uiPic('ui-item') ?? FRAME.card})`,
+		`--cz-card-on: url(${uiPic('ui-item-on') ?? FRAME.cardOn})`,
+		`--cz-stage: url(${uiPic('barber-stage') ?? barberRoomPic})`,
+		uiPic('ui-tag') ? `--cz-tag: url(${uiPic('ui-tag')})` : ''
+	]
+		.filter(Boolean)
+		.join('; ');
 
 	let {
 		op,
@@ -195,7 +208,7 @@
 	const currentPieceCol = $derived(worn ? (worn.col ?? GEAR_BY_ID.get(worn.id)?.col ?? '#ffffff') : '#ffffff');
 </script>
 
-<div class="cz">
+<div class="cz" style={SKIN}>
 	{#if intro}
 		<div class="cz-intro">
 			<p class="cz-intro-t font-head">{T.introTitle}</p>
@@ -259,7 +272,7 @@
 						>
 							<canvas class="cz-thumb" use:thumb={{ look, slot, id: it.id }}></canvas>
 							<span>{it.name}</span>
-							{#if !mine && it.price}<span class="cz-price num">🔒 {money(it.price)}</span>{:else if it.price}<span class="cz-owned">{T.owned}</span>{/if}
+							{#if !mine && it.price}<span class="cz-price num"><img class="cz-lock" src={ICON.lock} alt="" /> {money(it.price)}</span>{:else if it.price}<span class="cz-owned">{T.owned}</span>{/if}
 						</button>
 					{/each}
 				</div>
@@ -427,8 +440,9 @@
 		padding: 12px;
 		border-radius: var(--mx-r-lg);
 		background:
-			radial-gradient(60% 45% at 50% 30%, rgb(255 106 184 / 0.18), transparent 70%),
 			radial-gradient(50% 12% at 50% 86%, rgb(0 0 0 / 0.55), transparent),
+			linear-gradient(180deg, rgb(10 12 16 / 0.35), rgb(10 12 16 / 0.7)),
+			var(--cz-stage) center 35% / cover,
 			linear-gradient(180deg, #1c2028, #0b0d11);
 		border: 1px solid rgb(255 255 255 / 0.1);
 		box-shadow:
@@ -666,8 +680,37 @@
 	}
 	.cz-items {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
-		gap: 8px;
+		grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+		gap: 12px 10px;
+	}
+	/* each piece is a card in the painted frame (border-image), lifting and tilting a little on hover */
+	.cz-items .cz-item {
+		min-height: 150px;
+		align-content: start;
+		padding: 14px 10px 12px;
+		border: 18px solid transparent;
+		border-radius: 0;
+		border-image: var(--cz-card) 70 / 18px / 0 stretch;
+		background: linear-gradient(180deg, #1e1b17, #0f0e0c) padding-box;
+		box-shadow: 0 10px 18px -10px rgb(0 0 0 / 0.9);
+	}
+	.cz-items .cz-item:hover {
+		transform: translateY(-3px) rotate(-0.6deg);
+	}
+	.cz-items .cz-item[aria-checked='true'],
+	.cz-items .cz-item.trying {
+		border-image: var(--cz-card-on) 80 / 18px / 0 stretch;
+		background: radial-gradient(120% 80% at 50% 0%, color-mix(in srgb, var(--cz-acc) 22%, transparent), transparent 70%), linear-gradient(180deg, #221e18, #0f0e0c) padding-box;
+		box-shadow: 0 0 18px -4px color-mix(in srgb, var(--cz-acc) 60%, transparent), 0 10px 18px -10px rgb(0 0 0 / 0.9);
+	}
+	.cz-items .cz-thumb {
+		width: 84px;
+		height: 70px;
+	}
+	.cz-lock {
+		width: 13px;
+		height: 13px;
+		vertical-align: -2px;
 	}
 	.cz-item {
 		display: grid;

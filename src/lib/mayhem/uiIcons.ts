@@ -62,3 +62,21 @@ export const ICON = {
 } as const;
 export type IconId = keyof typeof ICON;
 export const FRAME = { panel, card, cardOn } as const;
+
+/**
+ * Omgång 2 (2026-12-02, ritningar/till-designer/36-omgang2): pieces that may not be painted yet (station icons
+ * `ico-<room>`, tabs `ui-tab` / `ui-tab-on`, item cards `ui-item` / `ui-item-on`, `ui-tag`, the armory's rack wall
+ * `armory-rack`, the barbershop's stage `barber-stage`). `uiPic(name)` is the picture's url once it's in the folder,
+ * else undefined, and the menus keep their current look (emoji / CSS) until it arrives.
+ */
+let UI_FILES: Record<string, string> = {};
+try {
+	// (Vite fills this in; plain Node — the tests — has no import.meta.glob)
+	UI_FILES = import.meta.glob('../assets/mayhem/ui/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
+} catch {
+	/* none */
+}
+const UI_URLS = new Map<string, string>(Object.entries(UI_FILES).map(([p, u]) => [p.replace(/^.*\/(.+)\.webp$/, '$1'), u]));
+export function uiPic(name: string): string | undefined {
+	return UI_URLS.get(name);
+}

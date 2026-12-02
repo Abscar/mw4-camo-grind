@@ -8,6 +8,7 @@
  * Plain canvas drawing in whatever units the caller uses; `r` is the face's radius.
  */
 import { litCol, memoGrad, mix, shadeCol, sideGrad } from './warfilm.ts';
+import { drawSprite, miniPic } from './miniPics.ts';
 
 type Ctx = CanvasRenderingContext2D;
 export type BuddyId = 'haze' | 'ember';
@@ -28,6 +29,8 @@ function side(c: Ctx, key: string, x0: number, x1: number, col: string) {
 
 /** a buddy's head (face centre at x, y) */
 export function buddyHead(c: Ctx, who: BuddyId, x: number, y: number, r: number, mood: Mood = 'ok', t = 0) {
+	// the GPT-painted portrait (2026-12-02 omgång 2, ritningar/till-designer/36-omgang2); the drawing is the fallback
+	if (drawSprite(c, `${who}-${mood}`, x, y, r * 4.2, mood === 'blow' ? 0.36 : 0.5, 0.42)) return;
 	const L = BUDDY_LOOK[who];
 	c.save();
 	c.translate(x, y);
@@ -222,6 +225,16 @@ export function buddyHead(c: Ctx, who: BuddyId, x: number, y: number, r: number,
  * mouth, `lean` tips the body a little (laughing / coughing), `s` = scale (1 ≈ 60 units tall seated).
  */
 export function buddySitting(c: Ctx, who: BuddyId, x: number, y: number, s: number, o: { mood?: Mood; hold?: boolean; lean?: number; t?: number } = {}) {
+	// painted: the whole buddy on his stool (laughing when he's winning), tipped back by the lean, feet on the floor line
+	const pic = o.mood === 'smug' && miniPic(`${who}-laugh`) ? `${who}-laugh` : `${who}-sit`;
+	if (miniPic(pic)) {
+		c.save();
+		c.translate(x, y + 23 * s);
+		c.rotate(o.lean ?? 0);
+		drawSprite(c, pic, 0, 0, (who === 'haze' ? 76 : 70) * s);
+		c.restore();
+		return;
+	}
 	const L = BUDDY_LOOK[who];
 	const tall = who === 'haze' ? 1.12 : 0.94;
 	const wide = who === 'haze' ? 0.95 : 1.15;
