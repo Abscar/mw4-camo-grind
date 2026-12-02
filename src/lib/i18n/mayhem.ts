@@ -269,9 +269,9 @@ export const mayhemText = {
 		rooms: { war: 'War room', heli: 'Helipad', armory: 'Armory', lab: 'Augment lab', sim: 'Simulation room', workshop: 'Workshop', gym: 'Braddah Club', barber: 'Barbershop', dealer: 'Car hall', garage: 'Garage', pgarage: 'Private garage', club: 'Braddah Club' },
 		icon: { war: '🗺', heli: '🚁', armory: '🔫', lab: '🧪', sim: '🧟', workshop: '🔧', gym: '🏋', barber: '💈', dealer: '🚗', garage: '🛠', pgarage: '🔑', club: '🥊' },
 		floorName: ['HQ · ROOF', 'HQ · UPPER FLOOR', 'HQ · LOWER FLOOR', 'HQ · CELLAR'],
-		stations: { operator: 'Barbershop', levels: 'Missions', deploy: 'Deploy', gun: 'Guns & parts', skills: 'Skill tree', settings: 'Settings', sim: 'Simulations', workshop: 'Upgrade the HQ', cave: 'The Cave', gym: 'Train', barber: 'Get a fresh look', dealer: 'Buy a car', garage: 'Style your ride', brawl: 'Step into the ring', clicker: 'Kaka Klicker' },
+		stations: { operator: 'Barbershop', levels: 'Missions', deploy: 'Deploy', gun: 'Guns & parts', skills: 'Skill tree', settings: 'Settings', sim: 'Simulations', workshop: 'Upgrade the HQ', cave: 'The Cave', gym: 'Train', barber: 'Get a fresh look', dealer: 'Buy a car', garage: 'Style your ride', brawl: 'Step into the ring', clicker: 'Kaka Klicker', drive: 'Go for a drive' },
 		deployTo: (name: string) => `Deploy: ${name}`,
-		panel: { operator: 'Barbershop', levels: 'War room · Missions', deploy: 'Helipad', gun: 'Armory · Guns & attachments', skills: 'Augment lab · Skill tree', settings: 'HQ · Settings', sim: 'Simulation room', workshop: 'Workshop · Upgrade your HQ', cave: 'Armory · The crack in the floor', gym: 'Braddah Club · The weights', barber: 'Barbershop · Customize your character', dealer: 'Burgi Motors · Buy a car', garage: 'Abscar Customs · Your garage', brawl: 'Braddah Club · The ring', clicker: 'Helipad · Kaka Klicker' },
+		panel: { operator: 'Barbershop', levels: 'War room · Missions', deploy: 'Helipad', gun: 'Armory · Guns & attachments', skills: 'Augment lab · Skill tree', settings: 'HQ · Settings', sim: 'Simulation room', workshop: 'Workshop · Upgrade your HQ', cave: 'Armory · The crack in the floor', gym: 'Braddah Club · The weights', barber: 'Barbershop · Customize your character', dealer: 'Burgi Motors · Buy a car', garage: 'Abscar Customs · Your garage', brawl: 'Braddah Club · The ring', clicker: 'Helipad · Kaka Klicker', drive: 'Your garage · Navigator' },
 		back: 'Back to HQ',
 		map: 'MAP',
 		mapLabel: 'HQ map: tap a room you have seen to go there',
@@ -779,4 +779,31 @@ export const KNOCK_TEXT = {
 	},
 	touch: { left: 'Left', right: 'Right', up: 'Jump', down: 'Down', a: 'Attack', b: 'Smash', s: 'Special', g: 'Shield', grab: 'Grab', t: 'Taunt' },
 	strip: { a: 'Attack', b: 'Smash', s: 'Special', g: 'Shield' }
+};
+
+/** the navigator in your car and a trip on the highway (trips.ts, MadnessNavigator / MadnessTrip) */
+export const TRIP_TEXT = {
+	pick: 'Where to?',
+	youAre: 'You are here',
+	car: (nick: string) => `Driving: ${nick}`,
+	noCar: 'Driving: the old sedan',
+	km: (n: number) => `${n.toFixed(1)} km`,
+	mins: 'about 20 seconds on the highway',
+	go: 'Drive there',
+	skip: 'Fast travel',
+	skipHelp: 'You know the way: fast travel skips the drive.',
+	firstHelp: 'Drive there once and fast travel opens.',
+	how: 'Steer with left and right. Follow the white line and take the exit on the right. Touching a car only dents yours.',
+	soon: 'More places are on their way.',
+	arrived: 'You have arrived',
+	soonHere: 'Nothing to do here yet. Soon.',
+	home: 'Drive home',
+	skipHome: 'Fast travel home',
+	paused: 'Pulled over',
+	resume: 'Keep driving',
+	quit: 'Call it off (back to the HQ)',
+	left: 'Steer left',
+	right: 'Steer right',
+	hand: 'Handbrake',
+	stats: (s: number, dents: number, missed: number) => `${s} s on the road · ${dents === 0 ? 'not a scratch' : dents === 1 ? '1 dent' : `${dents} dents`}${missed ? ` · ${missed} missed ${missed === 1 ? 'exit' : 'exits'}` : ''}`
 };

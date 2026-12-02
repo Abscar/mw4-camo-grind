@@ -18,8 +18,12 @@
  * the rivals glow neon underneath with their callsign over the roof; the handbrake swings the car's tail out.
  * Only light, smoke and the HUD are drawn here
  * (art comes from GPT).
+ * A trip (2026-12-02, carRun.ts "A TRIP"): the same road with the navigator's thin white line on the asphalt, an
+ * exit lane and its ramp on the right, the exit's sign (GPT, tripPics 'skylt', the place written on it), and the
+ * navigator's words instead of the race's call-outs.
  */
-import { bendAt, CAR_FRONT, CarRun, COMBO_T, PLAYER_LEN, RIVAL_LEN, RUN_LENGTH, VMAX, type Rival, type Traffic } from './carRun.ts';
+import { bendAt, CAR_FRONT, CarRun, COMBO_T, guideX, PLAYER_LEN, rampWidth, rampX, RIVAL_LEN, RUN_LENGTH, TRIP_EXIT, TRIP_VMAX, VMAX, type Rival, type Traffic } from './carRun.ts';
+import { tripPic } from './tripPics.ts';
 import { drawSedanBack, SEDAN_BACK_H } from './sedanArt.ts';
 import type { RideDraw } from './garage.ts';
 import { drawRideBack } from './rideArt.ts';
@@ -352,6 +356,36 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 		c.fillRect(sx(-2.5, z) - dw / 2, y - step, dw, step);
 		c.fillRect(sx(2.5, z) - dw / 2, y - step, dw, step);
 		if (Math.floor(d / 3.5) % 2) for (const lx of [-1.5, -0.5, 0.5, 1.5]) c.fillRect(sx(lx, z) - dw / 2, y - step, dw, step);
+		if (!run.trip) continue;
+		// a trip: the exit lane beside the road, then its ramp swinging away (asphalt, a kerb, its own lines)
+		const rw = rampWidth(d, run.exitAt);
+		if (rw > 0) {
+			const past = d > run.exitAt;
+			const rc = rampX(d, run.exitAt);
+			const l = past ? Math.max(HALF, rc - 0.55) : HALF;
+			const r = past ? rc + 0.6 : 2.5 + rw * 1.15;
+			const xl = sx(l, z), xr = sx(r, z);
+			c.fillStyle = fogged(ROAD.asphalt[band], fog);
+			c.fillRect(xl - 1, y - step, xr - xl + 1, step);
+			c.fillStyle = fogged(ROAD.kerb[band], fog);
+			c.fillRect(xr, y - step, kerb, step);
+			if (past && rc - 0.55 > HALF) c.fillRect(xl - kerb, y - step, kerb, step);
+			c.fillStyle = fogged(ROAD.dash, fog);
+			c.fillRect(xr - dw * 1.5, y - step, dw, step);
+			// short thick dashes where the lane leaves the road; a solid line along the ramp's left side after that
+			if (past) c.fillRect(sx(rc - 0.5, z), y - step, dw, step);
+			else if (Math.floor(d / 1.6) % 2) c.fillRect(sx(2.5, z) - dw, y - step, dw * 2, step);
+		}
+		// the navigator's line: thin and white with a soft halo, a slow pulse running along it towards the exit
+		const gx = sx(guideX(d, run.exitAt), z);
+		const fresh = Math.min(1, run.navK === 'miss' ? run.navT / 0.9 : 1);
+		const pulse = 0.78 + 0.22 * Math.sin(d / 7 - run.t * 7);
+		const a = (1 - fog) ** 1.4 * fresh * pulse;
+		const gw = Math.max(1.4, scale * 0.05);
+		c.fillStyle = `rgba(214,236,255,${0.07 * a})`;
+		c.fillRect(gx - gw * 2.4, y - step, gw * 4.8, step);
+		c.fillStyle = `rgba(244,250,255,${0.7 * a})`;
+		c.fillRect(gx - gw / 2, y - step, gw, step);
 	}
 	// the ground darkens towards the camera (lit far off by the low sun, in shadow close by)
 	c.fillStyle = memoGrad(c, `carground:${ph}`, () => {
@@ -365,7 +399,7 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 	hotEdge(c, 0, pw, hor + oy + 0.5, 0.35);
 	// the finish line across the road
 	const fz = RUN_LENGTH - run.dist;
-	if (fz > Z_NEAR && fz < Z_FAR) {
+	if (!run.trip && fz > Z_NEAR && fz < Z_FAR) {
 		const y = sy(fz);
 		const l = sx(-HALF, fz), r = sx(HALF, fz);
 		const n = 18, w = (r - l) / n, h = Math.max(2, (P / fz) * 0.05 * LW * 3);
@@ -414,13 +448,29 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 		const z = r.z - run.dist;
 		if (z > 2.4 && z < Z_FAR) things.push({ z, draw: () => rivalCar(c, r, sx(r.x, z), sy(z), LW * (P / z), z, run.t) });
 	}
+	if (run.trip) {
+		// the exit's signs: one in good time, one where the lane opens, one in the fork (lamps there stand further out)
+		const name = run.trip.name.toUpperCase();
+		for (const [back, lat, what] of [
+			[330, HALF + 1.5, '300 M'],
+			[92, HALF + 2.3, 'EXIT'],
+			[-14, HALF + 0.95, '']
+		] as const) {
+			const z = run.exitAt - back - run.dist;
+			if (z > Z_NEAR * 0.8 && z < Z_FAR) things.push({ z, draw: () => exitSign(c, sx(lat, z), sy(z), LW * (P / z), name, what, z) });
+		}
+	}
 	const lampStep = 26;
 	for (let z0 = Math.ceil(run.dist / lampStep) * lampStep; z0 < run.dist + Z_FAR; z0 += lampStep) {
 		const z = z0 - run.dist;
 		if (z < Z_NEAR * 0.8) continue;
 		// every third lamp is shot out (war film), the rest burn warm
 		const out = Math.floor(z0 / lampStep) % 5 === 1;
-		for (const side of [-1, 1]) things.push({ z, draw: () => lamp(c, sx(side * (HALF + 0.4), z), sy(z), LW * (P / z), side, out, z) });
+		for (const side of [-1, 1]) {
+			// (a trip: no lamp stands in the exit lane or on the ramp)
+			if (side > 0 && run.trip && rampWidth(z0, run.exitAt) > 0) continue;
+			things.push({ z, draw: () => lamp(c, sx(side * (HALF + 0.4), z), sy(z), LW * (P / z), side, out, z) });
+		}
 	}
 	// the car from behind (in the same list: cars just beside you are drawn in front of it)
 	const carW = LW * (P / CAR_Z) * 0.82;
@@ -443,7 +493,8 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 	for (const th of things) th.draw();
 
 	// speed lines at the edges when it's fast (dusty, not white)
-	const fast = Math.max(0, (run.v - 50) / (VMAX - 50));
+	const top = run.trip ? TRIP_VMAX : VMAX;
+	const fast = Math.max(0, (run.v - 50) / (VMAX - 50)) * (run.exiting ? 0 : 1);
 	if (fast > 0 && !run.crashed && shake) {
 		c.strokeStyle = `rgba(230,210,180,${0.08 + fast * 0.16})`;
 		c.lineWidth = 1.3 * u;
@@ -466,7 +517,13 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 	letterbox(c, pw, ph, bar);
 	// top bar: the progress meter with a little chequered flag at its end
 	const bw = Math.min(pw * 0.42, 260 * u), bx = (pw - bw) / 2;
-	const prog = Math.min(1, run.dist / RUN_LENGTH);
+	const prog = run.trip ? (run.exiting ? 1 : Math.max(0, Math.min(1, 1 - (run.exitAt - run.at) / (run.missed ? 430 : TRIP_EXIT)))) : Math.min(1, run.dist / RUN_LENGTH);
+	if (run.trip) {
+		tripHud(c, run, pw, ph, u, bar, bx, bw, prog, top);
+		c.textAlign = 'start';
+		c.textBaseline = 'alphabetic';
+		return;
+	}
 	slantBar(c, bx, bar * 0.3, bw, bar * 0.4, prog);
 	const fx = bx + bw + 10 * u, fy = bar * 0.22;
 	c.fillStyle = '#6a6e6a';
@@ -534,6 +591,94 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 		big('FINISH!', 'fire', 40);
 		big('SUPER SPEED + FIRE BULLETS', WF.hudText, 13, ph * 0.3 + 26 * u);
 	}
+	c.textAlign = 'start';
+	c.textBaseline = 'alphabetic';
+}
+
+/** a trip's HUD: the way to the exit along the top, speed and metres left along the bottom, the navigator's words */
+function tripHud(c: Ctx, run: CarRun, pw: number, ph: number, u: number, bar: number, bx: number, bw: number, prog: number, top: number) {
+	const name = run.trip!.name.toUpperCase();
+	slantBar(c, bx, bar * 0.3, bw, bar * 0.4, prog, '#8fa4b0', '#eef6fb', false);
+	wfText(c, 'GPS', bx - 8 * u, bar * 0.52, 7 * u, WF.hudText, { align: 'right', weight: 600, shadow: false, spacing: 1 * u });
+	wfText(c, name, bx + bw + 8 * u, bar * 0.52, 7 * u, WF.hudText, { align: 'left', weight: 700, shadow: false, spacing: 0.8 * u });
+	const by = ph - bar / 2;
+	wfText(c, `${Math.round(run.v * 3)} KM/H`, 12 * u, by, 7.5 * u, WF.hudText, { align: 'left', weight: 600, shadow: false });
+	slantBar(c, 56 * u, by - bar * 0.2, 54 * u, bar * 0.4, run.v / top);
+	const m = run.exitIn;
+	const left = run.exiting ? 'ARRIVING' : m >= 1000 ? `EXIT IN ${(m / 1000).toFixed(1)} KM` : `EXIT IN ${Math.max(10, Math.round(m / 10) * 10)} M`;
+	wfText(c, run.exiting ? '' : run.t < 7 && !run.missed ? 'FOLLOW THE WHITE LINE · THE EXIT IS ON THE RIGHT' : run.exitAt - run.at < 420 ? 'KEEP RIGHT FOR THE EXIT' : 'FOLLOW THE WHITE LINE', pw / 2, by, 6.5 * u, WF.hudText, { weight: 600, shadow: false, spacing: 0.6 * u });
+	wfText(c, left, pw - 12 * u, by, 7.5 * u, WF.hudText, { align: 'right', weight: 700, shadow: false, spacing: 0.6 * u });
+	// what the navigator just said: a calm white line of text that fades by itself (never the race's fire)
+	const say = (text: string, sub: string, hold: number, size = 20) => {
+		if (run.navT > hold) return;
+		const k = run.navT / hold;
+		c.save();
+		c.globalAlpha = k < 0.08 ? k / 0.08 : k > 0.8 ? (1 - k) / 0.2 : 1;
+		wfText(c, text, pw / 2, ph * 0.25, size * u, '#f2f7fa', { weight: 800, spacing: size * 0.05 * u });
+		if (sub) wfText(c, sub, pw / 2, ph * 0.25 + size * 0.95 * u, 9 * u, WF.hudText, { weight: 600, spacing: 0.8 * u });
+		c.restore();
+	};
+	if (run.navK === 'start') say(name, 'ROUTE SET · FOLLOW THE WHITE LINE', 2.6, 24);
+	else if (run.navK === 'soon') say('EXIT ON THE RIGHT', 'IN 300 METRES', 2.6);
+	else if (run.navK === 'now') say('TAKE THE EXIT NOW', 'ALL THE WAY TO THE RIGHT', 2.4, 24);
+	else if (run.navK === 'miss') say('MISSED THE EXIT', 'RECALCULATING · THE NEXT ONE IS COMING UP', 3);
+	else if (run.navK === 'exit') say(name, 'YOU HAVE ARRIVED', 2.2, 26);
+	if (!run.exiting && run.bumpT < 0.6) wfText(c, 'DENT!', pw / 2, ph * 0.42, 14 * u, WF.hudText, { weight: 800 });
+}
+
+/** the exit's sign at the roadside: the painted one (tripPics 'skylt': a board on two posts, its board in the upper
+ * SIGN_BOARD part) with the place written on it, lit by your headlights; until it has loaded a plain dark board */
+const SIGN_BOARD = { x: 0.06, y: 0.03, w: 0.88, h: 0.32 };
+const SIGN_BAKE = 420;
+function exitSign(c: Ctx, x: number, y: number, lane: number, name: string, what: string, z: number) {
+	const fog = fogAt(z);
+	const w = lane * 1.9;
+	const pic = tripPic('skylt');
+	const h = pic ? (w * pic.naturalHeight) / pic.naturalWidth : w * 0.95;
+	c.save();
+	c.translate(x, y);
+	c.globalAlpha = 1 - fog * 0.85;
+	// (the painting is lit like dusk: baked once with the night laid over it, like the traffic)
+	const night = pic
+		? baked('tripsign', SIGN_BAKE, Math.round((SIGN_BAKE * pic.naturalHeight) / pic.naturalWidth), 1, (d) => {
+			const bh = Math.round((SIGN_BAKE * pic.naturalHeight) / pic.naturalWidth);
+			d.drawImage(pic, 0, 0, SIGN_BAKE, bh);
+			d.globalCompositeOperation = 'source-atop';
+			d.fillStyle = 'rgba(8,14,26,0.4)';
+			d.fillRect(0, 0, SIGN_BAKE, bh);
+		})
+		: null;
+	if (pic) c.drawImage(night ?? pic, -w / 2, -h, w, h);
+	else {
+		c.fillStyle = '#23272a';
+		c.fillRect(-w * 0.36, -h, w * 0.05, h);
+		c.fillRect(w * 0.31, -h, w * 0.05, h);
+		c.fillStyle = '#1d3a34';
+		c.beginPath();
+		c.roundRect(-w * 0.46, -h, w * 0.92, h * 0.55, w * 0.03);
+		c.fill();
+	}
+	// the words (only when it is big enough to read)
+	if (w > 34) {
+		const bx = -w / 2 + SIGN_BOARD.x * w, bw = SIGN_BOARD.w * w;
+		const by = -h + SIGN_BOARD.y * h, bh = SIGN_BOARD.h * h;
+		c.fillStyle = '#eef3f0';
+		c.textAlign = 'center';
+		c.textBaseline = 'middle';
+		let size = bh * (what ? 0.3 : 0.36);
+		c.font = `700 ${size}px ${WF_FONT}`;
+		const tw = c.measureText(name).width;
+		if (tw > bw * 0.86) {
+			size *= (bw * 0.86) / tw;
+			c.font = `700 ${size}px ${WF_FONT}`;
+		}
+		c.fillText(name, bx + bw / 2, by + bh * (what ? 0.36 : 0.5));
+		if (what) {
+			c.font = `600 ${bh * 0.2}px ${WF_FONT}`;
+			c.fillText(what === 'EXIT' ? 'EXIT  \u2197' : what, bx + bw / 2, by + bh * 0.72);
+		}
+	}
+	c.restore();
 	c.textAlign = 'start';
 	c.textBaseline = 'alphabetic';
 }

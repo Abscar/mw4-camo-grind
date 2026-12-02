@@ -50,7 +50,7 @@ export const FLOORS = [250, 500] as const;
 export const CEILS = [20, 282] as const;
 export const VIEW_H = 270;
 
-export type Station = 'operator' | 'levels' | 'deploy' | 'gun' | 'skills' | 'settings' | 'sim' | 'workshop' | 'cave' | 'gym' | 'barber' | 'dealer' | 'garage' | 'brawl' | 'clicker';
+export type Station = 'operator' | 'levels' | 'deploy' | 'gun' | 'skills' | 'settings' | 'sim' | 'workshop' | 'cave' | 'gym' | 'barber' | 'dealer' | 'garage' | 'brawl' | 'clicker' | 'drive';
 export type RoomId = 'war' | 'heli' | 'armory' | 'lab' | 'sim' | 'workshop' | 'gym' | 'barber' | 'dealer' | 'garage' | 'pgarage' | 'club';
 
 export interface Room {
@@ -75,7 +75,8 @@ export const ROOMS: Room[] = [
 	{ id: 'war', floor: 0, x0: 480, x1: 960, station: 'levels', sx: 735 },
 	{ id: 'heli', floor: 0, x0: 960, x1: 1440, station: 'deploy', sx: DEPLOY_X },
 	{ id: 'workshop', floor: 0, x0: 1440, x1: 2400, station: 'workshop', sx: 1660 },
-	{ id: 'pgarage', floor: 0, x0: PGARAGE_X, x1: PGARAGE_X + 480, station: null, sx: 2600 },
+	// (2026-12-02: your own car is a station now: get in, the navigator, a drive on the highway; trips.ts)
+	{ id: 'pgarage', floor: 0, x0: PGARAGE_X, x1: PGARAGE_X + 480, station: 'drive', sx: 2600 },
 	{ id: 'armory', floor: 1, x0: 0, x1: 480, station: 'gun', sx: 230 },
 	{ id: 'lab', floor: 1, x0: 480, x1: 960, station: 'skills', sx: 735 },
 	{ id: 'sim', floor: 1, x0: 1440, x1: 2400, station: 'sim', sx: 1920 },

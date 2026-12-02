@@ -20,6 +20,14 @@
  * through the traffic on their own: touching one is only a BUMP (you lose speed and the combo, never a crash), passing
  * one close pays extra; squeezing past anything closer than CLOSE pays double. (The slow motion on a squeeze and the
  * exhaust flame were taken out again, 2026-12-02, the user.)
+ *
+ * A TRIP (2026-12-02, the user: "man hoppar in i sin bil, går in i sin gps/navigator väljer location … kör på
+ * motorvägen, navigatorn säger åt dig när du ska svänga av, du kan ju visa navigatorns vita linje som guidar dig"):
+ * the same road as a way to get somewhere (`new CarRun(seed, { place, name })`). No rivals, thinner traffic, a lower
+ * top speed, no cash. Touching a car is only a DENT (you lose speed, never the trip). An exit lane opens on the right
+ * RAMP_LEN before `exitAt`; be in it when you get there and the car rolls off the road by itself (`exiting`, then
+ * `ended` with `won`). Miss it and the navigator finds the next exit EXIT_GAP further on. `guideX` is the
+ * navigator's white line; `nav` events tell the page what the navigator says.
  */
 
 export const LANES = [-2, -1, 0, 1, 2] as const;
@@ -79,6 +87,52 @@ export const RIVAL_NAMES = ['Phillestar', 'Drängen Lars Åke', 'Da Jeeven', 'In
 const CRASH_HOLD = 1.5;
 const FINISH_HOLD = 1.3;
 
+/** a trip: where to (a stored place id) and what the signs say */
+export interface TripPlan {
+	place: string;
+	name: string;
+}
+/** a trip: how far the first exit is, how much further the next one is after a miss, the top speed */
+export const TRIP_EXIT = 1050;
+export const EXIT_GAP = 430;
+export const TRIP_VMAX = 92;
+/** the exit lane: where its middle is (lateral), how long before the exit it runs and how long it takes to open */
+export const RAMP_X = 3.05;
+export const RAMP_LEN = 95;
+const RAMP_TAPER = 26;
+/** at the exit you must be at least this far right to take it */
+export const RAMP_IN = 2.5;
+/** the navigator speaks this far before the exit ("in 300 metres": a road unit is about 0.83 m) and right at it */
+export const NAV_SOON = 360;
+export const NAV_NOW = 125;
+/** the car rolls down the exit this long before the trip ends */
+const EXIT_HOLD = 2;
+/** road units to metres (the speedometer shows v × 3 km/h) */
+export const UNIT_M = 3 / 3.6;
+
+const smooth01 = (k: number) => (k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k));
+/** how much of the exit lane is there at a distance (0 = none, 1 = a whole lane); it runs on past the exit as the ramp */
+export function rampWidth(d: number, exitAt: number) {
+	const k = d - (exitAt - RAMP_LEN);
+	if (k <= 0 || d > exitAt + 260) return 0;
+	return smooth01(k / RAMP_TAPER);
+}
+/** the middle of the exit lane (lateral): beside the road up to the exit, then it swings away to the right */
+export function rampX(d: number, exitAt: number) {
+	return d <= exitAt ? RAMP_X : RAMP_X + Math.min(14, ((d - exitAt) / 52) ** 2 * 1.15);
+}
+/** the navigator's white line (lateral) at a distance: the middle lane, over to the right lane in good time, then
+ *  into the exit lane and down the ramp */
+export function guideX(d: number, exitAt: number) {
+	const a = exitAt - NAV_SOON;
+	if (d < a) return 0;
+	const over = 2 * smooth01((d - a) / 130);
+	const b = exitAt - RAMP_LEN + RAMP_TAPER;
+	if (d < b) return over;
+	if (d < exitAt) return 2 + (RAMP_X - 2) * smooth01((d - b) / 34);
+	return rampX(d, exitAt);
+}
+
 export type TrafficKind = 'car' | 'van' | 'truck';
 export interface Traffic {
 	/** where its rear bumper is (road units, world) and how long it is */
@@ -98,6 +152,8 @@ export interface Traffic {
 	gap: number;
 	/** squeezed past closer than CLOSE (pays double) */
 	close?: boolean;
+	/** a trip: you touched it (no near miss for that one) */
+	dented?: boolean;
 }
 /** a rival racer: weaves through the traffic on its own at about your speed */
 export interface Rival {
@@ -129,7 +185,8 @@ export type RunEvent =
 	| { t: 'near'; combo: number; n: number; close: boolean }
 	| { t: 'rival'; combo: number; n: number; name: string; close: boolean }
 	| { t: 'drift'; n: number }
-	| { t: 'bump' };
+	| { t: 'bump' }
+	| { t: 'nav'; k: 'start' | 'soon' | 'now' | 'miss' | 'exit' };
 
 function seeded(seed: number) {
 	let a = seed >>> 0;
@@ -292,11 +349,29 @@ export class CarRun {
 	driftShow = 99;
 	/** seconds since the last bump with a rival */
 	bumpT = 99;
+	/** a trip (null = the Madness special): where the exit you are heading for is, rolling down it now, how many you
+	 *  have missed, how many cars you have touched, what the navigator said last and how long ago */
+	trip: TripPlan | null = null;
+	exitAt = 0;
+	exiting = false;
+	missed = 0;
+	dents = 0;
+	navK: 'start' | 'soon' | 'now' | 'miss' | 'exit' | '' = '';
+	navT = 99;
+	#said = 0;
 	#r: () => number;
 
-	constructor(seed: number) {
+	constructor(seed: number, trip: TripPlan | null = null) {
 		this.traffic = makeTraffic(seed);
 		this.#r = seeded(seed ^ 0x5bd1e995);
+		if (trip) {
+			// a trip: about two cars in three stay (a drive, not a race), nobody races you
+			this.trip = trip;
+			this.exitAt = TRIP_EXIT;
+			const thin = seeded(seed ^ 0x2c1b3c6d);
+			this.traffic = this.traffic.filter(() => thin() < 0.64);
+			return;
+		}
 		const names = [...RIVAL_NAMES];
 		const pick = () => names.splice(Math.floor(this.#r() * names.length), 1)[0];
 		// two on the line beside you (a race start), a third comes screaming up from behind later
@@ -312,6 +387,41 @@ export class CarRun {
 
 	get won() {
 		return this.finished && !this.crashed;
+	}
+	/** where the car is on the road (its middle), for the exit and the navigator */
+	get at() {
+		return this.dist + CAR_FRONT - PLAYER_LEN / 2;
+	}
+	/** metres left to the exit (a trip) */
+	get exitIn() {
+		return Math.max(0, (this.exitAt - this.at) * UNIT_M);
+	}
+
+	#nav(k: 'start' | 'soon' | 'now' | 'miss' | 'exit') {
+		this.navK = k;
+		this.navT = 0;
+		this.events.push({ t: 'nav', k });
+	}
+
+	/** a trip: touching a car only dents yours (it slows you down and shoves you clear) */
+	#dent(c: Traffic, rearEnd: boolean) {
+		if (rearEnd) {
+			this.dist = c.z - CAR_FRONT - 0.3;
+			this.v = Math.max(18, TRAFFIC_V - 14);
+		} else {
+			const away = Math.sign(this.x - c.x) || 1;
+			this.x = Math.max(-ROAD_EDGE, Math.min(ROAD_EDGE + 1, c.x + away * (SIDE_HIT + 0.06)));
+			this.vx = away * 2.5;
+			this.v = Math.max(30, this.v - 16);
+		}
+		c.dented = true;
+		if (this.bumpT > 0.6) {
+			this.dents++;
+			this.combo = 0;
+			this.nearT = 99;
+			this.events.push({ t: 'bump' });
+		}
+		this.bumpT = 0;
 	}
 
 	#drive(dt: number) {
@@ -341,7 +451,7 @@ export class CarRun {
 		this.nears++;
 		this.combo = this.nearT <= COMBO_T ? this.combo + 1 : 1;
 		this.nearT = 0;
-		const n = (base + Math.min(NEAR_CAP - NEAR_CASH, NEAR_STEP * (this.combo - 1))) * (close ? 2 : 1);
+		const n = this.trip ? 0 : (base + Math.min(NEAR_CAP - NEAR_CASH, NEAR_STEP * (this.combo - 1))) * (close ? 2 : 1);
 		this.lastNear = n;
 		this.lastClose = close;
 		this.cashTaken += n;
@@ -411,8 +521,26 @@ export class CarRun {
 		this.driftShow += dt;
 		this.bumpT += dt;
 		if (this.nearT > COMBO_T) this.combo = 0;
+		this.navT += dt;
 		this.#drive(dt);
 		this.#rivals(dt);
+		if (this.exiting) {
+			// down the exit by itself: it follows the ramp and slows down, then the trip is over
+			this.v += (46 - this.v) * Math.min(1, dt * 1.4);
+			this.dist += this.v * dt;
+			this.x += (rampX(this.at, this.exitAt) - this.x) * Math.min(1, dt * 5);
+			this.vx = 0;
+			this.hand = false;
+			this.skid = Math.max(0, this.skid - dt * 4);
+			this.yaw += (0.1 - this.yaw) * Math.min(1, dt * 3);
+			this.hold += dt;
+			if (this.hold >= EXIT_HOLD) {
+				this.finished = true;
+				this.ended = true;
+				this.events.push({ t: 'finish' });
+			}
+			return;
+		}
 		if (this.crashed || this.finished) {
 			// after a crash the car stands in the wreck (the traffic drives off); after the finish it keeps rolling
 			this.v = this.crashed ? 0 : Math.max(V0, this.v - 20 * dt);
@@ -425,6 +553,7 @@ export class CarRun {
 			return;
 		}
 		const want = (right ? 1 : 0) - (left ? 1 : 0);
+		const vmax = this.trip ? TRIP_VMAX : VMAX;
 		// the handbrake: one pull lasts HB_MAX (then the wheels roll again until you let go and pull again)
 		const pulled = hand && this.handT < HB_MAX;
 		if (hand) this.handT += dt;
@@ -438,15 +567,16 @@ export class CarRun {
 		} else {
 			if (this.hand && this.driftT >= DRIFT_MIN) {
 				// let go after a slide: drift cash and the speed comes back with a kick
-				const n = Math.min(25, Math.round(4 + this.driftT * 12));
+				const n = this.trip ? 0 : Math.min(25, Math.round(4 + this.driftT * 12));
 				this.cashTaken += n;
 				this.lastDrift = n;
 				this.driftShow = 0;
-				this.v = Math.min(VMAX, this.v + DRIFT_KICK);
-				this.events.push({ t: 'drift', n }, { t: 'cash', n });
+				this.v = Math.min(vmax, this.v + DRIFT_KICK);
+				this.events.push({ t: 'drift', n });
+				if (n) this.events.push({ t: 'cash', n });
 			}
 			this.driftT = 0;
-			this.v = Math.min(VMAX, this.v + (this.v < V0 ? LAUNCH : ACCEL) * dt);
+			this.v = Math.min(vmax, this.v + (this.v < V0 ? LAUNCH : ACCEL) * dt);
 			this.vx += Math.max(-STEER_ACC * dt, Math.min(STEER_ACC * dt, want * STEER - this.vx));
 		}
 		this.hand = pulled;
@@ -454,8 +584,13 @@ export class CarRun {
 		this.yaw += (tail - this.yaw) * Math.min(1, dt * (pulled ? 7 : 9));
 		this.skid += ((pulled && this.v > 30 ? Math.min(1, 0.45 + Math.abs(this.vx) / 9) : 0) - this.skid) * Math.min(1, dt * 10);
 		this.x += this.vx * dt;
-		if (Math.abs(this.x) > ROAD_EDGE) {
-			this.x = Math.sign(this.x) * ROAD_EDGE;
+		// (a trip: the exit lane widens the road on the right for a while)
+		const edgeR = this.trip ? ROAD_EDGE + rampWidth(this.at, this.exitAt) * (RAMP_X + 0.3 - ROAD_EDGE) : ROAD_EDGE;
+		if (this.x > edgeR) {
+			this.x = edgeR;
+			this.vx = Math.min(0, this.vx);
+		} else if (this.x < -ROAD_EDGE) {
+			this.x = -ROAD_EDGE;
 			this.vx = 0;
 		}
 		const fromFront = this.dist + CAR_FRONT;
@@ -467,6 +602,10 @@ export class CarRun {
 			const dx = Math.abs(this.x - c.x);
 			const rearEnd = fromFront <= c.z + 0.6;
 			if (side && dx < hitWidth(c, front - c.z, rearEnd)) {
+				if (this.trip) {
+					this.#dent(c, rearEnd);
+					continue;
+				}
 				this.crashed = true;
 				this.hit = c;
 				// ran into its back: show the car right behind it
@@ -483,10 +622,11 @@ export class CarRun {
 			}
 			if (rear >= c.z + c.len) {
 				c.passed = true;
-				if (c.gap < NEAR) {
+				if (c.gap < NEAR && !c.dented) {
 					const n = this.#near(NEAR_CASH, !!c.close);
 					this.lastRival = '';
-					this.events.push({ t: 'near', combo: this.combo, n, close: !!c.close }, { t: 'cash', n });
+					this.events.push({ t: 'near', combo: this.combo, n, close: !!c.close });
+					if (n) this.events.push({ t: 'cash', n });
 				} else this.events.push({ t: 'pass' });
 			}
 		}
@@ -537,11 +677,48 @@ export class CarRun {
 				r.close = false;
 			}
 		}
+		if (this.trip) {
+			// the navigator: the route, "in 300 metres", "now"; at the exit you are in its lane or you have missed it
+			const left = this.exitAt - this.at;
+			if (this.#said === 0 && this.t > 1.1) {
+				this.#said = 1;
+				if (!this.missed) this.#nav('start');
+			}
+			if (this.#said < 2 && left < NAV_SOON) {
+				this.#said = 2;
+				this.#nav('soon');
+			}
+			if (this.#said < 3 && left < NAV_NOW) {
+				this.#said = 3;
+				this.#nav('now');
+			}
+			if (left <= 0) {
+				if (this.x >= RAMP_IN) {
+					this.exiting = true;
+					this.hold = 0;
+					this.#nav('exit');
+				} else {
+					this.missed++;
+					this.exitAt += EXIT_GAP;
+					this.#said = 1;
+					this.#nav('miss');
+				}
+			}
+			return;
+		}
 		if (this.dist >= RUN_LENGTH) {
 			this.finished = true;
 			this.events.push({ t: 'finish' });
 		}
 	}
+}
+
+/** a driver that follows the navigator's line (for the tests): careful in the traffic, then over to the exit */
+export function tripSteer(run: CarRun): { left: boolean; right: boolean } {
+	if (run.exitAt - run.at > NAV_SOON - 40) return carefulSteer(run);
+	const target = guideX(run.at + 6, run.exitAt);
+	const d = target - run.x;
+	return { left: d < -0.08, right: d > 0.08 };
 }
 
 /** the car's lateral space taken by traffic between z0 and z1 (road units, world), as [left, right] pairs */

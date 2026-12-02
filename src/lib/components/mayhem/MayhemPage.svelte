@@ -23,6 +23,9 @@
 	import MadnessBrawlClub from './MadnessBrawlClub.svelte';
 	import BrawlStory from './BrawlStory.svelte';
 	import MadnessKnockout from './MadnessKnockout.svelte';
+	import MadnessNavigator from './MadnessNavigator.svelte';
+	import MadnessTrip from './MadnessTrip.svelte';
+	import { cleanTrips, markSeen, TRIPS_KEY, type Place, type TripSave } from '#lib/mayhem/trips.ts';
 	import { cleanKnock, recordKnock, type KnockSettings } from '#lib/mayhem/knockout.ts';
 	import { STORY, cleanBrawl, hasBelt, recordFight } from '#lib/mayhem/brawlStory.ts';
 	import { labDefaults, labHomeLevel, type LabGame, type LabSettings } from '#lib/mayhem/simLab.ts';
@@ -275,6 +278,34 @@
 	function startKnock(setup: KnockSettings) {
 		sfx.unlock();
 		knock = { n: ++knockN, setup };
+	}
+	// A drive (trips.ts): the car in your own garage → the navigator → the highway → the place and back
+	let trips = $state<TripSave>(cleanTrips(null));
+	try {
+		trips = cleanTrips(JSON.parse(localStorage.getItem(TRIPS_KEY) ?? 'null'));
+	} catch {
+		// (no storage: every place is new each time)
+	}
+	let trip = $state<{ n: number; place: Place; skip: boolean } | null>(null);
+	let tripN = 0;
+	function startTrip(place: Place, skip: boolean) {
+		sfx.unlock();
+		station = null;
+		trip = { n: ++tripN, place, skip };
+	}
+	function tripSeen(id: string) {
+		const next = markSeen(trips, id);
+		if (next === trips) return;
+		trips = next;
+		try {
+			localStorage.setItem(TRIPS_KEY, JSON.stringify(next));
+		} catch {
+			// (storage full / off: fast travel just stays closed)
+		}
+	}
+	function endTrip() {
+		trip = null;
+		stage?.focus();
 	}
 	function knockResult(setup: KnockSettings, place: number, kos: number) {
 		const d = new Date();
@@ -2788,6 +2819,8 @@
 				</div>
 			{:else if station === 'brawl'}
 				<MadnessBrawlClub save={brawlSave} opts={settings.brawl} onopts={(b) => saveSettings({ ...settings, brawl: b })} onstory={startStory} onpractice={startLab} knock={knockSave} onknock={startKnock} />
+			{:else if station === 'drive'}
+				<MadnessNavigator car={garage.active ? (OFFER_BY_ID.get(garage.active)?.nick ?? null) : null} {trips} ondrive={(p) => startTrip(p, false)} onskip={(p) => startTrip(p, true)} />
 			{:else if station === 'dealer'}
 				<MadnessCarDealer {garage} {wallet} onbuy={carBuy} ongarage={() => openStation('garage')} />
 			{:else if station === 'garage'}
@@ -2931,6 +2964,16 @@
 			<div class="mh-practice">
 				<div class="mh-practice-box">
 					<MadnessKnockout {op} names={OP_NAMES} keys={settings.keys} atk={settings.brawl.atk} {sfx} {touchy} shake={settings.shake} {setup} onresult={(place, kos) => knockResult(setup, place, kos)} onclose={() => (knock = null)} />
+				</div>
+			</div>
+		{/key}
+	{/if}
+	<!-- a drive on the highway (trips.ts; over everything, like practice) -->
+	{#if trip}
+		{#key trip.n}
+			<div class="mh-practice">
+				<div class="mh-practice-box">
+					<MadnessTrip place={trip.place} skip={trip.skip} {ride} keys={settings.keys} {sfx} {touchy} shake={settings.shake} onseen={tripSeen} onclose={endTrip} />
 				</div>
 			</div>
 		{/key}

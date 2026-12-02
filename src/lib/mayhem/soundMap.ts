@@ -42,6 +42,12 @@ export const CLIPS = {
 	'bil-forbi': { vol: 0.5, gap: 0.15, vary: 0.08 },
 	'bil-krasch': { vol: 0.9, max: 4 },
 	'bil-mal': { vol: 0.7 },
+	// the navigator's voice on a trip (trips.ts, 2026-12-02): one line at a time, a new one cuts the last
+	'gps-start': { vol: 0.85, solo: true },
+	'gps-soon': { vol: 0.85, solo: true },
+	'gps-now': { vol: 0.9, solo: true },
+	'gps-miss': { vol: 0.85, solo: true },
+	'gps-exit': { vol: 0.85, solo: true },
 	// 3. the Showdown
 	'showdown-klocka': { vol: 0.6, max: 5 },
 	'showdown-vind': { vol: 0.45, loop: true },
