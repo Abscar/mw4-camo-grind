@@ -11,7 +11,7 @@
 	import { onDestroy, onMount, untrack, type Snippet } from 'svelte';
 	import { FIGHT_TEXT as T } from '#lib/i18n/mayhem.ts';
 	import { CHORD_KEYS, STYLES, pickStyle } from '#lib/mayhem/fightStyles.ts';
-	import { DUMMY_MODES, FIN_WINDOW, FightAi, FLOOR_Y, FPS, MOVES, chordMoves, NO_FIN, STAGE_H, STAGE_W, TAUNT_F, dummyInput, fightStep, newFight, newPractice, withDiff, type DummyMode, type FFighter, type FIn, type FightState, type Spark, type BrawlDiff } from '#lib/mayhem/fight.ts';
+	import { DUMMY_MODES, FIN_WINDOW, FightAi, FLOOR_Y, FPS, MOVES, chordMoves, NO_FIN, STAGE_H, STAGE_W, TAUNT_F, dummyInput, fightStep, newFight, newPractice, practiceDiff, withDiff, type DummyMode, type FFighter, type FIn, type FightState, type Spark, type BrawlDiff } from '#lib/mayhem/fight.ts';
 	import BrawlSettingsBox from './BrawlSettings.svelte';
 	import { rng } from '#lib/mayhem/engine.ts';
 	import { keyLabel, type BrawlSettings, type Keys } from '#lib/mayhem/controls.ts';
@@ -50,9 +50,10 @@
 	// a brawl is set up once from who you are and who you walked into (the page makes a new one for the next brawl)
 	const prac = untrack(() => (practice ? { ...practice } : null));
 	const fixed = untrack(() => (story ? { ...story } : null));
-	const start = untrack(() => ({ kind: prac ? prac.foe : kind, op, diff: prac ? ('normal' as const) : (fixed?.diff ?? opts.diff), secs: prac ? 0 : (fixed?.secs ?? opts.secs) }));
+	const start = untrack(() => ({ kind: prac ? prac.foe : kind, op, diff: prac ? (practiceDiff(prac.dummy) ?? 'normal') : (fixed?.diff ?? opts.diff), secs: prac ? 0 : (fixed?.secs ?? opts.secs) }));
 	const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-	const skill = withDiff(start.kind, start.diff);
+	/** the opponent's skill + body (practice swaps it when you pick another difficulty) */
+	let skill = withDiff(start.kind, start.diff);
 	/** your fighting style: the one picked in the brawl settings, or your operator's own */
 	const myStyle = untrack(() => pickStyle(opts.style, start.op));
 	const sty = STYLES[myStyle];
@@ -60,10 +61,20 @@
 	if (prac) st.practice = newPractice(prac as { dummy: DummyMode; refill: boolean; rage: boolean });
 	/** practice: the dummy's mode (a copy for the button) */
 	let dummyMode = $state<DummyMode>(prac?.dummy ?? 'stand');
+	/** the opponent's name on screen: DUMMY, or OPPONENT once it fights back */
+	const foeTag = $derived(prac && practiceDiff(dummyMode) ? T.practice.sparTag : tag);
 	function nextDummy() {
 		if (!st.practice) return;
 		const i = DUMMY_MODES.indexOf(st.practice.dummy);
+		const was = practiceDiff(st.practice.dummy);
 		st.practice.dummy = dummyMode = DUMMY_MODES[(i + 1) % DUMMY_MODES.length];
+		const now = practiceDiff(dummyMode);
+		// a real opponent at a new difficulty: its brain and body change, and both start fresh from their marks
+		if (now || was) {
+			skill = withDiff(start.kind, now ?? 'normal');
+			ai.skill = skill;
+			resetSpots();
+		}
 		wrap?.focus();
 	}
 	/** practice: both fighters back to their marks (the combo records stay) */
@@ -322,7 +333,7 @@
 				const inp = { ...you };
 				for (const k of Object.keys(tapped) as (keyof FIn)[]) inp[k] = true;
 				for (const k of Object.keys(tapped)) delete tapped[k as keyof FIn];
-				fightStep(st, inp, st.practice ? dummyInput(st) : ai.input(st));
+				fightStep(st, inp, st.practice && !practiceDiff(st.practice.dummy) ? dummyInput(st) : ai.input(st));
 				for (const e of st.events) onEvent(e);
 				stepFx();
 			}
@@ -1138,7 +1149,7 @@
 
 	function hud(c: CanvasRenderingContext2D, t: number) {
 		bar(c, st.f[0], true, name, t);
-		bar(c, st.f[1], false, tag, t);
+		bar(c, st.f[1], false, foeTag, t);
 		// clock: a gunmetal plate, the seconds in the fire gradient (red-hot when it's running out)
 		const secs = Math.ceil(st.timer / FPS);
 		const endless = !Number.isFinite(st.timer);
@@ -1167,7 +1178,8 @@
 		if (pr) {
 			c.font = `800 10px ${WF_FONT}`;
 			c.fillStyle = '#9fd4d8';
-			c.fillText(T.practice.title, STAGE_W / 2, 118);
+			const pd = practiceDiff(pr.dummy);
+			c.fillText(pd ? T.practice.sparTitle(T.practice.diff[pd]) : T.practice.title, STAGE_W / 2, 118);
 			c.font = `800 11px ${WF_FONT}`;
 			const l1 = T.practice.last(pr.lastHits, pr.lastDmg);
 			const l2 = T.practice.best(pr.bestHits, pr.bestDmg);
@@ -1206,7 +1218,7 @@
 		if (st.phase === 'intro') {
 			if (st.phaseT < 60) {
 				big = T.round;
-				small = `${name} ${T.vs} ${tag}`;
+				small = `${name} ${T.vs} ${foeTag}`;
 			} else big = T.fight;
 		} else if (st.phase === 'ko' || st.phase === 'over') {
 			big = st.timeUp ? T.time : T.ko;
@@ -1329,7 +1341,7 @@
 	class="mf"
 	bind:this={wrap}
 	role="application"
-	aria-label={T.label(tag, atkL)}
+	aria-label={T.label(foeTag, atkL)}
 	tabindex="0"
 	onpointerdown={mouse}
 	oncontextmenu={(e) => e.preventDefault()}
@@ -1392,7 +1404,7 @@
 		{#if prac}
 			<!-- hidden under an open menu (they'd sit on top of it) -->
 			<div class="mf-prac" hidden={!!cover}>
-				<button type="button" class="mf-pb" onclick={nextDummy} aria-label={T.practice.dummyLabel(T.practice.modes[dummyMode])}>🎯 {T.practice.short[dummyMode]}</button>
+				<button type="button" class="mf-pb" onclick={nextDummy} aria-label={T.practice.dummyLabel(T.practice.modes[dummyMode])}>{practiceDiff(dummyMode) ? '🥊' : '🎯'} {T.practice.short[dummyMode]}</button>
 				<button type="button" class="mf-pb" onclick={resetSpots} aria-label={T.practice.reset} title={T.practice.reset}>↺</button>
 				<button type="button" class="mf-pb leave" onclick={leave} aria-label={T.practice.leave}>✕ {T.practice.leaveShort}</button>
 			</div>
@@ -1424,7 +1436,7 @@
 					<button type="button" class="mf-btn" bind:this={coverBtn} onclick={closeCover}>{T.guide.back}</button>
 				{:else}
 				{#if cover === 'first'}
-					<p class="mf-kick">{T.vs}&nbsp;{tag}</p>
+					<p class="mf-kick">{T.vs}&nbsp;{foeTag}</p>
 					<h2 id="mf-guide-h" class="mf-cover-t">{T.guide.firstTitle}</h2>
 					<p class="mf-sub">{T.guide.firstSub}</p>
 				{:else}

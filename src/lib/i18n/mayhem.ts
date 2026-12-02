@@ -433,16 +433,16 @@ export const mayhemText = {
 				clock: 'Clock',
 				dogs: 'Dogs',
 				traps: 'Rakes, Lego and lines',
-				dummy: 'Dummy does',
-				foe: 'Dummy body',
+				dummy: 'Opponent',
+				foe: 'Opponent body',
 				refill: 'Health refills',
 				rage: 'Holk Rage always ready'
 			},
-			dummy: { stand: 'Stands', crouch: 'Crouches', jump: 'Hops' } as Record<string, string>,
+			dummy: { stand: 'Dummy stands', crouch: 'Dummy crouches', jump: 'Dummy hops', easy: 'Fights back · Easy', normal: 'Fights back · Normal', hard: 'Fights back · Hard', brutal: 'Fights back · Brutal' } as Record<string, string>,
 			foe: { random: 'Regular', shotty: 'Shotty', camper: 'Camper', sweat: 'Sweat', jugg: 'Juggernaut (armour, 170 HP)' } as Record<string, string>,
 			fight: 'Fight practice',
 			fightStart: 'Start practice',
-			fightText: 'Braddah against a dummy that takes hits, combos and juggles like a real fighter, but never hits back or blocks. No clock.',
+			fightText: 'Braddah against a dummy that just takes your combos, or a real opponent that blocks and hits back (Easy to Brutal). No clock.',
 			bar: 'Madness Bar',
 			barText: 'Every Madness-bar minigame on its own. One tap starts it, and it comes back again and again (god mode on).',
 			barPlay: (n: string) => `Play ${n} on repeat`,
@@ -523,7 +523,7 @@ export const BRAWL_TEXT = {
 	beltText: 'You beat the whole circuit. Fight anyone again whenever you like.',
 	diff: { easy: 'Easy', normal: 'Normal', hard: 'Hard', brutal: 'Brutal' } as Record<string, string>,
 	practice: 'Fight practice',
-	practiceText: 'Braddah against a dummy that takes hits, combos and juggles like a real fighter, but never hits back or blocks. No clock.',
+	practiceText: 'Braddah against a dummy that just takes your combos, or a real opponent that blocks and hits back (Easy to Brutal). No clock.',
 	settings: 'Braddah settings',
 	settingsText: 'Difficulty and round time for the Braddah fights you walk into in the levels. Story fights keep their own.'
 } as const;
@@ -538,15 +538,18 @@ export const FIGHT_TEXT = {
 	/** practice mode (the Simulation room's Fight practice) */
 	practice: {
 		title: 'PRACTICE · THE DUMMY NEVER HITS BACK',
+		sparTitle: (d: string) => `PRACTICE · REAL OPPONENT · ${d.toUpperCase()}`,
+		diff: { easy: 'Easy', normal: 'Normal', hard: 'Hard', brutal: 'Brutal' } as Record<string, string>,
 		last: (h: number, d: number) => (h ? `LAST COMBO ${h} ${h === 1 ? 'HIT' : 'HITS'} · ${d} DMG` : 'LAST COMBO –'),
 		best: (h: number, d: number) => (h ? `BEST ${h} ${h === 1 ? 'HIT' : 'HITS'} · ${d} DMG` : 'BEST –'),
-		modes: { stand: 'Dummy stands', crouch: 'Dummy crouches', jump: 'Dummy hops' } as Record<string, string>,
-		dummyLabel: (m: string) => `${m}: tap to change what the dummy does`,
-		short: { stand: 'Stands', crouch: 'Crouches', jump: 'Hops' } as Record<string, string>,
+		modes: { stand: 'Dummy stands', crouch: 'Dummy crouches', jump: 'Dummy hops', easy: 'Real opponent, Easy', normal: 'Real opponent, Normal', hard: 'Real opponent, Hard', brutal: 'Real opponent, Brutal' } as Record<string, string>,
+		dummyLabel: (m: string) => `${m}: tap to change the opponent`,
+		short: { stand: 'Stands', crouch: 'Crouches', jump: 'Hops', easy: 'Easy', normal: 'Normal', hard: 'Hard', brutal: 'Brutal' } as Record<string, string>,
 		reset: 'Reset: both back to their marks',
 		leave: 'Leave practice',
 		leaveShort: 'Leave',
-		tag: 'DUMMY'
+		tag: 'DUMMY',
+		sparTag: 'OPPONENT'
 	},
 	perfect: 'PERFECT!',
 	youWin: 'YOU WIN',
