@@ -24,7 +24,7 @@ import { PAD as HELIPAD } from './hq.ts';
 import { CHROME_EDGE, WF, WF_FONT, baked, chromeGrad, hotEdge, litCol, memoGrad, shadeCol, sideGrad } from './warfilm.ts';
 import { hasRoomPic, onRoomPic, roomPic } from './roomPics.ts';
 import { livePainted } from './hqPaintedLive.ts';
-import { drumFire, duskWindow, heliSkyLive, heliSkyStill, oilDrum, roomGrade, sandbags, warSign } from './hqWarArt.ts';
+import { drumFire, duskWindow, heliSkyLive, heliSkyStill, oilDrum, roomGrade, sandbags } from './hqWarArt.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -167,7 +167,7 @@ export function drawHq(c: Ctx, hq: Hq, o: HqDrawOpts) {
 		if (a.room) blitRoom(c, a.room, o);
 		else stairwell(c, a);
 	}
-	building(c, shown, o.names ?? {});
+	building(c, shown);
 
 	// moving parts, the side quest's props, the squad on their bunks
 	for (const a of shown) {
@@ -234,9 +234,10 @@ export function drawHq(c: Ctx, hq: Hq, o: HqDrawOpts) {
 					p.x,
 					p.y,
 					1,
-					{ facing: p.facing, aim: p.facing > 0 ? aim : Math.PI - aim, walk: p.walk, onGround: p.onGround, vx: p.vx, recoil: 0, gun: o.gunKind, punch: 0, t: hq.t, pose: hq.pose || undefined },
+					// (empty hands: the user, 2026-12-02, "att operatorn inte håller ett vapen i HQ:n")
+					{ facing: p.facing, aim: p.facing > 0 ? aim : Math.PI - aim, walk: p.walk, onGround: p.onGround, vx: p.vx, recoil: 0, gun: null, punch: 0, t: hq.t, pose: hq.pose || undefined },
 					7,
-					o.gun,
+					null,
 					o.grow ?? 0
 				);
 			}
@@ -1632,8 +1633,11 @@ function shell(c: Ctx, a: Area) {
 	slab(b.x0 - 14, w + 28, b.y0, b.y0 + 40, c);
 }
 
-/** doors between rooms with their signs, and the ladders (world space) */
-function building(c: Ctx, shown: Area[], names: Partial<Record<RoomId, string>>) {
+/**
+ * doors between rooms and the ladders (world space). No signs pointing to the next room any more (the user, 2026-12-02:
+ * "skyltarna överallt som pekar åt vilket håll grejerna ligger, kan vi skippa helt": REMOVED, don't bring them back).
+ */
+function building(c: Ctx, shown: Area[]) {
 	const on = new Set(shown.map((a) => a.key));
 	for (const j of JOINS) {
 		if (!j.door || (!on.has(j.a) && !on.has(j.b))) continue;
@@ -1646,21 +1650,6 @@ function building(c: Ctx, shown: Area[], names: Partial<Record<RoomId, string>>)
 		// a stairwell's side: the frame stands in the room's wall
 		const top = Math.min(a.room ? ba.top : bb.top, b.room ? bb.top : ba.top);
 		doorway(c, wx, top, bot);
-		// the signs: the room behind the door (through a stairwell: the room at its other end)
-		const beyond = (k: string, dir: 1 | -1): Room | null => {
-			let cur = AREA.get(k)!;
-			while (!cur.room) {
-				const n = JOINS.find((x) => (dir > 0 ? x.a : x.b) === cur.key);
-				if (!n) return null;
-				cur = AREA.get(dir > 0 ? n.b : n.a)!;
-			}
-			return cur.room;
-		};
-		const sy = bot - 124 - 22;
-		const right = beyond(j.b, 1);
-		const left = beyond(j.a, -1);
-		if (right && a.room) doorSign(c, wx - 16, sy, (names[zoneOf(right.id)] ?? '').toUpperCase(), 'right');
-		if (left && b.room) doorSign(c, wx + 16, sy, (names[zoneOf(left.id)] ?? '').toUpperCase(), 'left');
 	}
 	for (const L of LADDERS) if (on.has(L.top) || on.has(L.bot)) ladder(c, L);
 }
@@ -1721,25 +1710,6 @@ function stairwell(c: Ctx, a: Area) {
 	c.lineTo(b.x1, b.y1);
 	c.lineTo(b.x1, b.y1 + UNDER);
 	c.lineTo(b.x0, b.y0 + UNDER);
-	c.closePath();
-	c.fill();
-}
-function doorSign(c: Ctx, x: number, y: number, text: string, align: 'left' | 'right') {
-	if (!text.trim()) return;
-	c.font = `700 8px ${WF_FONT}`;
-	// the arrow is drawn as a little triangle: Bahnschrift has no ◀ ▶, and the fallback font's glyph ran into the
-	// first letter ("◀ V/AR ROOM")
-	const AR = 9;
-	const w = c.measureText(text).width + 10 + AR;
-	const bx = align === 'left' ? x : x - w;
-	warSign(c, bx, y, w, text, align === 'left' ? x + 5 + AR : x - 5 - AR, align);
-	const ax = align === 'left' ? x + 5 : x - 5;
-	const d = align === 'left' ? 1 : -1;
-	c.fillStyle = '#ffc43c';
-	c.beginPath();
-	c.moveTo(ax, y - 2.6);
-	c.lineTo(ax + d * 5.5, y - 5.6);
-	c.lineTo(ax + d * 5.5, y + 0.4);
 	c.closePath();
 	c.fill();
 }
