@@ -19,9 +19,18 @@ test('every measured car is a model with both pictures', () => {
 	// and no stray pictures without measurements
 	if (existsSync(DIR))
 		for (const f of readdirSync(DIR)) {
+			// (<id>-back.webp = the rear picture for the road games, 2026-12-02: cut to the car, no measurements; the
+			// V70's own rear is src/lib/assets/v70-back.webp)
+			const back = /^(.+)-back\.webp$/.exec(f);
+			if (back) {
+				assert.ok(ids.has(back[1]), `${f} is a model's rear picture`);
+				continue;
+			}
 			const m = /^(.+)-(side|wheel)\.webp$/.exec(f);
 			assert.ok(m && CAR_SPRITE_DATA[m[1]], `${f} has measurements`);
 		}
+	// every car but the V70 has its rear picture
+	for (const id of ids) if (id !== 'v70p2') assert.ok(existsSync(new URL(`${id}-back.webp`, DIR)), `${id}-back.webp`);
 });
 
 test('two wheel arches, rear then front, inside the picture and under the roof', () => {
