@@ -75,11 +75,22 @@ export const CS_HANDS: Record<SquadOp, { readonly x: number; readonly y: number 
 	meili: { x: 1342 / W, y: 570 / H }
 };
 
+/** who can be played (user 2026-12-02: "Gör då att alla gubbar förutom abscar är låsta"): the rest are shown with a
+ * lock and PLAY won't start with them. Unlock one = add him here. */
+export const CS_UNLOCKED: readonly SquadOp[] = ['abscar'];
+export const isUnlocked = (op: SquadOp): boolean => CS_UNLOCKED.includes(op);
+/** a stored pick that is (still) locked falls back to Abscar */
+export const playableOp = (v: unknown): SquadOp => {
+	const op = cleanOp(v);
+	return isUnlocked(op) ? op : 'abscar';
+};
+
 /** the words on the screen (English like the rest of the game) */
 export const CS_TEXT = {
 	title: 'Choose your operator',
 	scene: { lineup: 'The lineup', plane: 'Ten minutes to the drop', barrel: 'Pass the holk' } as Record<CsScene, string>,
 	play: 'Play',
+	locked: 'Locked',
 	back: 'Back',
 	keys: 'CHOOSE ◀ ▶   ·   ENTER PLAY   ·   ESC BACK',
 	/** the lineup placard's line under the name: a made-up "charge" for each of them */
