@@ -25,7 +25,9 @@
 	import endoUrl from '#lib/assets/mayhem/sprites/abscar-endo.webp';
 
 	/** running = the title is on screen (false while the game is open over it) */
-	let { running = true }: { running?: boolean } = $props();
+	/** always = it plays inside the game too (the cutscene of a drive, MadnessTrip): only a hidden window stops it */
+	let { running = true, always = false }: { running?: boolean; always?: boolean } = $props();
+	const awake = () => (always ? document.visibilityState === 'visible' : pageAwake());
 
 	let canvas: HTMLCanvasElement | undefined = $state();
 
@@ -244,7 +246,7 @@
 		function frame(now: number) {
 			raf = 0;
 			if (dead) return;
-			if (!running || !pageAwake()) return; // woken again by visibilitychange / running
+			if (!running || !awake()) return; // woken again by visibilitychange / running
 			if (!t0) t0 = now;
 			const t = (now - t0) / 1000;
 			const dt = Math.min(0.05, last ? (now - last) / 1000 : 0.016);
@@ -554,7 +556,7 @@
 				draw(4.2);
 				return;
 			}
-			if (!raf && !dead && running && pageAwake()) {
+			if (!raf && !dead && running && awake()) {
 				last = 0;
 				raf = requestAnimationFrame(frame);
 			}

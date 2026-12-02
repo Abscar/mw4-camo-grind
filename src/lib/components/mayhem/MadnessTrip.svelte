@@ -5,6 +5,11 @@
 	 * subtil men tydlig"). Over everything, like the Brawl Club's fights: the drive there, the place's painted
 	 * picture with what it says, the drive home (or fast travel once you know the way), back in your garage.
 	 * The road is the car run's own drawing (carRunArt.ts); the navigator's voice is recorded (soundMap 'gps-…').
+	 * Every drive opens with a cutscene (2026-12-02, the user: "en cutscene så fort man lämnar garaget eller ska åka
+	 * någonstans … börjar så som vi har det på main-menyn. Att man först ser oss åka från sidan och sen pannar det bak
+	 * till att vi ser bilen i röven och sen börjar vi köra"): the title screen's shot from the side (TitleDrive), a
+	 * whip of the camera past the car seen from its rear quarter (GPT, tripPics 'v70-34'), and it lands behind the car
+	 * on the road as the drive starts. Space / Enter / a click skips it; reduced motion has none.
 	 * No music of its own: the HQ's song (the desktop game's title music) simply plays on while you drive.
 	 */
 	import { onDestroy, onMount, untrack } from 'svelte';
@@ -16,6 +21,7 @@
 	import type { MayhemSound } from '#lib/mayhem/sound.ts';
 	import { HOME, planTo, type Place } from '#lib/mayhem/trips.ts';
 	import { tripPic, tripUrl } from '#lib/mayhem/tripPics.ts';
+	import TitleDrive from './TitleDrive.svelte';
 
 	interface Props {
 		place: Place;
@@ -49,13 +55,67 @@
 	const held = { left: false, right: false, hand: false };
 	const seedNow = () => (Math.floor(Math.random() * 2 ** 31) ^ Date.now()) >>> 0;
 
-	function startDrive(to: Place) {
+	/** the drive came out of the cutscene: no fade from black, the engine has already started */
+	let cut = false;
+	function startDrive(to: Place, fromIntro = false) {
 		run = new CarRun(seedNow(), planTo(to));
 		last = 0;
-		dark = 1;
-		sfx.play({ t: 'car', e: 'start' });
+		cut = fromIntro;
+		dark = fromIntro ? 0 : 1;
+		if (!fromIntro) sfx.play({ t: 'car', e: 'start' });
 		cancelAnimationFrame(raf);
 		raf = requestAnimationFrame(frame);
+	}
+
+	// ---------- the cutscene before a drive ----------
+	/** the shot from the side this long, then the camera whips round; the road is under it from CUT_MS into the whip */
+	const SIDE_MS = 2600;
+	const CUT_MS = 430;
+	const WHIP_MS = 950;
+	let intro = $state<'side' | 'swing' | null>(null);
+	/** the road view eases into place as the camera lands behind the car */
+	let settle = $state(false);
+	let introTo: Place = dest;
+	let introTimers: ReturnType<typeof setTimeout>[] = [];
+	const quarter = tripUrl('v70-34');
+	function clearIntro() {
+		for (const t of introTimers) clearTimeout(t);
+		introTimers = [];
+	}
+	/** set off for a place: the cutscene, then the drive */
+	function leave(to: Place) {
+		clearIntro();
+		introTo = to;
+		if (reduce) {
+			startDrive(to);
+			return;
+		}
+		run = null;
+		cancelAnimationFrame(raf);
+		intro = 'side';
+		settle = false;
+		dark = 1;
+		requestAnimationFrame(() => (dark = 0));
+		sfx.play({ t: 'car', e: 'start' });
+		introTimers = [
+			setTimeout(() => {
+				intro = 'swing';
+				sfx.play({ t: 'car', e: 'pass' });
+			}, SIDE_MS),
+			setTimeout(() => {
+				settle = true;
+				startDrive(to, true);
+			}, SIDE_MS + CUT_MS),
+			setTimeout(() => (intro = null), SIDE_MS + WHIP_MS),
+			setTimeout(() => (settle = false), SIDE_MS + CUT_MS + 1000)
+		];
+	}
+	function skipIntro() {
+		if (!intro) return;
+		clearIntro();
+		intro = null;
+		settle = false;
+		if (!run) startDrive(introTo, true);
 	}
 	function arrive() {
 		const r = run;
@@ -81,7 +141,7 @@
 			return;
 		}
 		phase = 'back';
-		startDrive(HOME);
+		leave(HOME);
 	}
 
 	function frame(now: number) {
@@ -100,7 +160,7 @@
 				else if (e.t === 'nav') sfx.clip(`gps-${e.k}`, false);
 			}
 			// fade in from black at the start, out to black down the exit
-			const want = r.exiting ? Math.min(1, Math.max(0, (r.hold - 1.1) / 0.8)) : Math.max(0, 1 - r.t / 0.7);
+			const want = r.exiting ? Math.min(1, Math.max(0, (r.hold - 1.1) / 0.8)) : cut ? 0 : Math.max(0, 1 - r.t / 0.7);
 			if (Math.abs(want - dark) > 0.01) dark = want;
 		}
 		const k = Math.max(0, Math.min(1, (r.v - V0) / (TRIP_VMAX - V0)));
@@ -140,6 +200,15 @@
 		if (p) requestAnimationFrame(() => pauseBtn?.focus());
 	}
 	function keydown(e: KeyboardEvent) {
+		if (intro) {
+			// the cutscene: any of the usual keys skips it
+			if (['Space', 'Enter', 'Escape', 'NumpadEnter'].includes(e.code)) {
+				e.preventDefault();
+				e.stopPropagation();
+				if (!e.repeat) skipIntro();
+			}
+			return;
+		}
 		if (e.code === 'Escape' || (e.code === 'KeyP' && phase !== 'there')) {
 			e.preventDefault();
 			e.stopPropagation();
@@ -183,7 +252,7 @@
 		window.addEventListener('keyup', keyup, true);
 		const blur = () => (held.left = held.right = held.hand = false);
 		window.addEventListener('blur', blur);
-		if (phase === 'out') startDrive(dest);
+		if (phase === 'out') leave(dest);
 		else requestAnimationFrame(() => (dark = 0));
 		return () => {
 			window.removeEventListener('keydown', keydown, true);
@@ -193,6 +262,7 @@
 	});
 	onDestroy(() => {
 		cancelAnimationFrame(raf);
+		clearIntro();
 		sfx.hold(false);
 		quiet();
 	});
@@ -200,15 +270,24 @@
 
 <div class="tr" data-phase={phase}>
 	{#if phase !== 'there'}
-		<canvas bind:this={canvas} class="tr-road" aria-label={phase === 'out' ? dest.name : HOME.name}></canvas>
-		{#if touchy && !paused}
+		<canvas bind:this={canvas} class="tr-road" class:settle aria-label={phase === 'out' ? dest.name : HOME.name}></canvas>
+		{#if intro}
+			<!-- the cutscene: the title's shot from the side, then the camera whips round behind the car -->
+			<div class="tr-intro" class:swing={intro === 'swing'} onpointerdown={skipIntro} role="presentation">
+				<div class="tr-side"><TitleDrive always /></div>
+				{#if quarter}<img class="tr-q" src={quarter} alt="" draggable="false" />{/if}
+				<p class="tr-to"><small>{T.headingFor}</small>{(phase === 'out' ? dest : HOME).name}</p>
+				<p class="tr-skip">{T.skipIntro}</p>
+			</div>
+		{/if}
+		{#if touchy && !paused && !intro}
 			<div class="tr-touch">
 				<button type="button" class="tr-pad" aria-label={T.left} {...hold('left')}>◀</button>
 				<button type="button" class="tr-pad hand" aria-label={T.hand} {...hold('hand')}>{T.hand}</button>
 				<button type="button" class="tr-pad" aria-label={T.right} {...hold('right')}>▶</button>
 			</div>
 		{/if}
-		{#if !paused}
+		{#if !paused && !intro}
 			<button type="button" class="tr-pause" aria-label={T.paused} onclick={() => setPaused(true)}>II</button>
 		{/if}
 		{#if paused}
@@ -258,6 +337,163 @@
 		width: 100%;
 		height: 100%;
 		display: block;
+	}
+	/* the camera lands behind the car: the road slides in from the side and sharpens */
+	.tr-road.settle {
+		animation: tr-settle 0.95s cubic-bezier(0.12, 0.75, 0.2, 1) both;
+	}
+	@keyframes tr-settle {
+		from {
+			transform: translateX(-5%) scale(1.32);
+			filter: blur(8px);
+		}
+		to {
+			transform: none;
+			filter: blur(0);
+		}
+	}
+	.tr-intro {
+		position: absolute;
+		inset: 0;
+		overflow: hidden;
+		background: #050607;
+		cursor: pointer;
+	}
+	.tr-side {
+		position: absolute;
+		inset: 0;
+		transform-origin: 42% 62%;
+		animation: tr-push 2.7s ease-out both;
+	}
+	@keyframes tr-push {
+		from {
+			transform: scale(1);
+		}
+		to {
+			transform: scale(1.08);
+		}
+	}
+	/* the whip: the shot from the side smears away to the left, the rear-quarter view of the car sweeps past, and
+	   the whole layer lets go of the road underneath */
+	.tr-intro.swing {
+		animation: tr-letgo 0.95s linear both;
+	}
+	@keyframes tr-letgo {
+		0%,
+		55% {
+			opacity: 1;
+		}
+		100% {
+			opacity: 0;
+		}
+	}
+	.tr-intro.swing .tr-side {
+		animation: tr-whip 0.6s cubic-bezier(0.55, 0, 0.9, 0.45) both;
+	}
+	@keyframes tr-whip {
+		from {
+			transform: scale(1.08);
+			filter: blur(0);
+		}
+		45% {
+			filter: blur(14px) brightness(0.8);
+		}
+		to {
+			transform: translateX(24%) scale(1.6);
+			filter: blur(22px) brightness(0.45);
+		}
+	}
+	.tr-q {
+		position: absolute;
+		left: 50%;
+		top: 64%;
+		width: 60%;
+		height: auto;
+		opacity: 0;
+		transform: translate(-50%, -50%);
+		transform-origin: 50% 90%;
+		pointer-events: none;
+	}
+	/* the car from its rear quarter comes round from the left, holds a beat in the middle, then drops back to where
+	   the road view has it (small, low, dead centre) while that view takes over */
+	.tr-intro.swing .tr-q {
+		animation: tr-quarter 0.95s cubic-bezier(0.25, 0.6, 0.3, 1) both;
+	}
+	@keyframes tr-quarter {
+		0% {
+			opacity: 0;
+			transform: translate(-135%, -50%) scale(1.15);
+			filter: blur(14px);
+		}
+		18% {
+			opacity: 0;
+		}
+		42% {
+			opacity: 1;
+			transform: translate(-50%, -50%) scale(1);
+			filter: blur(0.6px);
+		}
+		58% {
+			opacity: 1;
+			transform: translate(-50%, -50%) scale(0.97);
+			filter: blur(0);
+		}
+		100% {
+			opacity: 0;
+			transform: translate(-50%, -40%) scale(0.4);
+			filter: blur(5px);
+		}
+	}
+	.tr-to {
+		position: absolute;
+		left: 4.5%;
+		bottom: 11%;
+		margin: 0;
+		font-family: var(--font-head, inherit);
+		font-size: clamp(26px, 4.4cqw, 54px);
+		font-weight: 800;
+		letter-spacing: 0.05em;
+		line-height: 1;
+		text-transform: uppercase;
+		color: #f2f7fa;
+		text-shadow: 0 2px 0 rgb(0 0 0 / 0.6), 0 0 26px rgb(0 0 0 / 0.7);
+		animation: tr-title 0.7s 0.35s ease-out both;
+		pointer-events: none;
+	}
+	.tr-to small {
+		display: block;
+		margin-bottom: 6px;
+		font-size: 0.3em;
+		font-weight: 600;
+		letter-spacing: 0.22em;
+		color: #9ff0c0;
+	}
+	@keyframes tr-title {
+		from {
+			opacity: 0;
+			transform: translateY(10px);
+		}
+		to {
+			opacity: 1;
+			transform: none;
+		}
+	}
+	.tr-skip {
+		position: absolute;
+		right: 3%;
+		bottom: 10%;
+		margin: 0;
+		font-size: 12px;
+		letter-spacing: 0.14em;
+		text-transform: uppercase;
+		color: rgb(230 236 240 / 0.55);
+		pointer-events: none;
+	}
+	.tr-intro.swing .tr-to,
+	.tr-intro.swing .tr-skip {
+		opacity: 0;
+		animation: none;
+		transition: opacity 0.15s;
 	}
 	.tr-dark {
 		position: absolute;
