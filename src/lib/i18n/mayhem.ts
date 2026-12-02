@@ -798,6 +798,8 @@ export const TRIP_TEXT = {
 	firstHelp: 'Drive there once and fast travel opens.',
 	how: 'Steer with left and right. Follow the white line and take the exit on the right. Crash and you are simply put back on the road.',
 	soon: 'More places are on their way.',
+	headingFor: 'Heading for',
+	skipIntro: 'Space to skip',
 	arrived: 'You have arrived',
 	soonHere: 'Nothing to do here yet. Soon.',
 	home: 'Drive home',
