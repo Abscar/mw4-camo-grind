@@ -8,6 +8,7 @@
 	import { BRAWL_DIFFS, ROUND_TIMES } from '#lib/mayhem/fight.ts';
 	import { STYLE_PICKS, STYLES } from '#lib/mayhem/fightStyles.ts';
 	import { ATK_RESERVED, bindAtk, BRAWL_BTNS, DEFAULT_ATK, keyLabel, type BrawlBtn, type BrawlSettings } from '#lib/mayhem/controls.ts';
+	import { firstPad } from '#lib/mayhem/gamepad.ts';
 
 	interface Props {
 		value: BrawlSettings;
@@ -17,6 +18,15 @@
 	}
 	let { value, onchange, live = false }: Props = $props();
 	const set = (part: Partial<BrawlSettings>) => onchange({ ...value, ...part });
+
+	// ---------- a controller (gamepad.ts): is one there? (the browser only tells after a button press) ----------
+	let padThere = $state(false);
+	$effect(() => {
+		const look = () => (padThere = !!firstPad());
+		look();
+		const id = setInterval(look, 500);
+		return () => clearInterval(id);
+	});
 
 	// ---------- attack keys: click one, press the new key ----------
 	let wait = $state<BrawlBtn | null>(null);
@@ -83,6 +93,12 @@
 				</button>
 			{/each}
 		</div>
+	</div>
+	<div class="bs-row">
+		<span class="bs-l">{T.set.pad}<small class:ok={padThere}>{padThere ? T.set.padOn : T.set.padOff}</small></span>
+		<ul class="bs-pad">
+			{#each T.set.padKeys as k (k[0])}<li><kbd>{k[0]}</kbd>{k[1]}</li>{/each}
+		</ul>
 	</div>
 	<label class="bs-check">
 		<input type="checkbox" checked={value.strip} onchange={(e) => set({ strip: e.currentTarget.checked })} />
@@ -297,6 +313,46 @@
 		line-height: 1.15;
 		text-align: center;
 		color: rgb(238 247 230 / 0.66);
+	}
+	/* the controller's buttons: the same sunken tray as the keys, small caps with what each does */
+	small.ok {
+		color: #7ee08f;
+	}
+	.bs-pad {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+		gap: 6px 12px;
+		margin: 0;
+		padding: 10px;
+		list-style: none;
+		border-radius: 6px;
+		background: linear-gradient(180deg, rgb(0 0 0 / 0.42), rgb(0 0 0 / 0.26));
+		box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.5);
+		font-size: 12px;
+		font-weight: 700;
+		color: rgb(238 247 230 / 0.78);
+	}
+	.bs-pad li {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+	.bs-pad kbd {
+		flex: none;
+		display: grid;
+		place-items: center;
+		min-width: 30px;
+		height: 26px;
+		padding: 0 6px;
+		border-radius: 6px;
+		border: 1px solid rgb(255 255 255 / 0.2);
+		border-bottom-color: rgb(0 0 0 / 0.5);
+		background: linear-gradient(180deg, #4a4f58, #2c3038 55%, #23262d);
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.22),
+			0 2px 0 #15171b;
+		color: #fff;
+		font: 900 12px Bahnschrift, sans-serif;
 	}
 	.bs-key:focus-visible {
 		outline: none;

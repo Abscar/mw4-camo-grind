@@ -152,8 +152,9 @@
 }
 
 /* every button in the game gets a visible keyboard ring */
-.mh button:focus-visible {
-	outline: 2px solid var(--mx-acc);
+.mh button:focus-visible,
+.mh .pad-focus {
+	outline: 2px solid var(--mx-acc, #ffc43c);
 	outline-offset: 2px;
 }
 

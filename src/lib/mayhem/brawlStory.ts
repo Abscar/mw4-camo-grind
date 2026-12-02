@@ -97,7 +97,7 @@ export const STORY: readonly Chapter[] = [
 		title: 'The champion',
 		intro: ['The champion. Armoured, slow, and every hit feels like a car.', 'Stay out of reach, dash in, hit, dash out. Save your Rage for the end.'],
 		taunt: 'Nobody takes my belt. Nobody.',
-		win: 'THE BELT IS YOURS! Abscar, champion of the Madness Brawl!',
+		win: 'THE BELT IS YOURS! Abscar, champion of the Braddah!',
 		lose: 'Close! Dash in and out. Don\'t trade hits with her.',
 		pay: 1000
 	}

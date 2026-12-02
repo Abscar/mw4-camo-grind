@@ -160,7 +160,7 @@ function ring(c: Ctx) {
 	c.fillRect(RING_L - 6, top, RING_R - RING_L + 12, APRON);
 	c.fillStyle = 'rgba(0,0,0,0.22)';
 	for (let x = RING_L + 18; x < RING_R; x += 36) c.fillRect(x, top + 2, 1, APRON - 2);
-	stencilWF(c, 'MADNESS BRAWL', (RING_L + RING_R) / 2, top + 16, 9, '#d8b890');
+	stencilWF(c, 'BRADDAH', (RING_L + RING_R) / 2, top + 16, 9, '#d8b890');
 	// the mat's edge
 	c.fillStyle = grad(c, top - 4, top, [
 		[0, '#cfc2a4'],
@@ -225,7 +225,7 @@ ROOM_GLOW.club = (c: Ctx) => {
 	g.addColorStop(1, 'rgba(255,200,120,0)');
 	c.fillStyle = g;
 	c.fillRect(LAMP[0] - 5, LAMP[1] - 2, 10, 10);
-	wfSign(c, 'BRAWL CLUB', X0 + 322, TOP + 58, 17, '#ffb070', 'rgba(255,110,40,0.9)', 'center', 800, 0.14);
+	wfSign(c, 'BRADDAH CLUB', X0 + 322, TOP + 58, 17, '#ffb070', 'rgba(255,110,40,0.9)', 'center', 800, 0.14);
 };
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -242,7 +242,7 @@ export interface ClubDraw {
 function neon(c: Ctx, t: number) {
 	const W = 150;
 	const H = 30;
-	const pic = baked('club-neon', W, H, 4, (b) => wfSign(b, 'BRAWL CLUB', W / 2, H - 9, 17, '#ffb070', 'rgba(255,110,40,0.95)', 'center', 800, 0.14));
+	const pic = baked('club-neon', W, H, 4, (b) => wfSign(b, 'BRADDAH CLUB', W / 2, H - 9, 17, '#ffb070', 'rgba(255,110,40,0.95)', 'center', 800, 0.14));
 	if (!pic) return;
 	c.save();
 	c.globalAlpha = Math.sin(t * 13) > 0.985 ? 0.55 : 1;

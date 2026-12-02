@@ -12,6 +12,7 @@
 	import { BODY_H, FPS, KMOVES, KnockBot, NO_KIN, SHIELD_MAX, inPlay, knockStep, newKnockout, standings, type KEvent, type KFighter, type KIn, type KPose, type KnockSettings, type KnockState } from '#lib/mayhem/knockout.ts';
 	import { rng } from '#lib/mayhem/engine.ts';
 	import { keyLabel, type BrawlSettings, type Keys } from '#lib/mayhem/controls.ts';
+	import { KNOCK_PAD, PadReader, menuStep } from '#lib/mayhem/gamepad.ts';
 	import { LOOKS, contactShadow, paintFigure, type Look, type Pose } from '#lib/mayhem/painter.ts';
 	import { paintTauntHolk, tauntFrame } from '#lib/mayhem/tauntArt.ts';
 	import { myLook as ownLook } from '#lib/mayhem/myLook.ts';
@@ -134,10 +135,38 @@
 		if (atk.t) m.set(atk.t, 't');
 		return m;
 	});
-	const lab = $derived({ a: keyLabel(atk.p), b: keyLabel(atk.h), s: keyLabel(atk.k), g: keyLabel(atk.x) });
+	/** a controller has been used: the key caps show its buttons */
+	let padOn = $state(false);
+	const lab = $derived(padOn && !touchy ? { a: '□', b: '△', s: '○', g: 'R1' } : { a: keyLabel(atk.p), b: keyLabel(atk.h), s: keyLabel(atk.k), g: keyLabel(atk.x) });
 	function press(k: keyof KIn, on: boolean) {
 		you[k] = on;
 		if (on) tapped[k] = true;
+	}
+	// ---------- a PlayStation controller (gamepad.ts): read once a frame ----------
+	const pad = new PadReader(KNOCK_PAD);
+	function pollPad() {
+		const r = pad.poll();
+		if (!r) return;
+		if (r.hit.length && !padOn) padOn = true;
+		if (result) {
+			if (r.hit.includes('circle')) onclose();
+			else menuStep(wrap?.querySelector('.kn-cover'), r.hit);
+			return;
+		}
+		if (r.hit.includes('options')) {
+			if (cover) closeCover();
+			else openCover('pause');
+			return;
+		}
+		if (cover) {
+			if (r.hit.includes('circle')) closeCover();
+			else menuStep(wrap?.querySelector('.kn-cover'), r.hit);
+			return;
+		}
+		for (const [k, on] of r.changes) {
+			if (on) press(k, true);
+			else you[k] = false;
+		}
 	}
 	function keydown(e: KeyboardEvent) {
 		if (result) {
@@ -187,6 +216,8 @@
 		}
 		cover = null;
 		last = 0;
+		// a direction still held on the controller counts again
+		pad.forget(['left', 'right', 'down']);
 		wrap?.focus();
 	}
 	function mouse(e: PointerEvent) {
@@ -216,12 +247,12 @@
 	}
 	/** a key token in the guide → what to press on this device */
 	function cap(tok: string): { t: string; c: string } {
-		const L = (a: 'left' | 'right' | 'jump' | 'down', arrow: string) => (!touchy && keys[a][0] ? `${keyLabel(keys[a][0])} ${arrow}` : arrow);
+		const L = (a: 'left' | 'right' | 'jump' | 'down', arrow: string) => (!touchy && !padOn && keys[a][0] ? `${keyLabel(keys[a][0])} ${arrow}` : arrow);
 		switch (tok) {
 			case 'L':
-				return { t: touchy ? '◀ ▶' : `${L('left', '◀')} / ${L('right', '▶')}`, c: '' };
+				return { t: touchy || padOn ? '◀ ▶' : `${L('left', '◀')} / ${L('right', '▶')}`, c: '' };
 			case 'U':
-				return { t: L('jump', '▲'), c: '' };
+				return { t: padOn && !touchy ? '✕ ▲' : L('jump', '▲'), c: '' };
 			case 'D':
 				return { t: L('down', '▼'), c: '' };
 			case 'A':
@@ -245,6 +276,7 @@
 	let hype = 0.2;
 	function frame(now: number) {
 		raf = requestAnimationFrame(frame);
+		pollPad();
 		if (!paused && !result) {
 			const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / FPS;
 			acc += dt;

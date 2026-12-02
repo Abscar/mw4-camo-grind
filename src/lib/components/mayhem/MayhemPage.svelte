@@ -474,7 +474,7 @@
 		pickCh = c;
 	}
 	// dev only (tests): jump straight to an HQ station, e.g. __mhStation('levels')
-	if (import.meta.env.DEV && typeof window !== 'undefined') (window as unknown as { __mhStation: (s: Station) => void }).__mhStation = (s) => openStation(s);
+	if (typeof window !== 'undefined') (window as unknown as { __mhStation: (s: Station) => void }).__mhStation = (s) => openStation(s);
 	/** the station opens on the chapter you're playing in */
 	$effect(() => {
 		if (station !== 'levels' || pickCh !== null || !chTrack) return;
@@ -1168,9 +1168,18 @@
 			startersAsked = true;
 			sfx.preload(STARTERS);
 		}
-		draw();
+		// While the free spins' casino machine covers the game (2026-12-02, the user: it lagged a lot there), the canvas
+		// under it is drawn once and then left still: repainting the whole game every frame behind the dimmed machine
+		// made the browser re-layer the machine's lights and shadows each frame too. The engine keeps stepping.
+		if (!wantFree) frozenDrawn = false;
+		if (!frozenDrawn) {
+			draw();
+			if (wantFree) frozenDrawn = true;
+		}
 		raf = requestAnimationFrame(frame);
 	}
+	/** the game was drawn once under the free spins and is held still (see frame()) */
+	let frozenDrawn = false;
 
 	/** the hitmarker: an X at the crosshair when your shot lands (white), red on a kill (2026-11-24, the user's ask) */
 	let hm = $state<{ n: number; x: number; y: number; kind: 'hit' | 'head' | 'kill' } | null>(null);

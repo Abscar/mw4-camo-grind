@@ -95,7 +95,7 @@ export const STEPS: Step[] = [
 		y: F1,
 		who: 'aw',
 		taps: 1,
-		todo: 'Borrow a lighter from AW (Brawl Club)',
+		todo: 'Borrow a lighter from AW (Braddah Club)',
 		prompt: 'Borrow the lighter',
 		done: { who: 'AW', line: 'My lucky lighter. I want it back. I never get it back.' }
 	},

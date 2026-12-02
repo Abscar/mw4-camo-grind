@@ -15,6 +15,7 @@
 	import BrawlSettingsBox from './BrawlSettings.svelte';
 	import { rng } from '#lib/mayhem/engine.ts';
 	import { keyLabel, type BrawlSettings, type Keys } from '#lib/mayhem/controls.ts';
+	import { FIGHT_PAD, PadReader, menuStep } from '#lib/mayhem/gamepad.ts';
 	import { LOOKS, contactShadow, paintFigure, type Pose } from '#lib/mayhem/painter.ts';
 	import { paintPuff, paintTauntHolk, tauntEmber, tauntFrame, tauntMouth } from '#lib/mayhem/tauntArt.ts';
 	import { myLook as ownLook } from '#lib/mayhem/myLook.ts';
@@ -167,6 +168,30 @@
 	}
 	/** a settings screen is waiting for a new key: leave the key to it */
 	const binding = () => !!document.querySelector('[data-bind-wait]');
+	// ---------- a PlayStation controller (gamepad.ts): read once a frame ----------
+	const pad = new PadReader(FIGHT_PAD);
+	/** a controller has been used: the key caps show its buttons */
+	let padOn = $state(false);
+	function pollPad() {
+		const r = pad.poll();
+		if (!r) return;
+		if (r.hit.length && !padOn) padOn = true;
+		if (binding() || ended) return;
+		if (r.hit.includes('options')) {
+			if (cover) closeCover();
+			else openCover('pause');
+			return;
+		}
+		if (cover) {
+			if (r.hit.includes('circle')) closeCover();
+			else menuStep(wrap?.querySelector('.mf-cover'), r.hit);
+			return;
+		}
+		for (const [k, on] of r.changes) {
+			if (on) press(k, true);
+			else you[k] = false;
+		}
+	}
 	function keydown(e: KeyboardEvent) {
 		if (binding()) return;
 		if (e.code === 'Escape' || e.code === 'KeyP') {
@@ -209,15 +234,17 @@
 		}
 		cover = null;
 		last = 0;
+		// a direction still held on the controller counts again
+		pad.forget(['left', 'right', 'down']);
 		wrap?.focus();
 	}
-	const atkL = $derived({ p: keyLabel(opts.atk.p), h: keyLabel(opts.atk.h), k: keyLabel(opts.atk.k), x: keyLabel(opts.atk.x), t: keyLabel(opts.atk.t) });
+	const atkL = $derived(padOn && !touchy ? { p: '□', h: '△', k: '✕', x: '○', t: 'R3' } : { p: keyLabel(opts.atk.p), h: keyLabel(opts.atk.h), k: keyLabel(opts.atk.k), x: keyLabel(opts.atk.x), t: keyLabel(opts.atk.t) });
 	/** a key strip token → its key (back / down as arrows, short) */
 	const stripKey = (tok: string) => tok.split('+').map((t) => (t === 'B' ? '◀' : t === 'D' ? '▼' : cap(t).t)).join('+');
 	/** a key token in the guide → what to press on this device */
 	function cap(tok: string): { t: string; c: string } {
 		if (touchy) return { t: ({ F: '▶', B: '◀', U: '▲', D: '▼', P: 'LP', H: 'HP', K: 'LK', X: 'HK', T: 'TAUNT' } as Record<string, string>)[tok] ?? tok, c: tok.toLowerCase() };
-		const L = (a: 'left' | 'right' | 'jump' | 'down', arrow: string) => (keys[a][0] ? `${keyLabel(keys[a][0])} ${arrow}` : arrow);
+		const L = (a: 'left' | 'right' | 'jump' | 'down', arrow: string) => (!padOn && keys[a][0] ? `${keyLabel(keys[a][0])} ${arrow}` : arrow);
 		const m: Record<string, string> = { F: L('right', '▶'), B: L('left', '◀'), U: L('jump', '▲'), D: L('down', '▼'), P: atkL.p, H: atkL.h, K: atkL.k, X: atkL.x, T: atkL.t };
 		return { t: m[tok] ?? tok, c: tok.toLowerCase() };
 	}
@@ -285,6 +312,7 @@
 	let acc = 0;
 	function frame(now: number) {
 		raf = requestAnimationFrame(frame);
+		pollPad();
 		if (!paused) {
 			const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / FPS;
 			acc += dt;
@@ -349,10 +377,15 @@
 				sfx.brawlCrowd('cheer');
 				hype = Math.min(1, hype + 0.25);
 				break;
-			case 'special':
+			case 'special': {
+				// its own recorded sound per kind of special (both punches / both kicks / both heavies)
+				const f = st.f[e.by];
+				const ch = STYLES[f.style].chords;
+				sfx.clip(f.move === ch.ph ? 'brawl-special-slag' : f.move === ch.kx ? 'brawl-special-spark' : 'brawl-special-tung');
 				sfx.brawlCrowd('ooh');
 				hype = Math.min(1, hype + 0.3);
 				break;
+			}
 			case 'finisher':
 				sfx.fight('rage');
 				sfx.brawlCrowd('cheer');
@@ -360,8 +393,10 @@
 				live = T.guide.finisher;
 				break;
 			case 'finhit':
-				sfx.fight('ko');
-				sfx.fight('heavy');
+				if (!sfx.clip('brawl-finisher-traff', false)) {
+					sfx.fight('ko');
+					sfx.fight('heavy');
+				}
 				sfx.brawlCrowd('ko');
 				hype = 1;
 				whiteT = 1;
@@ -384,6 +419,8 @@
 					for (let i = 0; i < 9; i++) fx.push({ k: 'cam', x: Math.random() * STAGE_W, y: FLOOR_Y - 64 - Math.random() * 34, vx: 0, vy: 0, t: -Math.floor(Math.random() * 40), life: 7, big: false });
 				}
 				live = st.winner === 0 ? T.youWin : T.youLose;
+				// your finisher window is open: a rising sting while the time runs out
+				if (e.t === 'ko' && st.winner === 0 && st.fin) sfx.clip('brawl-finisher-fonster');
 				break;
 		}
 	}
@@ -801,12 +838,12 @@
 		c.textAlign = 'center';
 		c.textBaseline = 'alphabetic';
 		c.fillStyle = 'rgba(10,6,4,0.55)';
-		c.fillText('MADNESS BRAWL', sx + 1.5, sy + 6);
+		c.fillText('BRADDAH', sx + 1.5, sy + 6);
 		const tg = lg2(c, 0, sy - 20, 0, sy + 4, [[0, WF.scoreTop], [0.5, WF.scoreMid], [1, WF.scoreBot]]);
 		c.fillStyle = tg;
 		c.shadowColor = 'rgba(255,90,26,0.6)';
 		c.shadowBlur = 10 * c.getTransform().a;
-		c.fillText('MADNESS BRAWL', sx, sy + 4);
+		c.fillText('BRADDAH', sx, sy + 4);
 		c.shadowBlur = 0;
 		c.font = `700 11px ${WF_FONT}`;
 		c.fillStyle = WF.hudText;
@@ -1242,10 +1279,12 @@
 		window.addEventListener('blur', blur);
 		document.addEventListener('visibilitychange', vis);
 		sfx.fight('start');
+		sfx.preloadGroups('brawl');
 		wrap?.focus();
 		raf = requestAnimationFrame(frame);
 		// for the check scripts (read only)
 		(window as unknown as { __brawl: FightState }).__brawl = st;
+		(window as unknown as { __brawlSfx: MayhemSound }).__brawlSfx = sfx;
 		return () => {
 			ro.disconnect();
 			window.removeEventListener('keydown', keydown, true);

@@ -138,7 +138,14 @@ export const CLIPS = {
 	portal: { vol: 0.55, gap: 0.2, max: 2.5 },
 	'port-rum': { vol: 0.6, gap: 0.3, max: 3 },
 	// 17. the MADNESS BAR FULL card: a short jingle (2026-12-01, ElevenLabs, ritningar/till-designer/26-madness-bar-full jingel-2)
-	'madness-full': { vol: 0.75, gap: 1, max: 1.6 }
+	'madness-full': { vol: 0.75, gap: 1, max: 1.6 },
+	// 18. Madness Brawl (2026-12-02, ElevenLabs): the three two-button specials as they start (both punches, both kicks,
+	// both heavies), the rising sting while the finisher window is open, and the finisher's blow (which cuts the sting)
+	'brawl-special-slag': { vol: 0.7, gap: 0.2, max: 1.2 },
+	'brawl-special-spark': { vol: 1, gap: 0.2, max: 1 },
+	'brawl-special-tung': { vol: 0.6, gap: 0.2, max: 1.3 },
+	'brawl-finisher-fonster': { vol: 1, gap: 1, max: 2 },
+	'brawl-finisher-traff': { vol: 0.9, gap: 0.5, max: 2, stop: ['brawl-finisher-fonster'] }
 } as const satisfies Record<string, Clip>;
 
 export type ClipName = keyof typeof CLIPS;

@@ -145,7 +145,7 @@ export const mayhemText = {
 		['Z', 'dive in slow motion, shooting as you fly · away from where you aim = backwards dive · into an enemy = wrestling takedown'],
 		['Mouse', 'aim'],
 		['Click', 'shoot · punch · empty gun or a body: hold, swing the mouse back over your head and let go to throw · behind an unaware enemy: takedown'],
-		['No gun', 'walk into an enemy: Madness Brawl, a one-round fight (H / U light / heavy punch · J / K light / heavy kick · hold back = block; change the keys in Settings → Madness Brawl)'],
+		['No gun', 'walk into an enemy: Braddah, a one-round fight (H / U light / heavy punch · J / K light / heavy kick · hold back = block; change the keys in Settings → Braddah)'],
 		['F', 'throwing knife (silent; a headshot or an unaware enemy = dead) · walk over it to pick it up'],
 		['E / right click', 'pick up a gun · flip a switch · grab a body (carry it as a shield, a tap on E puts it down)'],
 		['Hold E', 'throw the gun or body: hold E, swing the mouse back over your head and let go · it flies where you point, the bigger the swing the harder · a hard-thrown rifle skewers, a hard-thrown body bowls them over'],
@@ -266,12 +266,12 @@ export const mayhemText = {
 		kicker: (no: string) => `Bonus level ${no}`
 	},
 	hq: {
-		rooms: { war: 'War room', heli: 'Helipad', armory: 'Armory', lab: 'Augment lab', sim: 'Simulation room', workshop: 'Workshop', gym: 'Brawl Club', barber: 'Barbershop', dealer: 'Car hall', garage: 'Garage', pgarage: 'Private garage', club: 'Brawl Club' },
+		rooms: { war: 'War room', heli: 'Helipad', armory: 'Armory', lab: 'Augment lab', sim: 'Simulation room', workshop: 'Workshop', gym: 'Braddah Club', barber: 'Barbershop', dealer: 'Car hall', garage: 'Garage', pgarage: 'Private garage', club: 'Braddah Club' },
 		icon: { war: '🗺', heli: '🚁', armory: '🔫', lab: '🧪', sim: '🧟', workshop: '🔧', gym: '🏋', barber: '💈', dealer: '🚗', garage: '🛠', pgarage: '🔑', club: '🥊' },
 		floorName: ['HQ · ROOF', 'HQ · UPPER FLOOR', 'HQ · LOWER FLOOR', 'HQ · CELLAR'],
 		stations: { operator: 'Barbershop', levels: 'Missions', deploy: 'Deploy', gun: 'Guns & parts', skills: 'Skill tree', settings: 'Settings', sim: 'Simulations', workshop: 'Upgrade the HQ', cave: 'The Cave', gym: 'Train', barber: 'Get a fresh look', dealer: 'Buy a car', garage: 'Style your ride', brawl: 'Step into the ring', clicker: 'Kaka Klicker' },
 		deployTo: (name: string) => `Deploy: ${name}`,
-		panel: { operator: 'Barbershop', levels: 'War room · Missions', deploy: 'Helipad', gun: 'Armory · Guns & attachments', skills: 'Augment lab · Skill tree', settings: 'HQ · Settings', sim: 'Simulation room', workshop: 'Workshop · Upgrade your HQ', cave: 'Armory · The crack in the floor', gym: 'Brawl Club · The weights', barber: 'Barbershop · Customize your character', dealer: 'Burgi Motors · Buy a car', garage: 'Abscar Customs · Your garage', brawl: 'Brawl Club · The ring', clicker: 'Helipad · Kaka Klicker' },
+		panel: { operator: 'Barbershop', levels: 'War room · Missions', deploy: 'Helipad', gun: 'Armory · Guns & attachments', skills: 'Augment lab · Skill tree', settings: 'HQ · Settings', sim: 'Simulation room', workshop: 'Workshop · Upgrade your HQ', cave: 'Armory · The crack in the floor', gym: 'Braddah Club · The weights', barber: 'Barbershop · Customize your character', dealer: 'Burgi Motors · Buy a car', garage: 'Abscar Customs · Your garage', brawl: 'Braddah Club · The ring', clicker: 'Helipad · Kaka Klicker' },
 		back: 'Back to HQ',
 		map: 'MAP',
 		mapLabel: 'HQ map: tap a room you have seen to go there',
@@ -397,8 +397,8 @@ export const mayhemText = {
 		zombiesText: 'Zombies come from both sides, more and faster every wave. A big brute every 5th wave. One life. Between waves: +25 HP, your gun topped up, and every 3rd wave a gun drops from the ceiling.',
 		start: 'Start simulation',
 		best: (n: number) => (n > 0 ? `Your best: wave ${n}` : 'No run yet'),
-		fightMoved: 'Fight practice moved to the Brawl Club at the far end of the basement.',
-		toClub: 'Go to the Brawl Club',
+		fightMoved: 'Fight practice moved to the Braddah Club at the far end of the basement.',
+		toClub: 'Go to the Braddah Club',
 		soon: 'Tweak any simulation, save it as a preset, and start it again with one tap. Presets live on this device.',
 		lab: {
 			tweak: '⚙ Tweak',
@@ -442,7 +442,7 @@ export const mayhemText = {
 			foe: { random: 'Regular', shotty: 'Shotty', camper: 'Camper', sweat: 'Sweat', jugg: 'Juggernaut (armour, 170 HP)' } as Record<string, string>,
 			fight: 'Fight practice',
 			fightStart: 'Start practice',
-			fightText: 'Madness Brawl against a dummy that takes hits, combos and juggles like a real fighter, but never hits back or blocks. No clock.',
+			fightText: 'Braddah against a dummy that takes hits, combos and juggles like a real fighter, but never hits back or blocks. No clock.',
 			bar: 'Madness Bar',
 			barText: 'Every Madness-bar minigame on its own. One tap starts it, and it comes back again and again (god mode on).',
 			barPlay: (n: string) => `Play ${n} on repeat`,
@@ -500,7 +500,7 @@ export const mayhemText = {
 /** Madness Brawl (fight.ts / MadnessFight.svelte): the fighting-game duel when you walk unarmed into an enemy */
 /** the Brawl Club (2026-12-01): story mode, practice and settings for Madness Brawl (brawlStory.ts, BrawlStory.svelte) */
 export const BRAWL_TEXT = {
-	intro: 'The ring at the end of the basement: everything Madness Brawl lives here.',
+	intro: 'The ring at the end of the basement: everything Braddah lives here.',
 	story: 'Story mode',
 	storyText: (pay: number) => `Five fights in the underground circuit, each one tougher. Win them all for the Madness Belt. Pays $${pay.toLocaleString('en-US')} the first time through.`,
 	start: 'Start the story',
@@ -523,13 +523,13 @@ export const BRAWL_TEXT = {
 	beltText: 'You beat the whole circuit. Fight anyone again whenever you like.',
 	diff: { easy: 'Easy', normal: 'Normal', hard: 'Hard', brutal: 'Brutal' } as Record<string, string>,
 	practice: 'Fight practice',
-	practiceText: 'Madness Brawl against a dummy that takes hits, combos and juggles like a real fighter, but never hits back or blocks. No clock.',
-	settings: 'Brawl settings',
-	settingsText: 'Difficulty and round time for the brawls you walk into in the levels. Story fights keep their own.'
+	practiceText: 'Braddah against a dummy that takes hits, combos and juggles like a real fighter, but never hits back or blocks. No clock.',
+	settings: 'Braddah settings',
+	settingsText: 'Difficulty and round time for the Braddah fights you walk into in the levels. Story fights keep their own.'
 } as const;
 
 export const FIGHT_TEXT = {
-	label: (tag: string, k: { p: string; h: string; k: string; x: string }) => `Madness Brawl against ${tag}: ${k.p} light punch, ${k.h} heavy punch, ${k.k} light kick, ${k.x} heavy kick, hold back to block, Esc pauses`,
+	label: (tag: string, k: { p: string; h: string; k: string; x: string }) => `Braddah against ${tag}: ${k.p} light punch, ${k.h} heavy punch, ${k.k} light kick, ${k.x} heavy kick, hold back to block, Esc pauses`,
 	round: 'ROUND 1',
 	fight: 'FIGHT!',
 	vs: 'VS',
@@ -553,7 +553,7 @@ export const FIGHT_TEXT = {
 	youLose: 'YOU LOSE',
 	rage: 'RAGE',
 	paused: 'PAUSED',
-	pause: 'Pause the brawl',
+	pause: 'Pause the fight',
 	resume: 'Fight on',
 	keys: [
 		['P', 'Light punch'],
@@ -578,7 +578,7 @@ export const FIGHT_TEXT = {
 		open: 'MOVES',
 		openLabel: 'Show all moves and how to fight (the fight waits)',
 		title: 'HOW TO FIGHT',
-		firstTitle: 'MADNESS BRAWL',
+		firstTitle: 'BRADDAH',
 		style: (n: string) => `Your style: ${n}`,
 		/** the finisher prompt after a knockout blow, and its row in the guide */
 		finish: 'FINISH IT!',
@@ -650,10 +650,10 @@ export const FIGHT_TEXT = {
 	touch: { ph: 'Special: both punches', kx: 'Special: both kicks', hx: 'Special: both heavies', left: 'Back / block', right: 'Forward', up: 'Jump', down: 'Crouch', p: 'Light punch', h: 'Heavy punch', k: 'Light kick', x: 'Heavy kick', t: 'Taunt', throw: 'Throw', rage: 'Holk Rage' },
 	/** the brawl's own settings (BrawlSettings.svelte) */
 	set: {
-		title: 'Madness Brawl',
-		open: 'Brawl settings',
+		title: 'Braddah',
+		open: 'Braddah settings',
 		short: 'Settings',
-		heading: 'BRAWL SETTINGS',
+		heading: 'BRADDAH SETTINGS',
 		diff: 'Difficulty',
 		diffs: { easy: 'Easy', normal: 'Normal', hard: 'Hard', brutal: 'Brutal' },
 		diffHelp: {
@@ -665,24 +665,39 @@ export const FIGHT_TEXT = {
 		style: 'Fighting style',
 		styleAutoName: 'Auto',
 		styleAuto: 'Your operator’s own style',
-		styleLive: 'counts from the next brawl',
+		styleLive: 'counts from the next fight',
 		time: 'Round time',
 		timeHelp: 'How long the clock runs; ∞ = no clock',
-		timeLive: 'Counts from the next brawl',
+		timeLive: 'Counts from the next fight',
 		secs: (n: number) => `${n} s`,
 		strip: 'Show the key strip at the bottom',
-		on: 'Start a brawl when you walk into an enemy empty-handed',
+		on: 'Start a Braddah when you walk into an enemy empty-handed',
 		onHelp: 'Off = you just punch like before',
 		atk: 'Attack keys',
 		atkHelp: 'Click a key, then press the new one (Esc cancels). Two attacks on one key swap places. Num 4 5 1 2 always work too.',
 		atkReset: 'Reset to H U J K T',
 		atkPress: 'Press…',
-		atkBind: (name: string, key: string) => `${name}: ${key}. Click to change`
+		atkBind: (name: string, key: string) => `${name}: ${key}. Click to change`,
+		pad: 'PlayStation controller',
+		padOn: 'Connected',
+		padOff: 'Not found: plug it in or pair it, then press any button on it',
+		padKeys: [
+			['□', 'Light punch'],
+			['△', 'Heavy punch'],
+			['✕', 'Light kick'],
+			['○', 'Heavy kick'],
+			['R1', 'Both punches'],
+			['R2', 'Both kicks'],
+			['L1', 'Both heavies · RAGE'],
+			['L2', 'Throw'],
+			['R3', 'Taunt'],
+			['OPTIONS', 'Pause']
+		] as [string, string][]
 	},
 	/** the settings tabs (pause menu, Comms room and inside a brawl) */
-	setTabs: { game: 'Game', brawl: 'Madness Brawl' },
+	setTabs: { game: 'Game', brawl: 'Braddah' },
 	/** the HUD line when you're empty-handed */
-	hint: 'Fists only: walk into an enemy to start a Madness Brawl'
+	hint: 'Fists only: walk into an enemy to start a Braddah'
 } as const;
 
 /** Super Snapa Smash (the user's name for it, 2026-12-02; first called Madness Knockout; mayhem/knockout.ts): the platform fighter in the Brawl Club */
