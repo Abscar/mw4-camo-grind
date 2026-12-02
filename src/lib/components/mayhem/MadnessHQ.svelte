@@ -8,7 +8,7 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import type { RideDraw } from '#lib/mayhem/garage.ts';
-	import { Hq, HQ_NO_INPUT, FLOORS, HQ_W, ROOM_BY_ID, SPOTS, VIEW_H, ZONES, areaAtWorld, offOf, rowBox, tierOf, zoneOf, type HqEvent, type HqInput, type RoomId, type Station } from '#lib/mayhem/hq.ts';
+	import { Hq, HQ_NO_INPUT, FLOORS, HQ_W, MAP_CELL, ROOM_BY_ID, SPOTS, VIEW_H, ZONES, areaAtWorld, offOf, rowBox, tierOf, zoneOf, type HqEvent, type HqInput, type RoomId, type Station } from '#lib/mayhem/hq.ts';
 	import { drawHq } from '#lib/mayhem/hqRender.ts';
 	import { loadCarSprites } from '#lib/mayhem/carSprites.ts';
 	import type { GunKind } from '#lib/mayhem/guns.ts';
@@ -28,6 +28,7 @@
 	import RooftopView from './RooftopView.svelte';
 	import { countAt, rateOf, type Clicker } from '#lib/mayhem/burgerClicker.ts';
 	import { PAD_SCREEN } from '#lib/mayhem/hqPadArt.ts';
+	import { TV_X } from '#lib/mayhem/hqTvArt.ts';
 
 	let {
 		active = true,
@@ -52,7 +53,8 @@
 		onrep,
 		onuse,
 		onseen,
-		onsound
+		onsound,
+		ontv
 	}: {
 		active?: boolean;
 		look: Look;
@@ -84,6 +86,8 @@
 		onuse: (s: Station) => void;
 		onseen?: (seen: RoomId[], secret: boolean) => void;
 		onsound?: (e: HqEvent) => void;
+		/** how loud the War room's info screen hisses right now (0 = not at all), every frame (hqTvArt.ts) */
+		ontv?: (vol: number) => void;
 	} = $props();
 
 	const hq = new Hq(untrack(() => startAt));
@@ -192,7 +196,15 @@
 		camX = cam.x;
 		camY = cam.y;
 		draw();
+		ontv?.(tvHiss());
 		raf = requestAnimationFrame(frame);
+	}
+
+	/** the info screen's static: only in the War room, louder the nearer you stand, softer while a panel / menu covers the HQ */
+	function tvHiss() {
+		if (onRoof || document.hidden || hq.at.key !== 'war' || hq.p.climbing !== null) return 0;
+		const near = Math.max(0, 1 - Math.abs(hq.p.x - TV_X) / 330);
+		return (0.15 + 0.85 * near * near) * (active ? 1 : 0.35);
 	}
 
 	function handle(e: HqEvent) {
@@ -275,10 +287,15 @@
 		resize();
 		bannerTimer = window.setTimeout(() => (banner = null), 2200);
 		raf = requestAnimationFrame(frame);
+		// a hidden tab stops the frames: the screen's hiss must not keep going on its last level
+		const hush = () => document.hidden && ontv?.(0);
+		document.addEventListener('visibilitychange', hush);
 		// for the check scripts (read only)
 		(window as unknown as { __hq: Hq }).__hq = hq;
 		return () => {
 			cancelAnimationFrame(raf);
+			ontv?.(0);
+			document.removeEventListener('visibilitychange', hush);
 			clearTimeout(bannerTimer);
 			holk.stop();
 			ro.disconnect();
@@ -402,7 +419,6 @@
 	const HELI_OFF = offOf('heli');
 	const questOff = $derived(offOf(HOLK_STEPS[holk.step]?.room ?? 'heli'));
 	/** where each place sits on the map: column, row (the roof on top, the cellar at the bottom) */
-	const MAP_CELL: Partial<Record<RoomId, [number, number]>> = { heli: [2, 1], war: [1, 2], barber: [2, 2], workshop: [3, 2], armory: [1, 3], lab: [2, 3], sim: [3, 3], club: [2, 4], dealer: [3, 4] };
 
 	/** where the "use" prompt sits on screen (% of the box) */
 	const promptAt = $derived.by(() => {
