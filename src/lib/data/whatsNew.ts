@@ -89,7 +89,7 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
 		id: 'madness-burger-clicker',
 		date: '2026-12-02',
 		kind: 'new',
-		title: 'Madness: Burger Clicker on the Helipad',
+		title: 'Madness: Kaka Klicker on the Helipad',
 		text: 'Tap the burger under the chopper and buy kitchens that grill while you are away. The big screen under the new platform shows your count.',
 		tab: 'madness'
 	},

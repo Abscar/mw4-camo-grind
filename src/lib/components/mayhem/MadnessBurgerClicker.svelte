@@ -1,5 +1,5 @@
 <!--
-	Abscars Madness: the Burger Clicker's panel (2026-12-02, the user: "Bygg en cookie clicker type afk grinding game
+	Abscars Madness: the Burger Clicker's panel, shown to players as "Kaka Klicker" (the user's name for it, 2026-12-02, the user: "Bygg en cookie clicker type afk grinding game
 	innuti spelet … en stor skärm med antal burgers man har klickat fram"). burgerClicker.ts = the rules; MayhemPage keeps
 	the save and plays the sounds; the Helipad's big screen (hqPadArt.ts) shows the same count out in the HQ.
 	The burger and the kitchen icons are GPT pictures (ritningar/till-designer/29-burgarklickare); the rest is the
