@@ -26,6 +26,8 @@
 	import { nearRoof, ROOF_STAIRS } from '#lib/mayhem/rooftop.ts';
 	import { drawFireEscape } from '#lib/mayhem/rooftopArt.ts';
 	import RooftopView from './RooftopView.svelte';
+	import { countAt, rateOf, type Clicker } from '#lib/mayhem/burgerClicker.ts';
+	import { PAD_SCREEN } from '#lib/mayhem/hqPadArt.ts';
 
 	let {
 		active = true,
@@ -46,6 +48,7 @@
 		club = null,
 		gym = null,
 		grow = 0,
+		clicker = null,
 		onrep,
 		onuse,
 		onseen,
@@ -75,6 +78,8 @@
 		/** the gym's numbers, how big your operator is drawn, and one rep done (the page saves it and says what it gave; grow = how built up you look, 0 … 1) */
 		gym?: GymInfo | null;
 		grow?: number;
+		/** the Burger Clicker (burgerClicker.ts): the big screen under the Helipad's platform shows its count */
+		clicker?: Clicker | null;
 		onrep?: () => { gained: number; capped: boolean; levelUp: number | null };
 		onuse: (s: Station) => void;
 		onseen?: (seen: RoomId[], secret: boolean) => void;
@@ -236,6 +241,7 @@
 			club,
 			gym,
 			grow,
+			clicker: clicker ? { n: countAt(clicker, Date.now()), rate: rateOf(clicker) } : null,
 			under: roofUnder,
 			over: holk.over
 		});
@@ -358,7 +364,9 @@
 			else hq.target = { x: qs.x, floor: f, station: null };
 			return;
 		}
-		const st = SPOTS.filter((x) => x.floor === f && Math.abs(x.sx - wx) < 64).sort((a, b) => Math.abs(a.sx - wx) - Math.abs(b.sx - wx))[0];
+		// a tap on the Burger Clicker's big screen means its button
+		const onScreen = wx > PAD_SCREEN.x0 && wx < PAD_SCREEN.x1 && wy > PAD_SCREEN.y0 && wy < PAD_SCREEN.y1;
+		const st = onScreen ? SPOTS.find((x) => x.station === 'clicker') : SPOTS.filter((x) => x.floor === f && Math.abs(x.sx - wx) < 64).sort((a, b) => Math.abs(a.sx - wx) - Math.abs(b.sx - wx))[0];
 		if (hq.lift) {
 			if (st?.station === 'gym') return;
 			stopLift();
@@ -387,7 +395,8 @@
 	const promptAt = $derived.by(() => {
 		if (!near) return null;
 		const r = SPOTS.find((x) => x.station === near)!;
-		return { left: ((r.sx - camX) / viewW) * 100, top: ((FLOORS[r.floor] - 150 - camY) / VIEW_H) * 100 };
+		// (deploy: a little higher, clear of the Workshop door's sign behind the stairs)
+		return { left: ((r.sx - camX) / viewW) * 100, top: ((FLOORS[r.floor] - (near === 'deploy' ? 176 : 150) - camY) / VIEW_H) * 100 };
 	});
 </script>
 

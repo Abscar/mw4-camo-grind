@@ -17,6 +17,8 @@
 	import { FreeSpins } from '#lib/mayhem/madMinis.ts';
 	import BrawlSettingsBox from './BrawlSettings.svelte';
 	import MadnessWorkshop from './MadnessWorkshop.svelte';
+	import MadnessBurgerClicker from './MadnessBurgerClicker.svelte';
+	import { buy as clickerBuy, cleanClicker, newClicker, settle as clickerSettle, tap as clickerTap, type Clicker } from '#lib/mayhem/burgerClicker.ts';
 	import MadnessSimLab from './MadnessSimLab.svelte';
 	import MadnessBrawlClub from './MadnessBrawlClub.svelte';
 	import BrawlStory from './BrawlStory.svelte';
@@ -96,7 +98,7 @@
 
 	const KEY = 'mw4-camo-grind:mayhem';
 	/** `cash` = every dollar ever looted on this device, `spent` = dollars spent on Armory attachments (wallet = cash − spent); `parts` = the old Gun Parts (no longer used) */
-	type Camp = { done?: Record<string, LevelRecord>; skills?: SkillId[]; tree?: number; armory?: unknown; parts?: number; cash?: number; spent?: number; found?: string[]; simBest?: number; kills?: number; ws?: unknown; cave?: CaveSave; homeBest?: number; gym?: unknown; barber?: unknown; garage?: unknown; respec?: number; brawl?: unknown; knock?: unknown; boot?: number };
+	type Camp = { done?: Record<string, LevelRecord>; skills?: SkillId[]; tree?: number; armory?: unknown; parts?: number; cash?: number; spent?: number; found?: string[]; simBest?: number; kills?: number; ws?: unknown; cave?: CaveSave; homeBest?: number; gym?: unknown; barber?: unknown; garage?: unknown; respec?: number; brawl?: unknown; knock?: unknown; boot?: number; clicker?: unknown };
 	type Saved = { op?: SquadOp; gun?: string; mute?: boolean; level?: string; camp?: Camp; settings?: unknown; hq?: { seen?: string[]; secret?: boolean }; reset?: number; czIntro?: number };
 	function readSaved(): Saved {
 		try {
@@ -566,6 +568,7 @@
 		// you play as Abscar (2026-11-30, the user) unless the desktop game's character select picked someone else
 		// (2026-12-02, the user: "choose a character-sida" after Play); an old saved `op` is just ignored
 		op = untrack(() => pick);
+		clicker = cleanClicker(saved.camp?.clicker);
 		outfits = readOutfits();
 		// the very first start opens the Barbershop: make your operator yours first (once per device)
 		if (!saved.czIntro) {
@@ -676,9 +679,50 @@
 			tick().then(() => escFirst?.focus());
 		} else stage?.focus();
 	}
+	// ---- the Burger Clicker under the Helipad (burgerClicker.ts): its count runs on a time stamp, saved a moment after a tap ----
+	let clicker = $state.raw<Clicker>(newClicker());
+	/** what the kitchens made while you were away (told once when the panel opens) */
+	let clickerAway = $state(0);
+	let clickerTimer = 0;
+	let clickerDirty = false;
+	function flushClicker() {
+		clearTimeout(clickerTimer);
+		if (!clickerDirty) return;
+		clickerDirty = false;
+		setCamp({ clicker });
+	}
+	function setClicker(c: Clicker, soon = true) {
+		clicker = c;
+		clickerDirty = true;
+		clearTimeout(clickerTimer);
+		if (soon) clickerTimer = window.setTimeout(flushClicker, 1500);
+		else flushClicker();
+	}
+	function clickerHit(): number {
+		const r = clickerTap(clicker, Date.now());
+		setClicker(r.c);
+		sfx.clip('munchies-tugga');
+		return r.gain;
+	}
+	function clickerShop(id: string): boolean {
+		const r = clickerBuy(clicker, id, Date.now());
+		if (r.result !== 'ok') return false;
+		setClicker(r.c, false);
+		sfx.clip('loot-pengar');
+		return true;
+	}
+	/** bank what the kitchens made since the last look; more than a minute's worth away = worth telling */
+	function openClicker() {
+		const gone = clicker.at ? Date.now() - clicker.at : 0;
+		const s = clickerSettle(clicker, Date.now());
+		clickerAway = gone > 60_000 ? Math.floor(s.made) : 0;
+		sfx.preload(['munchies-tugga', 'loot-pengar']);
+		setClicker(s.c, false);
+	}
 	let stBack: HTMLButtonElement | undefined = $state();
 	function openStation(s: Station) {
 		escMenu = false;
+		if (s === 'clicker') openClicker();
 		station = s;
 		sfx.unlock();
 		tick().then(() => stBack?.focus());
@@ -687,6 +731,10 @@
 	let outfitChanged = false;
 	function closeStation() {
 		if (station === 'barber' && outfitChanged) sfx.clip('customize-spara');
+		if (station === 'clicker') {
+			flushClicker();
+			autosave();
+		}
 		outfitChanged = false;
 		station = null;
 		if (czIntro) {
@@ -1427,6 +1475,7 @@
 		ro = new ResizeObserver(resize);
 		if (stage) ro.observe(stage);
 		const onVis = () => {
+			if (document.hidden) flushClicker();
 			if (document.hidden) pause(true);
 		};
 		const onBlur = () => pause(true);
@@ -2457,6 +2506,7 @@
 					{ride}
 					carsOwned={garage.own}
 					club={clubDraw}
+					{clicker}
 					seen={saved.hq?.seen ?? []}
 					secret={!!saved.hq?.secret}
 					onuse={openStation}
@@ -2682,6 +2732,8 @@
 					<button type="button" class="mh-btn" onclick={() => openStation('levels')}>🗺 {M.hq.toMissions}</button>
 				</div>
 				<p class="mh-note">{M.hq.deployNote}</p>
+			{:else if station === 'clicker'}
+				<MadnessBurgerClicker {clicker} away={clickerAway} ontap={clickerHit} onbuy={clickerShop} />
 			{:else if station === 'skills'}
 				<MadnessSkillTree picks={skills} {free} {earned} {kills} {done} reset={treeReset} {wallet} onchange={setPicks} />
 			{:else if station === 'settings'}
@@ -6290,6 +6342,7 @@
 	}
 	/* each room has its own colour */
 	.mh-station[data-station='levels'],
+	.mh-station[data-station='clicker'],
 	.mh-station[data-station='deploy'] {
 		--mx-acc: #e8893a;
 		--mx-acc-ink: #1a0a02;

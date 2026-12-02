@@ -114,7 +114,7 @@ export const STEPS: Step[] = [
 	{
 		id: 'light',
 		room: 'heli',
-		x: 1356,
+		x: 1240, // (2026-12-02: was 1356, where you deploy now; under the landing platform, in front of the big screen)
 		floor: 0,
 		y: F0,
 		who: null,

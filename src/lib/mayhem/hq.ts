@@ -50,7 +50,7 @@ export const FLOORS = [250, 500] as const;
 export const CEILS = [20, 282] as const;
 export const VIEW_H = 270;
 
-export type Station = 'operator' | 'levels' | 'deploy' | 'gun' | 'skills' | 'settings' | 'sim' | 'workshop' | 'cave' | 'gym' | 'barber' | 'dealer' | 'garage' | 'brawl';
+export type Station = 'operator' | 'levels' | 'deploy' | 'gun' | 'skills' | 'settings' | 'sim' | 'workshop' | 'cave' | 'gym' | 'barber' | 'dealer' | 'garage' | 'brawl' | 'clicker';
 export type RoomId = 'locker' | 'war' | 'heli' | 'armory' | 'lab' | 'comms' | 'sim' | 'workshop' | 'gym' | 'barber' | 'dealer' | 'garage' | 'pgarage' | 'club';
 
 export interface Room {
@@ -63,10 +63,18 @@ export interface Room {
 	sx: number;
 }
 
+/**
+ * The Helipad's landing platform (2026-12-02, the user: "Ställ istället den [helikoptern] på en stor platform på fötter
+ * så att en stor skärm med antal burgers man har klickat fram"): the chopper stands up on a steel deck on legs, the
+ * Burger Clicker's big screen hangs under it. x0 … x1 = the deck, h = how high its top is over the floor (a double jump
+ * gets you up there, PAD_LEDGE). You deploy at the foot of its stairs; the clicker's burger button is its own station.
+ */
+export const PAD = { x0: 1030, x1: 1365, h: 123 } as const;
+export const DEPLOY_X = 1396;
 export const ROOMS: Room[] = [
 	{ id: 'locker', floor: 0, x0: 0, x1: 480, station: 'operator', sx: 190 },
 	{ id: 'war', floor: 0, x0: 480, x1: 960, station: 'levels', sx: 735 },
-	{ id: 'heli', floor: 0, x0: 960, x1: 1440, station: 'deploy', sx: 1250 },
+	{ id: 'heli', floor: 0, x0: 960, x1: 1440, station: 'deploy', sx: DEPLOY_X },
 	{ id: 'workshop', floor: 0, x0: 1440, x1: 2400, station: 'workshop', sx: 1660 },
 	{ id: 'pgarage', floor: 0, x0: PGARAGE_X, x1: PGARAGE_X + 480, station: null, sx: 2600 },
 	{ id: 'armory', floor: 1, x0: 0, x1: 480, station: 'gun', sx: 230 },
@@ -82,10 +90,13 @@ export const ROOMS: Room[] = [
 export const roomW = (r: Room) => r.x1 - r.x0;
 /** The Cave's way in (2026-11-29): a crack blown open in the Armory floor, a second station in that room */
 export const CAVE_DOOR = { station: 'cave' as Station, floor: 1 as const, sx: 84 };
-/** every station and where it stands (a room's own + the cave's crack) */
+/** The Burger Clicker (burgerClicker.ts): the burger button under the Helipad's platform, a second station in that room */
+export const CLICKER_SPOT = { station: 'clicker' as Station, floor: 0 as const, sx: 1092 };
+/** every station and where it stands (a room's own + the cave's crack + the clicker) */
 export const SPOTS: { station: Station; floor: 0 | 1; sx: number; id: RoomId }[] = [
 	...ROOMS.filter((r) => r.station).map((r) => ({ station: r.station!, floor: r.floor, sx: r.sx, id: r.id })),
-	{ ...CAVE_DOOR, id: 'armory' }
+	{ ...CAVE_DOOR, id: 'armory' },
+	{ ...CLICKER_SPOT, id: 'heli' }
 ];
 export const ROOM_BY_ID = new Map(ROOMS.map((r) => [r.id, r]));
 
@@ -111,8 +122,11 @@ export const LEDGES: Ledge[] = [
 	{ x: 1330, y: 444, w: 70 }, // the comms server rack (the painted rack's top)
 	{ x: 1534, y: 401, w: 130 }, // the simulation room's observation walkways (the painted ones, 2026-12-01)
 	{ x: 2220, y: 392, w: 123 },
-	{ x: 1768, y: 162, w: 110 } // the workshop's tool loft (the painted loft shelf)
+	{ x: 1768, y: 162, w: 110 }, // the workshop's tool loft (the painted loft shelf)
+	{ x: PAD.x0, y: FLOORS[0] - PAD.h, w: PAD.x1 - PAD.x0 } // the Helipad's landing platform (2026-12-02): up beside the chopper
 ];
+/** the landing platform's ledge: no station can be used from up there */
+export const PAD_LEDGE = LEDGES.length - 1;
 /** the secret: standing on the vent ledge opens the hidden stash (an easter egg, nothing to win) */
 export const SECRET_LEDGE = 2;
 
@@ -196,10 +210,11 @@ export class Hq {
 	/** the station you stand at, if any */
 	near(): Room | null {
 		const p = this.p;
-		if (p.climbing !== null || !p.onGround) return null;
+		if (p.climbing !== null || !p.onGround || p.ledge === PAD_LEDGE) return null;
 		const f = floorOf(p.y);
 		for (const r of ROOMS) if (r.station && r.floor === f && Math.abs(p.x - r.sx) < NEAR) return r;
 		if (f === CAVE_DOOR.floor && Math.abs(p.x - CAVE_DOOR.sx) < NEAR) return { ...ROOM_BY_ID.get('armory')!, station: 'cave', sx: CAVE_DOOR.sx };
+		if (f === CLICKER_SPOT.floor && Math.abs(p.x - CLICKER_SPOT.sx) < NEAR) return { ...ROOM_BY_ID.get('heli')!, station: 'clicker', sx: CLICKER_SPOT.sx };
 		return null;
 	}
 

@@ -258,3 +258,41 @@ test('the private garage: walled off from the Workshop, reached by the ladder up
 	for (let i = 0; i < 60 * 90 && back.target; i++) back.step(1 / 60, HQ_NO_INPUT);
 	assert.equal(back.room, 'workshop');
 });
+
+test('the Helipad: the chopper stands on a platform, the Burger Clicker under it, deploy at the stairs', async () => {
+	const { CLICKER_SPOT, DEPLOY_X, NEAR, PAD, PAD_LEDGE, SPOTS } = await import('../src/lib/mayhem/hq.ts');
+	const heli = ROOMS.find((r) => r.id === 'heli');
+	assert.equal(heli.sx, DEPLOY_X);
+	assert.ok(SPOTS.some((s) => s.station === 'clicker' && s.id === 'heli' && s.sx === CLICKER_SPOT.sx));
+	// the two stations never answer at the same spot, and the clicker is clear of the ladder's foot
+	assert.ok(Math.abs(DEPLOY_X - CLICKER_SPOT.sx) > 2 * NEAR);
+	for (const lx of LADDERS) assert.ok(Math.abs(lx - CLICKER_SPOT.sx) > 40);
+	// the deck is inside the room and high enough to walk under
+	assert.ok(PAD.x0 > heli.x0 + 40 && PAD.x1 < heli.x1 && PAD.h > 100);
+	assert.deepEqual(LEDGES[PAD_LEDGE], { x: PAD.x0, y: FLOORS[0] - PAD.h, w: PAD.x1 - PAD.x0 });
+
+	// walking there by yourself opens the clicker; the deploy spot still works
+	const hq = new Hq('locker');
+	hq.goTo('clicker');
+	assert.ok(run(hq, 14).some((e) => e.t === 'arrive' && e.station === 'clicker'));
+	assert.equal(hq.near()?.station, 'clicker');
+	hq.goTo('deploy');
+	assert.ok(run(hq, 4).some((e) => e.t === 'arrive' && e.station === 'deploy'));
+	assert.equal(hq.near()?.station, 'deploy');
+
+	// one jump never reaches the deck, a double jump does; no station answers from up there
+	const one = new Hq('heli');
+	one.p.x = CLICKER_SPOT.sx + 30;
+	run(one, 2, (i) => ({ ...HQ_NO_INPUT, jump: i < 30 }));
+	assert.equal(one.p.y, FLOORS[0]);
+	const two = new Hq('heli');
+	two.p.x = CLICKER_SPOT.sx;
+	run(two, 2.5, (i) => ({ ...HQ_NO_INPUT, jump: i < 20 || (i > 24 && i < 50) }));
+	assert.equal(two.p.ledge, PAD_LEDGE);
+	assert.equal(two.p.y, FLOORS[0] - PAD.h);
+	assert.equal(two.near(), null);
+	// down again with the down key
+	run(two, 1.5, (i) => ({ ...HQ_NO_INPUT, down: i < 5 }));
+	assert.equal(two.p.y, FLOORS[0]);
+	assert.equal(two.near()?.station, 'clicker');
+});

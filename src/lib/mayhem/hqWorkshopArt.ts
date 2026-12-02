@@ -2109,7 +2109,8 @@ export function liveRoomExtras(c: Ctx, r: Room, t: number, d: WsDeco | null) {
 				glow(c, 1399, 92, 30, '#ffb45a', 0.12);
 			}
 			if (has(d, 'mhb-grill')) {
-				const x = 1102;
+				// (2026-12-02: moved from x 1102, where the Burger Clicker's button stands now)
+				const x = 1300;
 				c.fillStyle = grad(c, bot - 31, bot - 21, [
 					[0, '#3a3a36'],
 					[1, '#121210']

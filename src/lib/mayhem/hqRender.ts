@@ -19,6 +19,8 @@ import type { RideDraw } from './garage.ts';
 import { drawMates, drawPet, goldLookOf, heliPaint, lightMode, liveRoomExtras, liveWorkshop, stillFloor, stillPaint, stillRoomExtras, stillWorkshopProps, stillWorkshopWall, type HqMate } from './hqWorkshopArt.ts';
 import { filmGrade, filmGrain } from './render.ts';
 import { livePgarage, stillPgarageDivider, stillPgarageProps, stillPgarageWall } from './hqPrivateGarageArt.ts';
+import { HELI_K, HELI_X, deploySign, landingPad, type PadInfo } from './hqPadArt.ts';
+import { PAD as HELIPAD } from './hq.ts';
 import { CHROME_EDGE, WF, WF_FONT, baked, chromeGrad, hotEdge, litCol, memoGrad, shadeCol, sideGrad } from './warfilm.ts';
 import { hasRoomPic, onRoomPic, roomPic } from './roomPics.ts';
 import { livePainted } from './hqPaintedLive.ts';
@@ -57,6 +59,8 @@ export interface HqDrawOpts {
 	carsOwned?: string[];
 	/** the Brawl Club's story ladder on the chalkboard + the belt case (brawlStory.ts) */
 	club?: ClubDraw | null;
+	/** the Burger Clicker's big screen under the Helipad's platform (burgerClicker.ts): burgers now, burgers a second */
+	clicker?: PadInfo | null;
 }
 
 /** the deco the cached room pictures are drawn with (set before they are drawn) */
@@ -2555,7 +2559,15 @@ function liveBase(c: Ctx, r: Room, t: number, o: HqDrawOpts, P = false) {
 				glow(c, 1390, bot - 44, 30, '#ff9a3a', 0.16 + 0.08 * Math.sin(t * 9) * Math.sin(t * 3.1));
 				c.restore();
 			} else drumFire(c, 1394, bot, t, !o.reduce);
-			helicopter(c, r.sx, bot, t, on);
+			// the landing platform with the Burger Clicker's screen under it, the chopper up on its deck (2026-12-02)
+			landingPad(c, t, o.clicker ?? null, o.near?.station === 'clicker', o.reduce);
+			c.save();
+			c.translate(HELI_X - 10, bot - HELIPAD.h);
+			c.scale(HELI_K, HELI_K);
+			c.translate(-(HELI_X - 10), -(bot - HELIPAD.h));
+			helicopter(c, HELI_X, bot - HELIPAD.h, t, o.near?.station === 'deploy');
+			c.restore();
+			deploySign(c, r.sx, bot - 104 + Math.sin(t * 3) * 1.5, WF.scoreTop, WF.scoreMid, WF.scoreBot);
 			break;
 		}
 		case 'armory': {
@@ -3128,19 +3140,7 @@ function helicopter(c: Ctx, x: number, bot: number, t: number, on: boolean) {
 	}
 	glow(c, ncx, ncy, 6, '#8ad08a', 0.3);
 
-	// DEPLOY sign over it
-	const sy = bot - 95 + Math.sin(t * 3) * 1.5;
-	c.font = `700 11px ${WF_FONT}`;
-	c.textAlign = 'center';
-	c.fillStyle = 'rgba(10,6,2,0.6)';
-	c.fillText('DEPLOY', x + 1, sy + 1);
-	const fg = c.createLinearGradient(0, sy - 9, 0, sy + 1);
-	fg.addColorStop(0, WF.scoreTop);
-	fg.addColorStop(0.5, WF.scoreMid);
-	fg.addColorStop(1, WF.scoreBot);
-	c.fillStyle = fg;
-	c.fillText('DEPLOY', x, sy);
-	c.textAlign = 'left';
+	// (the DEPLOY sign is drawn by the room now, over the stairs: hqPadArt.ts deploySign)
 }
 
 /** the chopper's still body (cached by helicopter()): light from the left over army paint, dusk in the glass */
