@@ -21,6 +21,7 @@
 	import { myLook as ownLook } from '#lib/mayhem/myLook.ts';
 	import type { MayhemSound } from '#lib/mayhem/sound.ts';
 	import { WF, WF_FONT, baked, dust, fireGlow, flame, hotEdge, memoGrad, sideGrad, sparks } from '#lib/mayhem/warfilm.ts';
+	import { drawBackdrop } from '#lib/mayhem/miniPics.ts';
 	import { fireText, letterbox, roomGrade, roomGrain, sparkBurst } from '#lib/mayhem/roomFx.ts';
 
 	interface Props {
@@ -702,6 +703,8 @@
 	/** the burning barrel at the far left behind the ropes (low, so it never sits behind a fighter's head) */
 	const CROWD = ['#262420', '#1e2220', '#2a241e', '#202224', '#141614', '#121412', '#16140f', '#121416'];
 	const BARREL = { x: 22, foot: FLOOR_Y - 34, w: 22, h: 26 };
+	/** where the barrel stands in the painted pit (measured on the picture) */
+	const PAINT_BARREL = { x: 573, foot: 287, w: 52, h: 84 }; // measured on fight-arena.webp (1672×941 → 640×360)
 	/** the letterbox bars, in stage units */
 	const BAR = 14;
 
@@ -872,7 +875,7 @@
 		c.fillRect(x - w / 2 + 1, foot - h, w - 2, 0.8);
 	}
 	/** the still part in front of the crowd: the lamps' light, the mat, the ropes */
-	function arenaFront(c: CanvasRenderingContext2D) {
+	function arenaFront(c: CanvasRenderingContext2D, painted = false) {
 		// two caged work lamps over the ring, their warm cones
 		for (const [x, a] of [
 			[170, 0.16],
@@ -912,7 +915,8 @@
 			c.fill();
 			c.restore();
 		}
-		// ring floor: a worn canvas mat, warm left → teal right, stains, the apron's hot edge
+		// ring floor: a worn canvas mat, warm left → teal right, stains, the apron's hot edge (the painted pit has its own)
+		if (!painted) {
 		c.fillStyle = lg2(c, 0, FLOOR_Y - 4, STAGE_W, STAGE_H, [[0, '#5a4c3a'], [0.5, '#3a3228'], [1, '#1e2222']]);
 		c.fillRect(0, FLOOR_Y - 4, STAGE_W, STAGE_H - FLOOR_Y + 4);
 		c.strokeStyle = 'rgba(10,8,6,0.25)';
@@ -931,6 +935,7 @@
 			c.fillRect(px - pr, py - pr, pr * 2, pr * 2);
 		}
 		hotEdge(c, 0, STAGE_W, FLOOR_Y - 4.5, 0.8);
+		}
 		// ropes: dark red, a warm highlight on top, steel posts at the ends
 		for (const y of [FLOOR_Y - 70, FLOOR_Y - 40]) {
 			c.strokeStyle = '#4a1a16';
@@ -962,14 +967,18 @@
 
 	function backdrop(c: CanvasRenderingContext2D, t: number, sc: number, moving: boolean) {
 		const key = Math.round(sc * 100);
-		const back = baked(`brawl-back-${key}`, STAGE_W, STAGE_H, sc, arenaBack);
-		if (back) c.drawImage(back, 0, 0, STAGE_W, STAGE_H);
-		else arenaBack(c);
+		// the GPT-painted pit (2026-12-02 omgång 2, ritningar/till-designer/36-omgang2); the drawing is the fallback
+		const painted = drawBackdrop(c, 'fight-arena', STAGE_W, STAGE_H);
+		if (!painted) {
+			const back = baked(`brawl-back-${key}`, STAGE_W, STAGE_H, sc, arenaBack);
+			if (back) c.drawImage(back, 0, 0, STAGE_W, STAGE_H);
+			else arenaBack(c);
+		}
 		const tt = moving ? t : 0;
 		// the barrel's fire + its light, a few sparks
-		const { x, foot, h } = BARREL;
+		const { x, foot, h } = painted ? PAINT_BARREL : BARREL;
 		fireGlow(c, x, foot - h - 6, 80, 0.32 + 0.05 * Math.sin(tt * 11));
-		flame(c, x, foot - h + 1, 19, 16, tt, 5);
+		flame(c, x, foot - h + 1, painted ? 30 : 19, painted ? 22 : 16, tt, 5); // the painted drum is wider
 		sparks(c, x - 14, foot - h - 70, 40, 66, t, 7, 4, moving);
 		// crowd: dark figures behind the ropes, a warm rim on the side facing the windows (one path per colour, one
 		// stroke per row for the rims with a gradient that fades from the warm left to the cool right)
@@ -1016,9 +1025,9 @@
 			c.stroke(rims[row]);
 		}
 		drawCams(c);
-		const front = baked(`brawl-front-${key}`, STAGE_W, STAGE_H, sc, arenaFront);
+		const front = baked(`brawl-front-${key}${painted ? '-p' : ''}`, STAGE_W, STAGE_H, sc, (b) => arenaFront(b, painted));
 		if (front) c.drawImage(front, 0, 0, STAGE_W, STAGE_H);
-		else arenaFront(c);
+		else arenaFront(c, painted);
 		// dust in the beam
 		dust(c, 120, 60, 320, 220, t, 14, 7, moving);
 	}

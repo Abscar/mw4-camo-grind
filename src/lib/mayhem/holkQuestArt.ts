@@ -20,6 +20,7 @@ function foot(c: Ctx, x: number, y: number, w: number) {
 import { LOOKS, paintFigure } from './painter.ts';
 import { STEPS, type Step } from './holkQuest.ts';
 import { WF, WF_FONT, sideGrad } from './warfilm.ts';
+import { drawSprite } from './miniPics.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -39,6 +40,12 @@ function label(c: Ctx, text: string, x: number, y: number, col: string) {
 /** the zipbag with its little brown lump, lying on the tool loft */
 function zipbag(c: Ctx, x: number, y: number, t: number) {
 	c.save();
+	if (drawSprite(c, 'hq-zipbag', x, y + 0.5, 9)) {
+		c.translate(x, y);
+		glint(c, t);
+		c.restore();
+		return;
+	}
 	c.translate(x, y);
 	c.fillStyle = 'rgba(0,0,0,0.35)';
 	c.beginPath();
@@ -60,7 +67,12 @@ function zipbag(c: Ctx, x: number, y: number, t: number) {
 	c.fill();
 	c.fillStyle = '#8a6430';
 	c.fillRect(-1, -3.6, 1.6, 0.8);
-	// a glint now and then: the only hint
+	glint(c, t);
+	c.restore();
+}
+
+/** a glint now and then over the bag: the only hint */
+function glint(c: Ctx, t: number) {
 	const g = (t % 4.2) / 4.2;
 	if (g < 0.12) {
 		const k = Math.sin((g / 0.12) * Math.PI);
@@ -73,7 +85,6 @@ function zipbag(c: Ctx, x: number, y: number, t: number) {
 		c.lineTo(3 + 3 * k, -10);
 		c.stroke();
 	}
-	c.restore();
 }
 
 function kiosk(c: Ctx, x: number, y: number) {
@@ -200,6 +211,15 @@ function vendor(c: Ctx, s: Step, px: number, t: number) {
 	paintFigure(c, look, x, s.y, 0.9, { facing, aim: facing > 0 ? 0.9 : Math.PI - 0.9, walk: 0, onGround: true, vx: 0, recoil: 0, gun: null, punch: 0, t: t + 3 }, 31, null);
 }
 
+/** each step's painted prop (miniPics name, height in world units); the old drawing stays as the fallback */
+const PROP_PIC: Partial<Record<string, [string, number]>> = {
+	papers: ['hq-kiosk', 66],
+	cigs: ['hq-cigs', 76],
+	crutch: ['hq-pizza', 28],
+	roll: ['hq-rolltable', 32],
+	light: ['hq-chair', 36]
+};
+
 /** the props: the hidden bag (step 0) or the step you're on, behind the squad and you */
 export function drawQuestUnder(c: Ctx, step: number, t: number, px: number) {
 	const s = STEPS[step];
@@ -208,7 +228,11 @@ export function drawQuestUnder(c: Ctx, step: number, t: number, px: number) {
 		zipbag(c, s.x, s.y, t);
 		return;
 	}
-	if (s.id === 'papers') kiosk(c, s.x, s.y);
+	const pic = PROP_PIC[s.id];
+	const px0 = s.x + (s.id === 'light' ? 22 : 0);
+	if (pic && drawSprite(c, pic[0], px0, s.y + 1, pic[1])) {
+		/* the GPT-painted prop (2026-12-02 omgång 2, ritningar/till-designer/36-omgang2) */
+	} else if (s.id === 'papers') kiosk(c, s.x, s.y);
 	else if (s.id === 'cigs') cigMachine(c, s.x, s.y, t);
 	else if (s.id === 'crutch') pizzaBox(c, s.x, s.y);
 	else if (s.id === 'roll') rollMat(c, s.x, s.y);

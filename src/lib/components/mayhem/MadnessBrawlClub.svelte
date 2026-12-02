@@ -12,6 +12,8 @@
 	import type { LabGame, LabSettings } from '#lib/mayhem/simLab.ts';
 	import BrawlSettingsBox from './BrawlSettings.svelte';
 	import MadnessSimLab from './MadnessSimLab.svelte';
+	import { uiPic } from '#lib/mayhem/uiIcons.ts';
+	const GLOVE = uiPic('ico-club'); // the GPT-painted glove (omgång 2), the emoji until it's there
 
 	interface Props {
 		save: BrawlSave;
@@ -59,7 +61,7 @@
 
 <div class="mh-sim-card club" data-club="story">
 	<div class="cl-head">
-		<p class="mh-sim-t font-head">🥊 {T.story} · {STORY_TITLE}</p>
+		<p class="mh-sim-t font-head">{#if GLOVE}<img class="mh-ico" src={GLOVE} alt="" draggable="false" />{:else}🥊{/if} {T.story} · {STORY_TITLE}</p>
 		{#if belt}<span class="cl-belt font-head" title={T.beltText}>🏆 {T.belt}</span>{/if}
 	</div>
 	<p class="mh-sim-x">{belt ? T.beltText : T.storyText(STORY_PAY)}</p>

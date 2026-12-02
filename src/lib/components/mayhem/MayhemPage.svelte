@@ -71,7 +71,8 @@
 	import { loadCarSprites, warmCar } from '#lib/mayhem/carSprites.ts';
 	import v70BackPic from '#lib/assets/v70-back.webp';
 	import speedBanner from '#lib/assets/mayhem/speedrun-banner.webp';
-	import { ICON, FRAME } from '#lib/mayhem/uiIcons.ts';
+	import { ICON, FRAME, uiPic } from '#lib/mayhem/uiIcons.ts';
+	import armoryRoomPic from '#lib/assets/mayhem/hq/armory.webp';
 	import { CHAPTER_CARDS, coverPic, levelPic, type ChapterCard } from '#lib/mayhem/missionPics.ts';
 	import { playerGunPic } from '#lib/mayhem/playerGuns.ts';
 	import medalGold from '#lib/assets/mayhem/medal-gold.webp';
@@ -236,6 +237,21 @@
 	/** one gun list: tapping a gun makes it your starting gun, and the panel below shows that gun's attachments.
 	    (Until 2026-11-29 the Armory had its own list + a "Start levels with it" button next to the starting-gun list,
 	    and that button could put the attachment gun back after you had picked another one.) */
+	/** the Armory's gun rack (2026-12-02 omgång 2): one row of guns on the wall, browsed with the arrows / a swipe */
+	let rackEl = $state<HTMLDivElement | null>(null);
+	const rackBg = uiPic('armory-rack') ?? armoryRoomPic;
+	/** the painted tab plates once they exist (madness-ui.css falls back to the kit's button plates) */
+	const TAB_SKIN = (uiPic('ui-tab') ? `; --ui-tab: url(${uiPic('ui-tab')})` : '') + (uiPic('ui-tab-on') ? `; --ui-tab-on: url(${uiPic('ui-tab-on')})` : '');
+	function rackScroll(dir: -1 | 1) {
+		rackEl?.scrollBy({ left: dir * Math.max(140, rackEl.clientWidth * 0.75), behavior: 'smooth' });
+	}
+	/** keep the picked gun in view when the rack opens */
+	$effect(() => {
+		if (!rackEl) return;
+		const on = rackEl.querySelector<HTMLElement>('[aria-checked="true"]');
+		on?.scrollIntoView({ block: 'nearest', inline: 'center' });
+	});
+
 	function pickStart(id: string) {
 		start = id;
 		gunPicked = true;
@@ -2176,7 +2192,7 @@
 
 <svelte:window onkeydown={keydown} onkeyup={keyup} onpointerup={up} />
 
-<section class="mh" class:immersive={screen !== 'menu'} aria-labelledby="mh-h" style="--ui-panel: url({FRAME.panel}); --ui-card: url({FRAME.card}); --ui-card-on: url({FRAME.cardOn})">
+<section class="mh" class:immersive={screen !== 'menu'} aria-labelledby="mh-h" style="--ui-panel: url({FRAME.panel}); --ui-card: url({FRAME.card}); --ui-card-on: url({FRAME.cardOn}){TAB_SKIN}">
 	<header class="mh-head">
 		<div>
 			<!-- no line above the logo any more (the user, 2026-11-30: "den texten ska BORT", first the desktop game, then the site too) -->
@@ -2938,7 +2954,9 @@
 
 				<!-- step 1: the gun you take into the levels (one list, the panel below always shows it) -->
 				<h3 class="mh-step font-head"><span>1</span>{M.armory.step1}</h3>
-				<div class="mh-guns" role="radiogroup" aria-label={M.pickGun}>
+				<div class="mh-rack" style:--rack-bg="url({rackBg})">
+				<button type="button" class="mh-rack-arrow" aria-label={M.armory.rackLeft} onclick={() => rackScroll(-1)}><img src={ICON.left} alt="" /></button>
+				<div class="mh-guns" role="radiogroup" aria-label={M.pickGun} bind:this={rackEl}>
 					{#each gunChoices as g (g.id)}
 						{@const l = camoLook(g.id)}
 						{@const a = armory[g.id]}
@@ -2955,6 +2973,8 @@
 							{#if perkOf(g.id)}<span class="mh-secret" title={M.secretGun.label}>{M.secretGun.tag}</span>{/if}
 						</button>
 					{/each}
+				</div>
+				<button type="button" class="mh-rack-arrow" aria-label={M.armory.rackRight} onclick={() => rackScroll(1)}><img src={ICON.right} alt="" /></button>
 				</div>
 				<p class="mh-note">{M.armory.pickHelp}</p>
 				<p class="mh-note">{M.meleeWeapon.note}</p>
@@ -4452,6 +4472,71 @@
 		gap: 3px;
 		min-height: 44px;
 		padding: 10px 6px 8px;
+	}
+	/* the gun rack: the painted armory wall behind one row of guns, arrows at the ends (omgång 2) */
+	.mh-rack {
+		position: relative;
+		display: grid;
+		grid-template-columns: 44px 1fr 44px;
+		align-items: center;
+		gap: 4px;
+		padding: 10px 6px;
+		border-radius: var(--mx-r);
+		background:
+			linear-gradient(180deg, rgb(8 8 6 / 0.55), rgb(8 8 6 / 0.25) 45%, rgb(8 8 6 / 0.7)),
+			var(--rack-bg) center 40% / cover;
+		box-shadow: inset 0 2px 10px rgb(0 0 0 / 0.6), 0 8px 20px -12px rgb(0 0 0 / 0.9);
+	}
+	.mh-rack .mh-guns {
+		display: flex;
+		gap: 10px;
+		max-height: none;
+		overflow-x: auto;
+		overflow-y: hidden;
+		scroll-snap-type: x mandatory;
+		scrollbar-width: none;
+		padding: 16px 4px 10px;
+		background: none;
+		box-shadow: none;
+	}
+	.mh-rack .mh-guns::-webkit-scrollbar {
+		display: none;
+	}
+	.mh-rack .mh-gunpick {
+		flex: 0 0 136px;
+		scroll-snap-align: center;
+		padding: 14px 6px 8px;
+		background: rgb(12 12 10 / 0.55);
+		backdrop-filter: blur(1px);
+	}
+	.mh-rack .mh-gunpick[aria-checked='true'] {
+		transform: translateY(-4px) scale(1.04);
+	}
+	.mh-rack .mh-gunpick :global(.weapon-icon) {
+		width: 112px;
+		height: 42px;
+	}
+	.mh-rack-arrow {
+		display: grid;
+		place-items: center;
+		width: 44px;
+		height: 44px;
+		padding: 0;
+		border: 0;
+		background: none;
+		cursor: pointer;
+		filter: drop-shadow(0 3px 4px rgb(0 0 0 / 0.7));
+		transition: transform 0.12s;
+	}
+	.mh-rack-arrow img {
+		width: 36px;
+		height: 36px;
+	}
+	.mh-rack-arrow:hover {
+		transform: scale(1.1);
+	}
+	.mh-rack-arrow:active {
+		transform: scale(0.94);
 	}
 	.mh-gunpick :global(.weapon-icon) {
 		width: 76px;

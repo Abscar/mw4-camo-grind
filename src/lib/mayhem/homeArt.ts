@@ -8,7 +8,7 @@
  */
 import { FLOOR, type Mayhem, type Platform } from './engine.ts';
 import { HOME_LEVEL, type HomeRun } from './homeRun.ts';
-import { miniPic } from './miniPics.ts';
+import { drawSprite, miniPic } from './miniPics.ts';
 import { WF, WF_FONT, baked, fireGlow, hotEdge, litCol, mix, shadeCol, sideGrad, smokeBall, topGrad } from './warfilm.ts';
 
 type Ctx = CanvasRenderingContext2D;
@@ -254,6 +254,34 @@ export function homeTable(c: Ctx, p: Platform) {
  * a floppy ear that swings, a wagging tail and a collar with a tag. The big one is a dark guard dog with rust
  * markings and a studded collar. Asleep it lies curled up by its kennel. Fits dogBox() in homeRun.ts.
  */
+/**
+ * The GPT-painted dogs (2026-12-02 omgång 2, ritningar/till-designer/36-omgang2): asleep, standing, a two-frame
+ * gallop, the bite. False while the pictures aren't there, and the drawing below takes over.
+ */
+function paintedDog(c: Ctx, d: HomeRun['dogs'][number], t: number, big: boolean, s: number, dir: number, run: boolean, sleep: boolean): boolean {
+	const k = big ? 'dog-b-' : 'dog-s-';
+	const fr = sleep ? 'sleep' : d.awake && d.bite > 0.4 ? 'bite' : run ? (Math.sin(d.run * 6) > 0 ? 'run1' : 'run2') : 'stand';
+	if (!miniPic(k + fr)) return false;
+	const h = (fr === 'sleep' ? 20 : fr === 'stand' ? 33 : 31) * s;
+	c.save();
+	c.translate(d.x, FLOOR);
+	c.fillStyle = 'rgba(0,0,0,0.32)';
+	c.beginPath();
+	c.ellipse(0, 0, 21 * s, 3.5 * s, 0, 0, Math.PI * 2);
+	c.fill();
+	c.scale(dir, 1);
+	const bob = run ? Math.abs(Math.sin(d.run * 6)) * -1.5 : 0;
+	drawSprite(c, k + fr, 0, 1 + bob, h);
+	c.restore();
+	if (fr === 'sleep') {
+		c.font = '800 9px Bahnschrift, Arial Black, sans-serif';
+		c.fillStyle = 'rgba(220,220,255,0.7)';
+		c.textAlign = 'center';
+		c.fillText('z z', d.x + 14 * dir * s, FLOOR - 28 * s - Math.sin(t * 2) * 3);
+	}
+	return true;
+}
+
 function dog(c: Ctx, d: HomeRun['dogs'][number], t: number) {
 	const big = !!d.big;
 	const s = big ? 1.45 : 1;
@@ -261,6 +289,7 @@ function dog(c: Ctx, d: HomeRun['dogs'][number], t: number) {
 	const run = Math.abs(d.vx) > 30;
 	const chase = d.awake && d.bite <= 0.4;
 	const sleep = !d.awake && Math.abs(d.vx) < 5;
+	if (paintedDog(c, d, t, big, s, dir, run, sleep)) return;
 	const col = big ? { main: '#2e2622', dark: '#1a1512', belly: '#a8642a', ear: '#14100e', snout: '#a8642a' } : { main: '#c8914f', dark: '#9a6a34', belly: '#f0d7ad', ear: '#7a4a22', snout: '#e6c592' };
 	c.save();
 	c.translate(d.x, FLOOR);
@@ -611,14 +640,22 @@ export function drawHomeProps(c: Ctx, g: Mayhem, inView: (a: number, b: number) 
 			b.fillStyle = WF.hudText;
 			b.fillText('HOME', x + 22, FLOOR - 92);
 		});
-		if (pic) c.drawImage(pic, x - 60, FLOOR - 270, 260, 270);
+		// the GPT-painted house (2026-12-02 omgång 2): its door lines up with the way in (x … x + 44), mum's window up right
+		const painted = drawSprite(c, 'home-house', x - 45.3 + 132.2, FLOOR + 1.5, 263.5);
+		if (painted) {
+			c.font = `700 11px ${WF_FONT}`;
+			c.textAlign = 'center';
+			c.fillStyle = WF.hudText;
+			c.fillText('HOME', x + 22, FLOOR - 121);
+		} else if (pic) c.drawImage(pic, x - 60, FLOOR - 270, 260, 270);
 		if (h.timeLeft < 15) {
 			c.fillStyle = `rgba(255,210,140,${0.42 + Math.sin(t * 6) * 0.3})`;
-			c.fillRect(x + 101.5, FLOOR - 168.5, 43, 33);
+			if (painted) c.fillRect(x + 98, FLOOR - 170.7, 61.6, 40.2);
+			else c.fillRect(x + 101.5, FLOOR - 168.5, 43, 33);
 			c.font = `700 11px ${WF_FONT}`;
 			c.textAlign = 'center';
 			c.fillStyle = `rgba(255,90,40,${0.6 + Math.sin(t * 8) * 0.4})`;
-			c.fillText('MUM IS WAKING UP…', x + 123, FLOOR - 180);
+			c.fillText('MUM IS WAKING UP…', x + 123, painted ? FLOOR - 278 : FLOOR - 180);
 		}
 	}
 	d.traps.forEach((tr, i) => {
@@ -687,7 +724,8 @@ export function drawHomeProps(c: Ctx, g: Mayhem, inView: (a: number, b: number) 
 	});
 	for (const dg of h.dogs) {
 		if (inView(dg.home - 30, dg.home + 30)) {
-			// the kennel
+			// the kennel (painted since 2026-12-02; the drawing is the fallback)
+			if (!drawSprite(c, dg.big ? 'dog-b-kennel' : 'dog-s-kennel', dg.home, FLOOR + 1, dg.big ? 56 : 46)) {
 			c.fillStyle = sideGrad(c, dg.home - 22, dg.home + 22, '#6a3e2c');
 			c.fillRect(dg.home - 22, FLOOR - 30, 44, 30);
 			c.fillStyle = sideGrad(c, dg.home - 28, dg.home + 28, '#4e2e20');
@@ -707,6 +745,7 @@ export function drawHomeProps(c: Ctx, g: Mayhem, inView: (a: number, b: number) 
 			c.arc(dg.home, FLOOR - 10, 9, Math.PI, 0);
 			c.fillRect(dg.home - 9, FLOOR - 10, 18, 10);
 			c.fill();
+			}
 		}
 		if (inView(dg.x - 40, dg.x + 40)) dog(c, dg, t);
 	}

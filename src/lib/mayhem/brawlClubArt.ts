@@ -13,6 +13,7 @@
  */
 import { CEILS, FLOORS, ROOM_BY_ID } from './hq.ts';
 import { WF_FONT, baked, chromeGrad, groundShadow, lightGrad, litBox } from './warfilm.ts';
+import { drawSprite, miniPic } from './miniPics.ts';
 import { ROOM_GLOW, cageLamp, fireBarrel, liveFireBarrel, liveLampGlow, signPlate, stencilWF, wfSign } from './roomFilm.ts';
 
 type Ctx = CanvasRenderingContext2D;
@@ -328,9 +329,17 @@ function belt(c: Ctx, t: number, x: number, y: number) {
 	litBox(c, x - 14, y - 22, 28, 44, 2, '#2a2620');
 	c.fillStyle = 'rgba(160,200,210,0.12)';
 	c.fillRect(x - 12, y - 20, 24, 40);
-	c.fillStyle = '#3a1a14';
-	c.beginPath();
-	c.roundRect(x - 5, y - 18, 10, 36, 3);
+	if (miniPic('club-belt')) {
+		// the GPT-painted belt (2026-12-02 omgång 2), hung upright in the case
+		c.save();
+		c.translate(x, y);
+		c.rotate(-Math.PI / 2);
+		drawSprite(c, 'club-belt', 0, 0, 17, 0.5, 0.5);
+		c.restore();
+	} else {
+		c.fillStyle = '#3a1a14';
+		c.beginPath();
+		c.roundRect(x - 5, y - 18, 10, 36, 3);
 	c.fill();
 	c.beginPath();
 	c.ellipse(x, y, 9, 11, 0, 0, Math.PI * 2);
@@ -344,6 +353,7 @@ function belt(c: Ctx, t: number, x: number, y: number) {
 	c.font = `800 6px ${WF_FONT}`;
 	c.textAlign = 'center';
 	c.fillText('M', x, y + 2.2);
+	}
 	// a glint across the glass
 	const k = (t * 0.25) % 1;
 	c.fillStyle = 'rgba(255,255,255,0.18)';
