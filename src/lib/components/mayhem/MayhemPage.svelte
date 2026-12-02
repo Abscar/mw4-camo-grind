@@ -2095,9 +2095,9 @@
 	<header class="mh-head">
 		<div>
 			<!-- no line above the logo any more (the user, 2026-11-30: "den texten ska BORT", first the desktop game, then the site too) -->
-			<h2 id="mh-h" class="mh-logo font-head" aria-label={M.title}><span>ABSCARS</span><b>MADNESS</b></h2>
+			<!-- no logo or progress line above the game either (the user, 2026-12-02: "kan du ta bort"); the heading stays for screen readers -->
+			<h2 id="mh-h" class="sr-only">{M.title}</h2>
 		</div>
-		<p class="mh-best num">{M.progress(cleared, LEVELS.length, kills, earned)} · <span class="mh-wallet" title={M.cash.label}>{M.cash.amount(wallet)}</span></p>
 		<button type="button" class="mh-save" onclick={() => saveGame('manual')} aria-label={SAVE_TEXT.label} title={SAVE_TEXT.last(savedAt)}>
 			<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" /><path d="M7 3v5h8V3M7 21v-7h10v7" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" /></svg>
 			<span>{SAVE_TEXT.button}</span>
@@ -3038,42 +3038,6 @@
 		flex-wrap: wrap;
 		margin-bottom: 10px;
 	}
-	.mh-logo {
-		display: flex;
-		align-items: baseline;
-		gap: 8px;
-		line-height: 1;
-		font-size: clamp(26px, 5vw, 40px);
-		font-weight: 900;
-		letter-spacing: 0.02em;
-		text-shadow: none !important;
-	}
-	/* the logo like the launcher's poster: chrome ABSCARS, burning MADNESS (Bahnschrift, upright) */
-	.mh-logo {
-		font-family: var(--mx-font) !important;
-	}
-	.mh-logo span {
-		font-weight: 700;
-		letter-spacing: 0.3em;
-		background: linear-gradient(180deg, #f6f8fa 0%, #a9b2bc 36%, #3a3f47 52%, #6e625a 80%, #ff9a4a 100%);
-		-webkit-background-clip: text;
-		background-clip: text;
-		color: transparent;
-		filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.7));
-	}
-	.mh-logo b {
-		color: var(--mh-lime);
-		text-shadow:
-			0 0 18px rgba(185, 207, 98, 0.55),
-			3px 3px 0 #2a0a08 !important;
-		transform: skewX(-8deg);
-		display: inline-block;
-	}
-	.mh-best {
-		font-size: 13px;
-		color: rgba(236, 228, 208, 0.75);
-	}
-
 	.mh-shell {
 		position: relative;
 	}
@@ -5061,17 +5025,6 @@
 	.mh.immersive .mh-stage {
 		border-radius: 0;
 	}
-	.mh-logo b {
-		font-weight: 700;
-		letter-spacing: 0.08em;
-		transform: none;
-		background: linear-gradient(180deg, #fff0a0 10%, #ffb43a 52%, #ff4418 95%);
-		-webkit-background-clip: text;
-		background-clip: text;
-		color: transparent;
-		filter: drop-shadow(0 0 10px rgb(255 90 26 / 0.5)) drop-shadow(0 2px 0 rgb(0 0 0 / 0.6));
-	}
-	.mh-wallet,
 	dd.cash {
 		color: #e8b84a;
 		font-weight: 700;
