@@ -19,10 +19,12 @@ export const MADNESS_KEYS = [
 	'mw4-camo-grind:brawl-pin',
 	'mw4-camo-grind:brawl-guide',
 	'mw4-camo-grind:knock-guide',
-	'mw4-camo-grind:knock-setup'
+	'mw4-camo-grind:knock-setup',
+	'mw4-camo-grind:madness-trips',
+	'mw4-camo-grind:madness-op'
 ] as const;
 /** the keys that hold JSON (a broken one is something we can notice and mend) */
-const JSON_KEYS = new Set<string>(['mw4-camo-grind:mayhem', 'mw4-camo-grind:madness-outfit', 'mw4-camo-grind:madness-sim-presets', 'mw4-camo-grind:knock-setup']);
+const JSON_KEYS = new Set<string>(['mw4-camo-grind:mayhem', 'mw4-camo-grind:madness-outfit', 'mw4-camo-grind:madness-sim-presets', 'mw4-camo-grind:knock-setup', 'mw4-camo-grind:madness-trips']);
 
 export type SaveWhy = 'auto' | 'manual';
 export interface SaveFile {
@@ -112,6 +114,31 @@ export function recover(store: Store, now = Date.now()): string[] {
 	return back;
 }
 
+/** what the local game held before a save file was loaded over it (so a wrong load can be undone by hand) */
+export const BEFORE_LOAD_KEY = 'mw4-camo-grind:madness-save-before-load';
+
+/**
+ * Load a save file over the game (saveDisk.ts, "Load a save file"): what the game holds now is kept aside first
+ * (BEFORE_LOAD_KEY), then every key the file has is put back. Keys the file lacks are left alone. Returns the
+ * number of keys written, or 0 when nothing could be done.
+ */
+export function applySave(store: Store, file: SaveFile, now = Date.now()): number {
+	try {
+		store.setItem(BEFORE_LOAD_KEY, JSON.stringify(makeSave(store, 'auto', now)));
+		let n = 0;
+		for (const k of MADNESS_KEYS) {
+			const v = file.data[k];
+			if (typeof v !== 'string' || (JSON_KEYS.has(k) && !readable(v))) continue;
+			store.setItem(k, v);
+			n++;
+		}
+		if (n) store.setItem(SAVE_KEY, JSON.stringify(makeSave(store, file.why, file.at)));
+		return n;
+	} catch {
+		return 0;
+	}
+}
+
 export const SAVE_TEXT = {
 	button: 'Save',
 	label: 'Save the game now',
@@ -121,5 +148,13 @@ export const SAVE_TEXT = {
 	inLevel: 'Saved · this level starts over if you leave it',
 	restored: 'Your save was damaged: restored from the last save',
 	pauseBtn: 'Save game',
+	diskPick: 'Save to a file on this PC',
+	diskAllow: 'Turn file saving back on',
+	diskOn: (folder: string) => `Also saved as a file in "${folder}"`,
+	diskStarted: (folder: string) => `Saving to a file in "${folder}" from now on`,
+	diskFailed: 'Could not write the save file',
+	diskLoad: 'Load a save file',
+	diskSure: (at: number) => `Sure? Load the save from ${new Date(at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`,
+	diskBad: 'That is not an Abscars Madness save file',
 	last: (at: number | null) => (at ? `Last saved ${new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'Not saved yet')
 } as const;

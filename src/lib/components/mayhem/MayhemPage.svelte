@@ -94,7 +94,8 @@
 	import AttachmentIcon from '../AttachmentIcon.svelte';
 	import GunsmithScene from './GunsmithScene.svelte';
 	import '#lib/mayhem/madness-ui.css';
-	import { lastSaved, recover, SAVE_TEXT, writeSave, type SaveWhy } from '#lib/mayhem/saveGame.ts';
+	import { applySave, lastSaved, recover, SAVE_KEY, SAVE_TEXT, writeSave, type SaveFile, type SaveWhy } from '#lib/mayhem/saveGame.ts';
+	import { diskAllow, diskChooseFile, diskOpen, diskPick, diskWrite, type DiskInfo } from '#lib/mayhem/saveDisk.ts';
 	import type { AttachmentSlot } from '#lib/data/loadouts.ts';
 
 	/** pick = the operator chosen on the character-select screen (CharSelect.svelte, desktop game); the site plays as Abscar */
@@ -113,6 +114,7 @@
 		}
 	}
 	function writeSaved(s: Saved) {
+		if (loaded) return;
 		try {
 			localStorage.setItem(KEY, JSON.stringify(s));
 		} catch {
@@ -134,14 +136,62 @@
 	}
 	/** write the checkpoint now (the cave's run first, the main save flushed); quiet = no little note */
 	function saveGame(why: SaveWhy, quiet = false) {
+		if (loaded) return;
 		if (game?.cave) saveCave();
 		writeSaved(saved);
 		const at = writeSave(localStorage, why);
 		if (at) savedAt = at;
+		if (at) toDisk();
 		if (quiet) return;
 		if (!at) noteSave(SAVE_TEXT.failed, true);
 		else noteSave(why === 'manual' ? (screen === 'play' && !game?.cave ? SAVE_TEXT.inLevel : SAVE_TEXT.manual) : SAVE_TEXT.auto);
 	}
+	// ---------- the save file as a real file on the PC (saveDisk.ts, desktop game only) ----------
+	let disk = $state<DiskInfo>({ st: 'off', name: '' });
+	let diskFailN = 0;
+	/** the checkpoint just written goes to the picked folder too (a failure is said once, not after every save) */
+	function toDisk() {
+		if (disk.st !== 'on') return;
+		let text: string | null = null;
+		try {
+			text = localStorage.getItem(SAVE_KEY);
+		} catch {
+			/* storage blocked */
+		}
+		void diskWrite(text).then((ok) => {
+			if (ok) diskFailN = 0;
+			else if (++diskFailN === 1) noteSave(SAVE_TEXT.diskFailed, true);
+		});
+	}
+	async function diskChoose() {
+		const d = await diskPick();
+		if (!d) return;
+		disk = d;
+		saveGame('auto', true);
+		noteSave(SAVE_TEXT.diskStarted(d.name), false, true);
+	}
+	async function diskWake() {
+		disk = await diskAllow();
+		if (disk.st === 'on') saveGame('auto', true);
+	}
+	/** "Load a save file": pick the file, then a second click on the same button to really replace the game */
+	let loadFile = $state<SaveFile | null>(null);
+	/** a save file was just loaded: nothing may save the old game over it before the page starts again */
+	let loaded = false;
+	async function diskLoad() {
+		if (loadFile) {
+			const f = loadFile;
+			loadFile = null;
+			if (!applySave(localStorage, f)) return noteSave(SAVE_TEXT.failed, true);
+			loaded = true;
+			location.reload();
+			return;
+		}
+		const f = await diskChooseFile();
+		if (f === 'bad') noteSave(SAVE_TEXT.diskBad, true);
+		else if (f) loadFile = f;
+	}
+
 	/** a run (or a visit to a station) just ended: save a moment later, once, even if several things end together */
 	function autosave() {
 		clearTimeout(autoTimer);
@@ -590,6 +640,21 @@
 		// a damaged save is mended from the save file before anything reads it
 		if (recover(localStorage).length) window.setTimeout(() => noteSave(SAVE_TEXT.restored, false, true), 600);
 		savedAt = lastSaved(localStorage);
+		if (GAME_ONLY)
+			void diskOpen().then((d) => {
+				disk = d;
+				if (d.st === 'on') toDisk();
+				// Edge wants a yes for the folder again: ask on the first click / key press (it may only be asked then)
+				if (d.st === 'ask') {
+					const once = () => {
+						window.removeEventListener('pointerdown', once, true);
+						window.removeEventListener('keydown', once, true);
+						void diskWake();
+					};
+					window.addEventListener('pointerdown', once, true);
+					window.addEventListener('keydown', once, true);
+				}
+			});
 		saved = readSaved();
 		if ((saved.reset ?? 0) < MADNESS_RESET) {
 			// the user asked (2026-11-29) to reset everyone's levels + skills once; the old save is backed up first
@@ -712,6 +777,7 @@
 	let escFirst: HTMLButtonElement | undefined = $state();
 	function openEscMenu(on: boolean) {
 		escMenu = on;
+		loadFile = null;
 		if (on) {
 			sfx.unlock();
 			tick().then(() => escFirst?.focus());
@@ -2574,6 +2640,14 @@
 								<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" /><path d="M7 3v5h8V3M7 21v-7h10v7" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" /></svg>
 								{SAVE_TEXT.pauseBtn}
 							</button>
+							{#if disk.st === 'on'}
+								<p class="mh-save-last">{SAVE_TEXT.diskOn(disk.name)}</p>
+							{:else if disk.st !== 'off'}
+								<button type="button" class="mh-btn" onclick={() => void (disk.st === 'ask' ? diskWake() : diskChoose())}>{disk.st === 'ask' ? SAVE_TEXT.diskAllow : SAVE_TEXT.diskPick}</button>
+							{/if}
+							{#if disk.st !== 'off'}
+								<button type="button" class="mh-btn" class:mh-esc-out={!!loadFile} onclick={() => void diskLoad()}>{loadFile ? SAVE_TEXT.diskSure(loadFile.at) : SAVE_TEXT.diskLoad}</button>
+							{/if}
 							<button type="button" class="mh-btn" onclick={toggleFull} aria-pressed={full}>⛶ {full ? M.exitFull : M.fullscreen}</button>
 							{#if onclose}
 								<button type="button" class="mh-btn mh-esc-out" onclick={() => (openEscMenu(false), onclose?.())}>⏏ {GAME_ONLY ? M.escMenu.toTitle : M.escMenu.closeGame}</button>
