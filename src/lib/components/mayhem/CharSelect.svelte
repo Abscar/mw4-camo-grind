@@ -4,24 +4,19 @@
 	Each scene is ONE GPT painting with the whole squad in it (ritningar/till-designer/28-choose-character); this file
 	only moves a camera + spotlight onto the operator you point at and lays the GPT pieces (placard, stamp, tag, arrows,
 	button, holk, smoke) on top. Spots + words: mayhem/charSelect.ts.
-	  lineup  police lineup: a flash on every change, a placard under the feet, PLAY slams RELEASED on it
-	  plane   cargo hold in red light: a jumper tag, PLAY opens the ramp (the green twin picture) and you go
 	  barrel  around the burning barrel: the holk is passed to whoever you pick, PLAY = a big puff and smoke
+	Since 2026-12-02 (user) ONLY the barrel scene runs: the camera only drifts a little toward the pick (the spotlight
+	does the pointing) and the holk sits in the picked one's hand (CS_HANDS). The lineup + plane pictures/data are kept
+	in charSelect.ts for a comeback; their markup was taken out of here (git history before this has it).
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { SQUAD_OPS, type SquadOp } from '#lib/squad-codec.ts';
-	import { CS_SPOTS, CS_TEXT as T, nextScene, stepOp, type CsScene } from '#lib/mayhem/charSelect.ts';
+	import { CS_HANDS, CS_SCENE, CS_SPOTS, CS_TEXT as T, stepOp } from '#lib/mayhem/charSelect.ts';
 	import { madSound } from '#lib/mayhem/sound.ts';
 	import type { ClipName } from '#lib/mayhem/soundMap.ts';
 	import { t } from '#lib/i18n/en.ts';
-	import lineupUrl from '#lib/assets/mayhem/charselect/uppstallning.webp';
-	import planeUrl from '#lib/assets/mayhem/charselect/lastrum.webp';
-	import planeGoUrl from '#lib/assets/mayhem/charselect/lastrum-gron.webp';
 	import barrelUrl from '#lib/assets/mayhem/charselect/eldtunna.webp';
-	import placardUrl from '#lib/assets/mayhem/charselect/placard.webp';
-	import stampUrl from '#lib/assets/mayhem/charselect/stamp.webp';
-	import tagUrl from '#lib/assets/mayhem/charselect/tag.webp';
 	import arrowLUrl from '#lib/assets/mayhem/charselect/arrow-l.webp';
 	import arrowRUrl from '#lib/assets/mayhem/charselect/arrow-r.webp';
 	import buttonUrl from '#lib/assets/mayhem/charselect/button.webp';
@@ -30,7 +25,6 @@
 
 	let { first = 'abscar', onpick, onback }: { first?: SquadOp; onpick: (op: SquadOp) => void; onback: () => void } = $props();
 
-	const SCENE_KEY = 'mw4-camo-grind:madness-cs-scene';
 	const NAMES: Record<SquadOp, string> = {
 		abscar: t.operator.callsign,
 		phillestar: t.operator.mate,
@@ -41,26 +35,11 @@
 		joker: t.operator.joker,
 		meili: t.operator.meili
 	};
-	const BG: Record<CsScene, string> = { lineup: lineupUrl, plane: planeUrl, barrel: barrelUrl };
-	/** how far the camera leans in on the picked one */
-	const ZOOM: Record<CsScene, number> = { lineup: 1.18, plane: 1.2, barrel: 1.24 };
-
-	// a new scene each start, never the same twice in a row (remembered per device)
-	const scene: CsScene = (() => {
-		let last: string | null = null;
-		try {
-			last = localStorage.getItem(SCENE_KEY);
-		} catch {
-			/* private mode */
-		}
-		const s = nextScene(last);
-		try {
-			localStorage.setItem(SCENE_KEY, s);
-		} catch {
-			/* fine */
-		}
-		return s;
-	})();
+	const scene = CS_SCENE;
+	/** how far the camera leans in (it was 1.24 and swung to each one; the user wanted less camera movement) */
+	const ZOOM = 1.1;
+	/** how much of the way toward the picked one the camera drifts (0 = stays on the fire, 1 = centres on him) */
+	const DRIFT = 0.3;
 
 	// svelte-ignore state_referenced_locally
 	let op = $state<SquadOp>(first);
@@ -69,22 +48,27 @@
 	/** false for the first moment: the camera starts wide on the whole squad, then leans in */
 	let close = $state(false);
 	let going = $state(false);
-	let flashN = $state(0);
 	let reduce = $state(false);
 	let root: HTMLDivElement | undefined = $state();
 
 	const spot = $derived(CS_SPOTS[scene][op]);
-	const n = $derived(SQUAD_OPS.indexOf(op) + 1);
+	const hand = $derived(CS_HANDS[op]);
+	/** left of the fire = right hand: the holk is flipped so its lit end points at the fire */
+	const flip = $derived(hand.x < 0.5);
 	// the picture covers the window (3:2), the camera = translate + scale on it, kept from showing an edge
 	const sw = $derived(Math.max(vw, vh * 1.5));
 	const sh = $derived(sw / 1.5);
 	const cam = $derived.by(() => {
 		if (!close) return { k: 1, x: (vw - sw) / 2, y: (vh - sh) / 2 };
-		// PLAY: the plane rushes to the open ramp, the barrel leans slowly into the smoke
-		const k = !going ? ZOOM[scene] : scene === 'plane' ? ZOOM.plane * 1.25 : scene === 'barrel' ? ZOOM.barrel * 1.12 : ZOOM[scene];
-		const fx = (going && scene === 'plane' ? 0.93 : spot.x) * sw;
-		const fy = ((spot.top + spot.foot) / 2) * sh;
-		const x = Math.min(0, Math.max(vw - k * sw, vw * 0.5 - k * fx));
+		// PLAY: lean slowly into the smoke, toward the one holding the holk
+		const k = going ? ZOOM * 1.1 : ZOOM;
+		const d = going ? 0.6 : DRIFT;
+		const fx = (0.5 + (spot.x - 0.5) * d) * sw;
+		const fy = (0.45 + ((spot.top + spot.foot) / 2 - 0.45) * d) * sh;
+		// the small drift, but never so small the picked one is off a narrow (phone) screen: keep him in the middle 60 %
+		const px = spot.x * sw * k;
+		const keep = Math.min(vw * 0.8 - px, Math.max(vw * 0.2 - px, vw * 0.5 - k * fx));
+		const x = Math.min(0, Math.max(vw - k * sw, keep));
 		const y = Math.min(0, Math.max(vh - k * sh, vh * 0.5 - k * fy));
 		return { k, x, y };
 	});
@@ -93,11 +77,6 @@
 	const feet = $derived(onScreen(spot.x, spot.foot));
 		/** the bottom letterbox bar's height: the name pieces stay above it */
 	const bar = $derived(Math.max(64, Math.min(96, vh * 0.11)));
-	/** the placard / tag: as wide as the CSS clamp, its height from the GPT piece (285 × 161, 302 × 158) */
-	const plateW = $derived(Math.max(240, Math.min(380, vw * 0.21)));
-	/** the plate under the picked one, kept inside the window sideways */
-	const plateX = $derived(Math.max(plateW / 2 + 10, Math.min(vw - plateW / 2 - 10, feet.x)));
-	const plateTop = (h: number, gap: number) => Math.max(bar + 8, Math.min(feet.y + gap, vh - bar - 12 - plateW * h));
 
 	function sound(c: ClipName) {
 		madSound.clip(c);
@@ -106,8 +85,7 @@
 	function choose(next: SquadOp) {
 		if (going || next === op) return;
 		op = next;
-		flashN++;
-		sound(scene === 'barrel' ? 'rok-puff' : 'customize-byt');
+		sound('rok-puff');
 	}
 	function step(dir: number) {
 		choose(stepOp(op, dir));
@@ -115,8 +93,8 @@
 	function go() {
 		if (going) return;
 		going = true;
-		sound(scene === 'plane' ? 'squad-flyg' : scene === 'barrel' ? 'rok-storpuff' : 'customize-spara');
-		const wait = reduce ? 250 : scene === 'plane' ? 1500 : 1250;
+		sound('rok-storpuff');
+		const wait = reduce ? 250 : 1250;
 		setTimeout(() => onpick(op), wait);
 	}
 	/** the mouse picks whoever it really moves over (not someone the gliding camera slides under a still pointer) */
@@ -156,10 +134,10 @@
 		window.addEventListener('resize', size);
 		// the PLAY click that opened this is the gesture that lets sound start
 		madSound.unlock();
-		madSound.preload(['customize-byt', 'customize-spara', 'squad-flyg', 'rok-puff', 'rok-storpuff', 'rok-tandare']);
+		madSound.preload(['rok-puff', 'rok-storpuff', 'rok-tandare']);
 		const lean = setTimeout(() => {
 			close = true;
-			if (scene === 'barrel') sound('rok-tandare');
+			sound('rok-tandare');
 		}, reduce ? 0 : 650);
 		root?.focus();
 		// keys work wherever the focus is (the title page under it has its own Enter = PLAY, stopped here)
@@ -186,8 +164,7 @@
 	style:--bar="{bar}px"
 >
 	<div class="cs-cam" style:width="{sw}px" style:height="{sh}px" style:transform="translate({cam.x}px, {cam.y}px) scale({cam.k})">
-		<img class="cs-bg" src={BG[scene]} alt="" draggable="false" />
-		{#if scene === 'plane'}<img class="cs-bg cs-green" src={planeGoUrl} alt="" draggable="false" />{/if}
+		<img class="cs-bg" src={barrelUrl} alt="" draggable="false" />
 		<!-- the spotlight: dark all round, light on the picked one -->
 		<div
 			class="cs-spot"
@@ -196,14 +173,14 @@
 			style:--rx="{sw * 0.085}px"
 			style:--ry="{(spot.foot - spot.top) * sh * 0.62}px"
 		></div>
-		{#if scene === 'barrel'}
-			<div class="cs-fire" aria-hidden="true"></div>
-			<!-- the holk travels to whoever holds it -->
-			<div class="cs-holk" style:left="{(spot.x + 0.028) * 100}%" style:top="{(spot.top + (spot.foot - spot.top) * 0.5) * 100}%" aria-hidden="true">
+		<div class="cs-fire" aria-hidden="true"></div>
+		<!-- the holk is passed from hand to hand: its grip point sits on the picked one's hand -->
+		<div class="cs-holk" class:flip style:left="{hand.x * 100}%" style:top="{hand.y * 100}%" aria-hidden="true">
+			<div class="cs-holk-in">
 				<img src={holkUrl} alt="" draggable="false" />
 				{#key op}<img class="cs-puff" src={smokeUrl} alt="" draggable="false" />{/key}
 			</div>
-		{/if}
+		</div>
 		{#each SQUAD_OPS as o (o)}
 			{@const p = CS_SPOTS[scene][o]}
 			<button
@@ -221,36 +198,16 @@
 		{/each}
 	</div>
 
-	{#key flashN}{#if scene === 'lineup' && flashN > 0 && !reduce}<div class="cs-flash" aria-hidden="true"></div>{/if}{/key}
 	<div class="cs-grade" aria-hidden="true"></div>
 
-	<!-- the name, a different piece per scene, under the picked one's feet (the barrel: in smoke above the bottom bar) -->
+	<!-- the name in smoke above the bottom bar, under the picked one -->
 	<div class="cs-name-wrap" aria-live="polite">
-		{#if scene === 'lineup'}
-			<div class="cs-placard" style:left="{plateX}px" style:top="{plateTop(0.565, 8)}px">
-				<img class="cs-plate" src={placardUrl} alt="" draggable="false" />
-				<div class="cs-plate-txt">
-					<strong>{NAMES[op]}</strong>
-					<span>{T.charge[op]}</span>
-				</div>
-				{#if going}<img class="cs-stamp" src={stampUrl} alt={T.released} draggable="false" />{/if}
+		{#key op}
+			<div class="cs-smoke-name" style:left="{Math.max(vw * 0.2, Math.min(vw * 0.8, feet.x))}px" style:top="{vh - bar - 14}px">
+				<img src={smokeUrl} alt="" draggable="false" />
+				<strong>{NAMES[op]}</strong>
 			</div>
-		{:else if scene === 'plane'}
-			<div class="cs-tag" style:left="{plateX}px" style:top="{plateTop(0.523, -4)}px">
-				<img class="cs-plate" src={tagUrl} alt="" draggable="false" />
-				<div class="cs-plate-txt">
-					<span>{T.jumper(n, SQUAD_OPS.length)}</span>
-					<strong>{NAMES[op]}</strong>
-				</div>
-			</div>
-		{:else}
-			{#key op}
-				<div class="cs-smoke-name" style:left="{Math.max(vw * 0.2, Math.min(vw * 0.8, feet.x))}px" style:top="{vh - bar - 14}px">
-					<img src={smokeUrl} alt="" draggable="false" />
-					<strong>{NAMES[op]}</strong>
-				</div>
-			{/key}
-		{/if}
+		{/key}
 	</div>
 
 	<header class="cs-top">
@@ -319,8 +276,10 @@
 		transition: transform 1.1s cubic-bezier(0.22, 0.8, 0.2, 1);
 		will-change: transform;
 	}
+	/* switching operator: a slow, small drift (the user wanted less camera movement) */
 	.close .cs-cam {
-		transition-duration: 0.75s;
+		transition-duration: 1.3s;
+		transition-timing-function: cubic-bezier(0.25, 0.6, 0.3, 1);
 	}
 	.cs-bg {
 		position: absolute;
@@ -329,13 +288,6 @@
 		height: 100%;
 		display: block;
 		pointer-events: none;
-	}
-	.cs-green {
-		opacity: 0;
-		transition: opacity 0.35s ease-in;
-	}
-	.going .cs-green {
-		opacity: 1;
 	}
 	.cs-spot {
 		position: absolute;
@@ -393,13 +345,14 @@
 			opacity: 0.95;
 		}
 	}
+	/* the GPT holk (451 × 241): lit end bottom left, twisted tip top right; held at ~68 % / 30 % of it */
 	.cs-holk {
 		position: absolute;
-		width: 5.4%;
-		transform: translate(-50%, -50%);
+		width: 3.6%;
+		height: 0;
 		transition:
-			left 0.55s cubic-bezier(0.4, 0.1, 0.3, 1),
-			top 0.55s cubic-bezier(0.4, 0.1, 0.3, 1);
+			left 0.6s cubic-bezier(0.4, 0.1, 0.3, 1),
+			top 0.6s cubic-bezier(0.4, 0.1, 0.3, 1);
 		pointer-events: none;
 		filter: drop-shadow(0 0 8px rgb(255 120 30 / 0.85));
 		animation: cs-ember 1.6s ease-in-out infinite;
@@ -409,14 +362,27 @@
 			filter: drop-shadow(0 0 16px rgb(255 140 40 / 1)) brightness(1.15);
 		}
 	}
-	.cs-holk > img:first-child {
+	.cs-holk-in {
+		position: absolute;
+		left: 0;
+		top: 0;
+		width: 100%;
+		transform: translate(-68%, -30%) rotate(-8deg);
+		transform-origin: 68% 30%;
+		transition: transform 0.6s cubic-bezier(0.4, 0.1, 0.3, 1);
+	}
+	/* left of the fire it's in the right hand: mirrored, lit end toward the fire */
+	.flip .cs-holk-in {
+		transform: translate(-68%, -30%) scaleX(-1) rotate(-8deg);
+	}
+	.cs-holk-in > img:first-child {
 		width: 100%;
 		display: block;
 	}
 	.cs-puff {
 		position: absolute;
-		left: 20%;
-		bottom: 60%;
+		left: -60%;
+		bottom: 40%;
 		width: 260%;
 		opacity: 0;
 		animation: cs-puff 2.4s ease-out 0.4s both;
@@ -435,22 +401,6 @@
 		}
 	}
 
-	/* the lineup's camera flash */
-	.cs-flash {
-		position: absolute;
-		inset: 0;
-		pointer-events: none;
-		background: radial-gradient(circle at 50% 45%, rgb(255 255 255 / 0.85), rgb(220 240 255 / 0.25) 70%);
-		animation: cs-flash 0.32s ease-out both;
-	}
-	@keyframes cs-flash {
-		from {
-			opacity: 1;
-		}
-		to {
-			opacity: 0;
-		}
-	}
 	/* grain + vignette over everything (STILGUIDE: letterbox, grain) */
 	.cs-grade {
 		position: absolute;
@@ -458,18 +408,8 @@
 		pointer-events: none;
 		background: radial-gradient(ellipse 110% 90% at 50% 50%, transparent 60%, rgb(0 0 0 / 0.55) 100%);
 	}
-	.cs-plane .cs-grade {
-		animation: cs-redpulse 3.2s ease-in-out infinite;
-	}
-	@keyframes cs-redpulse {
-		50% {
-			background-color: rgb(120 0 0 / 0.1);
-		}
-	}
 
 	/* ---------- the name pieces ---------- */
-	.cs-placard,
-	.cs-tag,
 	.cs-smoke-name {
 		position: absolute;
 		transform: translateX(-50%);
@@ -477,90 +417,6 @@
 			left 0.6s cubic-bezier(0.3, 0.9, 0.3, 1),
 			top 0.6s cubic-bezier(0.3, 0.9, 0.3, 1);
 		pointer-events: none;
-	}
-	.cs-placard {
-		width: clamp(240px, 21vw, 380px);
-		filter: drop-shadow(0 12px 18px rgb(0 0 0 / 0.75));
-		opacity: 0;
-		animation: cs-up 0.5s 0.7s ease-out both;
-	}
-	.cs-tag {
-		width: clamp(240px, 21vw, 380px);
-		filter: drop-shadow(0 12px 18px rgb(0 0 0 / 0.75));
-		opacity: 0;
-		animation: cs-up 0.5s 0.7s ease-out both;
-	}
-	@keyframes cs-up {
-		from {
-			opacity: 0;
-			translate: 0 14px;
-		}
-		to {
-			opacity: 1;
-			translate: 0 0;
-		}
-	}
-	.cs-plate {
-		display: block;
-		width: 100%;
-	}
-	.cs-plate-txt {
-		position: absolute;
-		inset: 12% 9%;
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-		gap: 0.35em;
-		text-align: center;
-	}
-	.cs-placard .cs-plate-txt strong {
-		/* white plastic letters on the felt board */
-		font: 700 clamp(16px, 1.55vw, 27px) / 1 'Courier New', Consolas, monospace;
-		letter-spacing: 0.12em;
-		text-transform: uppercase;
-		color: #f4f1ea;
-		text-shadow: 0 1px 0 rgb(0 0 0 / 0.8);
-	}
-	.cs-placard .cs-plate-txt span {
-		font: 600 clamp(9px, 0.72vw, 13px) / 1.25 'Courier New', Consolas, monospace;
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
-		color: #d9d4c8;
-	}
-	.cs-tag .cs-plate-txt {
-		inset: 12% 8% 12% 18%;
-	}
-	.cs-tag .cs-plate-txt span {
-		font: 700 clamp(9px, 0.75vw, 13px) / 1 Bahnschrift, 'Arial Narrow', sans-serif;
-		letter-spacing: 0.2em;
-		color: #f2c94c;
-	}
-	.cs-tag .cs-plate-txt strong {
-		/* stencilled */
-		font: 800 clamp(16px, 1.5vw, 26px) / 1 Impact, 'Arial Black', sans-serif;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-		color: #e8e2cf;
-		text-shadow: 0 1px 0 rgb(0 0 0 / 0.55);
-	}
-	.cs-stamp {
-		position: absolute;
-		left: 50%;
-		top: 50%;
-		width: 108%;
-		translate: -50% -50%;
-		animation: cs-stamp 0.32s cubic-bezier(0.5, 0, 0.9, 1.4) both;
-	}
-	@keyframes cs-stamp {
-		from {
-			opacity: 0;
-			transform: scale(2.6) rotate(-14deg);
-		}
-		to {
-			opacity: 1;
-			transform: scale(1) rotate(-6deg);
-		}
 	}
 	.cs-smoke-name {
 		width: clamp(300px, 30vw, 560px);
@@ -754,15 +610,6 @@
 	.going .cs-out {
 		animation: cs-out 1.25s ease-in both;
 	}
-	.cs-lineup.going .cs-out {
-		animation-delay: 0.45s;
-		animation-duration: 0.8s;
-	}
-	.cs-plane.going .cs-out {
-		background: #e8fff0;
-		animation-delay: 0.6s;
-		animation-duration: 0.9s;
-	}
 	.cs-barrel.going .cs-out {
 		background: radial-gradient(circle at 50% 55%, #d9d4cc, #6d6a66);
 		animation-delay: 0.2s;
@@ -772,31 +619,15 @@
 			opacity: 1;
 		}
 	}
-	.cs-plane.going .cs-cam {
-		transition-duration: 1.4s;
-		transition-timing-function: cubic-bezier(0.6, 0, 0.9, 0.6);
-	}
-	.cs-plane.going {
-		animation: cs-shake 0.12s linear infinite;
-	}
-	@keyframes cs-shake {
-		50% {
-			translate: 1px -1px;
-		}
-	}
-
 	/* no motion: no camera glide, no flicker */
 	.reduce .cs-cam,
 	.reduce .cs-spot,
 	.reduce .cs-holk,
-	.reduce .cs-placard,
-	.reduce .cs-tag,
+	.reduce .cs-holk-in,
 	.reduce .cs-smoke-name {
 		transition: none;
 	}
-	.reduce .cs-fire,
-	.reduce.cs-plane .cs-grade,
-	.reduce.going {
+	.reduce .cs-fire {
 		animation: none;
 	}
 
