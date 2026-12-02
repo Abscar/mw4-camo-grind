@@ -8,6 +8,7 @@
 	import { backpack } from '#lib/tokens.svelte.ts';
 	import { LUCK_EXTRA_CAP, LUCK_ROUNDS } from '#lib/tokens.ts';
 	import { toast } from '#lib/toast.svelte.ts';
+	import { MADNESS_ON_SITE } from '#lib/site.ts';
 
 	const k = t.casino.luck;
 	const have = $derived(backpack.luck);
@@ -18,6 +19,8 @@
 	}
 </script>
 
+<!-- while the game is off the site (MADNESS_ON_SITE) the ticket only shows for coins you already have -->
+{#if MADNESS_ON_SITE || have > 0 || left > 0}
 <div class="lucky rounded-lg" data-on={left > 0 ? '' : undefined} data-lucky={have} data-lucky-left={left}>
 	<span class="lk-coin" aria-hidden="true">
 		<svg viewBox="0 0 48 48" width="52" height="52">
@@ -51,6 +54,7 @@
 		<button type="button" class="btn btn-sm lk-use" onclick={use}>{k.use}</button>
 	{/if}
 </div>
+{/if}
 
 <style>
 	/* a green felt ticket like the karma one, a gold coin with a four-leaf clover */

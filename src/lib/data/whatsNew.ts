@@ -23,6 +23,13 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'madness-off-site',
+		date: '2026-12-02',
+		kind: 'update',
+		title: 'Abscars Madness takes a break',
+		text: 'The game is off the site while it is being finished. It comes back when there is a version worth showing.'
+	},
+	{
 		id: 'madness-super-snapa-smash',
 		date: '2026-12-02',
 		kind: 'update',

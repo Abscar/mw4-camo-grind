@@ -10,6 +10,7 @@
 	import { onMount } from 'svelte';
 	import { WHATS_NEW, dayOf, newSince, type WhatsNewTab } from '#lib/data/whatsNew.ts';
 	import { t } from '#lib/i18n/en.ts';
+	import { MADNESS_ON_SITE } from '#lib/site.ts';
 
 	let { ongo }: { ongo?: (tab: WhatsNewTab) => void } = $props();
 
@@ -22,7 +23,12 @@
 	let all = $state(false);
 	let root: HTMLElement;
 
-	const list = $derived(all ? WHATS_NEW : WHATS_NEW.slice(0, SHOWN));
+	/* while the game is off the site (MADNESS_ON_SITE) the board leaves out the updates about it; the "seen" id
+	   is still kept against the full list, so nothing lights up as NEW by mistake when the game comes back */
+	const NEWS = MADNESS_ON_SITE
+		? WHATS_NEW
+		: WHATS_NEW.filter((e) => e.id === 'madness-off-site' || (e.tab !== 'madness' && !/madness/i.test(e.title + ' ' + e.text)));
+	const list = $derived(all ? NEWS : NEWS.slice(0, SHOWN));
 	const date = (d: string) => dayOf(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 
 	onMount(() => {
@@ -30,7 +36,8 @@
 		try {
 			seen = localStorage.getItem(KEY);
 		} catch {}
-		fresh = newSince(seen, new Date());
+		const on = new Set(NEWS.map((e) => e.id));
+		fresh = new Set([...newSince(seen, new Date())].filter((id) => on.has(id)));
 		if (fresh.size === 0) return;
 
 		let timer: ReturnType<typeof setTimeout> | undefined;
@@ -99,9 +106,9 @@
 			{/each}
 		</ol>
 
-		{#if WHATS_NEW.length > SHOWN}
+		{#if NEWS.length > SHOWN}
 			<button type="button" class="wn-more font-head" aria-expanded={all} onclick={() => (all = !all)}>
-				{all ? t.whatsNew.less : t.whatsNew.all(WHATS_NEW.length)}
+				{all ? t.whatsNew.less : t.whatsNew.all(NEWS.length)}
 			</button>
 		{/if}
 	</div>

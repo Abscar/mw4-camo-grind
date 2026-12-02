@@ -68,6 +68,7 @@
 	import ShopPage from '#lib/components/ShopPage.svelte';
 	import ArcadePage from '#lib/components/arcade/ArcadePage.svelte';
 	import MadnessLauncher from '#lib/components/mayhem/MadnessLauncher.svelte';
+	import { MADNESS_ON_SITE } from '#lib/site.ts';
 	import ReadyBanner from '#lib/components/ReadyBanner.svelte';
 	import SquadUpBanner from '#lib/components/SquadUpBanner.svelte';
 	import Four20Banner from '#lib/components/Four20Banner.svelte';
@@ -141,6 +142,7 @@
 	/** "Open" on a "What's new" update: to its tab (brought back if hidden), scrolled to the tab row */
 	function goTab(tab: PageTab | 'madness') {
 		if (tab === 'madness') {
+			if (!MADNESS_ON_SITE) return;
 			if (hidden.is('madness')) hidden.set('madness', false);
 			requestAnimationFrame(() => document.getElementById('madness')?.scrollIntoView({ block: 'center', behavior: 'smooth' }));
 			return;
@@ -371,7 +373,10 @@
 
 		<!-- Abscars Madness: the game's own big title button (2026-11-23, the user: "a button of its own high up on the
 		     page"); a tap opens the game full screen -->
-		<div id="madness" class="relative mt-4" hidden={hidden.is('madness')}><MadnessLauncher /><HideButton id="madness" /></div>
+		<!-- off the site until the game is "finished" (2026-12-02, MADNESS_ON_SITE in site.ts) -->
+		{#if MADNESS_ON_SITE}
+			<div id="madness" class="relative mt-4" hidden={hidden.is('madness')}><MadnessLauncher /><HideButton id="madness" /></div>
+		{/if}
 
 		<!-- page tabs: the tracker, Ranked prep, Cosmetics & camos, BurgiCasino, BurgiShop, BurgiArcade, the Squad (last, lit green) -->
 		<!-- every other tab hidden: no row for Camo grind alone (it stays in the page for the panel's label) -->

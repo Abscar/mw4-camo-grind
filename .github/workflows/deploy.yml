@@ -62,12 +62,13 @@ jobs:
         if: steps.decide.outputs.publish == 'true'
         env:
           BASE_PATH: ${{ steps.pages.outputs.base_path }}
-        # The downloadable game (Abscars Madness as one offline file, 2026-11-30) is built first: both builds share
-        # .svelte-kit, so the website must be built last. Then the game file goes next to the site.
-        run: |
-          npm run build:game
-          npm run build
-          cp build-game/offline.html build/abscars-madness.html
+        # The game is off the site until it's "finished" (2026-12-02, MADNESS_ON_SITE in src/lib/site.ts), so the
+        # downloadable game file isn't built or published. To bring it back, build it FIRST (both builds share
+        # .svelte-kit, so the website must be built last) and put the file next to the site:
+        #   npm run build:game
+        #   npm run build
+        #   cp build-game/offline.html build/abscars-madness.html
+        run: npm run build
 
       - name: Upload Artifacts
         if: steps.decide.outputs.publish == 'true'
