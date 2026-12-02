@@ -146,7 +146,7 @@ export const GUIDES: Record<GuideId, Guide> = {
 			{ keys: SIDE_STEER, text: 'steer left / right (the car speeds up by itself)' },
 			{ keys: ['jump'], text: 'handbrake: slide, let go for drift cash + a kick of speed' },
 			{ keys: [], text: 'pass cars close by for NEAR MISS cash, quick ones in a row = combo' },
-			{ keys: [], text: 'squeeze past really close = slow motion + double pay' },
+			{ keys: [], text: 'squeeze past really close = double pay' },
 			{ keys: [], text: 'your squad races too: touching one is just a bump (speed + combo lost), passing one close pays extra' },
 			{ keys: [], text: 'blinking cars are about to change lanes' }
 		],

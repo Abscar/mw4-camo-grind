@@ -15,8 +15,8 @@
  * title menu's GPT night painting (assets/mayhem/menu/far.webp: dark clouds, a burning city with searchlights),
  * mirrored side by side and sliding with the bend; the road is dark, lit by the street lamps' pools and your
  * headlights; the traffic is tinted for the night (each car baked once, so its own glows still sit in front of it);
- * the rivals glow neon underneath with their callsign over the roof; the handbrake swings the car's tail out; the
- * slow motion drains the colour and muffles the song (MayhemPage). Only light, smoke and the HUD are drawn here
+ * the rivals glow neon underneath with their callsign over the roof; the handbrake swings the car's tail out.
+ * Only light, smoke and the HUD are drawn here
  * (art comes from GPT).
  */
 import { bendAt, CAR_FRONT, CarRun, COMBO_T, PLAYER_LEN, RIVAL_LEN, RUN_LENGTH, VMAX, type Rival, type Traffic } from './carRun.ts';
@@ -460,21 +460,6 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 	// a few embers drifting over the road from the fires
 	sparks(c, 0, hor - 30 * u, pw, ph * 0.5, t, 10, 5, shake);
 
-	// slow motion: the colour drains away, a cold rim closes in
-	const sk = run.slowK;
-	if (sk > 0) {
-		c.save();
-		c.globalCompositeOperation = 'saturation';
-		c.globalAlpha = 0.75 * sk;
-		c.fillStyle = '#808080';
-		c.fillRect(0, 0, pw, ph);
-		c.restore();
-		const v = c.createRadialGradient(pw / 2, ph * 0.55, ph * 0.25, pw / 2, ph * 0.55, pw * 0.65);
-		v.addColorStop(0, 'rgba(20,60,80,0)');
-		v.addColorStop(1, `rgba(10,40,60,${0.55 * sk})`);
-		c.fillStyle = v;
-		c.fillRect(0, 0, pw, ph);
-	}
 	// the film look over the picture, then the HUD in the letterbox bars on top
 	gradeScreen(c, pw, ph, shake);
 	const bar = Math.round(ph * 0.07);
@@ -540,8 +525,6 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 		c.restore();
 	}
 	if (!run.crashed && run.bumpT < 0.6) big('BUMP!', WF.hudText, 14, ph * 0.42);
-	// the slow motion's own call-out
-	if (sk > 0 && !run.crashed) big('SLOW-MO', 'rgba(170,230,255,0.9)', 11, ph * 0.18);
 	// the combo's time running out: a thin bar under the top bar
 	if (run.combo > 1 && run.nearT < COMBO_T && !run.crashed && !run.finished) slantBar(c, pw / 2 - 30 * u, bar + 5 * u, 60 * u, 3 * u, 1 - run.nearT / COMBO_T);
 	if (run.crashed) {
@@ -820,8 +803,8 @@ function parkedCar(c: Ctx, w: number, tone: number) {
 	c.fillRect(-w * 0.44, -h * 0.12, w * 0.88, h * 0.05);
 }
 
-/** the car from behind: the boxy sedan (sedanArt.ts) with Abscar's red eyes in the rear window, one exhaust with a
- * flame; dusty tyre smoke pours off when you steer hard, smoke and fire after a crash */
+/** the car from behind: the boxy sedan (sedanArt.ts) with Abscar's red eyes in the rear window and one exhaust (its
+ * flame taken out, 2026-12-02, the user); dusty tyre smoke pours off when you steer hard, smoke and fire after a crash */
 function carBack(c: Ctx, x: number, y: number, w: number, run: CarRun, moving: boolean) {
 	const h = w * SEDAN_BACK_H;
 	const tilt = run.crashed ? 0 : Math.max(-0.12, Math.min(0.12, run.vx * 0.03));
@@ -855,7 +838,7 @@ function carBack(c: Ctx, x: number, y: number, w: number, run: CarRun, moving: b
 	c.fillStyle = '#ffe2d6';
 	c.fillRect(-w * 0.132, -h * 0.745, w * 0.01, h * 0.012);
 	c.fillRect(-w * 0.077, -h * 0.745, w * 0.01, h * 0.012);
-	// one exhaust under the bumper on the left: a short fire flame while driving, smoke + fire after a crash
+	// one exhaust under the bumper on the left; smoke + fire after a crash
 	const ex = -w * 0.3, ey = -h * 0.12;
 	c.fillStyle = chromeGrad(c, ey - w * 0.025, ey + w * 0.025);
 	c.beginPath();
@@ -865,15 +848,7 @@ function carBack(c: Ctx, x: number, y: number, w: number, run: CarRun, moving: b
 	c.beginPath();
 	c.ellipse(ex, ey, w * 0.022, w * 0.015, 0, 0, Math.PI * 2);
 	c.fill();
-	if (!run.crashed) {
-		const f = moving ? 0.6 + Math.random() * 0.7 : 0.9;
-		fireGlow(c, ex, ey, w * 0.09 * f, 0.5);
-		c.save();
-		c.translate(ex, ey);
-		c.rotate(Math.PI / 2);
-		flame(c, 0, 0, w * 0.035, w * 0.07 * f, run.t, 3);
-		c.restore();
-	} else {
+	if (run.crashed) {
 		for (let i = 0; i < 6; i++) {
 			const sy = -h - ((run.hold * 60 + i * 18) % 90) * (w / 200);
 			smokeBall(c, Math.sin(i * 2 + run.hold * 3) * w * 0.14, sy, w * (0.16 + i * 0.05), 0.7 - i * 0.08);

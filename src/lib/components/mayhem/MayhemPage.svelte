@@ -80,7 +80,7 @@
 	import { outfitText } from '#lib/i18n/outfit.ts';
 	import { madSound } from '#lib/mayhem/sound.ts';
 	import { STARTERS, wantedLoops } from '#lib/mayhem/soundMap.ts';
-	import { musicMuffle, musicOn, startMusic, stopMusic } from '#lib/mayhem/titleMusic.ts';
+	import { musicOn, startMusic, stopMusic } from '#lib/mayhem/titleMusic.ts';
 	import { progress } from '#lib/progress.svelte.ts';
 	import { squad } from '#lib/squad.svelte.ts';
 	import { backpack } from '#lib/tokens.svelte.ts';
@@ -1163,8 +1163,6 @@
 		sfx.hold(paused);
 		const run = game.special?.run;
 		carMusic(!!run && !run.ended && !paused && !brawl && !muted && screen === 'play' && (carSong || musicOn()));
-		// the slow motion muffles the song
-		musicMuffle(run && !run.ended ? run.slowK : 0);
 		sfx.ambience(!paused && !brawl && screen === 'play' ? wantedLoops(game) : null);
 		if (!startersAsked && game.madness > 50) {
 			startersAsked = true;

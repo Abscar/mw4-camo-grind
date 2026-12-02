@@ -18,8 +18,8 @@
  * the tail out: you slow down, slide sideways faster with little grip, and letting go after a slide pays drift cash
  * and gives a kick of speed back (one pull lasts HB_MAX); RIVALS (squad callsigns) race the same road, weaving
  * through the traffic on their own: touching one is only a BUMP (you lose speed and the combo, never a crash), passing
- * one close pays extra; squeezing past anything closer than CLOSE drops the world into SLOW MOTION for a moment
- * (and pays double).
+ * one close pays extra; squeezing past anything closer than CLOSE pays double. (The slow motion on a squeeze and the
+ * exhaust flame were taken out again, 2026-12-02, the user.)
  */
 
 export const LANES = [-2, -1, 0, 1, 2] as const;
@@ -71,12 +71,8 @@ export const RIVAL_NEAR = 1.4;
 const RIVAL_CASH = 12;
 const BUMP_LOSS = 10;
 const RIVAL_STEER = 4.4;
-/** squeezing past something closer than CLOSE: slow motion for SLOW_LEN real seconds at SLOW_K speed (not again
- *  until SLOW_COOL after it) */
+/** squeezing past something closer than CLOSE pays double */
 export const CLOSE = 0.8;
-export const SLOW_LEN = 1.15;
-const SLOW_K = 0.3;
-const SLOW_COOL = 2.2;
 /** who races you: the squad's callsigns (add a new operator here too) */
 export const RIVAL_NAMES = ['Phillestar', 'Drängen Lars Åke', 'Da Jeeven', 'Ingman', 'AW', 'TheJoker_BPL', 'Meili'];
 /** the result shows this long before the run ends */
@@ -100,7 +96,7 @@ export interface Traffic {
 	/** passed you already; the closest it came while side by side */
 	passed: boolean;
 	gap: number;
-	/** squeezed past closer than CLOSE (pays double, may start the slow motion) */
+	/** squeezed past closer than CLOSE (pays double) */
 	close?: boolean;
 }
 /** a rival racer: weaves through the traffic on its own at about your speed */
@@ -133,8 +129,7 @@ export type RunEvent =
 	| { t: 'near'; combo: number; n: number; close: boolean }
 	| { t: 'rival'; combo: number; n: number; name: string; close: boolean }
 	| { t: 'drift'; n: number }
-	| { t: 'bump' }
-	| { t: 'slow' };
+	| { t: 'bump' };
 
 function seeded(seed: number) {
 	let a = seed >>> 0;
@@ -261,7 +256,7 @@ export class CarRun {
 	/** how far along the road, and how fast */
 	dist = 0;
 	v = 0;
-	/** game time (slows down in the slow motion) and real time */
+	/** game time and real time (the same since the slow motion went, 2026-12-02) */
 	t = 0;
 	real = 0;
 	traffic: Traffic[];
@@ -295,9 +290,6 @@ export class CarRun {
 	/** the last drift's pay and seconds since it (the call-out) */
 	lastDrift = 0;
 	driftShow = 99;
-	/** slow motion: real seconds left, and until it may start again */
-	slowT = 0;
-	slowCool = 0;
 	/** seconds since the last bump with a rival */
 	bumpT = 99;
 	#r: () => number;
@@ -322,11 +314,6 @@ export class CarRun {
 		return this.finished && !this.crashed;
 	}
 
-	/** how deep in the slow motion (0 … 1): fully in, then easing out over its last 0.35 s */
-	get slowK() {
-		return this.slowT <= 0 ? 0 : Math.min(1, this.slowT / 0.35);
-	}
-
 	#drive(dt: number) {
 		for (const c of this.traffic) {
 			if (c === this.hit) continue;
@@ -347,13 +334,6 @@ export class CarRun {
 			r.z = c.z - RIVAL_LEN - 0.05;
 			r.v = Math.min(r.v, c === this.hit ? 0 : TRAFFIC_V);
 		}
-	}
-
-	#slow() {
-		if (this.slowCool > 0) return;
-		this.slowT = SLOW_LEN;
-		this.slowCool = SLOW_LEN + SLOW_COOL;
-		this.events.push({ t: 'slow' });
 	}
 
 	/** one more near miss (traffic or a rival) for the combo; returns the pay */
@@ -422,14 +402,10 @@ export class CarRun {
 		}
 	}
 
-	step(dtReal: number, left: boolean, right: boolean, hand = false) {
+	step(dt: number, left: boolean, right: boolean, hand = false) {
 		this.events = [];
 		if (this.ended) return;
-		// slow motion runs the whole road (you, the traffic, the rivals) slower; its own clock is real time
-		const dt = dtReal * (1 - (1 - SLOW_K) * this.slowK);
-		this.real += dtReal;
-		this.slowT = Math.max(0, this.slowT - dtReal);
-		this.slowCool -= dtReal;
+		this.real += dt;
 		this.t += dt;
 		this.nearT += dt;
 		this.driftShow += dt;
@@ -502,11 +478,8 @@ export class CarRun {
 			}
 			if (side) {
 				c.gap = Math.min(c.gap, dx);
-				// a real squeeze: the world slows down while you're through it
-				if (dx < CLOSE && !c.close) {
-					c.close = true;
-					this.#slow();
-				}
+				// a real squeeze: pays double
+				if (dx < CLOSE) c.close = true;
 			}
 			if (rear >= c.z + c.len) {
 				c.passed = true;
@@ -550,10 +523,7 @@ export class CarRun {
 			if (side) {
 				r.beside = true;
 				r.gap = Math.min(r.gap, dx);
-				if (dx < CLOSE && !r.close && !r.bumped) {
-					r.close = true;
-					this.#slow();
-				}
+				if (dx < CLOSE && !r.bumped) r.close = true;
 			} else if (r.beside) {
 				// it's past (or you are): paid if it was close and clean
 				if (!r.bumped && r.gap < RIVAL_NEAR && this.t > 2.5) {

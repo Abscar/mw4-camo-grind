@@ -158,20 +158,15 @@ test('the traffic is narrower from the side than from behind, and narrowest alon
 	assert.equal(hitWidth(car, 1, false), SIDE_HIT);
 	assert.equal(hitWidth(car, 2.5, false), FRONT_HIT);
 	assert.ok(FRONT_HIT < SIDE_HIT && SIDE_HIT < HIT && CLOSE > SIDE_HIT);
-	// overtaking a car with its front just 0.5 lanes off your side: no crash, a squeeze (slow motion, double pay)
+	// overtaking a car with its front just 0.5 lanes off your side: no crash, a squeeze (double pay)
 	const run = new CarRun(5);
 	run.rivals = [];
 	run.v = 60;
 	run.traffic = [{ z: 20, len: 3, x: 0.5, lane: 0, kind: 'car', tone: 0, to: null, chg: -1, passed: false, gap: 9 }];
 	run.x = 0;
 	run.dist = 20 - 5.2 + 1.9; // your nose already past most of it
-	let slow = false;
-	for (let i = 0; i < 120 && !run.traffic[0].passed; i++) {
-		run.step(1 / 60, false, false);
-		if (run.events.some((e) => e.t === 'slow')) slow = true;
-	}
+	for (let i = 0; i < 120 && !run.traffic[0].passed; i++) run.step(1 / 60, false, false);
 	assert.ok(!run.crashed, 'no crash past its nose');
-	assert.ok(slow && run.slowK >= 0, 'slow motion');
 	assert.equal(run.nears, 1);
 	assert.ok(run.lastClose && run.lastNear >= 10, 'double pay');
 });

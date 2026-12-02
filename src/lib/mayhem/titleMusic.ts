@@ -16,9 +16,6 @@ let buffer: AudioBuffer | null = null;
 let loading: Promise<AudioBuffer | null> | null = null;
 let src: AudioBufferSourceNode | null = null;
 let gain: GainNode | null = null;
-/** a lowpass after the song (the car run's slow motion muffles it) */
-let lp: BiquadFilterNode | null = null;
-let muffled = 0;
 /** ctx time the song's position 0 played at */
 let zero = 0;
 /** where to start next time (the intro only the first time) */
@@ -92,22 +89,11 @@ export async function startMusic(fromLoop = false): Promise<void> {
 	s.loop = true;
 	s.loopStart = TRACK.loopStart;
 	s.loopEnd = TRACK.loopEnd;
-	lp = ctx.createBiquadFilter();
-	lp.type = 'lowpass';
-	lp.frequency.value = 20000;
-	lp.connect(gain);
-	s.connect(lp);
+	s.connect(gain);
 	const from = nextFrom;
 	s.start(ctx.currentTime + 0.02, from);
 	zero = ctx.currentTime + 0.02 - from;
 	src = s;
-}
-
-/** muffle the song (0 = clear … 1 = as if under water): the car run's slow motion */
-export function musicMuffle(k: number): void {
-	if (!ctx || !lp || Math.abs(k - muffled) < 0.02) return;
-	muffled = k;
-	lp.frequency.setTargetAtTime(20000 * Math.pow(400 / 20000, Math.max(0, Math.min(1, k))), ctx.currentTime, 0.05);
 }
 
 /** fade out and stop; the next start picks up at the loop (no intro again) */
@@ -124,8 +110,6 @@ export function stopMusic(): void {
 	s.onended = () => g.disconnect();
 	src = null;
 	gain = null;
-	lp = null;
-	muffled = 0;
 	nextFrom = TRACK.loopStart;
 }
 

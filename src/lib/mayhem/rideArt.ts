@@ -61,8 +61,8 @@ export function drawRideArriving(c: Ctx, ride: RideDraw, x: number, y: number, t
 }
 
 /**
- * From behind for the road dash: smoke when sliding, a lean when steering, the shadow, the car (no driver in the rear glass: the user, 2026-11-30), the exhaust flame (or
- * crash smoke and fire). (x, y) = where its wheels touch the road, `w` = its width in canvas pixels.
+ * From behind for the road dash: smoke when sliding, a lean when steering, the shadow, the car (no driver in the rear glass: the user, 2026-11-30), crash smoke and
+ * fire (no exhaust flame any more, 2026-12-02). (x, y) = where its wheels touch the road, `w` = its width in canvas pixels.
  */
 export function drawRideBack(c: Ctx, ride: RideDraw, x: number, y: number, w: number, run: { t: number; vx: number; crashed: boolean; hold: number }) {
 	const tilt = run.crashed ? 0 : Math.max(-0.12, Math.min(0.12, run.vx * 0.03));
@@ -110,18 +110,8 @@ export function drawRideBack(c: Ctx, ride: RideDraw, x: number, y: number, w: nu
 		c.arc(sx, 0, w * 0.12, 0, Math.PI * 2);
 		c.fill();
 	}
-	// exhaust: flames while driving, smoke + fire after a crash
-	const ex = w * 0.275;
-	const ey = low >= 4 ? -w * 0.07 : -w * 0.1;
-	if (!run.crashed) {
-		const f = 0.6 + Math.random() * 0.7;
-		fireGlow(c, ex, ey, w * 0.09 * f, 0.5);
-		c.save();
-		c.translate(ex, ey);
-		c.rotate(Math.PI / 2);
-		flame(c, 0, 0, w * 0.035, w * 0.07 * f, run.t, 3);
-		c.restore();
-	} else {
+	// smoke + fire after a crash (the exhaust flame while driving was taken out, 2026-12-02, the user)
+	if (run.crashed) {
 		for (let i = 0; i < 6; i++) {
 			const sy = -h - ((run.hold * 60 + i * 18) % 90) * (w / 200);
 			smokeBall(c, Math.sin(i * 2 + run.hold * 3) * w * 0.14, sy, w * (0.16 + i * 0.05), 0.7 - i * 0.08);

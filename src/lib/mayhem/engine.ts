@@ -4696,7 +4696,7 @@ export class Mayhem {
 			else if (e.t === 'drift') this.events.push({ t: 'sfx', k: 'drift-poang', or: { t: 'car', e: 'pass' } });
 			else if (e.t === 'rival') this.events.push({ t: 'sfx', k: 'drift-multi', or: { t: 'car', e: 'pass' } });
 			else if (e.t === 'bump') this.events.push({ t: 'sfx', k: 'drift-vagg', or: { t: 'car', e: 'pass' } });
-			else if (e.t !== 'slow') this.events.push({ t: 'car', e: 'pass' });
+			else this.events.push({ t: 'car', e: 'pass' });
 		}
 		if (!run.ended) return;
 		this.#endSpecial(run.won, 'CRASHED!');
