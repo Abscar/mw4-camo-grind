@@ -648,3 +648,79 @@ export const FIGHT_TEXT = {
 	/** the HUD line when you're empty-handed */
 	hint: 'Fists only: walk into an enemy to start a Madness Brawl'
 } as const;
+
+/** Madness Knockout (mayhem/knockout.ts): the platform fighter in the Brawl Club */
+export const KNOCK_TEXT = {
+	name: 'Madness Knockout',
+	card: 'Four on a floating helipad. Hits add percent, and the higher your percent the further you fly. Knock the others off the screen. Last one with lives left wins.',
+	fighters: 'Fighters',
+	fightersOpt: (n: number) => (n === 2 ? '1 v 1' : `${n} fighters`),
+	stocks: 'Lives',
+	diff: 'Bots',
+	diffs: { easy: 'Easy', normal: 'Normal', hard: 'Hard' },
+	start: 'Start a match',
+	pay: (cash: number, left: number) => (left > 0 ? `A win pays $${cash.toLocaleString('en-US')} (${left} paid ${left === 1 ? 'win' : 'wins'} left today).` : "Today's paid wins are used up: just glory now."),
+	stats: (played: number, won: number, kos: number) => `${played} played · ${won} won · ${kos} knockouts`,
+	label: 'Madness Knockout: a platform fight. Knock the others off the stage.',
+	you: 'YOU',
+	go: 'GO!',
+	game: 'GAME!',
+	win: 'YOU WIN',
+	lose: 'KNOCKED OUT',
+	place: (n: number) => ['1ST', '2ND', '3RD', '4TH'][n - 1] ?? `${n}TH`,
+	resultTitle: (place: number) => (place === 1 ? 'Winner!' : place === 2 ? 'So close' : 'Knocked out'),
+	cols: { who: 'Fighter', kos: 'KOs', falls: 'Falls', dmg: 'Damage' },
+	paid: (cash: number) => `+$${cash.toLocaleString('en-US')} looted cash`,
+	noPay: 'No cash this time.',
+	again: 'Rematch',
+	leave: 'Back to the club',
+	pause: 'Pause',
+	resume: 'Back to the fight',
+	paused: 'PAUSED',
+	howOpen: 'How to play',
+	howTitle: 'HOW TO KNOCK OUT',
+	howSub: 'No health bars here. Every hit adds PERCENT, and a high percent means one good hit sends you flying off the screen.',
+	howGo: 'Got it: fight!',
+	tabs: { basics: 'Basics', attacks: 'Attacks', defence: 'Defence', tips: 'Tips' },
+	then: 'then',
+	// key tokens: L = left / right, U = jump, D = down, A attack, B smash, S special, G shield
+	guide: {
+		basics: [
+			{ k: 'L', t: 'Move', n: 'In the air too.' },
+			{ k: 'U', t: 'Jump', n: 'Again in the air for a second jump. A short tap = a short hop.' },
+			{ k: 'D', t: 'Drop through a thin platform', n: 'In the air: fall fast.' },
+			{ k: 'A', t: 'Attack', n: 'Quick hits that build percent.' },
+			{ k: 'B', t: 'Smash', n: 'The big hit that sends them flying. Hold to charge it.' },
+			{ k: 'S', t: 'Special', n: 'Four of them, by direction.' },
+			{ k: 'G', t: 'Shield', n: 'Blocks hits, but shrinks.' }
+		],
+		attacks: [
+			{ k: 'A', t: 'Jab', n: 'Fast, weak.' },
+			{ k: 'L+A', t: 'Side kick', n: 'Pushes them toward the edge.' },
+			{ k: 'U+A', t: 'Uppercut', n: 'Pops them up.' },
+			{ k: 'D+A', t: 'Low kick', n: 'Quick, safe.' },
+			{ k: 'B', t: 'Smash', n: 'Also with up, or down (hits both sides). Hold = stronger.' },
+			{ k: 'U A', t: 'Air attacks', n: 'Attack in the air: forward, back, up, or down for a spike.' },
+			{ k: 'S', t: 'Rage punch', n: 'Slow, armoured, huge.' },
+			{ k: 'L+S', t: 'Dash strike', n: 'Flies sideways. Once per jump.' },
+			{ k: 'U+S', t: 'Rising uppercut', n: 'Your way back to the stage. No more moves until you land.' },
+			{ k: 'D+S', t: 'Stomp', n: 'Plunge straight down.' }
+		],
+		defence: [
+			{ k: 'G', t: 'Shield', n: 'Hold it too long and it breaks: you are stunned.' },
+			{ k: 'G L', t: 'Roll', n: 'Slips past an attack.' },
+			{ k: 'G D', t: 'Dodge on the spot', n: '' },
+			{ k: 'U G', t: 'Air dodge', n: 'In the air, once per jump.' },
+			{ k: 'G+A', t: 'Grab', n: 'Goes through a shield. Then a direction to throw.' }
+		],
+		tips: [
+			'The number by your name is your percent. White is fine, orange is danger, red means the next smash is goodbye.',
+			'Knocked off? Jump again, then up + Special to climb back. Grab the edge of the platform and press toward the stage.',
+			'Low percent: build damage with quick attacks. High percent: finish with a Smash near the edge.',
+			'A shield stops everything except a grab. A grab loses to a quick attack.',
+			'Hold left or right while you fly to steer back toward the stage.'
+		]
+	},
+	touch: { left: 'Left', right: 'Right', up: 'Jump', down: 'Down', a: 'Attack', b: 'Smash', s: 'Special', g: 'Shield', grab: 'Grab', t: 'Taunt' },
+	strip: { a: 'Attack', b: 'Smash', s: 'Special', g: 'Shield' }
+};

@@ -20,6 +20,8 @@
 	import MadnessSimLab from './MadnessSimLab.svelte';
 	import MadnessBrawlClub from './MadnessBrawlClub.svelte';
 	import BrawlStory from './BrawlStory.svelte';
+	import MadnessKnockout from './MadnessKnockout.svelte';
+	import { cleanKnock, recordKnock, type KnockSettings } from '#lib/mayhem/knockout.ts';
 	import { STORY, cleanBrawl, hasBelt, recordFight } from '#lib/mayhem/brawlStory.ts';
 	import { labDefaults, labHomeLevel, type LabGame, type LabSettings } from '#lib/mayhem/simLab.ts';
 	import { WS_TEXT } from '#lib/i18n/workshop.ts';
@@ -94,7 +96,7 @@
 
 	const KEY = 'mw4-camo-grind:mayhem';
 	/** `cash` = every dollar ever looted on this device, `spent` = dollars spent on Armory attachments (wallet = cash − spent); `parts` = the old Gun Parts (no longer used) */
-	type Camp = { done?: Record<string, LevelRecord>; skills?: SkillId[]; tree?: number; armory?: unknown; parts?: number; cash?: number; spent?: number; found?: string[]; simBest?: number; kills?: number; ws?: unknown; cave?: CaveSave; homeBest?: number; gym?: unknown; barber?: unknown; garage?: unknown; respec?: number; brawl?: unknown; boot?: number };
+	type Camp = { done?: Record<string, LevelRecord>; skills?: SkillId[]; tree?: number; armory?: unknown; parts?: number; cash?: number; spent?: number; found?: string[]; simBest?: number; kills?: number; ws?: unknown; cave?: CaveSave; homeBest?: number; gym?: unknown; barber?: unknown; garage?: unknown; respec?: number; brawl?: unknown; knock?: unknown; boot?: number };
 	type Saved = { op?: SquadOp; gun?: string; mute?: boolean; level?: string; camp?: Camp; settings?: unknown; hq?: { seen?: string[]; secret?: boolean }; reset?: number; czIntro?: number };
 	function readSaved(): Saved {
 		try {
@@ -263,6 +265,22 @@
 	function startStory(i: number) {
 		sfx.unlock();
 		story = { n: ++storyN, at: i };
+	}
+	// Madness Knockout (knockout.ts): the platform fight in the Brawl Club; a win pays (the first few a day)
+	const knockSave = $derived(cleanKnock(camp.knock));
+	let knock = $state<{ n: number; setup: KnockSettings } | null>(null);
+	let knockN = 0;
+	function startKnock(setup: KnockSettings) {
+		sfx.unlock();
+		knock = { n: ++knockN, setup };
+	}
+	function knockResult(setup: KnockSettings, place: number, kos: number) {
+		const d = new Date();
+		const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+		const r = recordKnock(knockSave, setup, place, kos, today);
+		setCamp({ knock: r.state, ...(r.pay ? { cash: looted + r.pay } : {}) });
+		if (r.pay) sfx.play({ t: 'switch' });
+		return { pay: r.pay };
 	}
 	function storyResult(id: string, won: boolean, perfect: boolean) {
 		const r = recordFight(brawlSave, id, won, perfect);
@@ -1457,7 +1475,7 @@
 	});
 	let wasBrawl = false;
 	$effect(() => {
-		const b = !!brawl || !!practice || !!story;
+		const b = !!brawl || !!practice || !!story || !!knock;
 		if (!b && wasBrawl) untrack(autosave);
 		wasBrawl = b;
 	});
@@ -2710,7 +2728,7 @@
 					<button type="button" class="mh-btn sm" onclick={toClub}>{M.sim.toClub}</button>
 				</div>
 			{:else if station === 'brawl'}
-				<MadnessBrawlClub save={brawlSave} opts={settings.brawl} onopts={(b) => saveSettings({ ...settings, brawl: b })} onstory={startStory} onpractice={startLab} />
+				<MadnessBrawlClub save={brawlSave} opts={settings.brawl} onopts={(b) => saveSettings({ ...settings, brawl: b })} onstory={startStory} onpractice={startLab} knock={knockSave} onknock={startKnock} />
 			{:else if station === 'dealer'}
 				<MadnessCarDealer {garage} {wallet} onbuy={carBuy} ongarage={() => openStation('garage')} />
 			{:else if station === 'garage'}
@@ -2843,6 +2861,17 @@
 			<div class="mh-practice">
 				<div class="mh-practice-box">
 					<MadnessFight op={op} name={OP_NAMES[op] ?? op} kind={practice.foe} tag={FIGHT_TEXT.practice.tag} keys={settings.keys} {sfx} {touchy} shake={settings.shake} opts={settings.brawl} onopts={(b) => saveSettings({ ...settings, brawl: b })} gameSettings={gameSet} {practice} onend={() => (practice = null)} />
+				</div>
+			</div>
+		{/key}
+	{/if}
+	<!-- Madness Knockout, the Brawl Club's platform fight (over everything, like practice) -->
+	{#if knock}
+		{#key knock.n}
+			{@const setup = knock.setup}
+			<div class="mh-practice">
+				<div class="mh-practice-box">
+					<MadnessKnockout {op} names={OP_NAMES} keys={settings.keys} atk={settings.brawl.atk} {sfx} {touchy} shake={settings.shake} {setup} onresult={(place, kos) => knockResult(setup, place, kos)} onclose={() => (knock = null)} />
 				</div>
 			</div>
 		{/key}

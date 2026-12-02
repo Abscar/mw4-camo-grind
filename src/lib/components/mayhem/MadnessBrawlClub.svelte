@@ -5,7 +5,8 @@
 	 * ladder (brawlStory.ts), fight practice (moved here from the Simulation room: the same card and presets, MadnessSimLab
 	 * with only the fight game) and the brawl settings.
 	 */
-	import { BRAWL_TEXT as T } from '#lib/i18n/mayhem.ts';
+	import { BRAWL_TEXT as T, KNOCK_TEXT as K } from '#lib/i18n/mayhem.ts';
+	import { KNOCK_DIFFS, PAID_WINS_A_DAY, STOCKS, cleanKnockSettings, winPay, type KnockSave, type KnockSettings } from '#lib/mayhem/knockout.ts';
 	import { STORY, STORY_PAY, STORY_TITLE, hasBelt, isOpen, nextChapter, type BrawlSave } from '#lib/mayhem/brawlStory.ts';
 	import type { BrawlSettings } from '#lib/mayhem/controls.ts';
 	import type { LabGame, LabSettings } from '#lib/mayhem/simLab.ts';
@@ -20,8 +21,35 @@
 		onstory: (i: number) => void;
 		/** start fight practice (simLab's fight game) */
 		onpractice: (game: LabGame, s: LabSettings | null) => void;
+		/** Madness Knockout (knockout.ts): what the save remembers, and start a match */
+		knock: KnockSave;
+		onknock: (s: KnockSettings) => void;
 	}
-	let { save, opts, onopts, onstory, onpractice }: Props = $props();
+	let { save, opts, onopts, onstory, onpractice, knock, onknock }: Props = $props();
+
+	// the knockout match you last set up is remembered on this device
+	const SETUP = 'mw4-camo-grind:knock-setup';
+	function loadSetup(): KnockSettings {
+		try {
+			return cleanKnockSettings(JSON.parse(localStorage.getItem(SETUP) ?? 'null'));
+		} catch {
+			return cleanKnockSettings(null);
+		}
+	}
+	let setup = $state<KnockSettings>(loadSetup());
+	function setKnock(p: Partial<KnockSettings>) {
+		setup = { ...setup, ...p };
+		try {
+			localStorage.setItem(SETUP, JSON.stringify(setup));
+		} catch {
+			/* private mode: only this visit */
+		}
+	}
+	const paidLeft = $derived.by(() => {
+		const d = new Date();
+		const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+		return Math.max(0, PAID_WINS_A_DAY - (knock.day === today ? knock.paid : 0));
+	});
 
 	const next = $derived(nextChapter(save));
 	const belt = $derived(hasBelt(save));
@@ -62,6 +90,39 @@
 	{#if !belt}
 		<button type="button" class="mh-btn primary" onclick={() => onstory(next)}>{save.won.length ? T.goOn(STORY[next].name) : T.start}</button>
 	{/if}
+</div>
+
+<div class="mh-sim-card club" data-club="knockout">
+	<p class="mh-sim-t font-head">💥 {K.name}</p>
+	<p class="mh-sim-x">{K.card}</p>
+	<div class="ko-opts">
+		<div class="ko-row" role="radiogroup" aria-label={K.fighters}>
+			<span class="ko-l">{K.fighters}</span>
+			<div class="ko-seg">
+				{#each [2, 3, 4] as n (n)}
+					<button type="button" role="radio" aria-checked={setup.fighters === n} class:on={setup.fighters === n} onclick={() => setKnock({ fighters: n })}>{K.fightersOpt(n)}</button>
+				{/each}
+			</div>
+		</div>
+		<div class="ko-row" role="radiogroup" aria-label={K.stocks}>
+			<span class="ko-l">{K.stocks}</span>
+			<div class="ko-seg">
+				{#each STOCKS as n (n)}
+					<button type="button" role="radio" aria-checked={setup.stocks === n} class:on={setup.stocks === n} class="num" onclick={() => setKnock({ stocks: n })}>{n}</button>
+				{/each}
+			</div>
+		</div>
+		<div class="ko-row" role="radiogroup" aria-label={K.diff}>
+			<span class="ko-l">{K.diff}</span>
+			<div class="ko-seg">
+				{#each KNOCK_DIFFS as d (d)}
+					<button type="button" role="radio" aria-checked={setup.diff === d} class:on={setup.diff === d} onclick={() => setKnock({ diff: d })}>{K.diffs[d]}</button>
+				{/each}
+			</div>
+		</div>
+	</div>
+	<p class="mh-sim-x ko-pay">{K.pay(winPay(setup), paidLeft)}{#if knock.played} <span>{K.stats(knock.played, knock.won, knock.kos)}</span>{/if}</p>
+	<button type="button" class="mh-btn primary" onclick={() => onknock(setup)}>{K.start}</button>
 </div>
 
 <div class="cl-prac"><MadnessSimLab games={['fight']} showBar={false} onstart={onpractice} /></div>
@@ -228,5 +289,70 @@
 	}
 	.cl-end i {
 		font-style: normal;
+	}
+	/* Madness Knockout's match set-up: the same sunken rail + raised pill as the brawl settings */
+	.ko-opts {
+		display: grid;
+		gap: 10px;
+		max-width: 560px;
+		margin: 10px 0;
+	}
+	.ko-row {
+		display: grid;
+		grid-template-columns: 76px 1fr;
+		align-items: center;
+		gap: 10px;
+	}
+	.ko-l {
+		font-weight: 800;
+		font-size: 13px;
+		color: var(--mx-ink);
+	}
+	.ko-seg {
+		display: flex;
+		gap: 3px;
+		padding: 3px;
+		border-radius: 6px;
+		background: linear-gradient(180deg, rgb(0 0 0 / 0.42), rgb(0 0 0 / 0.26));
+		box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.5);
+	}
+	.ko-seg button {
+		flex: 1 1 0;
+		min-width: 44px;
+		min-height: 44px;
+		padding: 0 8px;
+		border-radius: 6px;
+		background: transparent;
+		border: 1px solid transparent;
+		color: rgb(238 247 230 / 0.66);
+		font: 800 13px Bahnschrift, sans-serif;
+		cursor: pointer;
+		transition:
+			background 0.15s,
+			color 0.15s;
+	}
+	.ko-seg button:hover {
+		color: #fff;
+		background: rgb(255 255 255 / 0.05);
+	}
+	.ko-seg button.on {
+		--c: #d8783c;
+		border-color: color-mix(in srgb, var(--c) 60%, white);
+		background: linear-gradient(180deg, color-mix(in srgb, var(--c) 60%, white), var(--c) 60%, color-mix(in srgb, var(--c) 82%, black));
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.45),
+			0 2px 6px rgb(0 0 0 / 0.5),
+			0 0 14px -2px color-mix(in srgb, var(--c) 60%, transparent);
+		color: #1e1206;
+	}
+	.ko-pay span {
+		display: block;
+		color: var(--mx-dim);
+	}
+	@media (max-width: 420px) {
+		.ko-row {
+			grid-template-columns: 1fr;
+			gap: 4px;
+		}
 	}
 </style>

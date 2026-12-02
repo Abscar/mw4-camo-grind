@@ -39,6 +39,14 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
 		tab: 'madness'
 	},
 	{
+		id: 'madness-knockout',
+		date: '2026-12-02',
+		kind: 'new',
+		title: 'Madness Knockout: 4-way platform fight',
+		text: 'New in the Brawl Club: four on a floating helipad. Hits add percent, high percent = you fly. Knock them off!',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-bar-card-full-glow',
 		date: '2026-12-02',
 		kind: 'update',

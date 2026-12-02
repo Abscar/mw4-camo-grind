@@ -17,10 +17,12 @@ export const MADNESS_KEYS = [
 	'mw4-camo-grind:madness-sim-presets',
 	'mw4-camo-grind:holk-quest',
 	'mw4-camo-grind:brawl-pin',
-	'mw4-camo-grind:brawl-guide'
+	'mw4-camo-grind:brawl-guide',
+	'mw4-camo-grind:knock-guide',
+	'mw4-camo-grind:knock-setup'
 ] as const;
 /** the keys that hold JSON (a broken one is something we can notice and mend) */
-const JSON_KEYS = new Set<string>(['mw4-camo-grind:mayhem', 'mw4-camo-grind:madness-outfit', 'mw4-camo-grind:madness-sim-presets']);
+const JSON_KEYS = new Set<string>(['mw4-camo-grind:mayhem', 'mw4-camo-grind:madness-outfit', 'mw4-camo-grind:madness-sim-presets', 'mw4-camo-grind:knock-setup']);
 
 export type SaveWhy = 'auto' | 'manual';
 export interface SaveFile {
