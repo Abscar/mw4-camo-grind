@@ -34,6 +34,23 @@
 	const perTap = $derived(tapOf(clicker));
 	const full = (v: number) => (v < 1e9 ? Math.floor(v).toLocaleString('en-US') : shortNum(v));
 
+	/*
+	 * The stage is alive (2026-12-02, the user: "väldigt tråkigt när man går in … och det står helt stilla … att den rör
+	 * sig lite"): the burger floats and rocks over two wheels of turning light, the kitchens you own circle it, little
+	 * burgers rain down behind (more of them the faster the kitchens run), a tap throws crumbs. All of it is the GPT
+	 * burger + icon pictures moved by CSS; reduced motion turns it off.
+	 */
+	const RAIN = Array.from({ length: 22 }, (_, i) => {
+		const r = (k: number) => {
+			const v = Math.sin((i + 1) * 12.9898 * k) * 43758.5453;
+			return v - Math.floor(v);
+		};
+		return { left: 3 + r(1) * 94, size: 14 + r(2) * 18, dur: 5.5 + r(3) * 5.5, delay: -r(4) * 11, spin: (r(5) < 0.5 ? -1 : 1) * (120 + r(6) * 300), sway: (r(7) - 0.5) * 40 };
+	});
+	const rain = $derived(RAIN.slice(0, Math.min(RAIN.length, 7 + Math.floor(Math.log10(1 + rate) * 3.5))));
+	/** one of each kitchen you own goes round the burger */
+	const orbit = $derived(CLICKER_ITEMS.filter((it) => owned(clicker, it.id) > 0));
+	let chips = $state<{ id: number; x: number; y: number; dx: number; dy: number; rot: number }[]>([]);
 	let pops = $state<{ id: number; x: number; y: number; text: string }[]>([]);
 	let popN = 0;
 	let squish = $state(0);
@@ -53,6 +70,17 @@
 		const id = ++popN;
 		pops = [...pops.slice(-11), { id, x: at.x + (reduce ? 0 : (Math.random() - 0.5) * 30), y: at.y, text: `+${shortNum(gain)}` }];
 		window.setTimeout(() => (pops = pops.filter((p) => p.id !== id)), 900);
+		if (!reduce) {
+			// crumbs: three little burgers thrown up and out from where you tapped
+			const born = [0, 1, 2].map((k) => {
+				const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.2;
+				const v = 60 + Math.random() * 70;
+				return { id: ++popN, x: at.x, y: at.y, dx: Math.cos(a) * v, dy: Math.sin(a) * v, rot: (Math.random() - 0.5) * 540 + k };
+			});
+			const ids = new Set(born.map((b) => b.id));
+			chips = [...chips.slice(-18), ...born];
+			window.setTimeout(() => (chips = chips.filter((c) => !ids.has(c.id))), 750);
+		}
 	}
 	/** a held Enter / Space must not tap by itself */
 	function noRepeat(e: KeyboardEvent) {
@@ -85,16 +113,35 @@
 	{/if}
 
 	<div class="bc-main">
-		<section class="bc-stage" aria-label={T.stageLabel}>
+		<!-- data-fx-smooth: the frame cap (app.html) leaves these alone; it would freeze the rain the moment a burger falls out of sight -->
+		<section class="bc-stage" aria-label={T.stageLabel} data-fx-smooth>
+			<div class="bc-rain" aria-hidden="true">
+				{#each rain as d, i (i)}
+					<i style:left="{d.left}%" style:width="{d.size}px" style:animation-duration="{d.dur}s" style:animation-delay="{d.delay}s" style:--spin="{d.spin}deg" style:--sway="{d.sway}px" style:background-image="url({burgerPic})"></i>
+				{/each}
+			</div>
 			<div class="bc-score">
 				<p class="bc-k">{T.burgers}</p>
 				<p class="bc-n num font-head" aria-live="off">{full(count)}</p>
 				<p class="bc-rate num">{T.perSec(rateText(rate))} <i aria-hidden="true">·</i> {T.perTap(shortNum(perTap))}</p>
 			</div>
 			<button type="button" class="bc-burger" aria-label={T.tapLabel(shortNum(perTap))} onclick={hit} onkeydown={noRepeat}>
-				{#key squish}
-					<img src={burgerPic} alt="" width="640" height="590" draggable="false" class:hit={squish > 0} />
-				{/key}
+				<span class="bc-rays" aria-hidden="true"></span>
+				<span class="bc-rays two" aria-hidden="true"></span>
+				<span class="bc-float">
+					{#key squish}
+						<img src={burgerPic} alt="" width="640" height="590" draggable="false" class:hit={squish > 0} />
+					{/key}
+				</span>
+				<span class="bc-orbit" aria-hidden="true">
+					{#each orbit as it, i (it.id)}
+						{@const a = (i / orbit.length) * Math.PI * 2}
+						<i class="bc-orb" style:left="{50 + Math.sin(a) * 50}%" style:top="{50 - Math.cos(a) * 50}%" style:background-image="url({iconsPic})" style:background-position="{(it.pic % 3) * 50}% {Math.floor(it.pic / 3) * 50}%"></i>
+					{/each}
+				</span>
+				{#each chips as c (c.id)}
+					<i class="bc-chip" style:left="{c.x}px" style:top="{c.y}px" style:--dx="{c.dx}px" style:--dy="{c.dy}px" style:--rot="{c.rot}deg" style:background-image="url({burgerPic})" aria-hidden="true"></i>
+				{/each}
 				{#each pops as p (p.id)}
 					<span class="bc-pop num font-head" style:left="{p.x}px" style:top="{p.y}px" aria-hidden="true">{p.text}</span>
 				{/each}
@@ -246,6 +293,8 @@
 		place-items: center;
 		width: min(100%, 300px);
 		aspect-ratio: 640 / 590;
+		/* room for the ring of kitchens going round it */
+		margin-block: 28px;
 		padding: 0;
 		border: 0;
 		background: none;
@@ -264,6 +313,86 @@
 		background: radial-gradient(closest-side, rgb(255 150 40 / 0.42), rgb(255 120 24 / 0.12) 60%, transparent);
 		filter: blur(6px);
 		animation: bc-breathe 2.6s ease-in-out infinite;
+	}
+	/* two wheels of light turning opposite ways behind the burger */
+	.bc-rays {
+		position: absolute;
+		inset: -16%;
+		border-radius: 50%;
+		background: repeating-conic-gradient(from 0deg, rgb(255 190 80 / 0.3) 0deg 9deg, transparent 9deg 30deg);
+		-webkit-mask-image: radial-gradient(closest-side, #000 22%, rgb(0 0 0 / 0.55) 55%, transparent 100%);
+		mask-image: radial-gradient(closest-side, #000 22%, rgb(0 0 0 / 0.55) 55%, transparent 100%);
+		mix-blend-mode: screen;
+		pointer-events: none;
+		animation: bc-turn 26s linear infinite;
+	}
+	.bc-rays.two {
+		inset: -6%;
+		background: repeating-conic-gradient(from 12deg, rgb(255 228 150 / 0.2) 0deg 5deg, transparent 5deg 24deg);
+		animation: bc-turn 38s linear infinite reverse;
+	}
+	/* the burger floats and rocks (its own squish on a tap sits on the picture inside) */
+	.bc-float {
+		position: relative;
+		display: block;
+		width: 84%;
+		animation: bc-float 3.6s ease-in-out infinite;
+	}
+	/* the kitchens you own, circling */
+	.bc-orbit {
+		position: absolute;
+		/* a circle (the button is a little wider than tall) just outside the burger */
+		left: 50%;
+		top: 50%;
+		width: 98%;
+		aspect-ratio: 1;
+		translate: -50% -50%;
+		pointer-events: none;
+		animation: bc-turn 40s linear infinite;
+	}
+	.bc-orb {
+		position: absolute;
+		width: 40px;
+		height: 40px;
+		margin: -20px 0 0 -20px;
+		background-size: 300% 300%;
+		background-repeat: no-repeat;
+		filter: drop-shadow(0 3px 4px rgb(0 0 0 / 0.7)) drop-shadow(0 0 6px rgb(255 150 40 / 0.45));
+		pointer-events: none;
+		/* turns the other way at the same pace, so each one stays upright as the ring carries it round */
+		animation: bc-turn 40s linear infinite reverse;
+	}
+	.bc-chip {
+		position: absolute;
+		z-index: 2;
+		width: 22px;
+		aspect-ratio: 640 / 590;
+		margin: -10px 0 0 -11px;
+		background-size: contain;
+		background-repeat: no-repeat;
+		pointer-events: none;
+		animation: bc-chip 0.75s cubic-bezier(0.2, 0.7, 0.4, 1) forwards;
+	}
+	/* little burgers raining down behind everything */
+	.bc-rain {
+		position: absolute;
+		inset: 0;
+		overflow: hidden;
+		border-radius: inherit;
+		pointer-events: none;
+	}
+	.bc-rain i {
+		position: absolute;
+		top: -40px;
+		aspect-ratio: 640 / 590;
+		background-size: contain;
+		background-repeat: no-repeat;
+		opacity: 0.36;
+		filter: saturate(0.85) brightness(0.9);
+		animation: bc-fall linear infinite;
+	}
+	.bc-stage > :not(.bc-rain) {
+		position: relative;
 	}
 	.bc-burger img {
 		position: relative;
@@ -482,6 +611,38 @@
 		}
 	}
 
+	@keyframes bc-turn {
+		to {
+			transform: rotate(360deg);
+		}
+	}
+	@keyframes bc-float {
+		0%,
+		100% {
+			transform: translateY(5px) rotate(-2.2deg);
+		}
+		50% {
+			transform: translateY(-7px) rotate(2.2deg);
+		}
+	}
+	@keyframes bc-chip {
+		0% {
+			opacity: 1;
+			transform: translate(0, 0) rotate(0deg) scale(0.6);
+		}
+		100% {
+			opacity: 0;
+			transform: translate(var(--dx), calc(var(--dy) + 46px)) rotate(var(--rot)) scale(1);
+		}
+	}
+	@keyframes bc-fall {
+		from {
+			transform: translate(0, 0) rotate(0deg);
+		}
+		to {
+			transform: translate(var(--sway), var(--fall, 620px)) rotate(var(--spin));
+		}
+	}
 	@keyframes bc-in {
 		from {
 			opacity: 0;
@@ -527,6 +688,16 @@
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
+		.bc-rain,
+		.bc-chip {
+			display: none;
+		}
+		.bc-rays,
+		.bc-float,
+		.bc-orbit,
+		.bc-orb {
+			animation-play-state: paused;
+		}
 		.bc-burger::before,
 		.bc-burger img.hit,
 		.bc-away,
