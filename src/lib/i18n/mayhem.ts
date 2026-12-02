@@ -316,7 +316,7 @@ export const mayhemText = {
 		cooked: 'Muscles cooked! Come back tomorrow',
 		levelUp: (n: number) => `STRENGTH ${n}! More HP, harder hits`,
 		stop: 'Move to put the bar down',
-		hint: 'Train here often: you grow, get more HP and hit harder. Days in a row give bonus gains.'
+		hint: 'Train here often: you get stronger, more HP and hit harder. Days in a row give bonus gains.'
 	},
 	home: {
 		sideTitle: 'Side job',

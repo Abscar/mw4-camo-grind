@@ -980,12 +980,18 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 			// a glowing tracer
 			const sp = Math.hypot(b.vx, b.vy) || 1;
 			const tint = b.perk ? TRACER[b.perk] : null;
-			const len = b.perk === 'gold' ? 46 : b.perk === 'cannon' ? 34 : 22;
+			const full = b.perk === 'gold' ? 46 : b.perk === 'cannon' ? 34 : 22;
+			// 2026-12-02 (the user: "se till att på alla vapen så kommer kulorna ut ur pipan"): a young shot's streak reaches
+			// back to exactly where it left the barrel (no gap in front of the muzzle, never back inside the gun)
+			const flown = b.ox !== undefined && b.oy !== undefined && !b.bounced && !b.deflected ? Math.hypot(b.x - b.ox, b.y - b.oy) : Infinity;
+			const young = flown < Math.max(60, full * 1.5);
+			const len = young ? flown : full;
 			const tx = b.x - (b.vx / sp) * len, ty = b.y - (b.vy / sp) * len;
-			// war-film tracers: warm yellow-white for yours, hot orange-red for theirs (secret guns keep their tints)
-			if (tint) drawTracer(c, tx, ty, b.x, b.y, tint.head, tint.tail, tint.glow + '40', tint.w);
-			else if (b.mine) drawTracer(c, tx, ty, b.x, b.y, 'rgba(255,244,190,1)', 'rgba(255,180,58,0)', 'rgba(255,170,60,0.22)', 1.4);
-			else drawTracer(c, tx, ty, b.x, b.y, 'rgba(255,150,90,1)', 'rgba(255,58,24,0)', 'rgba(255,80,30,0.22)', 1.4);
+			// war-film tracers: warm yellow-white for yours, hot orange-red for theirs (secret guns keep their tints); a young
+			// shot's tail doesn't fade out yet, so the streak is lit right from the muzzle (no dark gap in front of the barrel)
+			if (tint) drawTracer(c, tx, ty, b.x, b.y, tint.head, young ? tint.head : tint.tail, tint.glow + '40', tint.w);
+			else if (b.mine) drawTracer(c, tx, ty, b.x, b.y, 'rgba(255,244,190,1)', young ? 'rgba(255,200,90,0.9)' : 'rgba(255,180,58,0)', 'rgba(255,170,60,0.22)', 1.4);
+			else drawTracer(c, tx, ty, b.x, b.y, 'rgba(255,150,90,1)', young ? 'rgba(255,90,40,0.9)' : 'rgba(255,58,24,0)', 'rgba(255,80,30,0.22)', 1.4);
 		}
 	}
 
