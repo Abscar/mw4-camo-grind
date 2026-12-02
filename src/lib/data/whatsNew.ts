@@ -31,6 +31,14 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
 		tab: 'madness'
 	},
 	{
+		id: 'madness-choose-operator',
+		date: '2026-12-02',
+		kind: 'new',
+		title: 'Madness: choose your operator',
+		text: 'Desktop game: after PLAY you pick who to play as, in one of three painted scenes: the police lineup, the cargo plane or the burning barrel.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-bar-card-full-glow',
 		date: '2026-12-02',
 		kind: 'update',

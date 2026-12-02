@@ -89,7 +89,8 @@
 	import { lastSaved, recover, SAVE_TEXT, writeSave, type SaveWhy } from '#lib/mayhem/saveGame.ts';
 	import type { AttachmentSlot } from '#lib/data/loadouts.ts';
 
-	let { active = false, onclose }: { active?: boolean; onclose?: () => void } = $props();
+	/** pick = the operator chosen on the character-select screen (CharSelect.svelte, desktop game); the site plays as Abscar */
+	let { active = false, onclose, pick = 'abscar' }: { active?: boolean; onclose?: () => void; pick?: SquadOp } = $props();
 
 	const KEY = 'mw4-camo-grind:mayhem';
 	/** `cash` = every dollar ever looted on this device, `spent` = dollars spent on Armory attachments (wallet = cash − spent); `parts` = the old Gun Parts (no longer used) */
@@ -544,8 +545,9 @@
 			saved = { ...saved, reset: MADNESS_RESET, level: undefined, camp: keep };
 			writeSaved(saved);
 		}
-		// you always play as Abscar (2026-11-30, the user); an old saved `op` is just ignored
-		op = 'abscar';
+		// you play as Abscar (2026-11-30, the user) unless the desktop game's character select picked someone else
+		// (2026-12-02, the user: "choose a character-sida" after Play); an old saved `op` is just ignored
+		op = untrack(() => pick);
 		outfits = readOutfits();
 		// the very first start opens the Barbershop: make your operator yours first (once per device)
 		if (!saved.czIntro) {

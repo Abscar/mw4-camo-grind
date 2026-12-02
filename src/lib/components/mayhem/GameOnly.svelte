@@ -13,10 +13,13 @@
 	import { setGameMode } from '#lib/gameMode.svelte.ts';
 	import type { Component } from 'svelte';
 	import TitleDrive from './TitleDrive.svelte';
+	import CharSelect from './CharSelect.svelte';
+	import { cleanOp } from '#lib/mayhem/charSelect.ts';
+	import type { SquadOp } from '#lib/squad-codec.ts';
 	import logoUrl from '#lib/assets/mayhem/menu/logo.webp';
 	import { musicOn, setMusicOn, startMusic, stopMusic, pauseMusic } from '#lib/mayhem/titleMusic.ts';
 
-	type GameProps = { active: boolean; onclose: () => void };
+	type GameProps = { active: boolean; onclose: () => void; pick?: SquadOp };
 	let Game = $state<Component<GameProps> | null>(null);
 	let failed = $state(false);
 	let loading: Promise<void> | null = null;
@@ -34,6 +37,17 @@
 	}
 
 	let open = $state(false);
+	/** the choose-a-character screen between PLAY and the game (CharSelect.svelte, 2026-12-02) */
+	let picking = $state(false);
+	const OP_KEY = 'mw4-camo-grind:madness-op';
+	function lastOp(): SquadOp {
+		try {
+			return cleanOp(localStorage.getItem(OP_KEY));
+		} catch {
+			return 'abscar';
+		}
+	}
+	let chosen = $state<SquadOp>(lastOp());
 	let playBtn: HTMLButtonElement | undefined = $state();
 	let full = $state(false);
 
@@ -46,7 +60,29 @@
 		const el = document.documentElement;
 		if (el.requestFullscreen && !document.fullscreenElement) el.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
 	}
+	/** PLAY: first the character select (the game keeps loading behind it) */
 	function play() {
+		if (open || picking) return;
+		void load();
+		picking = true;
+		if (music) void startMusic();
+		goFull();
+	}
+	function unpick() {
+		picking = false;
+		requestAnimationFrame(() => playBtn?.focus());
+	}
+	function picked(op: SquadOp) {
+		chosen = op;
+		try {
+			localStorage.setItem(OP_KEY, op);
+		} catch {
+			/* private mode: fine */
+		}
+		picking = false;
+		start();
+	}
+	function start() {
 		failed = false;
 		void load();
 		open = true;
@@ -147,7 +183,7 @@
 
 	/* Enter / Space anywhere on the title = PLAY (the buttons handle their own keys) */
 	function onKey(e: KeyboardEvent) {
-		if (open || e.repeat || e.altKey || e.ctrlKey || e.metaKey) return;
+		if (open || picking || e.repeat || e.altKey || e.ctrlKey || e.metaKey) return;
 		if (e.target instanceof HTMLButtonElement) return;
 		if (e.key === 'Enter' || e.key === ' ') {
 			e.preventDefault();
@@ -165,7 +201,7 @@
 <!-- data-fx-smooth: app.html's frame cap leaves these alone (it froze embers that left the screen); the title is the
      only thing on screen, and it's display: none (no animations at all) while the game is open -->
 <main class="ts" class:ts-raging={raging} data-fx-smooth>
-	<div class="ts-stage" aria-hidden="true"><TitleDrive running={!open} /></div>
+	<div class="ts-stage" aria-hidden="true"><TitleDrive running={!open && !picking} /></div>
 	<div class="ts-shade" aria-hidden="true"></div>
 	<div class="ts-grain" aria-hidden="true"></div>
 
@@ -223,10 +259,14 @@
 	{/if}
 </main>
 
+{#if picking}
+	<div use:toBody><CharSelect first={chosen} onpick={picked} onback={unpick} /></div>
+{/if}
+
 {#if open}
 	<div class="mx-overlay ts-overlay" use:toBody role="dialog" aria-modal="true" aria-label={M.title}>
 		{#if Game}
-			<Game active={open} onclose={close} />
+			<Game active={open} onclose={close} pick={chosen} />
 		{:else}
 			<div class="ts-wait" role="status">
 				{#if failed}
