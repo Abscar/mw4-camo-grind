@@ -390,6 +390,8 @@ export class CarRun {
 	driftT = 0;
 	yaw = 0;
 	skid = 0;
+	/** a drift on a trip: the side the tail is out on while the handbrake is held (0 = not sliding) */
+	slideSide = 0;
 	/** the way a crash spins your car (carSpin.ts): + = the nose swings right (you hit something on your right) */
 	spinDir = 1;
 	/** the last drift's pay and seconds since it (the call-out) */
@@ -790,8 +792,9 @@ export class CarRun {
 		}
 		const want = (right ? 1 : 0) - (left ? 1 : 0);
 		const vmax = this.trip ? TRIP_VMAX : VMAX;
-		// the handbrake: one pull lasts HB_MAX (then the wheels roll again until you let go and pull again)
-		const pulled = hand && this.handT < HB_MAX;
+		// the handbrake: one pull lasts HB_MAX (then the wheels roll again until you let go and pull again).
+		// On a trip you drift for as long as you hold it (2026-12-02, the user: "vill kunna sladda på t.ex. motorvägen")
+		const pulled = hand && (this.trip !== null || this.handT < HB_MAX);
 		if (hand) this.handT += dt;
 		else this.handT = 0;
 		if (pulled) {
@@ -799,7 +802,9 @@ export class CarRun {
 			// little grip: it slides on, and the key swings it harder than normal steering
 			const acc = want ? 26 : 3;
 			this.vx += Math.max(-acc * dt, Math.min(acc * dt, want * STEER * HB_STEER - this.vx));
-			if (Math.abs(this.vx) > 1.5) this.driftT += dt;
+			if (this.trip || Math.abs(this.vx) > 1.5) this.driftT += dt;
+			// the side the tail hangs out on: the way you steer, else the way it was already going
+			this.slideSide = want || this.slideSide || Math.sign(this.vx) || 1;
 		} else {
 			if (this.hand && this.driftT >= DRIFT_MIN) {
 				// let go after a slide: drift cash and the speed comes back with a kick
@@ -816,7 +821,14 @@ export class CarRun {
 			this.vx += Math.max(-STEER_ACC * dt, Math.min(STEER_ACC * dt, want * STEER - this.vx));
 		}
 		this.hand = pulled;
-		const tail = pulled ? Math.max(-0.55, Math.min(0.55, (want || Math.sign(this.vx)) * 0.32 + this.vx * 0.04)) : 0;
+		if (!pulled) this.slideSide = 0;
+		// (a trip: the tail stays out while you hold it, further the longer the drift, also along the road's edge or
+		// straight down a lane; steer the other way and it flicks across)
+		const tail = !pulled
+			? 0
+			: this.trip
+				? Math.max(-0.55, Math.min(0.55, this.slideSide * (0.32 + Math.min(0.2, this.driftT * 0.1)) + this.vx * 0.02))
+				: Math.max(-0.55, Math.min(0.55, (want || Math.sign(this.vx)) * 0.32 + this.vx * 0.04));
 		this.yaw += (tail - this.yaw) * Math.min(1, dt * (pulled ? 7 : 9));
 		this.skid += ((pulled && this.v > 30 ? Math.min(1, 0.45 + Math.abs(this.vx) / 9) : 0) - this.skid) * Math.min(1, dt * 10);
 		this.x += this.vx * dt;

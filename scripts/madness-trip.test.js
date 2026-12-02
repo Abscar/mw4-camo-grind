@@ -300,3 +300,24 @@ test('the police on an empty road: hold your lane and they have you within secon
 	for (let i = 0; i < 30 && run.cop?.ramX !== null; i++) run.step(1 / 60, away < 0, away > 0);
 	assert.ok(!run.busted, 'dodged the swerve');
 });
+
+test('on a trip a drift lasts as long as you hold the handbrake, and flicks across when you steer the other way', async () => {
+	const { slideDeg } = await import('../src/lib/mayhem/carSpin.ts');
+	const run = new CarRun(11, { place: 'skeddbar', name: 'Skeddbar', police: 'never' });
+	run.traffic = [];
+	for (let i = 0; i < 4 * 60; i++) run.step(1 / 60, false, false);
+	// five seconds held (far longer than one pull in the car special): still sliding, the tail well out to the left (away from the exit lane)
+	for (let i = 0; i < 5 * 60; i++) run.step(1 / 60, i < 30, false, true);
+	assert.ok(run.hand, 'still drifting');
+	assert.ok(run.yaw < -0.4, `tail out ${run.yaw.toFixed(2)}`);
+	assert.ok(slideDeg(run.yaw, run.vx) < -30, 'the car shows its flank');
+	assert.ok(run.skid > 0.3, 'tyres smoking');
+	// steer right without letting go: it flicks to the other side
+	for (let i = 0; i < 40; i++) run.step(1 / 60, false, true, true);
+	assert.ok(run.yaw > 0.3, `flicked ${run.yaw.toFixed(2)}`);
+	// let go: it straightens and picks the speed back up
+	const v = run.v;
+	for (let i = 0; i < 90; i++) run.step(1 / 60, false, false, false);
+	assert.ok(!run.hand && Math.abs(run.yaw) < 0.05);
+	assert.ok(run.v > v, 'a kick of speed');
+});
