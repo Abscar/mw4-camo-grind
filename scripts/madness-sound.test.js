@@ -17,7 +17,7 @@ const files = readdirSync(DIR)
 
 test('every clip has its file, every file its clip', () => {
 	assert.deepEqual(files, [...CLIP_NAMES].sort());
-	assert.equal(files.length, 104); // 93 from LJUDLISTA + the MADNESS BAR FULL jingle (2026-12-01) + 5 brawl specials / finisher + the navigator's 5 lines (2026-12-02)
+	assert.equal(files.length, 105); // 93 from LJUDLISTA + the MADNESS BAR FULL jingle (2026-12-01) + 5 brawl specials / finisher + the navigator's 5 lines (2026-12-02) + the War room info screen's hiss
 	// plain names only: they end up in addresses
 	for (const f of files) assert.match(f, /^[a-z0-9-]+$/, f);
 });
@@ -29,8 +29,8 @@ test('nothing for what was removed from the game', () => {
 	}
 });
 
-test('the eight loops, minus the two that stay out, are loops; levels are sane', () => {
-	assert.deepEqual([...LOOP_NAMES].sort(), ['bil-motor', 'drift-motor', 'drift-sladd', 'grotta-eld', 'grotta-stamning', 'hem-sprinkler', 'showdown-vind', 'slot-rullar']);
+test('the loops (the eight, minus the two that stay out, plus the info screen hiss) are loops; levels are sane', () => {
+	assert.deepEqual([...LOOP_NAMES].sort(), ['bil-motor', 'drift-motor', 'drift-sladd', 'grotta-eld', 'grotta-stamning', 'hem-sprinkler', 'hq-tv-brus', 'showdown-vind', 'slot-rullar']);
 	for (const n of CLIP_NAMES) {
 		const c = CLIPS[n];
 		assert.ok(c.vol > 0 && c.vol <= 1, n);

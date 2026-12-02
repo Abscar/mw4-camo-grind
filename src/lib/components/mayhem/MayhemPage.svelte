@@ -894,6 +894,12 @@
 		saved = { ...saved, hq: { ...saved.hq, seen, secret } };
 		writeSaved(saved);
 	}
+	/** the War room's info screen hissing (MadnessHQ tvHiss): the HQ has no other looping sound, so it owns the beds while you are there */
+	function hqTv(vol: number) {
+		sfx.ambience(vol > 0 ? { 'hq-tv-brus': { vol, rate: 1 } } : null);
+		// for the check scripts (read only): what the HQ is playing
+		(window as unknown as { __hqSfx?: typeof sfx }).__hqSfx = sfx;
+	}
 	function hqSound(e: HqEvent) {
 		if (e.t === 'jump') sfx.play({ t: 'jump', n: e.n });
 		else if (e.t === 'land') sfx.play({ t: 'land', hard: true });
@@ -2623,6 +2629,7 @@
 					onuse={openStation}
 					onseen={saveHq}
 					onsound={hqSound}
+					ontv={hqTv}
 				/>
 			{/if}
 

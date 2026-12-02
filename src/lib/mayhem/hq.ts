@@ -6,6 +6,8 @@
  * comms = settings). Pure: no DOM; MadnessHQ.svelte runs it, hqRender.ts draws it, scripts/madness-hq.test.js tests it.
  */
 
+import { cleanLayout, joinsOf, LAYOUT_KEY, problems, type HqLayout, type LBox } from './hqLayout.ts';
+
 /** the HQ is 3 rooms wide and 2 floors tall; the camera shows one floor (VIEW_H tall) */
 export const HQ_W = 1440;
 /**
@@ -97,6 +99,8 @@ export const SPOTS: { station: Station; floor: 0 | 1; sx: number; id: RoomId }[]
 	{ ...CAVE_DOOR, id: 'armory' },
 	{ ...CLICKER_SPOT, id: 'heli' }
 ];
+/** how near a station you must stand to use it */
+export const NEAR = 46;
 export const ROOM_BY_ID = new Map(ROOMS.map((r) => [r.id, r]));
 
 /** one-way ledges you can jump onto (and drop through with down) */
@@ -166,7 +170,7 @@ export const topOf = (a: Area) => (a.key === 'heli' ? -40 : a.room ? CEILS[a.flo
  * Armory, the lab and (half a floor down) the Simulation room; in the cellar the Brawl Club with its gym corner and,
  * down a few steps, the car hall (dealer, garage, your own garage).
  */
-const PLACE: Record<string, [number, number]> = {
+export const DEFAULT_PLACE: Record<string, [number, number]> = {
 	heli: [780, 0],
 	war: [0, 270],
 	barber: [480, 270],
@@ -183,6 +187,33 @@ const PLACE: Record<string, [number, number]> = {
 	garage: [1872, 1008],
 	pgarage: [2352, 1008]
 };
+/** the standard layout: the places above and the three ladders (Helipad↔Barbershop, War room↔Armory, lab↔gym corner) */
+export const DEFAULT_LAYOUT: HqLayout = {
+	place: DEFAULT_PLACE,
+	ladders: [
+		{ top: 'heli', bot: 'barber', wx: 840 },
+		{ top: 'war', bot: 'armory', wx: 392 },
+		{ top: 'lab', bot: 'gym', wx: 554 }
+	]
+};
+/** what the layout (hqLayout.ts) needs to know about each area */
+export const BOXES: LBox[] = AREAS.map((a) => ({ key: a.key, room: !!a.room, w: a.x1 - a.x0, up: a.y0 - topOf(a), drop: a.y1 - a.y0, spots: SPOTS.filter((s) => s.id === a.key).map((s) => s.sx - a.x0) }));
+/**
+ * A layout made in the layout editor and kept on this device (hqLayout.ts LAYOUT_KEY), used only when nothing in it
+ * would break the building; else the standard one. Read once when the game loads.
+ */
+export const CUSTOM_LAYOUT: HqLayout | null = (() => {
+	try {
+		if (typeof localStorage === 'undefined') return null;
+		const raw = localStorage.getItem(LAYOUT_KEY);
+		const l = raw ? cleanLayout(JSON.parse(raw), BOXES) : null;
+		return l && problems(BOXES, l, NEAR).length === 0 ? l : null;
+	} catch {
+		return null;
+	}
+})();
+export const LAYOUT: HqLayout = CUSTOM_LAYOUT ?? DEFAULT_LAYOUT;
+const PLACE = LAYOUT.place;
 /** art space → the world: add this to a position in that area */
 export const OFF = new Map(AREAS.map((a) => [a.key, { dx: PLACE[a.key][0] - a.x0, dy: PLACE[a.key][1] - a.y0 }]));
 export const offOf = (key: string) => OFF.get(key)!;
@@ -211,19 +242,8 @@ export interface Join {
 	b: string;
 	door: boolean;
 }
-export const JOINS: Join[] = [
-	{ a: 'war', b: 'barber', door: true },
-	{ a: 'barber', b: 's1', door: true },
-	{ a: 's1', b: 'workshop', door: true },
-	{ a: 'armory', b: 'lab', door: true },
-	{ a: 'lab', b: 's2', door: true },
-	{ a: 's2', b: 'sim', door: true },
-	{ a: 'gym', b: 'club', door: false },
-	{ a: 'club', b: 's3', door: true },
-	{ a: 's3', b: 'dealer', door: true },
-	{ a: 'dealer', b: 'garage', door: false },
-	{ a: 'garage', b: 'pgarage', door: true }
-];
+/** derived from the layout: areas that meet side by side at the same floor height (hqLayout.ts joinsOf) */
+export const JOINS: Join[] = joinsOf(BOXES, PLACE);
 
 /** the stretch of areas joined side by side that an area is part of: its left and right end in the world (the camera stays on it) */
 export function rowBox(key: string): { x0: number; x1: number } {
@@ -245,7 +265,7 @@ export interface Ladder {
 	h: number;
 }
 const ladder = (top: string, bot: string, wx: number): Ladder => ({ top, bot, wx, tx: wx - offOf(top).dx, bx: wx - offOf(bot).dx, h: PLACE[bot][1] - PLACE[top][1] });
-export const LADDERS: Ladder[] = [ladder('heli', 'barber', 840), ladder('war', 'armory', 392), ladder('lab', 'gym', 554)];
+export const LADDERS: Ladder[] = LAYOUT.ladders.map((l) => ladder(l.top, l.bot, l.wx));
 
 /** where the ladders stand in a room (its art space): their tops and their feet */
 export const laddersIn = (key: string): number[] => LADDERS.flatMap((l) => [...(l.top === key ? [l.tx] : []), ...(l.bot === key ? [l.bx] : [])]);
@@ -263,6 +283,20 @@ export const tierOf = (id: RoomId): 0 | 1 | 2 | 3 => {
 	const y = PLACE[id][1];
 	return y < 100 ? 0 : y < 450 ? 1 : y < 800 ? 2 : 3;
 };
+
+/** the map's grid: column, row (row = tierOf + 1). A layout of your own gets its columns from left to right per level. */
+const MAP_DEFAULT: Partial<Record<RoomId, [number, number]>> = { heli: [2, 1], war: [1, 2], barber: [2, 2], workshop: [3, 2], armory: [1, 3], lab: [2, 3], sim: [3, 3], club: [2, 4], dealer: [3, 4] };
+export const MAP_CELL: Partial<Record<RoomId, [number, number]>> = !CUSTOM_LAYOUT
+	? MAP_DEFAULT
+	: (() => {
+			const out: Partial<Record<RoomId, [number, number]>> = {};
+			for (const t of [0, 1, 2, 3] as const) {
+				const row = ZONES.filter((r) => tierOf(r.id) === t).sort((a, b) => PLACE[a.id][0] - PLACE[b.id][0]);
+				const pad = row.length < 3 ? Math.floor((3 - row.length) / 2) : 0;
+				row.forEach((r, i) => (out[r.id] = [i + 1 + pad, t + 1]));
+			}
+			return out;
+		})();
 
 // the ways between areas, for walking somewhere by yourself
 type Hop = { to: string; side: 1 | -1 } | { to: string; ladder: number; down: boolean };
@@ -302,8 +336,6 @@ const JUMP2 = 470;
 const CLIMB = 120;
 const DASH_V = 420;
 const DASH_T = 0.16;
-/** how near a station you must stand to use it */
-export const NEAR = 46;
 /** body height (head top above the feet), like the game's BODY.top */
 const BODY_TOP = 92;
 
