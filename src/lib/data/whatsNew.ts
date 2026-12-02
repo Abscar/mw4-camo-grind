@@ -54,6 +54,14 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
 		tab: 'madness'
 	},
 	{
+		id: 'madness-kaka-klicker-screen',
+		date: '2026-12-02',
+		kind: 'update',
+		title: 'Kaka Klicker: a burger on the big screen',
+		text: 'The clicker is now called Kaka Klicker, and the screen under the chopper shows a glowing, floating burger with your count under it.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-super-snapa-smash',
 		date: '2026-12-02',
 		kind: 'update',

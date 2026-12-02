@@ -3,7 +3,7 @@
  * [helikoptern] på en stor platform på fötter så att en stor skärm med antal burgers man har klickat fram").
  * The platform is one GPT picture (`assets/mayhem/hq/heli-pad.webp`: deck on legs, the empty scoreboard hanging under
  * it, the burger button's pedestal on the left, the stairs on the right; order in ritningar/till-designer/
- * 29-burgarklickare). Only the numbers on the screen and a little light are drawn here. hq.ts PAD = where the deck is.
+ * 29-burgarklickare). Only what the screen shows (the burger floating in its light, the count under it) and a little light are drawn here. hq.ts PAD = where the deck is.
  */
 import { FLOORS } from './hq.ts';
 import { rateText, shortNum } from './burgerClicker.ts';
@@ -11,6 +11,18 @@ import { roomPic } from './roomPics.ts';
 import { WF_FONT } from './warfilm.ts';
 
 type Ctx = CanvasRenderingContext2D;
+
+/** the clicker's GPT burger (the same picture as the panel's), shown on the big screen */
+const BURGER_URL = Object.values(import.meta.glob('../assets/mayhem/clicker/burger.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>)[0];
+let burgerImg: HTMLImageElement | null = null;
+function burgerPic(): HTMLImageElement | null {
+	if (!BURGER_URL || typeof Image === 'undefined') return null;
+	if (!burgerImg) {
+		burgerImg = new Image();
+		burgerImg.src = BURGER_URL;
+	}
+	return burgerImg.complete && burgerImg.naturalWidth > 0 ? burgerImg : null;
+}
 
 /** the picture: world units per picture pixel, and the world x of its left edge (its bottom edge is the floor) */
 const U = 0.2;
@@ -74,9 +86,89 @@ export function landingPad(c: Ctx, t: number, info: PadInfo | null, atButton: bo
 		c.restore();
 	};
 	const n = Math.max(0, Math.floor(info?.n ?? 0));
-	led('BURGERS', S.y0 + 13, 8, 700, 0.8, sw - 16);
-	led(n < 1e9 ? n.toLocaleString('en-US') : shortNum(n), S.y0 + sh * 0.5 + 12.5, 30, 700, 1, sw - 14);
-	led(info && info.rate > 0 ? `+${rateText(info.rate)} / SEC` : 'TAP THE BURGER', S.y1 - 6.5, 7, 600, 0.75, sw - 16);
+	// the burger (2026-12-02, the user: "en snygg animation på en burgare och under burgaren står det antal"): the GPT
+	// burger from the clicker's panel, floating over turning light rays, rocking and breathing, steam curling off it,
+	// sparks drifting up; faster kitchens = a livelier burger. Under it the count, then what the kitchens make.
+	const bx = cx;
+	const by = S.y0 + 23.5;
+	const live = Math.min(1, Math.log10(1 + (info?.rate ?? 0)) / 5); // 0 (no kitchens) … 1 (100 000 a second)
+	const tt = reduce ? 0 : t;
+	c.save();
+	c.globalCompositeOperation = 'lighter';
+	// light rays turning slowly behind it
+	c.translate(bx, by);
+	c.rotate(tt * (0.25 + live * 0.5));
+	const RAYS = 12;
+	for (let i = 0; i < RAYS; i++) {
+		const a0 = (i / RAYS) * Math.PI * 2;
+		const len = 62 + 10 * Math.sin(tt * 2.1 + i * 1.7);
+		const rg = c.createLinearGradient(0, 0, Math.cos(a0) * len, Math.sin(a0) * len);
+		rg.addColorStop(0, `rgba(255,190,80,${((i % 2 ? 0.4 : 0.2) * flick).toFixed(3)})`);
+		rg.addColorStop(1, 'rgba(255,120,30,0)');
+		c.fillStyle = rg;
+		c.beginPath();
+		c.moveTo(0, 0);
+		c.lineTo(Math.cos(a0 - 0.13) * len, Math.sin(a0 - 0.13) * len);
+		c.lineTo(Math.cos(a0 + 0.13) * len, Math.sin(a0 + 0.13) * len);
+		c.fill();
+	}
+	c.restore();
+	// a warm halo that breathes
+	c.save();
+	c.globalCompositeOperation = 'lighter';
+	const hr = 27 + 2.5 * Math.sin(tt * 2.6);
+	const halo = c.createRadialGradient(bx, by, 2, bx, by, hr);
+	halo.addColorStop(0, `rgba(255,170,70,${(0.42 * flick).toFixed(3)})`);
+	halo.addColorStop(1, 'rgba(255,120,30,0)');
+	c.fillStyle = halo;
+	c.fillRect(bx - hr, by - hr, hr * 2, hr * 2);
+	c.restore();
+	const burger = burgerPic();
+	if (burger) {
+		const bh = 36;
+		const bw = (bh * burger.naturalWidth) / burger.naturalHeight;
+		// floats up and down, rocks a little, squashes as it lands
+		const bob = Math.sin(tt * 2.2);
+		const sq = 1 + 0.035 * Math.sin(tt * 4.4 + 0.6);
+		c.save();
+		c.translate(bx, by + bob * 1.6 + bh / 2);
+		c.rotate(Math.sin(tt * 1.3) * 0.07);
+		c.scale(sq, 2 - sq);
+		c.shadowColor = 'rgba(255,130,30,0.75)';
+		c.shadowBlur = 9 * k;
+		c.drawImage(burger, -bw / 2, -bh, bw, bh);
+		c.restore();
+		if (!reduce) {
+			c.save();
+			c.globalCompositeOperation = 'lighter';
+			// steam curling off the bun
+			for (let i = 0; i < 3; i++) {
+				const u = (t * 0.45 + i / 3) % 1;
+				const sx = bx - 9 + i * 9 + Math.sin(t * 1.7 + i * 2.3 + u * 5) * 3.2;
+				const sy = by - 15 - u * 13;
+				const r = 2.4 + u * 4.2;
+				const sg = c.createRadialGradient(sx, sy, 0, sx, sy, r);
+				sg.addColorStop(0, `rgba(255,226,180,${(0.3 * Math.sin(u * Math.PI)).toFixed(3)})`);
+				sg.addColorStop(1, 'rgba(255,200,150,0)');
+				c.fillStyle = sg;
+				c.fillRect(sx - r, sy - r, r * 2, r * 2);
+			}
+			// sparks drifting up either side (more of them the faster the kitchens run)
+			const SP = 6 + Math.round(live * 10);
+			for (let i = 0; i < SP; i++) {
+				const u = (t * (0.35 + (i % 4) * 0.09) + i * 0.377) % 1;
+				const side = i % 2 ? 1 : -1;
+				const px = bx + side * (25 + ((i * 37) % 44)) + Math.sin(t * 2 + i) * 2;
+				const py = S.y0 + 46 - u * 44;
+				const al = Math.sin(u * Math.PI) * 0.9;
+				c.fillStyle = `rgba(255,${200 - ((i * 23) % 70)},90,${al.toFixed(3)})`;
+				c.fillRect(px, py, 1.4, 1.4);
+			}
+			c.restore();
+		}
+	}
+	led(n < 1e9 ? n.toLocaleString('en-US') : shortNum(n), S.y1 - 9.5, 15.5, 700, 1, sw - 14);
+	led(info && info.rate > 0 ? `+${rateText(info.rate)} / SEC` : 'TAP THE BURGER', S.y1 - 2.6, 5.4, 600, 0.8, sw - 16);
 
 	// LED rows over everything on the glass
 	c.fillStyle = 'rgba(8,4,2,0.22)';
