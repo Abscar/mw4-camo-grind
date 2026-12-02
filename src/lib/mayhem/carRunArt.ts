@@ -21,8 +21,11 @@
  * A trip (2026-12-02, carRun.ts "A TRIP"): the same road with the navigator's thin white line on the asphalt, an
  * exit lane and its ramp on the right, a crash that only holds you up (CRASHED, then the car blinks back), the exit's sign (GPT, tripPics 'skylt', the place written on it), and the
  * navigator's words instead of the race's call-outs.
+ * The police on a trip (carRun.ts "THE POLICE"): the patrol car is a GPT picture (tripPics 'polis-bak'), its blue
+ * lights flash (light only: glows on the bar, on the road and in the corner of the screen it is coming from), a
+ * warning mark on your side when it turns in, the chase's time as a bar, POLICE / PULLED OVER / YOU LOST THEM.
  */
-import { bendAt, CAR_FRONT, CarRun, COMBO_T, guideX, PLAYER_LEN, rampWidth, rampX, RIVAL_LEN, RUN_LENGTH, TRIP_EXIT, TRIP_VMAX, VMAX, type Rival, type Traffic } from './carRun.ts';
+import { bendAt, CAR_FRONT, CarRun, CHASE_T, COMBO_T, FINE, guideX, PLAYER_LEN, rampWidth, rampX, RIVAL_LEN, RUN_LENGTH, TRIP_EXIT, TRIP_VMAX, VMAX, type Cop, type Rival, type Traffic } from './carRun.ts';
 import { tripPic } from './tripPics.ts';
 import { drawSedanBack, SEDAN_BACK_H } from './sedanArt.ts';
 import type { RideDraw } from './garage.ts';
@@ -460,6 +463,11 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 			if (z > Z_NEAR * 0.8 && z < Z_FAR) things.push({ z, draw: () => exitSign(c, sx(lat, z), sy(z), LW * (P / z), name, what, z) });
 		}
 	}
+	const cop = run.cop;
+	if (cop) {
+		const z = cop.z - run.dist;
+		if (z > 2.4 && z < Z_FAR) things.push({ z, draw: () => copCar(c, cop, sx(cop.x, z), sy(z), LW * (P / z), z, run.t) });
+	}
 	const lampStep = 26;
 	for (let z0 = Math.ceil(run.dist / lampStep) * lampStep; z0 < run.dist + Z_FAR; z0 += lampStep) {
 		const z = z0 - run.dist;
@@ -494,6 +502,21 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 	things.sort((a, b) => b.z - a.z);
 	for (const th of things) th.draw();
 
+	// the police close by or behind you: their blue light sweeps in from that side of the screen
+	if (cop && !cop.gone) {
+		const z = cop.z - run.dist;
+		const near = Math.max(0, Math.min(1, (60 - Math.abs(z - CAR_Z)) / 60));
+		const side = cop.x < run.x ? 0 : pw;
+		const beat = Math.floor(run.t * 5) % 2 ? 1 : 0.35;
+		c.save();
+		c.globalCompositeOperation = 'lighter';
+		const g = c.createRadialGradient(side, ph * 0.86, 0, side, ph * 0.86, pw * 0.5);
+		g.addColorStop(0, `rgba(40,110,255,${0.34 * near * beat})`);
+		g.addColorStop(1, 'rgba(40,110,255,0)');
+		c.fillStyle = g;
+		c.fillRect(0, hor, pw, ph - hor);
+		c.restore();
+	}
 	// speed lines at the edges when it's fast (dusty, not white)
 	const top = run.trip ? TRIP_VMAX : VMAX;
 	const fast = Math.max(0, (run.v - 50) / (VMAX - 50)) * (run.exiting ? 0 : 1);
@@ -625,6 +648,58 @@ function tripHud(c: Ctx, run: CarRun, pw: number, ph: number, u: number, bar: nu
 	else if (run.navK === 'now') say('TAKE THE EXIT NOW', 'ALL THE WAY TO THE RIGHT', 2.4, 24);
 	else if (run.navK === 'miss') say('MISSED THE EXIT', 'RECALCULATING · THE NEXT ONE IS COMING UP', 3);
 	else if (run.navK === 'exit') say(name, 'YOU HAVE ARRIVED', 2.2, 26);
+	// the police: the chase's time left, where they are when you can't see them, their swerve, what happened
+	const cop = run.cop;
+	if (cop && !cop.gone && !run.busted) {
+		const w = 70 * u;
+		wfText(c, 'POLICE', pw / 2 - w / 2 - 6 * u, bar + 9 * u, 6.5 * u, '#9cc4ff', { align: 'right', weight: 700, spacing: 0.8 * u });
+		slantBar(c, pw / 2 - w / 2, bar + 6.5 * u, w, 5 * u, 1 - run.chaseT / CHASE_T, '#1f5fe0', '#8fc0ff', false);
+		const back = run.dist + CAR_FRONT - PLAYER_LEN - (cop.z + RIVAL_LEN);
+		const left = cop.x < run.x;
+		// behind you: a blue marker over the bottom bar on its side
+		if (back > 0) {
+			const mx = Math.max(34 * u, Math.min(pw - 34 * u, pw / 2 + (cop.x - run.x) * pw * 0.2));
+			const my = ph - bar - 7 * u;
+			c.save();
+			c.globalAlpha = Math.floor(run.t * 5) % 2 ? 1 : 0.6;
+			c.fillStyle = '#6aa8ff';
+			c.beginPath();
+			c.moveTo(mx, my - 5 * u);
+			c.lineTo(mx - 4 * u, my);
+			c.lineTo(mx + 4 * u, my);
+			c.closePath();
+			c.fill();
+			wfText(c, 'POLICE', mx, my - 10 * u, 5.5 * u, '#9cc4ff', { weight: 700, spacing: 0.5 * u });
+			c.restore();
+		}
+		// it is turning in: a hard warning on that side (step away, or the handbrake)
+		if (cop.ramX !== null && Math.floor(run.t * 12) % 2) {
+			const x = left ? pw * 0.2 : pw * 0.8, y = ph * 0.62, s = 11 * u;
+			c.save();
+			c.fillStyle = WF.redHot;
+			c.beginPath();
+			c.moveTo(x + (left ? s : -s), y - s);
+			c.lineTo(x + (left ? s : -s), y + s);
+			c.lineTo(x + (left ? s * 2.6 : -s * 2.6), y);
+			c.closePath();
+			c.fill();
+			c.restore();
+		}
+	}
+	const copSay = (text: string, sub: string, hold: number, fill: string) => {
+		if (run.copMsgT > hold) return;
+		const k = run.copMsgT / hold;
+		c.save();
+		c.globalAlpha = k < 0.06 ? k / 0.06 : k > 0.8 ? (1 - k) / 0.2 : 1;
+		wfText(c, text, pw / 2, ph * 0.4, 22 * u, fill, { weight: 800, spacing: 1.2 * u });
+		if (sub) wfText(c, sub, pw / 2, ph * 0.4 + 19 * u, 8 * u, WF.hudText, { weight: 600, spacing: 0.8 * u });
+		c.restore();
+	};
+	if (!run.crashed) {
+		if (run.copK === 'on') copSay('POLICE!', 'KEEP AWAY FROM THEM · HANDBRAKE = THEY SHOOT PAST', 3, '#9cc4ff');
+		else if (run.copK === 'busted') copSay('PULLED OVER', `FINE $${FINE}`, 2.6, '#9cc4ff');
+		else if (run.copK === 'lost') copSay('YOU LOST THEM', '', 2.2, '#f2f7fa');
+	}
 	if (run.crashed) {
 		wfText(c, 'CRASHED', pw / 2, ph * 0.4, 22 * u, 'fire', { weight: 800, glow: true, spacing: 1.2 * u });
 		wfText(c, 'BACK ON THE ROAD IN A SECOND', pw / 2, ph * 0.4 + 19 * u, 8 * u, WF.hudText, { weight: 600, spacing: 0.8 * u });
@@ -686,6 +761,66 @@ function exitSign(c: Ctx, x: number, y: number, lane: number, name: string, what
 	c.restore();
 	c.textAlign = 'start';
 	c.textBaseline = 'alphabetic';
+}
+
+/** the patrol car from behind: the painted one (tripPics 'polis-bak', baked once with the night over it), its blue
+ * lights flashing on the bar and spilling on the road; the rival's shape until the picture has loaded */
+const COP_BAKE = 360;
+function copCar(c: Ctx, cop: Cop, x: number, y: number, lane: number, z: number, t: number) {
+	const w = lane * 0.9;
+	const fog = fogAt(z);
+	const pic = tripPic('polis-bak');
+	const ph = pic ? Math.round((COP_BAKE * pic.naturalHeight) / pic.naturalWidth) : 0;
+	const night = pic
+		? baked('tripcop', COP_BAKE, ph, 1, (d) => {
+				d.drawImage(pic, 0, 0, COP_BAKE, ph);
+				d.globalCompositeOperation = 'source-atop';
+				d.fillStyle = 'rgba(8,14,28,0.38)';
+				d.fillRect(0, 0, COP_BAKE, ph);
+			})
+		: null;
+	const h = pic ? (w * pic.naturalHeight) / pic.naturalWidth : w * 0.6;
+	c.save();
+	c.translate(x, y);
+	c.rotate(Math.max(-0.1, Math.min(0.1, cop.vx * 0.02)));
+	groundShadow(c, 0, 0, w * 0.6, 0.5);
+	// blue on the road around it
+	const on = !cop.gone;
+	const phase = Math.floor(t * 6) % 2;
+	if (on) {
+		c.save();
+		c.globalCompositeOperation = 'lighter';
+		const g = c.createRadialGradient(0, 0, 0, 0, 0, w * 1.3);
+		g.addColorStop(0, `rgba(40,110,255,${0.3 * (1 - fog * 0.6)})`);
+		g.addColorStop(1, 'rgba(40,110,255,0)');
+		c.fillStyle = g;
+		c.beginPath();
+		c.ellipse(0, -w * 0.02, w * 1.3, w * 0.3, 0, 0, Math.PI * 2);
+		c.fill();
+		c.restore();
+	}
+	c.globalAlpha = 1 - fog * 0.8;
+	if (pic) c.drawImage(night ?? pic, -w / 2, -h, w, h);
+	else {
+		c.scale(1, 1.15);
+		parkedCar(c, w, 3);
+	}
+	c.globalAlpha = 1;
+	if (on) {
+		// the light bar: the two ends flash in turn
+		c.globalCompositeOperation = 'lighter';
+		for (const s of [-1, 1]) {
+			const lit = (s < 0) === !!phase ? 1 : 0.25;
+			const lx = s * w * 0.2, ly = -h * 0.93, r = w * 0.34;
+			const g = c.createRadialGradient(lx, ly, 0, lx, ly, r);
+			g.addColorStop(0, `rgba(150,200,255,${0.95 * lit})`);
+			g.addColorStop(0.25, `rgba(50,120,255,${0.6 * lit})`);
+			g.addColorStop(1, 'rgba(40,100,255,0)');
+			c.fillStyle = g;
+			c.fillRect(lx - r, ly - r, r * 2, r * 2);
+		}
+	}
+	c.restore();
 }
 
 /** how much a thing at depth z has faded into the haze (0 near … 1 at the horizon) */

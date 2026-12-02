@@ -30,6 +30,14 @@
  * RAMP_LEN before `exitAt`; be in it when you get there and the car rolls off the road by itself (`exiting`, then
  * `ended` with `won`). Miss it and the navigator finds the next exit EXIT_GAP further on. `guideX` is the
  * navigator's white line; `nav` events tell the page what the navigator says.
+ *
+ * THE POLICE (2026-12-02, the user: "polisen kan börja jaga oss när vi är på väg nånstans", then "kör" on: a chance
+ * per trip, more after a crash; they pull alongside and try to force you off; caught = a fine and the trip goes on;
+ * hold out or take the exit and they give up). One chase a trip at most: COP_CHANCE when you set off, COP_CRASH_CHANCE
+ * after a crash. The patrol car (`cop`) comes up from behind through the traffic, draws level in the lane beside you
+ * and after RAM_WAIT swerves in to where you were (a committed swerve: `ramX`); a touch = `busted`: you are pulled over for
+ * BUST_HOLD, `fines` goes up (the page takes FINE off the wallet) and you roll on. CHASE_T without being caught, or
+ * the exit, and they drop back. Steer away when they swerve, or pull the handbrake so they overshoot.
  */
 
 export const LANES = [-2, -1, 0, 1, 2] as const;
@@ -93,6 +101,29 @@ const FINISH_HOLD = 1.3;
 export interface TripPlan {
 	place: string;
 	name: string;
+	/** the tests' switch: the police never / always turn up (default: by chance) */
+	police?: 'never' | 'always';
+}
+/** the police: the chance of a chase when you set off and after a crash, how long they keep at it, how long they
+ *  sit beside you before they swerve in, how long you stand pulled over, and what it costs */
+export const COP_CHANCE = 0.25;
+export const COP_CRASH_CHANCE = 0.35;
+export const CHASE_T = 12;
+export const RAM_WAIT = 0.9;
+export const BUST_HOLD = 2.6;
+export const FINE = 200;
+const COP_STEER = 5.3;
+/** the patrol car: rear bumper (road units, world), lateral position + speed, road speed, how long it has been level
+ *  with you, and whether it has given up (it drops back and is gone) */
+export interface Cop {
+	z: number;
+	x: number;
+	vx: number;
+	v: number;
+	besideT: number;
+	/** where it is swerving to (it commits to where you were when it turned in), null = not swerving */
+	ramX: number | null;
+	gone: boolean;
 }
 /** a trip: how far the first exit is, how much further the next one is after a miss, the top speed */
 export const TRIP_EXIT = 1050;
@@ -192,6 +223,8 @@ export type RunEvent =
 	| { t: 'drift'; n: number }
 	| { t: 'bump' }
 	| { t: 'respawn' }
+	| { t: 'cop'; k: 'on' | 'lost' | 'busted' | 'free' }
+	| { t: 'fine'; n: number }
 	| { t: 'nav'; k: 'start' | 'soon' | 'now' | 'miss' | 'exit' };
 
 function seeded(seed: number) {
@@ -364,6 +397,17 @@ export class CarRun {
 	missed = 0;
 	wrecks = 0;
 	safeT = 0;
+	/** the police (a trip): the patrol car while it is on the road, seconds of chase so far, pulled over right now,
+	 *  how many fines this trip, and their last call-out (for the HUD) with seconds since */
+	cop: Cop | null = null;
+	chaseT = 0;
+	busted = false;
+	fines = 0;
+	copK: 'on' | 'lost' | 'busted' | 'free' | '' = '';
+	copMsgT = 99;
+	/** when the chase starts (run time; -1 = no chase planned), and whether this trip has had its chase */
+	#copAt = -1;
+	#copDone = false;
 	navK: 'start' | 'soon' | 'now' | 'miss' | 'exit' | '' = '';
 	navT = 99;
 	#said = 0;
@@ -378,6 +422,8 @@ export class CarRun {
 			this.exitAt = TRIP_EXIT;
 			const thin = seeded(seed ^ 0x2c1b3c6d);
 			this.traffic = this.traffic.filter(() => thin() < 0.64);
+			const roll = this.#r(), when = 3.5 + this.#r() * 5;
+			if (trip.police === 'always' || (trip.police !== 'never' && roll < COP_CHANCE)) this.#copAt = when;
 			return;
 		}
 		const names = [...RIVAL_NAMES];
@@ -425,6 +471,116 @@ export class CarRun {
 		this.events.push({ t: 'crash' });
 	}
 
+	#copSay(k: 'on' | 'lost' | 'busted' | 'free') {
+		this.copK = k;
+		this.copMsgT = 0;
+		this.events.push({ t: 'cop', k });
+	}
+
+	/** pulled over: you stop, the patrol car stops beside you */
+	#bust() {
+		this.busted = true;
+		this.crashed = false;
+		this.hold = 0;
+		this.vx = 0;
+		this.combo = 0;
+		this.nearT = 99;
+		this.#copSay('busted');
+	}
+
+	/** the fine is written: the patrol car leaves, you roll on (untouchable for a moment) */
+	#release() {
+		this.busted = false;
+		this.hold = 0;
+		this.fines++;
+		this.cop = null;
+		this.#copDone = true;
+		this.safeT = SAFE_T;
+		this.events.push({ t: 'fine', n: FINE });
+		this.#copSay('free');
+	}
+
+	/** a lane the patrol car can use: no traffic from just behind it to a little ahead */
+	#copClear(r: Cop, l: number) {
+		const front = r.z + RIVAL_LEN;
+		return this.traffic.every((c) => c.z > front + 7 + r.v * 0.12 || c.z + c.len < r.z - 1 || (Math.abs(c.x - l) > 0.92 && Math.abs((c.to ?? c.x) - l) > 0.92));
+	}
+
+	#copUnstick(r: Cop) {
+		for (let n = 0; n < 8; n++) {
+			const c = this.traffic.find((c) => r.z < c.z + c.len && r.z + RIVAL_LEN > c.z && Math.abs(r.x - c.x) < HIT);
+			if (!c) return;
+			r.z = c.z - RIVAL_LEN - 0.05;
+			r.v = Math.min(r.v, TRAFFIC_V);
+		}
+	}
+
+	/** the chase: catch up, draw level beside you, swerve in; give up after CHASE_T or when you take the exit */
+	#copStep(dt: number) {
+		const front = this.dist + CAR_FRONT, rear = front - PLAYER_LEN;
+		if (!this.cop) {
+			// they turn up once the trip is under way, never right at the exit
+			if (this.#copAt < 0 || this.#copDone || this.t < this.#copAt || this.exiting || this.exitAt - this.at < 420) return;
+			const lane = [...LANES].sort((a, b) => Math.abs(a - this.x) - Math.abs(b - this.x)).find((l) => Math.abs(l - this.x) > 0.6) ?? 0;
+			this.cop = { z: rear - 46, x: lane, vx: 0, v: this.v + 8, besideT: 0, ramX: null, gone: false };
+			this.#copUnstick(this.cop);
+			this.chaseT = 0;
+			this.#copSay('on');
+			return;
+		}
+		const r = this.cop;
+		if (!r.gone) {
+			this.chaseT += dt;
+			if (this.chaseT >= CHASE_T || this.exiting) {
+				r.gone = true;
+				this.#copDone = true;
+				this.#copSay('lost');
+			}
+		}
+		const behind = rear - (r.z + RIVAL_LEN);
+		const beside = r.z < front - 0.3 && r.z + RIVAL_LEN > rear + 0.3;
+		// its speed: gone = it drops back; else faster the further behind, your speed when level, slower if it overshot
+		const want = r.gone ? Math.max(20, this.v - 30) : beside ? this.v : behind > 0 ? this.v + Math.min(24, 5 + behind * 1.3) : this.v - 10;
+		// (it is slow on the brakes: pull the handbrake and it shoots past)
+		r.v += Math.max(-12 * dt, Math.min(28 * dt, want - r.v));
+		// its lane: the one beside you (the side it is on), then into you once it has sat there for RAM_WAIT
+		let side = Math.sign(r.x - this.x) || (this.x > 0 ? -1 : 1);
+		if (Math.abs(this.x + side * 1.15) > ROAD_EDGE) side = -side;
+		// (no swerve while you are untouchable: it waits beside you)
+		r.besideT = beside && !r.gone && this.safeT <= 0 ? r.besideT + dt : 0;
+		// the swerve is committed: it turns in to where you were at that moment; a miss and it lines up again
+		if (!beside || r.gone || this.safeT > 0) r.ramX = null;
+		else if (r.ramX === null && r.besideT > RAM_WAIT) r.ramX = this.x;
+		else if (r.ramX !== null && Math.abs(r.x - r.ramX) < 0.12) {
+			r.ramX = null;
+			r.besideT = RAM_WAIT * 0.2;
+		}
+		let tx = r.gone ? r.x : (r.ramX ?? this.x + side * 1.15);
+		// traffic in the way: it takes the clear lane nearest to where it wants to be, and holds back behind what it can't pass
+		if (!beside && !this.#copClear(r, tx)) {
+			const ok = [...LANES].filter((l) => this.#copClear(r, l)).sort((a, b) => Math.abs(a - tx) - Math.abs(b - tx));
+			if (ok.length) tx = ok[0];
+		}
+		const ahead = this.traffic.find((c) => c.z > r.z + RIVAL_LEN - 0.4 && c.z < r.z + RIVAL_LEN + 5 && Math.abs(c.x - r.x) < HIT + 0.1);
+		if (ahead) r.v = Math.min(r.v, TRAFFIC_V - 1);
+		r.z += r.v * dt;
+		const steer = Math.max(-1, Math.min(1, (tx - r.x) * 3)) * COP_STEER;
+		r.vx += Math.max(-34 * dt, Math.min(34 * dt, steer - r.vx));
+		r.x = Math.max(-ROAD_EDGE, Math.min(ROAD_EDGE, r.x + r.vx * dt));
+		// never through your tail, never inside a traffic car (it drops in behind it)
+		if (!beside && behind < 0.2 && behind > -1.2 && Math.abs(r.x - this.x) < HIT) {
+			r.z = rear - RIVAL_LEN - 0.2;
+			r.v = Math.min(r.v, this.v);
+		}
+		this.#copUnstick(r);
+		if (r.gone) {
+			if (rear - r.z > 70 || r.z - rear > 160) this.cop = null;
+			return;
+		}
+		// the swerve lands: pulled over
+		if (beside && Math.abs(r.x - this.x) < SIDE_HIT && this.safeT <= 0) this.#bust();
+	}
+
 	/** back on the road after a crash: the free lane closest to where you stood, rolling, untouchable for a moment */
 	#respawn() {
 		const front = this.dist + CAR_FRONT, rear = front - PLAYER_LEN;
@@ -439,6 +595,10 @@ export class CarRun {
 		this.yaw = 0;
 		this.safeT = SAFE_T;
 		this.events.push({ t: 'respawn' });
+		// (the patrol car that pulled up beside the wreck sets off with you)
+		if (this.cop && !this.cop.gone) this.cop.v = Math.max(this.cop.v, V0 - 4);
+		// a crash can bring the police (once a trip)
+		if (this.trip && this.trip.police !== 'never' && !this.cop && !this.#copDone && this.#copAt < 0 && this.#r() < COP_CRASH_CHANCE) this.#copAt = this.t + 1.2;
 	}
 
 	#drive(dt: number) {
@@ -543,6 +703,15 @@ export class CarRun {
 		this.#rivals(dt);
 		if (this.exiting) {
 			// down the exit by itself: it follows the ramp and slows down, then the trip is over
+			if (this.cop) {
+				// (the police stay on the motorway: they have lost you)
+				if (!this.cop.gone) {
+					this.cop.gone = true;
+					this.#copDone = true;
+					this.#copSay('lost');
+				}
+				this.cop.z += this.cop.v * dt;
+			}
 			this.v += (46 - this.v) * Math.min(1, dt * 1.4);
 			this.dist += this.v * dt;
 			this.x += (rampX(this.at, this.exitAt) - this.x) * Math.min(1, dt * 5);
@@ -558,12 +727,42 @@ export class CarRun {
 			}
 			return;
 		}
+		this.copMsgT += dt;
+		if (this.trip && this.busted) {
+			// pulled over: you brake to a stop with the patrol car beside you, the fine is written, you roll on
+			this.hold += dt;
+			this.v = Math.max(0, this.v - 80 * dt);
+			this.dist += this.v * dt;
+			this.hand = false;
+			this.skid = Math.max(0, this.skid - dt * 4);
+			this.yaw *= Math.max(0, 1 - dt * 6);
+			const c = this.cop;
+			if (c) {
+				c.v = this.v;
+				// (half a length ahead of you, where you can see it)
+				c.z += this.v * dt + (this.dist + CAR_FRONT - PLAYER_LEN + 2.2 - c.z) * Math.min(1, dt * 4);
+				// (it eases back out to stand beside you, never on top of you)
+				const side = Math.sign(c.x - this.x) || 1;
+				c.x += (this.x + side * 1.15 - c.x) * Math.min(1, dt * 5);
+				c.vx = 0;
+			}
+			if (this.hold >= BUST_HOLD) this.#release();
+			return;
+		}
 		if (this.trip && this.crashed) {
-			// a trip: in the wreck for a moment, then back on the road
+			// a trip: in the wreck for a moment, then back on the road (the police pull up, but a crash is not a fine)
 			this.hold += dt;
 			this.hand = false;
 			this.skid = Math.max(0, this.skid - dt * 4);
 			this.yaw *= Math.max(0, 1 - dt * 6);
+			const c = this.cop;
+			if (c && !c.gone) {
+				// (the patrol car pulls up beside the wreck)
+				const rear = this.dist + CAR_FRONT - PLAYER_LEN;
+				c.v = Math.max(0, Math.min(c.v, (rear - 0.2 - c.z) * 3));
+				c.z += c.v * dt;
+				this.#copUnstick(c);
+			}
 			if (this.hold >= WRECK_HOLD) this.#respawn();
 			return;
 		}
@@ -707,6 +906,8 @@ export class CarRun {
 			}
 		}
 		if (this.trip) {
+			this.#copStep(dt);
+			if (this.busted) return;
 			// the navigator: the route, "in 300 metres", "now"; at the exit you are in its lane or you have missed it
 			const left = this.exitAt - this.at;
 			if (this.#said === 0 && this.t > 1.1) {
