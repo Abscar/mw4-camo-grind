@@ -667,7 +667,8 @@ export function liftPose(lift: { t: number }, repT: number, hqT: number, facing:
 
 /** an operator built up by the gym: bulkier limbs, a bit taller and wider (any look, the endoskeleton too) */
 export function paintBuilt(c: Ctx, L: Look, x: number, y: number, s: number, pose: Pose, seed: number, pic: GunPic | null, grow: number) {
-	if (grow <= 0) return paintFigure(c, L, x, y, s, pose, seed, pic);
+	// the visible growth is off (gym.ts growSize, 2026-12-02): everyone is drawn at their own size
+	if (grow <= 0 || growSize(grow) === 1) return paintFigure(c, L, x, y, s, pose, seed, pic);
 	c.save();
 	c.translate(x, y);
 	c.scale(growWide(grow), 1);

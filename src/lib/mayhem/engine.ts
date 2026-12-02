@@ -512,6 +512,9 @@ export interface Bullet {
 	deflected?: boolean;
 	/** a Holk Cannon smoke ball (Munchies) */
 	holk?: true;
+	/** where it left the barrel: the tracer's tail never reaches behind it and starts there while the shot is young (render.ts) */
+	ox?: number;
+	oy?: number;
 }
 
 export interface Pickup {
@@ -1941,7 +1944,8 @@ export class Mayhem {
 	}
 
 	#shoulder(f: Fighter) {
-		return bodyPoint(f, 6, -(BODY.shoulder - 1));
+		// the painter puts the front shoulder 6 × the look's bulk out (painter.ts shF); the Juggernaut is drawn 1.35 bulky
+		return bodyPoint(f, f.kind === 'jugg' ? 6 * 1.35 : 6, -(BODY.shoulder - 1));
 	}
 
 	/** Where a fighter's gun's muzzle is (the gun pivots near the shoulder). */
@@ -3114,7 +3118,7 @@ export class Mayhem {
 		const kind = g.kind === 'launcher' ? 'rocket' : 'bullet';
 		const fire = (a: number) => {
 			const sp = base * (g.pellets > 1 ? 0.85 + this.r() * 0.3 : 1);
-			const b: Bullet = { x: m.x, y: m.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, dmg: g.dmg * dmgMult, mine: f.player || e_foe(f) || (f.hacked ?? 0) > 0, life: g.reach / base, pierce: g.pierce, hit: [], kind, from: f.uid };
+			const b: Bullet = { x: m.x, y: m.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, dmg: g.dmg * dmgMult, mine: f.player || e_foe(f) || (f.hacked ?? 0) > 0, life: g.reach / base, pierce: g.pierce, hit: [], kind, from: f.uid, ox: m.x, oy: m.y };
 			if (perk === 'bounce') b.bounce = BOUNCES;
 			// the car run's reward: fire bullets (they set enemies alight, like the .50 GS)
 			if (f.player && this.boostT > 0 && kind === 'bullet' && !perk) {
@@ -3133,7 +3137,7 @@ export class Mayhem {
 			// Mosin-Nagant: the last round in the magazine is gold (one shot, through everyone, faster)
 			const a = f.aim;
 			const sp = base * 1.5;
-			this.bullets.push({ x: m.x, y: m.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, dmg: 9999, mine: true, life: (g.reach * 1.6) / sp, pierce: 99, hit: [], kind: 'bullet', from: f.uid, perk: 'gold' });
+			this.bullets.push({ x: m.x, y: m.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, dmg: 9999, mine: true, life: (g.reach * 1.6) / sp, pierce: 99, hit: [], kind: 'bullet', from: f.uid, perk: 'gold', ox: m.x, oy: m.y });
 			for (let i = 0; i < 14; i++) this.parts.push({ x: m.x, y: m.y, vx: Math.cos(a) * 160 + (this.r() - 0.5) * 260, vy: Math.sin(a) * 160 - this.r() * 200, life: 0.6, max: 0.6, kind: 'glitter', r: 1.6, c: '#ffd84a' });
 			this.events.push({ t: 'perk', fx: 'gold' });
 		} else if (perk === 'burger' && n % BURGER_EVERY === 0) {

@@ -118,7 +118,11 @@ export function gymPerks(g: Gym): GymPerks {
 	return { lv, hp: lv * HP_PER_LV, melee: Math.round(lv * MELEE_PER_LV * 100) / 100, grow };
 }
 
-/** the painter's bulk, draw size and extra width for a grow share (a lean operator at 0, a tank at 1) */
-export const growBulk = (grow: number, base = 1) => base * (1 + 0.4 * grow);
-export const growSize = (grow: number) => 1 + 0.18 * grow;
-export const growWide = (grow: number) => 1 + 0.22 * grow;
+/**
+ * The painter's bulk, draw size and extra width for a grow share. 2026-12-02 the user turned the visible growth OFF
+ * ("det blir fel och det ser fel ut med de andra operatorsna i HQ"; the bigger drawing also put the shots beside the
+ * barrel): you stay the same size as everyone else, the gym still gives HP and harder hits. Don't bring it back.
+ */
+export const growBulk = (_grow: number, base = 1) => base;
+export const growSize = (_grow: number) => 1;
+export const growWide = (_grow: number) => 1;
