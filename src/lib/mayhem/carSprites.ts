@@ -6,6 +6,7 @@
  * Not imported by Node tests (import.meta.glob is Vite's).
  */
 import { setCarSide, warmCarSide, type CarTune } from './carModelsArt.ts';
+import { setCarSprite } from './carViewsArt.ts';
 
 const PICS = import.meta.glob('../assets/cars/*.webp', { eager: true, import: 'default' }) as Record<string, string>;
 
@@ -17,6 +18,15 @@ export function loadCarSprites(): Promise<void> {
 	if (typeof Image === 'undefined') return (started = Promise.resolve());
 	const byId = new Map<string, { side?: string; wheel?: string }>();
 	for (const [path, url] of Object.entries(PICS)) {
+		// the rear pictures (<id>-back.webp) go to carViewsArt: the road games draw them (they load by themselves)
+		const back = /\/([^/]+)-back\.webp$/.exec(path);
+		if (back) {
+			const img = new Image();
+			img.decoding = 'async';
+			img.src = url;
+			setCarSprite(back[1] + '-back', img);
+			continue;
+		}
 		const m = /\/([^/]+)-(side|wheel)\.webp$/.exec(path);
 		if (!m) continue;
 		const e = byId.get(m[1]) ?? {};

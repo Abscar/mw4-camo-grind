@@ -88,6 +88,8 @@ export interface BackOpts {
 export function drawCarModelBack(c: Ctx, m: CarModel, w: number, o: BackOpts = {}): number {
 	const tune: CarTune = { ...STOCK_TUNE, ...o.tune };
 	if (m.id === 'v70p2') return drawV70BackSprite(c, m, w, o, tune) ?? drawV70Back(c, m, w, o, tune);
+	const painted = drawBackSprite(c, m, w, o, tune);
+	if (painted !== null) return painted;
 	const sh = shapeOf(m);
 	const W = sh.w;
 	const H = topOf(m);
@@ -349,6 +351,56 @@ const mirrorX = (pts: [number, number, number?][]) => pts.map(([x, y, r]) => [-x
 const SPRITES = new Map<string, HTMLImageElement>();
 export function setCarSprite(id: string, img: HTMLImageElement) {
 	SPRITES.set(id, img);
+}
+
+/**
+ * Any other car from behind as its GPT picture ('<id>-back' = assets/cars/<id>-back.webp, 2026-12-02, the user: "be GPT
+ * rita rövarna på alla bilarna"; order in ritningar/till-designer/33-bilar-bakifran, same style and camera as the V70's).
+ * The picture is cut to the car: its width is the car's, its tyres stand on the bottom edge. Used while the look is the
+ * factory one from behind (own paint, finish, vinyl, tint, a wing or a body kit need the drawing); lowering sinks the
+ * body over the tyres (the picture slides down, cut at the road).
+ */
+function drawBackSprite(c: Ctx, m: CarModel, w: number, o: BackOpts, tune: CarTune): number | null {
+	const img = SPRITES.get(m.id + '-back');
+	if (!img || !img.complete || !img.naturalWidth) return null;
+	const S = STOCK_TUNE;
+	if (tune.paint || tune.finish !== S.finish || tune.vinyl !== S.vinyl || tune.tint !== S.tint || tune.wing !== S.wing || tune.kit !== S.kit) return null;
+	const h = (w * img.naturalHeight) / img.naturalWidth;
+	const drop = Math.max(0, Math.min(3, tune.drop)) * 1.6 * (w / shapeOf(m).w);
+	if (tune.neon) {
+		const pulse = 0.8 + Math.sin((o.t ?? 0) * 3) * 0.2;
+		const g = c.createRadialGradient(0, 0, 4, 0, 0, w * 0.75);
+		g.addColorStop(0, `rgba(${rgbOf(tune.neon)},${0.7 * pulse})`);
+		g.addColorStop(1, `rgba(${rgbOf(tune.neon)},0)`);
+		c.save();
+		c.scale(1, 0.18);
+		c.fillStyle = g;
+		c.beginPath();
+		c.arc(0, 0, w * 0.75, 0, Math.PI * 2);
+		c.fill();
+		c.restore();
+	}
+	c.save();
+	if (drop > 0) {
+		c.beginPath();
+		c.rect(-w, -h * 2, w * 2, h * 2);
+		c.clip();
+	}
+	c.drawImage(img, -w / 2, -h + drop, w, h);
+	if (o.glow) {
+		// braking / crashed: a red flare over the tail (the lamps sit about there on every car)
+		c.globalCompositeOperation = 'lighter';
+		for (const side of [-1, 1]) {
+			const lx = side * w * 0.36, ly = -h * 0.52 + drop, r = w * 0.16;
+			const g = c.createRadialGradient(lx, ly, 0, lx, ly, r);
+			g.addColorStop(0, 'rgba(255,60,40,0.5)');
+			g.addColorStop(1, 'rgba(255,30,20,0)');
+			c.fillStyle = g;
+			c.fillRect(lx - r, ly - r, r * 2, r * 2);
+		}
+	}
+	c.restore();
+	return h - drop;
 }
 
 /** the V70 from behind as the user's own picture, while its look is untouched (paint, vinyls, tint, big wings need the drawing) */
