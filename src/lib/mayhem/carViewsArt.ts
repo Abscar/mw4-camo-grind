@@ -7,6 +7,7 @@
  * Our own drawings, no badges. Widths are the real cars' (cm); every model is drawn to the same scale.
  */
 import { shade, STOCK_TUNE, type CarModel, type CarTune } from './carModelsArt.ts';
+import { SPIN_SETS, spinFrame } from './carSpin.ts';
 
 type Ctx = CanvasRenderingContext2D;
 type Lamp = 'corner' | 'wide' | 'tall' | 'round';
@@ -401,6 +402,92 @@ function drawBackSprite(c: Ctx, m: CarModel, w: number, o: BackOpts, tune: CarTu
 	}
 	c.restore();
 	return h - drop;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// turned: the painted pictures round the car (carSpin.ts), for a slide and a wreck on the road
+
+/** the look the painted pictures show (the same rule as the car's rear picture) */
+function spinLook(m: CarModel, tune: CarTune) {
+	if (m.id === 'v70p2') return !(tune.paint || tune.finish !== 'gloss' || tune.vinyl !== 'none' || tune.tint !== 1 || tune.wing === 'gt' || tune.wing === 'tall');
+	const S = STOCK_TUNE;
+	return !(tune.paint || tune.finish !== S.finish || tune.vinyl !== S.vinyl || tune.tint !== S.tint || tune.wing !== S.wing || tune.kit !== S.kit);
+}
+const spinPic = (id: string, a: number) => {
+	const img = SPRITES.get(`${id}-spin-${a}`);
+	return img && img.complete && img.naturalWidth ? img : null;
+};
+
+/** does this car have pictures to turn through (painted set loaded, factory look)? */
+export function canSpin(m: CarModel, tune?: Partial<CarTune>): boolean {
+	const set = SPIN_SETS[m.id];
+	if (!set || !spinLook(m, { ...STOCK_TUNE, ...tune })) return false;
+	// (0 is the rear picture; a slide needs at least the first step round)
+	return set.some((a) => a > 0 && a <= 45 && spinPic(m.id, a));
+}
+
+/** how tall the car stands in each picture, as a share of its width seen from behind (the paintings have a little
+ * perspective: the near end is bigger), and a nudge sideways (car widths, + = toward the nose) */
+const SPIN_FIT: Record<string, { h: number; fit?: Record<number, { k?: number; dx?: number }> }> = {
+	// (the front pictures are cut wider by their door mirrors: a little taller keeps the body the same size)
+	v70p2: { h: 0.66, fit: { 140: { k: 1.06 }, 160: { k: 1.1 }, 180: { k: 1.1 } } }
+};
+
+/**
+ * The car turned `deg` from "seen straight from behind" (+ = the nose points right), `w` = its width from behind in
+ * canvas pixels, standing on (0, 0). Returns what it drew (height, half width) or null when the rear view should be
+ * drawn instead (no painted set, a custom look, or it is turned so little that the rear picture is the nearest).
+ */
+function spinPick(m: CarModel, w: number, deg: number, tune: CarTune) {
+	const set = SPIN_SETS[m.id];
+	if (!set || !spinLook(m, tune)) return null;
+	const f = spinFrame(set, deg, (a) => a === 0 || !!spinPic(m.id, a));
+	if (!f || f.a === 0) return null;
+	const img = spinPic(m.id, f.a)!;
+	const fit = SPIN_FIT[m.id] ?? { h: 0.66 };
+	const tw = fit.fit?.[f.a] ?? {};
+	const h = w * fit.h * (tw.k ?? 1);
+	return { img, h, ww: (h * img.naturalWidth) / img.naturalHeight, dx: (tw.dx ?? 0) * w, flip: f.flip };
+}
+/** the size drawCarSpin would draw (null = it would not: draw the rear view) */
+export function spinSize(m: CarModel, w: number, deg: number, tune?: Partial<CarTune>): { h: number; half: number } | null {
+	const p = spinPick(m, w, deg, { ...STOCK_TUNE, ...tune });
+	return p && { h: p.h, half: p.ww / 2 };
+}
+export function drawCarSpin(c: Ctx, m: CarModel, w: number, deg: number, o: BackOpts = {}): { h: number; half: number } | null {
+	const tune: CarTune = { ...STOCK_TUNE, ...o.tune };
+	const p = spinPick(m, w, deg, tune);
+	if (!p) return null;
+	const { img, h, ww } = p;
+	const tw = { dx: p.dx / w };
+	const dir = p.flip ? -1 : 1;
+	if (tune.neon) {
+		const pulse = 0.8 + Math.sin((o.t ?? 0) * 3) * 0.2;
+		const g = c.createRadialGradient(0, 0, 4, 0, 0, ww * 0.6);
+		g.addColorStop(0, `rgba(${rgbOf(tune.neon)},${0.7 * pulse})`);
+		g.addColorStop(1, `rgba(${rgbOf(tune.neon)},0)`);
+		c.save();
+		c.scale(1, 0.18);
+		c.fillStyle = g;
+		c.beginPath();
+		c.arc(0, 0, ww * 0.6, 0, Math.PI * 2);
+		c.fill();
+		c.restore();
+	}
+	c.save();
+	c.scale(dir, 1);
+	c.drawImage(img, -ww / 2 + (tw.dx ?? 0) * w, -h, ww, h);
+	c.restore();
+	return { h, half: ww / 2 };
+}
+
+/** one loose part of a wreck (carSpin wreckParts), `size` = its width in canvas pixels, centred on (0, 0) */
+export function drawCarPart(c: Ctx, m: CarModel, part: string, size: number): boolean {
+	const img = SPRITES.get(`${m.id}-del-${part}`);
+	if (!img || !img.complete || !img.naturalWidth) return false;
+	const h = (size * img.naturalHeight) / img.naturalWidth;
+	c.drawImage(img, -size / 2, -h / 2, size, h);
+	return true;
 }
 
 /** the V70 from behind as the user's own picture, while its look is untouched (paint, vinyls, tint, big wings need the drawing) */

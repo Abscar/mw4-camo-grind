@@ -10,12 +10,23 @@ import { setCarSprite } from './carViewsArt.ts';
 
 const PICS = import.meta.glob('../assets/cars/*.webp', { eager: true, import: 'default' }) as Record<string, string>;
 
+/** the pictures round a car (carSpin.ts): carspin/<id>-<deg>.webp and its loose wreck parts <id>-del-<part>.webp */
+const SPIN_PICS = import.meta.glob('../assets/carspin/*.webp', { eager: true, import: 'default' }) as Record<string, string>;
+
 let started: Promise<void> | null = null;
 
 /** starts loading (once) and resolves when every car picture has loaded (or failed: those cars keep the drawing) */
 export function loadCarSprites(): Promise<void> {
 	if (started) return started;
 	if (typeof Image === 'undefined') return (started = Promise.resolve());
+	for (const [path, url] of Object.entries(SPIN_PICS)) {
+		const m = /\/([^/]+)-(\d+|del-[a-z]+)\.webp$/.exec(path);
+		if (!m) continue;
+		const img = new Image();
+		img.decoding = 'async';
+		img.src = url;
+		setCarSprite(/^\d/.test(m[2]) ? `${m[1]}-spin-${m[2]}` : `${m[1]}-${m[2]}`, img);
+	}
 	const byId = new Map<string, { side?: string; wheel?: string }>();
 	for (const [path, url] of Object.entries(PICS)) {
 		// the rear pictures (<id>-back.webp) go to carViewsArt: the road games draw them (they load by themselves)
