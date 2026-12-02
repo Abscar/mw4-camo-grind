@@ -264,9 +264,25 @@ export interface Finish {
 	run: boolean;
 }
 
-/** what the practice dummy does: stands, crouches or hops (it never attacks or blocks) */
-export type DummyMode = 'stand' | 'crouch' | 'jump';
-export const DUMMY_MODES: readonly DummyMode[] = ['stand', 'crouch', 'jump'];
+/**
+ * what the practice opponent does: stands, crouches or hops (a dummy: never attacks or blocks), or fights back for real
+ * at a difficulty (2026-12-02, the user: "practice ska kunna ha en riktig motståndare med olika difficulties"): the same
+ * FightAi as the level fights, with withDiff(foe, diff)
+ */
+export type DummyMode = 'stand' | 'crouch' | 'jump' | BrawlDiff;
+export const DUMMY_MODES: readonly DummyMode[] = ['stand', 'crouch', 'jump', 'easy', 'normal', 'hard', 'brutal'];
+/** the practice difficulty when the opponent fights back, else null (a dummy) */
+export function practiceDiff(m: DummyMode | undefined): BrawlDiff | null {
+	return m === 'easy' || m === 'normal' || m === 'hard' || m === 'brutal' ? m : null;
+}
+/** a real practice opponent is on (it hits back) */
+function sparring(st: FightState): boolean {
+	return !!st.practice && practiceDiff(st.practice.dummy) !== null;
+}
+/** practice with refill: nobody on the receiving end can be knocked out (the dummy; you too against a real opponent) */
+function noKo(st: FightState, attacker: number): boolean {
+	return !!st.practice?.refill && (attacker === 0 || sparring(st));
+}
 export interface Practice {
 	dummy: DummyMode;
 	/** the dummy's health comes back after each combo (and it can't be knocked out) */
@@ -288,6 +304,7 @@ export function dummyInput(st: FightState): FIn {
 	const out: FIn = { ...NO_FIN };
 	const m = st.practice?.dummy ?? 'stand';
 	if (st.phase !== 'fight') return out;
+	if (practiceDiff(m)) return out;
 	if (m === 'crouch') out.down = true;
 	else if (m === 'jump') out.up = st.frame % 70 < 2;
 	return out;
@@ -297,8 +314,15 @@ function practiceStep(st: FightState) {
 	const p = st.practice;
 	if (!p) return;
 	const [me, d] = st.f;
-	me.hp = me.maxHp;
-	me.trail = me.maxHp;
+	const spar = practiceDiff(p.dummy) !== null;
+	if (!spar) {
+		me.hp = me.maxHp;
+		me.trail = me.maxHp;
+	} else if (p.refill && me.combo === 0 && neutral(me) && d.combo === 0 && neutral(d) && p.calm >= 45 && me.hp < me.maxHp) {
+		// against a real opponent your health comes back too once the exchange is over
+		me.hp = me.maxHp;
+		me.trail = me.maxHp;
+	}
 	if (p.rage) {
 		me.rage = true;
 		if (me.rageUsed && neutral(me)) me.rageUsed = false;
@@ -563,7 +587,7 @@ function landHit(st: FightState, ai: 0 | 1) {
 		const scale = Math.max(0.4, 1 - Math.max(0, d.combo - 1) * 0.12) * 0.7;
 		const dmg = Math.max(1, Math.round(m.dmg * a.dmgMult * scale * swagged(a)));
 		d.hp = Math.max(0, d.hp - dmg);
-		if (st.practice?.refill && ai === 0) d.hp = Math.max(1, d.hp);
+		if (noKo(st, ai)) d.hp = Math.max(1, d.hp);
 		d.combo++;
 		d.comboDmg += dmg;
 		d.flash = 6;
@@ -653,7 +677,7 @@ function landHit(st: FightState, ai: 0 | 1) {
 	const dmg = Math.max(1, Math.round(m.dmg * a.dmgMult * scale * (counter && !armored ? 1.25 : 1) * swagged(a)));
 	d.hp = Math.max(0, d.hp - dmg);
 	// practice with refill: the dummy can't be knocked out (the combo keeps counting)
-	if (st.practice?.refill && ai === 0) d.hp = Math.max(1, d.hp);
+	if (noKo(st, ai)) d.hp = Math.max(1, d.hp);
 	d.combo++;
 	d.comboDmg += dmg;
 	d.flash = 6;

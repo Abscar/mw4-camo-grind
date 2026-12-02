@@ -127,3 +127,33 @@ test('fight practice: the dummy never attacks or blocks, combos count, health re
 	cr.practice = newPractice({ dummy: 'crouch' });
 	assert.ok(dummyInput(cr).down);
 });
+
+test('fight practice: a real opponent at each difficulty hits back, refill keeps both alive, off allows a K.O.', async () => {
+	const { newFight, newPractice, dummyInput, fightStep, NO_FIN, withDiff, FightAi, practiceDiff, DUMMY_MODES } = await import('../src/lib/mayhem/fight.ts');
+	assert.equal(cleanSettings('fight', { dummy: 'brutal' }, SPECIALS).dummy, 'brutal');
+	for (const m of ['easy', 'normal', 'hard', 'brutal']) assert.ok(DUMMY_MODES.includes(m) && practiceDiff(m) === m);
+	assert.equal(practiceDiff('stand'), null);
+	let rng = 7;
+	const r = () => ((rng = (rng * 16807) % 2147483647) / 2147483647);
+	for (const diff of ['easy', 'brutal']) {
+		const st = newFight({}, withDiff('random', diff), 0);
+		st.practice = newPractice({ dummy: diff, refill: true, rage: false });
+		const ai = new FightAi(withDiff('random', diff), r);
+		const out = dummyInput(st);
+		assert.ok(!out.p && !out.k && !out.left && !out.right && !out.down, 'the dummy keys stay idle; the AI plays');
+		let hurt = false;
+		for (let i = 0; i < 60 * 40; i++) {
+			fightStep(st, NO_FIN, ai.input(st));
+			if (st.f[0].hp < st.f[0].maxHp) hurt = true;
+			assert.ok(st.f[0].hp >= 1, 'refill on: you can not be knocked out');
+		}
+		assert.ok(hurt, `${diff}: the opponent hits back`);
+		assert.notEqual(st.phase, 'over');
+	}
+	// refill off: the opponent can knock you out
+	const ko = newFight({}, withDiff('random', 'brutal'), 0);
+	ko.practice = newPractice({ dummy: 'brutal', refill: false, rage: false });
+	const ai = new FightAi(withDiff('random', 'brutal'), r);
+	for (let i = 0; i < 60 * 120 && ko.winner == null; i++) fightStep(ko, NO_FIN, ai.input(ko));
+	assert.equal(ko.winner, 1, 'refill off: the opponent can win');
+});
