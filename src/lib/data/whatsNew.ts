@@ -38,6 +38,14 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
 		tab: 'madness'
 	},
 	{
+		id: 'madness-smash-feel',
+		date: '2026-12-02',
+		kind: 'update',
+		title: 'Super Snapa Smash: tighter and punchier',
+		text: 'Less floaty jumps, faster punches, a 3-hit jab string, running attack, perfect shield, and you can land on your feet.',
+		tab: 'madness'
+	},
+	{
 		id: 'madness-super-snapa-smash',
 		date: '2026-12-02',
 		kind: 'update',

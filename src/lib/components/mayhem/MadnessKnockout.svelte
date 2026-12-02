@@ -289,7 +289,9 @@
 	}
 
 	// ---------- effects (only for the eye) ----------
-	type Fx = { k: 'ring' | 'burst' | 'ko' | 'dust'; x: number; y: number; t: number; life: number; big: boolean; ang?: number; col?: string };
+	type Fx = { k: 'ring' | 'burst' | 'ko' | 'dust' | 'word'; x: number; y: number; t: number; life: number; big: boolean; ang?: number; col?: string; text?: string };
+	/** a finishing blow's flash over the whole screen, 1 → 0 */
+	let killT = 0;
 	let fx: Fx[] = [];
 	let shakeT = 0;
 	let big = { text: '', t: 0 };
@@ -301,12 +303,30 @@
 				fx.push({ k: 'ring', x: e.x, y: e.y, t: 0, life: hard ? 16 : 10, big: hard });
 				fx.push({ k: 'burst', x: e.x, y: e.y, t: 0, life: hard ? 22 : 14, big: hard });
 				hype = Math.min(1, hype + (hard ? 0.3 : 0.08));
+				if (e.kill) {
+					// a finishing blow: the screen flashes, the camera punches in
+					killT = 1;
+					shakeT = 16;
+					if (!reduce) cam.z = Math.min(1.35, cam.z + 0.12);
+					sfx.brawlCrowd('ooh');
+				}
 				if (hard) {
 					shakeT = Math.max(shakeT, Math.min(10, 3 + e.speed * 0.5));
 					if (e.speed > 9) sfx.brawlCrowd('ooh');
 				}
 				break;
 			}
+			case 'parry':
+				sfx.fight('counter');
+				sfx.brawlCrowd('cheer');
+				hype = Math.min(1, hype + 0.3);
+				fx.push({ k: 'ring', x: e.x, y: e.y, t: 0, life: 18, big: true, col: '#ffffff' });
+				fx.push({ k: 'word', x: st.f[e.to].x, y: st.f[e.to].y - BODY_H - 26, t: 0, life: 50, big: false, text: T.perfect });
+				if (e.to === 0) live = T.perfect;
+				break;
+			case 'tech':
+				fx.push({ k: 'dust', x: st.f[e.who].x, y: st.f[e.who].y, t: 0, life: 14, big: true });
+				break;
 			case 'shield':
 				sfx.fight('block');
 				fx.push({ k: 'ring', x: e.x, y: e.y, t: 0, life: 9, big: false, col: COLORS[e.to] });
@@ -361,6 +381,7 @@
 		hype = Math.max(0.2, hype * 0.99);
 		if (shakeT > 0) shakeT *= 0.86;
 		if (shakeT < 0.3) shakeT = 0;
+		if (killT > 0) killT = Math.max(0, killT - 0.07);
 		big.t++;
 		aimCam();
 	}
@@ -535,6 +556,11 @@
 			c.rotate(f.t * 0.3 * Math.sign(f.vx || 1));
 			c.translate(-f.x, -(f.y - BODY_H / 2));
 		}
+		// frozen by a hit: the one who took it shakes; charging a smash trembles
+		if (!reduce) {
+			if (f.lag > 0 && f.state === 'hurt') c.translate(st.frame % 2 ? 2.2 : -2.2, 0);
+			else if (f.state === 'attack' && f.charge > 0) c.translate(st.frame % 2 ? 0.9 : -0.9, 0);
+		}
 		paintFigure(c, looks[f.i], f.x, f.y, SCALE, poseOf(f, t), 3 + f.i * 4);
 		if (f.state === 'taunt') {
 			c.translate(f.x, f.y);
@@ -688,6 +714,21 @@
 		}
 		c.globalAlpha = 1;
 		c.restore();
+		// words over a fighter (a perfect shield)
+		for (const f of fx) {
+			if (f.k !== 'word' || !f.text) continue;
+			const k = f.t / f.life;
+			c.save();
+			c.globalAlpha = k > 0.7 ? (1 - k) / 0.3 : 1;
+			c.lineWidth = 3;
+			c.lineJoin = 'round';
+			c.strokeStyle = 'rgba(10,6,4,0.85)';
+			c.font = `800 15px ${WF_FONT}`;
+			c.textAlign = 'center';
+			c.strokeText(f.text, f.x, f.y - k * 14);
+			fireText(c, f.text, f.x, f.y - k * 14, 15, 'center');
+			c.restore();
+		}
 		// a knockout: a column of fire light shooting back in from where they left
 		c.setTransform(sc, 0, 0, sc, ox, oy);
 		for (const f of fx) {
@@ -726,6 +767,13 @@
 		c.restore();
 		roomGrain(c, canvas.width, canvas.height, moving);
 		drawTags(c, sc, ox, oy);
+		if (killT > 0 && !reduce) {
+			c.save();
+			c.setTransform(sc, 0, 0, sc, ox, oy);
+			c.fillStyle = `rgba(255,236,204,${killT * 0.5})`;
+			c.fillRect(0, 0, VW, VH);
+			c.restore();
+		}
 		// the big words: 3 · 2 · 1 · GO! and GAME!
 		if (big.text && big.t < 70) {
 			const pop = Math.min(1, (big.t + 1) / 7);

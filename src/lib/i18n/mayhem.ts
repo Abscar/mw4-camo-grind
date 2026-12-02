@@ -701,6 +701,7 @@ export const KNOCK_TEXT = {
 	you: 'YOU',
 	go: 'GO!',
 	game: 'GAME!',
+	perfect: 'PERFECT SHIELD',
 	win: 'YOU WIN',
 	lose: 'KNOCKED OUT',
 	place: (n: number) => ['1ST', '2ND', '3RD', '4TH'][n - 1] ?? `${n}TH`,
@@ -731,8 +732,9 @@ export const KNOCK_TEXT = {
 			{ k: 'G', t: 'Shield', n: 'Blocks hits, but shrinks.' }
 		],
 		attacks: [
-			{ k: 'A', t: 'Jab', n: 'Fast, weak.' },
-			{ k: 'L+A', t: 'Side kick', n: 'Pushes them toward the edge.' },
+			{ k: 'A A A', t: 'Jab string', n: 'Three quick punches: the last one sends them off.' },
+			{ k: 'L A', t: 'Running attack', n: 'Attack while you run: a sliding kick.' },
+			{ k: 'L+A', t: 'Side kick', n: 'From a standstill. Pushes them toward the edge.' },
 			{ k: 'U+A', t: 'Uppercut', n: 'Pops them up.' },
 			{ k: 'D+A', t: 'Low kick', n: 'Quick, safe.' },
 			{ k: 'B', t: 'Smash', n: 'Also with up, or down (hits both sides). Hold = stronger.' },
@@ -744,9 +746,11 @@ export const KNOCK_TEXT = {
 		],
 		defence: [
 			{ k: 'G', t: 'Shield', n: 'Hold it too long and it breaks: you are stunned.' },
+			{ k: 'G', t: 'Perfect shield', n: 'Raise it just as the hit lands: nothing lost, and they freeze. Hit back!' },
 			{ k: 'G L', t: 'Roll', n: 'Slips past an attack.' },
 			{ k: 'G D', t: 'Dodge on the spot', n: '' },
 			{ k: 'U G', t: 'Air dodge', n: 'In the air, once per jump.' },
+			{ k: 'G', t: 'Land on your feet', n: 'Sent flying? Press it just before you hit the floor (hold a direction to roll).' },
 			{ k: 'G+A', t: 'Grab', n: 'Goes through a shield. Then a direction to throw.' }
 		],
 		tips: [
@@ -754,7 +758,8 @@ export const KNOCK_TEXT = {
 			'Knocked off? Jump again, then up + Special to climb back. Grab the edge of the platform and press toward the stage.',
 			'Low percent: build damage with quick attacks. High percent: finish with a Smash near the edge.',
 			'A shield stops everything except a grab. A grab loses to a quick attack.',
-			'Hold left or right while you fly to steer back toward the stage.'
+			'Hold a direction as a big hit lands to bend where you fly: up or toward the stage can save your life.',
+			'A tap of jump is a short hop, a held jump is a full one. Short hop + attack is the fastest way to pressure.'
 		]
 	},
 	touch: { left: 'Left', right: 'Right', up: 'Jump', down: 'Down', a: 'Attack', b: 'Smash', s: 'Special', g: 'Shield', grab: 'Grab', t: 'Taunt' },

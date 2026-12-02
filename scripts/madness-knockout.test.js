@@ -1,7 +1,7 @@
 // Madness Knockout (mayhem/knockout.ts): the platform fighter's rules, played by the test.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BODY_H, KMOVES, KNOCK_DEFAULTS, KnockBot, MATCH_MAX_F, NO_KIN, PAID_WINS_A_DAY, SHIELD_MAX, STAGES, cleanKnock, cleanKnockSettings, knockStep, launchSpeed, newKnockout, recordKnock, standings, winPay } from '../src/lib/mayhem/knockout.ts';
+import { BODY_H, KILL_SPEED, PARRY_LAG, hitLag, KMOVES, KNOCK_DEFAULTS, KnockBot, MATCH_MAX_F, NO_KIN, PAID_WINS_A_DAY, SHIELD_MAX, STAGES, cleanKnock, cleanKnockSettings, knockStep, launchSpeed, newKnockout, recordKnock, standings, winPay } from '../src/lib/mayhem/knockout.ts';
 
 const rng = (seed) => () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
 const none = () => ({ ...NO_KIN });
@@ -267,4 +267,211 @@ test('a win pays, more for a harder match, and only the first few a day', () => 
 	assert.equal(save.won, PAID_WINS_A_DAY + 3);
 	assert.equal(recordKnock(save, KNOCK_DEFAULTS, 2, 0, '2026-12-02').pay, 0, 'second place pays nothing');
 	assert.ok(recordKnock(save, KNOCK_DEFAULTS, 1, 0, '2026-12-03').pay > 0, 'a new day pays again');
+});
+
+// ---------- the 2026-12-02 polish: timing and the genre's mechanics ----------
+
+test('a tap of jump is a short hop, a held jump is a full one', () => {
+	const top = (hold) => {
+		const st = ready({ fighters: 2 });
+		const a = st.f[0];
+		a.x = 0;
+		let y = 0;
+		for (let k = 0; k < 80; k++) {
+			knockStep(st, [{ ...NO_KIN, up: k < hold }]);
+			y = Math.min(y, a.y);
+		}
+		assert.equal(a.grounded, true);
+		return -y;
+	};
+	const tap = top(2);
+	const mid = top(6);
+	const full = top(30);
+	assert.ok(full > 100 && full < 125, `full ${full}`);
+	assert.ok(tap < full * 0.6, `tap ${tap}`);
+	assert.ok(mid < full && mid >= tap, `a quick release is lower (${mid})`);
+});
+
+test('less float: a full jump is over in under 40 steps, and fast fall is faster still', () => {
+	const air = (ff) => {
+		const st = ready({ fighters: 2 });
+		const a = st.f[0];
+		a.x = 0;
+		let n = 0;
+		let left = false;
+		for (let k = 0; k < 90; k++) {
+			knockStep(st, [{ ...NO_KIN, up: k < 20, down: ff && a.vy > 0 && k % 2 === 0 }]);
+			if (!a.grounded) {
+				left = true;
+				n++;
+			} else if (left) break;
+		}
+		return n;
+	};
+	const normal = air(false);
+	assert.ok(normal < 40, String(normal));
+	assert.ok(air(true) < normal - 3);
+});
+
+test('a perfect shield (raised just before the hit) costs nothing and freezes the attacker', () => {
+	const st = ready({ fighters: 2 });
+	const [a, b] = st.f;
+	a.x = 0;
+	b.x = 32;
+	a.facing = 1;
+	knockStep(st, [{ ...NO_KIN, a: true, right: true }]);
+	const m = KMOVES.ftilt;
+	// raise the shield two steps before the kick lands
+	let parry = false;
+	for (let k = 0; k < m.start + 3; k++) {
+		knockStep(st, [none(), { ...NO_KIN, g: k >= m.start - 3 }]);
+		if (st.events.some((e) => e.t === 'parry')) parry = true;
+	}
+	assert.ok(parry);
+	assert.ok(b.shield > SHIELD_MAX - 1.5, 'the hit took nothing off the shield');
+	assert.equal(b.percent, 0);
+	assert.ok(a.lag >= PARRY_LAG - 4, 'the attacker is frozen');
+});
+
+test('a hit on a held shield locks you in it for a moment (no instant counter)', () => {
+	const st = ready({ fighters: 2 });
+	const [a, b] = st.f;
+	a.x = 0;
+	b.x = 34;
+	a.facing = 1;
+	run(st, 10, () => [none(), { ...NO_KIN, g: true }]);
+	knockStep(st, [{ ...NO_KIN, b: true }, { ...NO_KIN, g: true }]);
+	let hit = false;
+	for (let k = 0; k < 30 && !hit; k++) {
+		knockStep(st, [none(), { ...NO_KIN, g: true }]);
+		hit = st.events.some((e) => e.t === 'shield');
+	}
+	assert.ok(hit);
+	assert.ok(b.sstun >= 6, String(b.sstun));
+	// letting go at once does not drop the shield yet
+	run(st, 3);
+	assert.equal(b.state, 'shield');
+	run(st, 20);
+	assert.notEqual(b.state, 'shield');
+});
+
+test('attack, attack, attack = a three-punch string that ends with a launcher', () => {
+	const st = ready({ fighters: 2 });
+	const [a, b] = st.f;
+	a.x = 0;
+	b.x = 30;
+	a.facing = 1;
+	const moves = [];
+	for (let k = 0; k < 60; k++) {
+		knockStep(st, [{ ...NO_KIN, a: k < 18 && k % 6 === 0 }]);
+		if (a.move && moves.at(-1) !== a.move) moves.push(a.move);
+	}
+	assert.deepEqual(moves, ['jab', 'jab2', 'jab3']);
+	assert.ok(b.percent >= 9, String(b.percent));
+});
+
+test('attack while running is the sliding running attack; from a standstill it is the side kick', () => {
+	const st = ready({ fighters: 2 });
+	const a = st.f[0];
+	a.x = -200;
+	st.f[1].x = 250;
+	run(st, 16, () => [{ ...NO_KIN, right: true }]);
+	assert.ok(a.vx > 4, 'running');
+	knockStep(st, [{ ...NO_KIN, right: true, a: true }]);
+	assert.equal(a.move, 'dash');
+	const x = a.x;
+	run(st, 14);
+	assert.ok(a.x > x + 30, 'it slides forward');
+	const st2 = ready({ fighters: 2 });
+	st2.f[1].x = 250;
+	knockStep(st2, [{ ...NO_KIN, right: true, a: true }]);
+	assert.equal(st2.f[0].move, 'ftilt');
+});
+
+test('running starts with a burst and settles', () => {
+	const st = ready({ fighters: 2 });
+	const a = st.f[0];
+	a.x = -250;
+	st.f[1].x = 280;
+	run(st, 3, () => [{ ...NO_KIN, right: true }]);
+	const burst = a.vx;
+	run(st, 30, () => [{ ...NO_KIN, right: true }]);
+	assert.ok(burst > a.vx + 0.5, `${burst} then ${a.vx}`);
+	run(st, 12);
+	assert.equal(a.vx, 0, 'stops quickly');
+});
+
+test('the direction you hold when a big hit lands bends the launch', () => {
+	const fly = (held) => {
+		const st = ready({ fighters: 2 });
+		const [a, b] = st.f;
+		a.x = 0;
+		b.x = 34;
+		a.facing = 1;
+		b.percent = 80;
+		knockStep(st, [{ ...NO_KIN, b: true }, none()]);
+		let v = null;
+		for (let k = 0; k < 40 && v === null; k++) {
+			// the direction goes in just before the hit lands (too late to jump or duck out of it)
+			knockStep(st, [none(), k >= KMOVES.fsmash.start - 3 ? held : none()]);
+			if (st.events.some((e) => e.t === 'hit')) v = Math.atan2(-b.vy, b.vx);
+		}
+		return (v * 180) / Math.PI;
+	};
+	const flat = fly(none());
+	const up = fly({ ...NO_KIN, up: true });
+	const down = fly({ ...NO_KIN, down: true });
+	assert.ok(up > flat + 5 && up < flat + 11, `${flat} → ${up}`);
+	assert.ok(down < flat - 5, `${flat} → ${down}`);
+});
+
+test('shield just before the floor after a launch = land on your feet; without it you are knocked flat', () => {
+	const land = (tech) => {
+		const st = ready({ fighters: 2 });
+		const b = st.f[1];
+		b.x = 0;
+		b.y = -60;
+		b.vx = 3;
+		b.vy = 4;
+		b.grounded = false;
+		b.state = 'hurt';
+		b.stunT = 60;
+		let teched = false;
+		for (let k = 0; k < 30 && !b.grounded; k++) {
+			knockStep(st, [none(), { ...NO_KIN, g: tech && k === 3 }]);
+			if (st.events.some((e) => e.t === 'tech')) teched = true;
+		}
+		return { teched, lie: b.lie };
+	};
+	assert.deepEqual(land(true), { teched: true, lie: false });
+	assert.deepEqual(land(false), { teched: false, lie: true });
+});
+
+test('a jab keeps them on the floor; a finishing blow is flagged and freezes longer', () => {
+	const st = ready({ fighters: 2 });
+	const [a, b] = st.f;
+	a.x = 0;
+	b.x = 30;
+	a.facing = 1;
+	knockStep(st, [{ ...NO_KIN, a: true }]);
+	run(st, 4);
+	assert.ok(b.percent > 0);
+	assert.equal(b.grounded, true);
+	assert.ok(hitLag(15) > hitLag(3) + 4);
+	const st2 = ready({ fighters: 2 });
+	st2.f[0].x = 0;
+	st2.f[1].x = 34;
+	st2.f[0].facing = 1;
+	st2.f[1].percent = 160;
+	knockStep(st2, [{ ...NO_KIN, b: true }]);
+	let kill = false;
+	for (let k = 0; k < 30; k++) {
+		knockStep(st2, []);
+		const h = st2.events.find((e) => e.t === 'hit');
+		if (h) {
+			kill = !!h.kill;
+			assert.ok(h.speed >= KILL_SPEED);
+		}
+	}
+	assert.ok(kill);
 });
