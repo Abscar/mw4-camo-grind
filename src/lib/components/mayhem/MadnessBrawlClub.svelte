@@ -121,7 +121,7 @@
 			</div>
 		</div>
 	</div>
-	<p class="mh-sim-x ko-pay">{K.pay(winPay(setup), paidLeft)}{#if knock.played} <span>{K.stats(knock.played, knock.won, knock.kos)}</span>{/if}</p>
+	<p class="mh-sim-x ko-pay">{setup.diff === 'dummy' ? K.practice : K.pay(winPay(setup), paidLeft)}{#if knock.played} <span>{K.stats(knock.played, knock.won, knock.kos)}</span>{/if}</p>
 	<button type="button" class="mh-btn primary" onclick={() => onknock(setup)}>{K.start}</button>
 </div>
 

@@ -53,12 +53,12 @@
 	const VH = 540;
 
 	// ---------- a match ----------
-	let st: KnockState = newKnockout(cfg);
+	let st: KnockState = newKnockout({ ...cfg, practice: cfg.diff === 'dummy' });
 	let bots: (KnockBot | null)[] = [];
 	let looks: Look[] = [];
 	let who: string[] = [];
 	function boot() {
-		st = newKnockout(cfg);
+		st = newKnockout({ ...cfg, practice: cfg.diff === 'dummy' });
 		const pool = Object.keys(names).filter((o) => o !== cfg.op && LOOKS[o]);
 		for (let i = pool.length - 1; i > 0; i--) {
 			const j = Math.floor(Math.random() * (i + 1));
@@ -489,23 +489,23 @@
 			case 'heavy':
 				return { hb: wind > 0 ? [-16, -72] : [35, -72], hf: [6, -80], lean: wind > 0 ? -0.15 : 0.3 };
 			case 'upper':
-				return { hf: [18, -98], hb: [4, -76], drop: wind > 0 ? 14 : 0, lean: -0.08 };
+				return wind > 0 ? { hf: [10, -38], hb: [2, -66], drop: 16, lean: 0.14 } : { hf: [18, -98], hb: [4, -76], lean: -0.08 };
 			case 'kick':
-				return { ff: [34, -44], lean: -0.18 };
+				return wind > 0 ? { ff: [-8, -30], hf: [16, -74], lean: 0.12 } : { ff: [34, -44], lean: -0.18 };
 			case 'round':
-				return { ff: [-32, -62], hb: [14, -66], lean: 0.3 };
+				return wind > 0 ? { ff: [12, -32], hb: [-10, -70], lean: -0.14 } : { ff: [-32, -62], hb: [14, -66], lean: 0.3 };
 			case 'axe':
 				return { ff: wind > 0 ? [18, -84] : [22, -30], lean: -0.22 };
 			case 'sweep':
-				return { ff: [42, -2], fb: [-6, 0], drop: 24, lean: -0.12 };
+				return wind > 0 ? { ff: [-4, -4], fb: [-12, 0], hf: [14, -44], drop: 26, lean: 0.2 } : { ff: [42, -2], fb: [-6, 0], drop: 24, lean: -0.12 };
 			case 'lowkick':
-				return { ff: [38, -10], fb: [-8, 0], drop: 14, lean: -0.1 };
+				return wind > 0 ? { ff: [-2, -16], fb: [-8, 0], drop: 16, lean: 0.1 } : { ff: [38, -10], fb: [-8, 0], drop: 14, lean: -0.1 };
 			case 'throw':
-				return { hf: [26, -64], hb: [24, -60], lean: 0.18 };
+				return wind > 0 ? { hf: [-6, -74], hb: [-12, -68], lean: -0.12 } : { hf: [26, -64], hb: [24, -60], lean: 0.18 };
 			case 'jumpkick':
-				return { ff: [30, -28], fb: [-6, -20], lean: -0.25 };
+				return wind > 0 ? { ff: [2, -38], fb: [-4, -32], lean: 0.14 } : { ff: [30, -28], fb: [-6, -20], lean: -0.25 };
 			case 'jumpheavy':
-				return { ff: [36, -34], fb: [-10, -14], hb: [-12, -70], lean: -0.4 };
+				return wind > 0 ? { ff: [-8, -32], fb: [-6, -22], hb: [-18, -92], lean: 0.22 } : { ff: [36, -34], fb: [-10, -14], hb: [-12, -70], lean: -0.4 };
 			case 'spin':
 				return { ff: wind > 0 ? [-10, -40] : [34, -72], hb: [-14, -64], hf: [-6, -70], lean: wind > 0 ? 0.2 : -0.45 };
 			case 'rage':
@@ -559,7 +559,7 @@
 			case 'attack': {
 				const m = KMOVES[f.move!];
 				const tt = f.t;
-				const k = tt < m.start ? (tt / m.start) * 0.35 : tt < m.start + m.active ? 1 : Math.max(0, 1 - (tt - m.start - m.active) / m.recover);
+				const k = tt < m.start ? (m.start <= 3 ? (tt / m.start) * 0.35 : Math.min(1, tt / Math.max(3, m.start * 0.4))) : tt < m.start + m.active ? 1 : Math.max(0, 1 - (tt - m.start - m.active) / m.recover);
 				const wind = tt < m.start ? Math.max(0.01, tt / m.start) : 0;
 				const s = strikeOf(m.pose, wind);
 				const out = {
@@ -594,6 +594,10 @@
 		if (f.state === 'attack' && (f.move === 'nspec' || f.charge > 0)) {
 			c.shadowColor = f.move === 'nspec' ? '#7dff3a' : WF.fire2;
 			c.shadowBlur = f.move === 'nspec' ? 16 : 6 + f.charge * 0.3;
+		} else if (f.state === 'attack' && f.move && KMOVES[f.move].heavy && f.t < KMOVES[f.move].start) {
+			// a heavy move winding up glows a little: the tell you can answer
+			c.shadowColor = WF.fire2;
+			c.shadowBlur = 4 + (f.t / KMOVES[f.move].start) * 8;
 		}
 		// flying from a big hit: tumbling head over heels
 		const speed = Math.hypot(f.vx, f.vy);

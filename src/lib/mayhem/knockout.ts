@@ -150,31 +150,36 @@ export interface KMove {
 	holdV?: boolean;
 }
 
+/*
+ * WIND-UPS (the user, 2026-12-02: "de flesta attackerna har som ett litet delay och man kan se vilken attack
+ * motståndaren kommer lägga så att man kan countera den"): only the jabs are instant. Tilts / air attacks wind up
+ * 8-11 frames, smashes 14-19, the big special 25. Do not shorten them again without the user asking.
+ */
 export const KMOVES: Record<string, KMove> = {
-	jab: { start: 2, active: 2, recover: 8, dmg: 2.5, base: 7, grow: 0.08, angle: 70, box: [26, 52, 32, 22], pose: 'jab', next: 'jab2' },
-	ftilt: { start: 5, active: 3, recover: 12, dmg: 8, base: 22, grow: 0.85, angle: 35, box: [32, 40, 42, 24], pose: 'kick' },
-	utilt: { start: 4, active: 5, recover: 12, dmg: 7, base: 24, grow: 0.8, angle: 86, box: [8, 86, 44, 44], pose: 'upper' },
-	dtilt: { start: 3, active: 3, recover: 9, dmg: 6, base: 18, grow: 0.55, angle: 74, box: [30, 10, 44, 20], pose: 'lowkick' },
-	fsmash: { start: 12, active: 4, recover: 24, dmg: 15, base: 30, grow: 1.25, angle: 38, box: [34, 46, 48, 34], pose: 'heavy', heavy: true, charge: true, vx: 3.2 },
-	usmash: { start: 9, active: 5, recover: 24, dmg: 14, base: 30, grow: 1.2, angle: 88, box: [6, 94, 50, 56], pose: 'upper', heavy: true, charge: true },
-	dsmash: { start: 7, active: 4, recover: 26, dmg: 13, base: 28, grow: 1.1, angle: 26, box: [0, 10, 104, 24], pose: 'sweep', heavy: true, charge: true, both: true },
-	nair: { start: 3, active: 10, recover: 6, dmg: 7, base: 18, grow: 0.7, angle: 48, box: [8, 30, 60, 44], pose: 'jumpkick', both: true, landLag: 6 },
-	fair: { start: 6, active: 4, recover: 12, dmg: 10, base: 22, grow: 0.95, angle: 40, box: [32, 36, 42, 36], pose: 'jumpheavy', landLag: 9 },
-	bair: { start: 6, active: 4, recover: 12, dmg: 11, base: 24, grow: 1.0, angle: 36, box: [32, 40, 42, 30], pose: 'round', back: true, landLag: 9 },
-	uair: { start: 4, active: 5, recover: 11, dmg: 9, base: 22, grow: 0.9, angle: 84, box: [4, 88, 46, 44], pose: 'upper', landLag: 7 },
-	dair: { start: 11, active: 5, recover: 18, dmg: 12, base: 22, grow: 0.95, angle: -78, box: [6, 2, 36, 40], pose: 'axe', heavy: true, landLag: 14 },
+	jab: { start: 3, active: 2, recover: 8, dmg: 2.5, base: 7, grow: 0.08, angle: 70, box: [26, 52, 32, 22], pose: 'jab', next: 'jab2' },
+	ftilt: { start: 10, active: 3, recover: 12, dmg: 8, base: 22, grow: 0.85, angle: 35, box: [32, 40, 42, 24], pose: 'kick' },
+	utilt: { start: 9, active: 5, recover: 12, dmg: 7, base: 24, grow: 0.8, angle: 86, box: [8, 86, 44, 44], pose: 'upper' },
+	dtilt: { start: 6, active: 3, recover: 9, dmg: 6, base: 18, grow: 0.55, angle: 74, box: [30, 10, 44, 20], pose: 'lowkick' },
+	fsmash: { start: 19, active: 4, recover: 24, dmg: 15, base: 30, grow: 1.25, angle: 38, box: [34, 46, 48, 34], pose: 'heavy', heavy: true, charge: true, vx: 3.2 },
+	usmash: { start: 16, active: 5, recover: 24, dmg: 14, base: 30, grow: 1.2, angle: 88, box: [6, 94, 50, 56], pose: 'upper', heavy: true, charge: true },
+	dsmash: { start: 14, active: 4, recover: 26, dmg: 13, base: 28, grow: 1.1, angle: 26, box: [0, 10, 104, 24], pose: 'sweep', heavy: true, charge: true, both: true },
+	nair: { start: 5, active: 10, recover: 6, dmg: 7, base: 18, grow: 0.7, angle: 48, box: [8, 30, 60, 44], pose: 'jumpkick', both: true, landLag: 6 },
+	fair: { start: 11, active: 4, recover: 12, dmg: 10, base: 22, grow: 0.95, angle: 40, box: [32, 36, 42, 36], pose: 'jumpheavy', landLag: 9 },
+	bair: { start: 11, active: 4, recover: 12, dmg: 11, base: 24, grow: 1.0, angle: 36, box: [32, 40, 42, 30], pose: 'round', back: true, landLag: 9 },
+	uair: { start: 8, active: 5, recover: 11, dmg: 9, base: 22, grow: 0.9, angle: 84, box: [4, 88, 46, 44], pose: 'upper', landLag: 7 },
+	dair: { start: 16, active: 5, recover: 18, dmg: 12, base: 22, grow: 0.95, angle: -78, box: [6, 2, 36, 40], pose: 'axe', heavy: true, landLag: 14 },
 	// specials: the rage punch (armoured lunge), the dash strike, the rising uppercut (the way back), the stomp
-	nspec: { start: 16, active: 5, recover: 26, dmg: 18, base: 34, grow: 1.1, angle: 40, box: [36, 46, 50, 36], pose: 'rage', heavy: true, armor: true, vx: 5.5 },
-	sspec: { start: 8, active: 9, recover: 20, dmg: 9, base: 24, grow: 0.75, angle: 44, box: [26, 34, 48, 40], pose: 'jumpkick', vx: 9.5 },
-	uspec: { start: 4, active: 15, recover: 8, dmg: 8, base: 26, grow: 0.7, angle: 80, box: [10, 70, 44, 60], pose: 'upper', vy: -13.6, landLag: 12 },
-	dspec: { start: 10, active: 30, recover: 22, dmg: 12, base: 26, grow: 0.9, angle: 62, box: [0, 14, 70, 40], pose: 'axe', heavy: true, both: true, vy: 16, landLag: 20 },
-	grab: { start: 6, active: 3, recover: 24, dmg: 0, base: 0, grow: 0, angle: 0, box: [24, 44, 32, 40], pose: 'throw', grab: true },
+	nspec: { start: 25, active: 5, recover: 26, dmg: 18, base: 34, grow: 1.1, angle: 40, box: [36, 46, 50, 36], pose: 'rage', heavy: true, armor: true, vx: 5.5 },
+	sspec: { start: 13, active: 9, recover: 20, dmg: 9, base: 24, grow: 0.75, angle: 44, box: [26, 34, 48, 40], pose: 'jumpkick', vx: 9.5 },
+	uspec: { start: 5, active: 15, recover: 8, dmg: 8, base: 26, grow: 0.7, angle: 80, box: [10, 70, 44, 60], pose: 'upper', vy: -13.6, landLag: 12 },
+	dspec: { start: 15, active: 30, recover: 22, dmg: 12, base: 26, grow: 0.9, angle: 62, box: [0, 14, 70, 40], pose: 'axe', heavy: true, both: true, vy: 16, landLag: 20 },
+	grab: { start: 9, active: 3, recover: 24, dmg: 0, base: 0, grow: 0, angle: 0, box: [24, 44, 32, 40], pose: 'throw', grab: true },
 	// the jab string (attack, attack, attack) and the running attack
-	jab2: { start: 2, active: 2, recover: 9, dmg: 2.5, base: 7, grow: 0.08, angle: 70, box: [26, 50, 32, 22], pose: 'heavy', next: 'jab3' },
-	jab3: { start: 4, active: 3, recover: 16, dmg: 5, base: 24, grow: 0.75, angle: 38, box: [32, 42, 42, 28], pose: 'kick', vx: 2.6 },
-	dash: { start: 5, active: 8, recover: 15, dmg: 8, base: 24, grow: 0.7, angle: 58, box: [26, 34, 46, 44], pose: 'jumpkick', vx: 6.6, slide: true },
+	jab2: { start: 3, active: 2, recover: 9, dmg: 2.5, base: 7, grow: 0.08, angle: 70, box: [26, 50, 32, 22], pose: 'heavy', next: 'jab3' },
+	jab3: { start: 8, active: 3, recover: 16, dmg: 5, base: 24, grow: 0.75, angle: 38, box: [32, 42, 42, 28], pose: 'kick', vx: 2.6 },
+	dash: { start: 9, active: 8, recover: 15, dmg: 8, base: 24, grow: 0.7, angle: 58, box: [26, 34, 46, 44], pose: 'jumpkick', vx: 6.6, slide: true },
 	// the dive kick (down + attack in the air): a diagonal plunge that bounces off whoever it hits
-	dive: { start: 5, active: 18, recover: 10, dmg: 8, base: 20, grow: 0.7, angle: 52, box: [14, 8, 36, 36], pose: 'jumpkick', vx: 6.4, vy: 9.5, landLag: 12, bounce: 8.5, holdV: true },
+	dive: { start: 9, active: 18, recover: 10, dmg: 8, base: 20, grow: 0.7, angle: 52, box: [14, 8, 36, 36], pose: 'jumpkick', vx: 6.4, vy: 9.5, landLag: 12, bounce: 8.5, holdV: true },
 	getup: { start: 14, active: 4, recover: 12, dmg: 7, base: 22, grow: 0.5, angle: 45, box: [28, 30, 46, 40], pose: 'kick' }
 };
 const THROWS = {
@@ -320,10 +325,12 @@ export interface KState0 {
 	winner: number;
 	/** who holds each ledge (0 = left, 1 = right), -1 = free */
 	ledges: [number, number];
+	/** combo practice (the user, 2026-12-03): nobody loses a life, so the match never ends by itself */
+	practice?: boolean;
 }
 export type KnockState = KState0;
 
-export function newKnockout(o: { fighters?: number; stocks?: number; stage?: string } = {}): KnockState {
+export function newKnockout(o: { fighters?: number; stocks?: number; stage?: string; practice?: boolean } = {}): KnockState {
 	const n = Math.max(2, Math.min(4, Math.round(o.fighters ?? 4)));
 	const stocks = Math.max(1, Math.min(5, Math.round(o.stocks ?? 3)));
 	const stage = STAGE_BY_ID.get(o.stage ?? '') ?? STAGES[0];
@@ -385,7 +392,7 @@ export function newKnockout(o: { fighters?: number; stocks?: number; stage?: str
 			dashBtn: false
 		});
 	}
-	return { stage, f, phase: 'intro', phaseT: 0, frame: 0, events: [], winner: -1, ledges: [-1, -1] };
+	return { stage, f, phase: 'intro', phaseT: 0, frame: 0, events: [], winner: -1, ledges: [-1, -1], ...(o.practice ? { practice: true } : {}) };
 }
 
 export const alive = (f: KFighter) => f.state !== 'out';
@@ -1267,7 +1274,7 @@ function blast(st: KnockState) {
 			leaveGround(st.f[f.other]);
 		}
 		freeLedge(st, f);
-		f.stocks--;
+		if (!st.practice) f.stocks--;
 		f.falls++;
 		const by = st.frame - f.lastHitT < 360 ? f.lastHitBy : -1;
 		if (by >= 0 && by !== f.i) st.f[by].kos++;
@@ -1379,8 +1386,9 @@ export function standings(st: KnockState): KFighter[] {
 
 // ---------- the bots ----------
 
-export type KnockDiff = 'easy' | 'normal' | 'hard';
-export const KNOCK_DIFFS: readonly KnockDiff[] = ['easy', 'normal', 'hard'];
+/** 'dummy' = the bots stand still: combo practice, no lives lost, no pay, nothing recorded (the user, 2026-12-03) */
+export type KnockDiff = 'dummy' | 'easy' | 'normal' | 'hard';
+export const KNOCK_DIFFS: readonly KnockDiff[] = ['dummy', 'easy', 'normal', 'hard'];
 interface BotSkill {
 	/** frames between decisions to attack */
 	react: number;
@@ -1394,6 +1402,7 @@ interface BotSkill {
 	tech: number;
 }
 export const BOT_SKILL: Record<KnockDiff, BotSkill> = {
+	dummy: { react: 999, aggro: 0, shield: 0, finish: 0, fumble: 0, tech: 0 },
 	easy: { react: 30, aggro: 0.35, shield: 0.04, finish: 0.25, fumble: 0.02, tech: 0.1 },
 	normal: { react: 15, aggro: 0.6, shield: 0.2, finish: 0.5, fumble: 0.004, tech: 0.45 },
 	hard: { react: 7, aggro: 0.85, shield: 0.45, finish: 0.8, fumble: 0, tech: 0.85 }
@@ -1408,11 +1417,14 @@ export class KnockBot {
 	shieldT = 0;
 	wait = 0;
 	last: KIn = { ...NO_KIN };
+	still: boolean;
 	constructor(diff: KnockDiff, rnd: () => number) {
+		this.still = diff === 'dummy';
 		this.skill = BOT_SKILL[diff] ?? BOT_SKILL.normal;
 		this.rnd = rnd;
 	}
 	input(st: KnockState, me: number): KIn {
+		if (this.still) return { ...NO_KIN };
 		const o = this.think(st, me);
 		// a button must come up before it counts as pressed again
 		for (const k of ['a', 's', 'g', 'd'] as const) if (o[k] && this.last[k] && !(k === 'g' && this.shieldT > 0)) o[k] = false;
@@ -1671,10 +1683,12 @@ export function cleanKnock(raw: unknown): KnockSave {
 /** cash for a win: more for more opponents and a harder setting; only the first few wins a day pay */
 export const PAID_WINS_A_DAY = 5;
 export function winPay(s: KnockSettings): number {
+	if (s.diff === 'dummy') return 0;
 	const d = s.diff === 'hard' ? 2 : s.diff === 'normal' ? 1.4 : 1;
 	return Math.round((60 * (s.fighters - 1) * d) / 10) * 10;
 }
 export function recordKnock(save: KnockSave, s: KnockSettings, place: number, kos: number, today: string): { state: KnockSave; pay: number } {
+	if (s.diff === 'dummy') return { state: save, pay: 0 };
 	const sameDay = save.day === today;
 	const paidToday = sameDay ? save.paid : 0;
 	const won = place === 1;
