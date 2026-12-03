@@ -8,7 +8,8 @@
  * keep advice come from the sites too; anything only one shaky source says is `verified: false`.
  * Never copy values from ggranked (every recipe at exactly $5,000, items no other site has): left out on purpose.
  *
- * Pure, so the tests can run it (scripts/dmz-items.test.js). Item ids are not stored anywhere (safe to change).
+ * Pure, so the tests can run it (scripts/dmz-items.test.js). Item ids (`slug(name)`) are STORED by the
+ * keep list (lib/dmzKeep.ts, 2026-12-03): never rename an item without keeping its old id.
  */
 
 export type DmzSourceId = 'c' | 'w' | 'm' | 'x' | 'i';
@@ -166,7 +167,7 @@ const MANUAL_GUNS = [
 
 const BASE = 'Base resource: always keep it (MetaRadar). Loot it from containers or scrap items at the FOB.';
 
-export const DMZ_ITEMS: readonly DmzItem[] = [
+const RAW_ITEMS: DmzItem[] = [
 	// ── consumables ──
 	it('Energy Drink', 'consumable', 'common', { c: 200, w: 200, m: 200 }, { use: 'Unlimited stamina for 60 s.', recipe: r(undefined, ['Chemicals', 10], ['Metals', 10]) }),
 	it('Bandage', 'consumable', 'uncommon', { c: 200, w: 100, m: 100, x: 200 }, { use: 'Temporarily restores max health when you are wounded.', advice: 'sell', recipe: r('DMZ level 2', ['Synthetics', 15], ['Chemicals', 15]) }),
@@ -250,6 +251,12 @@ export const DMZ_ITEMS: readonly DmzItem[] = [
 	it('Survivor Box', 'field', 'ultra', undefined, { printable: true }),
 	it('Utility Box', 'field', 'ultra', undefined, { printable: true }),
 
+	// added 2026-12-03 from the gap check (the user: "items are missing, e.g. Gilded Guardian of Allegiance")
+	it('Rebreather', 'field', 'uncommon', { i: 100 }, { advice: 'use', use: 'Lets you breathe underwater for longer. Printable at the FOB once you have the recipe.' }),
+	it('Riot Shield', 'field', 'uncommon', { x: 100, i: 100 }, { advice: 'use', use: 'A shield you set down for cover; it breaks under fire. Printable once you have the recipe.' }),
+	it('Seeker Drone', 'field', 'uncommon', { i: 100 }, { advice: 'use', use: 'A drone that hunts and marks nearby enemies. Printable, also in the Recon Equipment Kit.' }),
+	it('Smoke Wall', 'field', 'uncommon', { i: 100 }, { advice: 'use', use: 'A rocket that leaves a wall of smoke along its path. Printable once you have the recipe.' }),
+
 	// ── fire support ──
 	it('Care Package', 'fire', 'rare', { i: 300 }, { use: 'Calls in a supply drop.', printable: true }),
 	it('UAV', 'fire', 'epic', { c: 2500, w: 2500, m: 2500 }, { use: 'Shows enemies on the minimap for a while.' }),
@@ -302,6 +309,10 @@ export const DMZ_ITEMS: readonly DmzItem[] = [
 	it('Nano-Structured Alloy', 'ingredient', 'legendary', undefined, { advice: 'keep', use: 'Boss-level ingredient.' }),
 	it('Prototype RF Module', 'ingredient', 'legendary', undefined, { advice: 'keep', use: 'Boss-level ingredient.' }),
 
+	// added 2026-12-03 from the gap check (the user: "items are missing, e.g. Gilded Guardian of Allegiance")
+	it('SR-16 Bio Agent Sample', 'ingredient', 'legendary', { x: 4500, i: 4500 }, { advice: 'keep', use: 'X01 ingredient: the lab table in Deep Vault room 406 (not every time), or a one-time reward from the X01 order Racing the Hour.', why: 'Keep 2: both Survivor Box recipes (X01 and FOB) need one (DMZ Codex).' }),
+	it('Specter Fabric Sample', 'ingredient', 'legendary', undefined, { advice: 'keep', use: 'X01 ingredient: the Captain boss can drop it, also a one-time X01 order reward.', why: 'Keep 2: the X01 Argonaut Armor and the X01 3.5-Plate Armor Vest recipes take one each (DMZ Codex). Its sell value is not published.', aka: ['spectre fabric sample', 'spectre fiber sample'] }),
+
 	// ── resources ──
 	it('Synthetics', 'resource', 'common', undefined, { advice: 'keep', use: BASE }),
 	it('Electronics', 'resource', 'common', undefined, { advice: 'keep', use: BASE }),
@@ -331,6 +342,11 @@ export const DMZ_ITEMS: readonly DmzItem[] = [
 	it('Regional Combat Notes', 'valuable', 'uncommon', { x: 1000, m: 1000, i: 1000 }, { advice: 'keep' }),
 	it('North Korean Bayonet', 'valuable', 'uncommon', { x: 1000 }, { advice: 'sell' }),
 
+	// added 2026-12-03 from the gap check (the user: "items are missing, e.g. Gilded Guardian of Allegiance")
+	it('Gilded Guardian of Allegiance', 'valuable', undefined, undefined, { use: 'New X01 valuable, a reward of the X01 Resupply Run event (15 Dec to 5 Jan).', note: 'Only DMZ Codex lists it so far, with no value, rarity or way to get it yet. Check back after the event starts.', verified: false }),
+	it('R-18 Grade 3 Bio-Toxin', 'valuable', undefined, undefined, { use: 'Reported in the end room of the X01 Deep Vault.', note: 'Only DMZ Codex lists it, with no value yet.', verified: false }),
+	it("Rex's Goggles", 'valuable', undefined, undefined, { grid: 'B6', area: 'Hajin', use: 'Collectible reported near the Hajin campaign site (B6).', note: 'No source gives a value or a use yet.', verified: false }),
+
 	// ── dog tags ──
 	it('Steel Dog Tag', 'dogtag', 'common', undefined, { advice: 'extract', use: 'Taken from a player you killed: it shows their bounty, who killed them and when.', why: 'Extract it: you only get the bounty cash if you get out with the tag (most tags carry none, Wanted players carry big ones). Extracted tags go in your Dog Tag Case.' }),
 	it("Scavenger's Dog Tag", 'dogtag', 'legendary', undefined, { advice: 'extract', use: 'Lieutenant tag from that boss.', why: 'Extract it for Boss Board progress. Its sell value is not published.' }),
@@ -341,6 +357,12 @@ export const DMZ_ITEMS: readonly DmzItem[] = [
 	it("Jin-Tae's Dog Tag", 'dogtag', undefined, undefined, { advice: 'extract', use: 'Lieutenant tag: extract it for Boss Board progress.' }),
 	it("Chemist's Dog Tag", 'dogtag', 'legendary', undefined, { advice: 'extract', use: 'Lieutenant tag from that boss.', why: 'Extract it for Boss Board progress. Its sell value is not published.' }),
 	it('Lieutenant Dog Tag Case', 'dogtag', undefined, undefined, { advice: 'extract', use: 'Extract it to move the Boss Board forward. Carrying it gives your position away.' }),
+
+	// added 2026-12-03 from the gap check (the user: "items are missing, e.g. Gilded Guardian of Allegiance")
+	it("The Doctor's Dog Tag", 'dogtag', 'legendary', undefined, { advice: 'extract', use: 'Boss tag from the Doctor: extract it for Boss Board progress.' }),
+	it("Kang's Dog Tag", 'dogtag', 'legendary', undefined, { advice: 'extract', use: 'Boss tag from Kang: extract it for Boss Board progress.', verified: false }),
+	it("Chol-Min's Dog Tag", 'dogtag', undefined, undefined, { advice: 'extract', use: 'Boss tag from Lt. Chol-Min: extract it for Boss Board progress.', verified: false }),
+	it("Tae-Hyun's Dog Tag", 'dogtag', undefined, undefined, { advice: 'extract', use: 'Boss tag: extract it for Boss Board progress.', verified: false }),
 
 	// ── keys: where the door is and how to get there (KEY_SOURCES, read 2026-12-03); value $100 per CODMunity / DMZ Codex ──
 	// Hajin
@@ -701,6 +723,10 @@ export const DMZ_ITEMS: readonly DmzItem[] = [
 	it('Operator Rescue Beacon', 'kit', 'legendary', undefined, { advice: 'keep', use: 'Protection item: keep it for the runs where you bring your best gear.' }),
 	it('Weapon Insurance Contract', 'kit', 'legendary', undefined, { advice: 'keep', use: 'Protection item for your weapon: keep it.' }),
 
+	// added 2026-12-03 from the gap check (the user: "items are missing, e.g. Gilded Guardian of Allegiance")
+	it('Secure Restock Kit', 'kit', 'epic', undefined, { use: 'Paid Battle Pass tier 78: 2 Medium Secure Backpacks, 2 Armor Boxes and 2 Ammo Boxes, unpacked at the FOB.' }),
+	it('Vault Edition Deployment Kit', 'kit', undefined, undefined, { use: 'Vault Edition reward: 2 each of insurance contract, rescue beacon, Fulton marker, medium backpack and 2-plate vest.' }),
+
 	// ── mission / repair / other ──
 	it('Gas Can', 'mission', 'common', undefined, { use: 'Refuels vehicles.' }),
 	it('Car Battery', 'mission', 'uncommon', { i: 200, x: 200 }, { use: 'Repair part for the radar truck.' }),
@@ -715,8 +741,58 @@ export const DMZ_ITEMS: readonly DmzItem[] = [
 	it('Drone Motherboard', 'mission', undefined, undefined, { use: 'For the Death From Above mission.' }),
 	it('Encrypted Voice Logs', 'mission', undefined, undefined, { use: 'For the Ears Everywhere mission.' }),
 	it('K9 Battery Core', 'mission', undefined, undefined, { use: "For the Shopping Hacks mission. Destroyed cores don't count.", aka: ['pristine k9 battery core'] }),
+	// added 2026-12-03 from the gap check (the user: "items are missing, e.g. Gilded Guardian of Allegiance")
+	it('Agentic Targeting Core', 'mission', undefined, undefined, { advice: 'extract', use: 'December Threat Briefing item: the Deathstalker in Hajin drops it. Extract it to move the event forward.', verified: false }),
+	it('Prototype K9-Core V2', 'mission', 'epic', undefined, { use: 'Reported in a NuriGO Mall shop (not the same as the K9 Battery Core).', note: 'Its use is not confirmed and the reported values disagree ($5,000 or $10,000), so none is shown.', verified: false }),
+	it('Remote Module', 'mission', undefined, undefined, { advice: 'use', use: 'Picked up after the Wheelson fight in the X01 Logistics Tunnel; used at a console for the X01 order Door Opener.' }),
+	it('Tank Battery', 'mission', 'legendary', { x: 100, i: 100 }, { use: 'Repair part for the heavy tanks (Chang-san Air Base).' }),
 	it('Dog Tag Case', 'mission', undefined, undefined)
 ];
+
+
+/**
+ * What is behind 30 more key doors (read 2026-12-03 from DMZ Codex "observed room loot", the DMZ Interactive Map loot
+ * tables, Hajin DMZ Keys reports and MetaRadar threat ratings). Each is a reported opening: loot is random, so the page
+ * labels it "reported". Only fills a key that had no `inside` yet; threat only where none was set.
+ */
+const KEY_LOOT: readonly [string, string, DmzThreat?][] = [
+	["Jin-Tae's Private Lounge", "A Lieutenant room with an LT crate, two weapons lockers, another locker, an armor box, a rifle case and a supply crate; the table lists legendary weapons and up to $7,500 cash, and a Signal 50 and High Roller's Fortune have come out of the LT crate. Armored guards and reinforcements keep arriving while you loot.", "high"],
+	["Train Depot Storage Room", "Five lockers, supply crates, footlockers, a rifle case and luggage; one opening had a Finn LMG Weapon Manual on the floor and four Armor Plates in the luggage. Other players may wait at the stairs on the way out.", "low"],
+	["Black Market Weapons Locker Key", "A single weapons locker with one epic and two rare weapons plus a couple of resources. Bring two keys if you want both lockers in the same cage.", "low"],
+	["Hanex Guard Station", "Steel lockers, a wheeled tool chest and a gaming computer; the table lists an ultra weapon and up to $12,500 cash, and the computer once gave a Power Regulator recipe and Degraded Execution Footage.", "high"],
+	["Lucera Suite 703 Bedroom", "Two epic weapons and an uncommon one, some rare and common equipment, resources and up to $7,500 cash.", "high"],
+	["Militia Arms Depot", "Random weapons, equipment and resources plus up to $7,500 cash (amounts not listed). You need the Gangbyeon Apartment B key to reach the door.", "medium"],
+	["Netshin IT Room", "A server room with a weapons locker and server blades; one opening had a Rezi 12 Weapon Manual and a drone, and the table adds random gear and up to $7,500 cash. A Lieutenant can be waiting at the server doors; the stairs are the quieter way in.", "high"],
+	["Police Weapon Depository", "Steel weapon lockers, a server rack and filing cabinets with weapons, equipment and up to $5,000 cash; Degraded Execution Footage has been found.", "medium"],
+	["Shopping DRC Locker", "One DRC locker with two ultra weapons, an ultra piece of equipment and an approved manual; an APOC-338 Weapon Manual has been found in it."],
+	["Coin Mining Den", "A big room of about 22 containers (seven server blades, three computers, three armor boxes, two MINA MS41 crates) with lots of rare resources; a .50 GS Weapon Manual came out of a crate once.", "high"],
+	["Commandant Office", "Two epic and two uncommon weapons, epic and rare equipment and uncommon resources. The building is a fortress with armored guards on the way up.", "high"],
+	["Weapons Mod Workshop", "Four uncommon weapons, some rare equipment and a pile of resources.", "high"],
+	["Air Base DRC Weapons Locker", "A DRC weapons locker with two ultra weapons, an ultra piece of equipment and an approved manual. The locker moves between matches; you also need the Armory keycard and the code.", "high"],
+	["Air Base Armory Keycard", "The bunker armory holds an ultra weapon, two legendary and four rare weapons, epic equipment and an approved manual. The door also needs a code from three notes, and a Colossus can spawn inside.", "high"],
+	["Hazard Storehouse", "Shelves, loose items on a table and an equipment case; nothing high-value is confirmed. Radiation zone: bring a gas mask.", "high"],
+	["Hoesik Supply Room", "A safe that has held Infantry Invasion Plans, plus weapons, materials and cash.", "medium"],
+	["Re-Education Center Annex", "A weapons locker that has given a 2-Plate Ballistic Gel Vest 3D Printer recipe, and a Legendary Oden has been reported.", "medium"],
+	["Reactor 02 Control Room", "A chemical storage box that has held a Smelling Salts recipe and Chemicals. Inside the radiation zone.", "high"],
+	["The Chemist's Secure Armory", "Two weapons lockers, a rifle case, a crate and chemical storage; a Vulcan and a durable gas mask have been found. Red radiation zone and The Chemist nearby.", "high"],
+	["Imjin Mill Foreman's Office", "Weapon caches, bags and other containers giving weapons, backpacks, tacticals, lethals and valuables. The Rice Mill has traps.", "medium"],
+	["Executive Arms Auction", "About 14 containers (five military lockers, two weapons lockers, two rifle cases and a safe); a Cipher Code Ledger and a W.M.D. Manifest were among the finds. Extreme area: go as a full squad with full plates.", "high"],
+	["South Block Armory", "Weapon and equipment containers; a recipe turned up in one opening.", "high"],
+	["Utility Maintenance Storage", "Bags, shelves, loose tacticals and lethals and a yellow chemical storage box. Can be sparse: don't count on it paying for the trip.", "high"],
+	["Superintendent's Office", "About 14 containers (filing cabinets, IT bags, military and weapons lockers, a rifle case and more); one opening topped $60,000 with a Legendary Weapons Grade Isotope on the desk and Human Trial Records: R-18 on the shelves. Strong reported haul."],
+	["Small Test Chamber", "Six containers (two weapons lockers, a supply crate, a footlocker, a tool chest and a small safe); the safe gave a $25,000 Gold Bar or Gold Skull both reported times. Two openings were worth about $65,000 and $81,000."],
+	["Lt. Chol-Min's Stash Room", "Five containers including an LT crate; one opening had a Legendary Swaegolja LMG, a Cipher Code Ledger and a Medium Scavenger Backpack recipe (about $29,000). A Lieutenant and three tanks can be in the Motor Pool."],
+	["X01 Vault DRC Locker Key", "An elite DRC weapons locker in the Deep Vault Core Room; exact contents not confirmed. The Lieutenant Blix can spawn in the Core Room."],
+	["The Citadel Main Control Room", "The South Block Armory key lies on the long counter. First step to the South Block Armory.", "high"],
+	["The Citadel East Wing Office", "The Citadel Main Control Room key lies on the desk. Robot dogs spawn right next to the office.", "high"],
+	["The Citadel Secondary Control Room", "Its security cameras open two fences to the loot cells upstairs (only one cell can be picked), and a green key sits on a desk in the side room.", "high"],
+];
+const LOOT_BY_NAME = new Map(KEY_LOOT.map((r) => [r[0], r]));
+
+export const DMZ_ITEMS: readonly DmzItem[] = RAW_ITEMS.map((i) => {
+	const l = i.cat === 'key' && !i.inside ? LOOT_BY_NAME.get(i.name) : undefined;
+	return l ? { ...i, inside: l[1], ...(l[2] && !i.threat ? { threat: l[2] } : {}) } : i;
+});
 
 // ── keep or sell, and why (2026-12-03, the user: "'unless an upgrade needs it' is vague: I want to know what things
 // are for, whether to sell or not and why") ──
@@ -897,13 +973,41 @@ const INDEX = DMZ_ITEMS.map((item) => {
 	return { item, names, words, initials, joined: names.map((n) => n.replace(/ /g, '')), place: place.split(' ').filter(Boolean) };
 });
 
+/** edit distance, capped (fast enough for 300 items x a few words) */
+function near(a: string, b: string, max: number): boolean {
+	if (Math.abs(a.length - b.length) > max) return false;
+	let pp: number[] = [];
+	let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+	for (let i = 1; i <= a.length; i++) {
+		const cur = [i];
+		let best = i;
+		for (let j = 1; j <= b.length; j++) {
+			cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+			// two letters swapped ("sefl" for "self") is one slip
+			if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) cur[j] = Math.min(cur[j], pp[j - 2] + 1);
+			best = Math.min(best, cur[j]);
+		}
+		if (best > max) return false;
+		pp = prev;
+		prev = cur;
+	}
+	return prev[b.length] <= max;
+}
+
+/** a typed word matches a name word with a typo or two (2026-12-03, the user types fast while playing: "specter facric") */
+function typoHit(t: string, w: string): boolean {
+	if (t.length < 3) return false;
+	const max = t.length >= 6 ? 2 : 1;
+	return near(t, w, max) || (w.length > t.length && near(t, w.slice(0, t.length), max));
+}
+
 /** Quick search as you type: prefix of words, part of the name, initials ("srk"), squashed ("selfrev"). */
 export function searchItems(query: string, limit = 30): DmzItem[] {
 	const q = norm(query);
 	if (!q) return [];
 	const toks = q.split(' ');
 	const squashed = q.replace(/ /g, '');
-	const hits: { item: DmzItem; score: number }[] = [];
+	let hits: { item: DmzItem; score: number }[] = [];
 	for (const e of INDEX) {
 		let score = 0;
 		if (e.names.some((n) => n === q)) score = 100;
@@ -915,11 +1019,56 @@ export function searchItems(query: string, limit = 30): DmzItem[] {
 		else if (squashed.length >= 2 && e.initials.some((ini) => ini.startsWith(squashed))) score = 20;
 		// places: "casino", "reactor", "b5" list the keys there
 		else if (e.place.length && toks.every((t) => e.place.some((w) => w.startsWith(t)))) score = 15;
+		// typos: every typed word is close to a word of the name (only shown when real hits are few, below)
+		else if (toks.every((t) => e.words.some((w) => w.startsWith(t) || typoHit(t, w)))) score = 10;
 		if (!score) continue;
 		// manuals and keys crowd the list: keep them below plain items on equal scores
 		if (e.item.cat === 'manual') score -= 2;
 		hits.push({ item: e.item, score });
 	}
+	// typo guesses only help when the plain search found little
+	if (hits.filter((h) => h.score > 10).length >= 3) hits = hits.filter((h) => h.score > 10);
 	hits.sort((a, b) => b.score - a.score || a.item.name.length - b.item.name.length || a.item.name.localeCompare(b.item.name));
 	return hits.slice(0, limit).map((h) => h.item);
+}
+
+// ── is a key worth the trip? (2026-12-03, the user: "searching a key shows ... whether the loot behind it is worth the trip") ──
+
+export type KeyWorthLevel = 'yes' | 'maybe' | 'low' | 'unknown';
+
+export interface KeyWorth {
+	level: KeyWorthLevel;
+	/** the best known items the room can hold, most valuable first (only items in our list with a value) */
+	best: { item: DmzItem; value: number }[];
+	/** one plain sentence */
+	says: string;
+}
+
+/**
+ * Judged only from what the key sources say is inside (`inside`): the items we know by name and their sell value,
+ * plus the threat. Nothing is made up: a key with no loot description says "unknown".
+ */
+export function keyWorth(key: DmzItem): KeyWorth {
+	const text = (key.inside ?? '').toLowerCase();
+	const best: { item: DmzItem; value: number }[] = [];
+	if (text) {
+		for (const it of DMZ_ITEMS) {
+			if (it.cat === 'key' || it.id === key.id) continue;
+			if (!text.includes(it.name.toLowerCase())) continue;
+			const v = valueOf(it)?.typical ?? 0;
+			if (v > 0) best.push({ item: it, value: v });
+		}
+		best.sort((a, b) => b.value - a.value);
+	}
+	const top = best[0]?.value ?? 0;
+	const danger = key.threat === 'high' ? ' Expect a fight: go with your squad.' : '';
+	const money = (n: number) => '$' + n.toLocaleString('en-US');
+	if (!text) return { level: 'unknown', best, says: 'The sources do not say what is behind this door yet.' };
+	const gear = /\bultra\b|approved manual|weapon manual/.test(text) ? 'big' : /\blegendary\b/.test(text) ? 'good' : '';
+	if (top < 10000 && gear === 'big') return { level: 'yes', best, says: `Yes: ultra weapons or a weapon manual have come out of it.${danger}` };
+	if (top < 3000 && gear === 'good') return { level: 'maybe', best, says: `Worth it if you are close: legendary gear has come out of it.${danger}` };
+	if (top >= 10000) return { level: 'yes', best, says: `Yes: it can hold ${best[0].item.name} (${money(top)}).${danger}` };
+	if (top >= 3000) return { level: 'maybe', best, says: `Worth it if you are close: the best known loot is ${best[0].item.name} (${money(top)}).${danger}` };
+	if (best.length) return { level: 'low', best, says: `Only on your way past: the known loot is worth ${money(top)} at most.${danger}` };
+	return { level: 'maybe', best, says: `Mostly crafting parts and gear (no priced valuables named).${danger}` };
 }

@@ -23,6 +23,55 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'dmz-search-typos',
+		date: '2026-12-03',
+		kind: 'update',
+		title: 'DMZ search: forgives typos',
+		text: 'Tap the DMZ search box and it starts empty, ready to type. Typos like specter facric still find the right item.'
+	},
+	{
+		id: 'dmz-logo',
+		date: '2026-12-03',
+		kind: 'update',
+		title: 'DMZ lookup: its own logo',
+		text: 'The DMZ item lookup now has its own icon in the browser tab: the skull with DMZ written over it.'
+	},
+	{
+		id: 'dmz-upgrade-plan',
+		date: '2026-12-03',
+		kind: 'new',
+		title: 'DMZ lookup: an upgrade shopping list',
+		text: 'Pick the FOB upgrades you are working toward and see every item still missing. Tap how many you have. Needed items go on your keep list.'
+	},
+	{
+		id: 'dmz-manual-checklist',
+		date: '2026-12-03',
+		kind: 'new',
+		title: 'DMZ lookup: weapon manual checklist',
+		text: 'Tick off each weapon manual once you have extracted it and see which guns are still locked. Saved on this device.'
+	},
+	{
+		id: 'dmz-key-worth',
+		date: '2026-12-03',
+		kind: 'new',
+		title: 'DMZ keys: worth the trip?',
+		text: 'Every key now says if the loot behind its door is worth the trip, judged from the valuables the room can hold.'
+	},
+	{
+		id: 'dmz-more-items',
+		date: '2026-12-03',
+		kind: 'new',
+		title: 'DMZ lookup: 19 more items',
+		text: 'Added missing loot like the Gilded Guardian of Allegiance, SR-16 Bio Agent Sample, boss dog tags and four field upgrades.'
+	},
+	{
+		id: 'dmz-keep-list',
+		date: '2026-12-03',
+		kind: 'new',
+		title: 'DMZ lookup: your keep list',
+		text: 'Tap Keep on any DMZ item and it goes on a list with how many to keep, so you never sell it by mistake. Saved on this device.'
+	},
+	{
 		id: 'dmz-keep-or-sell',
 		date: '2026-12-03',
 		kind: 'update',
