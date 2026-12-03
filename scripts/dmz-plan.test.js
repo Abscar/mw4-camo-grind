@@ -79,6 +79,7 @@ test('no item card claims an upgrade use it does not have', async () => {
 		const text = [i.use, m.aboutFor(i), ...v.why].filter(Boolean).join(' ').replace(denies, '');
 		assert.doesNotMatch(text, /upgrade/i, i.name);
 	}
-	assert.match(m.aboutFor(m.itemByName('Weapons Grade Isotope')), /No FOB upgrade or recipe uses it/);
+	assert.doesNotMatch(m.aboutFor(m.itemByName('Weapons Grade Isotope')), /upgrade/i);
+	assert.deepEqual(m.verdictOf(m.itemByName('Weapons Grade Isotope')).why, ['No upgrades or recipes, only valuable.', 'Sells for $12,000']);
 	assert.match(m.aboutFor(m.itemByName('Gold Bar')), /FOB upgrades use it/);
 });

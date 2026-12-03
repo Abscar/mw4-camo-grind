@@ -57,6 +57,23 @@
 	let picked = $state(0);
 	let input: HTMLInputElement | undefined = $state();
 
+	// ── the Keys tab (2026-12-04, the user: "make a tab of its own for keys"): every key, where its door is, worth the trip? ──
+	let keyInput: HTMLInputElement | undefined = $state();
+	let keyQ = $state('');
+	let worthOnly = $state(false);
+	const KEYS = DMZ_ITEMS.filter((i) => i.cat === 'key');
+	const WORTH = new Map(KEYS.map((k) => [k.id, keyWorth(k)]));
+	const WORTH_RANK = { yes: 0, maybe: 1, low: 2, unknown: 3 } as const;
+	const WORTH_TAG = { yes: 'Worth it', maybe: 'Maybe', low: 'Low', unknown: 'Unknown' } as const;
+	const worthOf = (k: DmzItem) => WORTH.get(k.id)!;
+	const keyRows = $derived.by(() => {
+		const q = keyQ.trim();
+		const base = q
+			? searchItems(q, 400).filter((i) => i.cat === 'key')
+			: [...KEYS].sort((a, b) => WORTH_RANK[worthOf(a).level] - WORTH_RANK[worthOf(b).level] || a.name.localeCompare(b.name));
+		return worthOnly ? base.filter((k) => worthOf(k).level === 'yes') : base;
+	});
+
 	const CAT_ORDER = Object.keys(DMZ_CATEGORIES) as DmzCategory[];
 	const SOURCE_NAME = Object.fromEntries(DMZ_SOURCES.map((s) => [s.id, s.name]));
 	const RARITY_RANK = { ultra: 6, legendary: 5, epic: 4, rare: 3, uncommon: 2, common: 1 } as const;
@@ -111,7 +128,7 @@
 
 	// ── the upgrade plan + manual checklist, saved on this device (2026-12-03) ──
 	let plan = $state<DmzPlan>(emptyPlan());
-	type View = 'items' | 'plan' | 'manuals';
+	type View = 'items' | 'plan' | 'manuals' | 'keys';
 	let view = $state<View>('items');
 
 	function loadPlan() {
@@ -211,6 +228,11 @@
 
 	function onKey(e: KeyboardEvent) {
 		if (e.ctrlKey || e.metaKey || e.altKey) return;
+		if (e.key === 'Escape' && view === 'keys') {
+			keyQ = '';
+			keyInput?.focus();
+			return;
+		}
 		if (e.key === 'Escape') {
 			view = 'items';
 			query = '';
@@ -226,6 +248,11 @@
 			return;
 		}
 		// typing anywhere goes into the search box (after alt-tabbing back from the game)
+		if (e.key.length === 1 && view === 'keys' && !(document.activeElement instanceof HTMLInputElement)) {
+			keyQ = '';
+			keyInput?.focus();
+			return;
+		}
 		if (e.key.length === 1 && document.activeElement !== input && !(document.activeElement instanceof HTMLInputElement)) {
 			view = 'items';
 			if (document.activeElement !== input) query = '';
@@ -238,6 +265,10 @@
 		if (input && view === 'items') {
 			query = '';
 			input.focus();
+		}
+		if (keyInput && view === 'keys') {
+			keyQ = '';
+			keyInput.focus();
 		}
 	}
 </script>
@@ -319,7 +350,7 @@
 		</a>
 	</header>
 
-	<nav class="dmz-views grid grid-cols-3 gap-1 rounded-full p-1" aria-label="Parts of the DMZ page">
+	<nav class="dmz-views grid grid-cols-4 gap-1 rounded-full p-1" aria-label="Parts of the DMZ page">
 		<button type="button" class="dmz-view" aria-pressed={view === 'items'} onclick={() => { view = 'items'; input?.focus(); }}>Items</button>
 		<button type="button" class="dmz-view" aria-pressed={view === 'plan'} onclick={() => (view = 'plan')}>
 			Upgrades{#if plan.goals.length}<span class="dmz-view-n">{missingCount}</span>{/if}
@@ -327,6 +358,7 @@
 		<button type="button" class="dmz-view" aria-pressed={view === 'manuals'} onclick={() => (view = 'manuals')}>
 			Manuals<span class="dmz-view-n">{manualsGot}/{MANUALS.length}</span>
 		</button>
+		<button type="button" class="dmz-view" aria-pressed={view === 'keys'} onclick={() => { view = 'keys'; requestAnimationFrame(() => keyInput?.focus()); }}>Keys</button>
 	</nav>
 
 	<div class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3" hidden={view !== 'items'}>
@@ -628,6 +660,78 @@
 			</ul>
 			{#if missingOnly && manualsGot === MANUALS.length}<p class="mt-2 text-sm text-[#4fbf5b]">All manuals extracted.</p>{/if}
 		</section>
+	</div>
+
+	<!-- ── keys ── -->
+	<div class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3" hidden={view !== 'keys'}>
+		<div class="dmz-search sticky top-0 z-20 -mx-3 grid gap-2 px-3 pt-1 pb-2 sm:-mx-5 sm:px-5">
+			<form class="dmz-field flex h-12 items-center gap-2 rounded-full px-4" role="search" onsubmit={(e) => e.preventDefault()}>
+				<svg viewBox="0 0 16 16" class="size-4 flex-none text-muted" aria-hidden="true">
+					<circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.9" />
+					<path d="M10.4 10.4 14 14" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" />
+				</svg>
+				<label for="dmz-kq" class="sr-only">Search keys</label>
+				<input
+					bind:this={keyInput}
+					bind:value={keyQ}
+					onpointerdown={() => (keyQ = '')}
+					id="dmz-kq"
+					type="search"
+					autocomplete="off"
+					spellcheck="false"
+					enterkeyhint="search"
+					placeholder="Key, place or square: casino, b5…"
+					class="min-w-0 flex-1 bg-transparent text-base text-fg outline-none placeholder:text-dim"
+				/>
+				{#if keyQ}
+					<button type="button" class="dmz-clear -my-1 -mr-1 grid size-11 flex-none place-items-center rounded-full text-muted" aria-label="Clear the key search" onclick={() => { keyQ = ''; keyInput?.focus(); }}>
+						<svg viewBox="0 0 16 16" class="size-3.5" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" /></svg>
+					</button>
+				{/if}
+			</form>
+			<div class="flex items-center gap-2">
+				<p class="min-w-0 flex-1 px-1 text-xs text-muted" aria-live="polite">{keyRows.length} {keyRows.length === 1 ? 'key' : 'keys'}{keyQ.trim() ? '' : ', best loot first'}</p>
+				<button type="button" class="chip flex-none" aria-pressed={worthOnly} onclick={() => (worthOnly = !worthOnly)}>Worth it only</button>
+			</div>
+		</div>
+
+		{#if !keyRows.length}
+			<p class="rounded-card border border-line bg-panel p-4 text-sm text-muted">No key called “{keyQ}”{worthOnly ? ' that is marked worth it' : ''}. Try a place (casino, reactor) or a square (b5).</p>
+		{:else}
+			<ul class="grid gap-2">
+				{#each keyRows as k (k.id)}
+					{@const w = worthOf(k)}
+					<li class="dmz-row overflow-hidden rounded-card border bg-panel" data-rarity={k.rarity ?? 'none'}>
+						<details class="dmz-key">
+							<summary class="dmz-head flex min-h-12 cursor-pointer items-center gap-3 py-2 pr-3 pl-3.5">
+								<span class="dmz-dot size-2.5 flex-none rounded-full" aria-hidden="true"></span>
+								<span class="min-w-0 flex-1">
+									<span class="block truncate font-head text-[15px] font-semibold text-fg">{k.name}</span>
+									<span class="block truncate text-xs text-muted">{k.area ?? 'Place not published yet'}</span>
+								</span>
+								{#if k.grid}<span class="dmz-grid flex-none">{k.grid}</span>{/if}
+								<span class="dmz-wtag flex-none" data-w={w.level}>{WORTH_TAG[w.level]}</span>
+							</summary>
+							<div class="dmz-body grid gap-1.5 border-t border-line px-3.5 py-3 text-sm">
+								<p class="dmz-worth" data-w={w.level}><b>Worth the trip?</b> {w.says}</p>
+								{#if k.spot}<p class="text-fg"><b class="dmz-lbl">Opens:</b> {k.spot}</p>{/if}
+								{#if k.grids && k.grids.length > 1}<p class="text-xs text-muted">Doors in {k.grids.length} places: {k.grids.join(', ')}</p>{/if}
+								{#if k.route}<p class="text-fg"><b class="dmz-lbl">Easiest way there:</b> {k.route}</p>{/if}
+								{#if k.inside}<p class="text-fg"><b class="dmz-lbl">Inside (reported, loot is random):</b> {k.inside}</p>{/if}
+								{#if k.drop}<p class="text-fg"><b class="dmz-lbl">Where you find the key:</b> {k.drop}</p>{/if}
+								{#if k.threat || k.uses}
+									<p class="flex flex-wrap gap-1.5">
+										{#if k.threat}<span class="dmz-threat" data-t={k.threat}>Threat: {THREAT[k.threat]}</span>{/if}
+										{#if k.uses}<span class="dmz-uses">{k.uses === 'single' ? 'Single use' : 'Not used up'}</span>{/if}
+									</p>
+								{/if}
+								<p><button type="button" class="dmz-mini !px-0 underline" onclick={() => openItem(k.name)}>Open the full card</button></p>
+							</div>
+						</details>
+					</li>
+				{/each}
+			</ul>
+		{/if}
 	</div>
 
 	<footer class="mt-4 grid gap-1 px-1 text-xs text-muted">
@@ -935,6 +1039,32 @@
 	.dmz-keepbtn[data-plan] {
 		color: color-mix(in srgb, var(--t-accent) 70%, var(--t-muted));
 	}
+	.dmz-key > summary {
+		list-style: none;
+	}
+	.dmz-key > summary::-webkit-details-marker {
+		display: none;
+	}
+	.dmz-key[open] > summary {
+		border-bottom: 0;
+	}
+	.dmz-wtag {
+		--wc: #8a8f96;
+		min-width: 4.6rem;
+		padding: 0.15rem 0.45rem;
+		border: 1px solid var(--wc);
+		border-radius: 2px;
+		color: var(--wc);
+		font-family: var(--t-font-head);
+		font-size: 10.5px;
+		font-weight: 700;
+		letter-spacing: 0.08em;
+		text-align: center;
+		text-transform: uppercase;
+	}
+	.dmz-wtag[data-w='yes'] { --wc: var(--dmz-keep, #4fbf5b); }
+	.dmz-wtag[data-w='maybe'] { --wc: var(--dmz-sell, #e8a33a); }
+	.dmz-wtag[data-w='low'] { --wc: var(--dmz-ultra, #c0503a); }
 	.dmz-keep {
 		border-color: color-mix(in srgb, var(--t-accent) 45%, var(--t-line));
 		background: linear-gradient(180deg, color-mix(in srgb, var(--t-accent) 8%, var(--t-panel)), var(--t-panel));

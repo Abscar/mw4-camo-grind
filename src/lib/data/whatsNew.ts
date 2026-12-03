@@ -23,6 +23,20 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'dmz-keys-tab',
+		date: '2026-12-04',
+		kind: 'new',
+		title: 'DMZ items: a Keys tab',
+		text: 'Every key in one list: what it opens, where on the map, and if the loot is worth the trip. Search by place or square.'
+	},
+	{
+		id: 'dmz-short-sell',
+		date: '2026-12-04',
+		kind: 'update',
+		title: 'DMZ items: shorter sell advice',
+		text: 'Items that nothing needs now just say: no upgrades or recipes, only valuable, and what they sell for.'
+	},
+	{
 		id: 'dmz-stash-look',
 		date: '2026-12-03',
 		kind: 'update',

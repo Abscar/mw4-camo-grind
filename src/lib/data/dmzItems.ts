@@ -920,7 +920,7 @@ export function verdictOf(item: DmzItem): DmzVerdict {
 		case 'manual':
 			return { advice: 'extract', upgrades, why: ['Get it out: it unlocks the gun at the Gunsmith and pays 5,000 DMZ cash every time, even for a duplicate.'] };
 		case 'valuable':
-			return { advice: 'sell', upgrades, why: ['No FOB upgrade or recipe needs it, so it is only worth cash: extract it and sell it at the FOB.', sells].filter(Boolean) };
+			return { advice: 'sell', upgrades, why: ['No upgrades or recipes, only valuable.', val ? `Sells for ${cash(val.typical)}` : ''].filter(Boolean) };
 		default:
 			if (USE_CATS.has(item.cat))
 				return {
@@ -952,7 +952,7 @@ export function aboutFor(item: DmzItem): string {
 	const uses = [recipes ? '3D printer recipes' : '', ups ? 'FOB upgrades' : ''].filter(Boolean);
 	if (uses.length) return `${base} ${uses.join(' and ')} use it, so keep what they need.`;
 	return item.cat === 'valuable'
-		? `${base} No FOB upgrade or recipe uses it: extract it and sell it.`
+		? base
 		: `${base} No recipe or upgrade we know of uses it yet.`;
 }
 
