@@ -67,7 +67,6 @@
 
 	const ups = WS_ITEMS.filter((i) => i.kind === 'up');
 	const press = WS_ITEMS.find((i) => i.kind === 'press')!;
-	const vault = WS_ITEMS.find((i) => i.kind === 'vault')!;
 	const looks = WS_ITEMS.filter((i) => i.kind === 'look');
 	const luxes = WS_ITEMS.filter((i) => i.kind === 'lux');
 	const burgerItems = WS_ITEMS.filter((i) => i.burgers);
@@ -121,7 +120,7 @@
 
 	{#if tab === 'up'}
 		<div class="ws-grid">
-			{#each [...ups, vault] as it (it.id)}
+			{#each ups as it (it.id)}
 				{@const n = levelOf(ws, it.id)}
 				{@const cost = nextCost(ws, it.id)}
 				<div class="ws-card" data-id={it.id} class:owned={n > 0}>
