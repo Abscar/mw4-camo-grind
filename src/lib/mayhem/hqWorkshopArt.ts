@@ -262,7 +262,7 @@ function glowWorkshop(c: Ctx, d: WsDeco | null) {
 	duskWindow(c, W.x, W.y, W.w, W.h, 57, 0.15, 2, '#26271f');
 	lightShaft(c, W.x + 2, W.y + 4, W.w - 4, W.h, FLOORS[0], 120, 0.12);
 	wfSign(c, 'WORKSHOP', 1516, 42.4, 10, '#ffd08a', '#ff8a2a', 'center', 700, 0.14);
-	if (!lv(d, 'vault')) wfSign(c, 'LOCKED', VAULT_X, FLOORS[0] - 139.4, 9, '#ff8a6a', '#ff3a1a', 'center', 700, 0.14);
+	// (the LOCKED sign over the vault door is REMOVED with the closed vault, user 2026-12-03)
 }
 ROOM_GLOW.workshop = glowWorkshop;
 

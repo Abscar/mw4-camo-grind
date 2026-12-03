@@ -301,14 +301,16 @@ export interface WsDeco {
 }
 export function decoOf(w: Workshop, burgersOwned: ReadonlySet<string>, wallet: number, trophies: WsDeco['trophies'], now: number): WsDeco {
 	return {
-		lv: w.lv,
+		// the vault stays CLOSED in the HQ (user 2026-12-03: "ta bort pengarhögen och trofeerna, stäng valvet"): no open
+		// door, no gold pile, no trophy cabinet, you can't walk in. Its level stays saved; only the HQ treats it as shut.
+		lv: { ...w.lv, vault: 0 },
 		paint: worn(w, 'paint', burgersOwned),
 		floor: worn(w, 'floor', burgersOwned),
 		neon: worn(w, 'neon', burgersOwned),
 		light: worn(w, 'light', burgersOwned),
 		pet: worn(w, 'pet', burgersOwned),
 		burgers: [...burgersOwned].sort(),
-		pile: levelOf(w, 'vault') ? pileOf(wallet) : 0,
+		pile: 0,
 		trophies,
 		mates: perksOf(w).mates,
 		rank: rankOf(w.spent),
