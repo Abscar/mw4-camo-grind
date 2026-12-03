@@ -85,7 +85,9 @@
 	import { outfitText } from '#lib/i18n/outfit.ts';
 	import { madSound } from '#lib/mayhem/sound.ts';
 	import { STARTERS, wantedLoops } from '#lib/mayhem/soundMap.ts';
-	import { musicOn, startMusic, stopMusic } from '#lib/mayhem/titleMusic.ts';
+	import { musicOn } from '#lib/mayhem/titleMusic.ts';
+	import { trackFor } from '#lib/mayhem/music.ts';
+	import { setMusic, holdMusic, musicState } from '#lib/mayhem/musicPlayer.ts';
 	import { progress } from '#lib/progress.svelte.ts';
 	import { squad } from '#lib/squad.svelte.ts';
 	import { backpack } from '#lib/tokens.svelte.ts';
@@ -361,8 +363,11 @@
 			// (storage full / off: fast travel just stays closed)
 		}
 	}
+	/** driving on a trip right now (not at the place): the highway song (music.ts) */
+	let tripRoad = $state(false);
 	function endTrip() {
 		trip = null;
+		tripRoad = false;
 		stage?.focus();
 	}
 	function knockResult(setup: KnockSettings, place: number, kos: number) {
@@ -1280,13 +1285,37 @@
 
 	/* The car run plays the title song (2026-12-01, the user: "spela den musiken som vi har i mainmenyn också i
 	   bakgrunden"): on the loop's beat while you drive, quiet when the run ends, the game pauses or the sound is off. */
-	let carSong = false;
+	let carSong = $state(false);
 	function carMusic(on: boolean) {
 		if (on === carSong) return;
 		carSong = on;
-		if (on) void startMusic(true);
-		else stopMusic();
 	}
+
+	/* The background music (2026-12-03, the user: "fixa lite musik till spelet"; music.ts + musicPlayer.ts): lo-fi in the
+	   HQ, the highway song on a drive and in the car run, one song per chapter in the missions, boss music in Braddah.
+	   Quieter while paused; off with the sound switch or the title's Music button. */
+	$effect(() => {
+		const lvl = playing;
+		const mission = !lvl.sim && !lvl.cave && !lvl.home && lvl.id !== TUTORIAL_ID && !isMade(lvl.id);
+		const id = trackFor({
+			screen,
+			fight: !!brawl || !!story || !!practice,
+			road: (!!trip && tripRoad) || carSong,
+			// at a place you drove to (Skeddbar) and in Super Snapa Smash there is no song (yet)
+			silent: !!knock || !!trip,
+			chapter: mission ? chapterOf(lvl) : null
+		});
+		setMusic(active && !muted && musicOn() ? id : null, paused && !brawl ? 0.45 : 1);
+	});
+	$effect(() => {
+		const vis = () => holdMusic(document.hidden);
+		document.addEventListener('visibilitychange', vis);
+		(window as unknown as { __mhMusic: typeof musicState }).__mhMusic = musicState;
+		return () => {
+			document.removeEventListener('visibilitychange', vis);
+			setMusic(null);
+		};
+	});
 
 	function frame(now: number) {
 		if (!game || screen === 'menu') {
@@ -1686,7 +1715,6 @@
 		// (onDestroy also runs while prerendering, where there are no frames)
 		if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf);
 		sfx.drift(null);
-		if (carSong) carMusic(false);
 		ro?.disconnect();
 		// leaving the game frees its sound too (every open makes a new one, and browsers allow only a few)
 		if (typeof window !== 'undefined') sfx.close();
@@ -3123,7 +3151,7 @@
 		{#key trip.n}
 			<div class="mh-practice">
 				<div class="mh-practice-box">
-					<MadnessTrip place={trip.place} skip={trip.skip} ride={tripRide} keys={settings.keys} {sfx} {touchy} shake={settings.shake} onseen={tripSeen} onfine={tripFine} {wallet} onslot={slotBook} look={playerLook} grow={gymP.grow} onclose={endTrip} />
+					<MadnessTrip place={trip.place} skip={trip.skip} ride={tripRide} keys={settings.keys} {sfx} {touchy} shake={settings.shake} onseen={tripSeen} onfine={tripFine} {wallet} onslot={slotBook} look={playerLook} grow={gymP.grow} onclose={endTrip} onroad={(on) => (tripRoad = on)} />
 				</div>
 			</div>
 		{/key}
