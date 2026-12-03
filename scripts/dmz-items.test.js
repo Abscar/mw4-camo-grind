@@ -67,3 +67,20 @@ test('search: a few letters find the item first', () => {
 	assert.deepEqual(searchItems(''), []);
 	assert.deepEqual(searchItems('zzzzqqq'), []);
 });
+
+test('keys: where the door is, valid squares and threat, place search finds them', () => {
+	const keys = DMZ_ITEMS.filter((i) => i.cat === 'key');
+	assert.ok(keys.length >= 80, `${keys.length} keys`);
+	const withArea = keys.filter((k) => k.area);
+	assert.ok(withArea.length >= keys.length - 5, 'nearly every key says where its door is');
+	for (const k of keys) {
+		for (const g of k.grids ?? []) assert.match(g, /^[A-J]\d{1,2}$/, k.name);
+		if (k.grids) assert.ok(k.grids.includes(k.grid), `${k.name}: grid is one of grids`);
+		if (k.threat) assert.ok(['low', 'medium', 'high', 'critical', 'extreme'].includes(k.threat), k.name);
+		if (k.uses) assert.ok(['single', 'multi'].includes(k.uses), k.name);
+	}
+	assert.ok(searchItems('casino').some((i) => i.name === 'Counting Room Vault'));
+	assert.ok(searchItems('reactor').some((i) => i.name === 'Reactor DRC Locker'));
+	assert.equal(searchItems('counting')[0].name, 'Counting Room Vault');
+	assert.equal(searchItems('police station key')[0].name, 'Police Station Armory');
+});

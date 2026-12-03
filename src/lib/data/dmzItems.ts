@@ -29,6 +29,14 @@ export const DMZ_SOURCES: readonly DmzSource[] = [
 	{ id: 'c', name: 'CODMunity', url: 'https://codmunity.gg/dmz/items', date: '2026-10-26' }
 ];
 
+/** where the key doors, routes and key drops come from (read 2026-12-03, the user: "keys too, where they go, the easiest way there") */
+export const KEY_SOURCES: readonly Omit<DmzSource, 'id'>[] = [
+	{ name: 'MetaRadar keys', url: 'https://metaradar.gg/modernwarfare4/dmz/keys', date: '2026-11-23' },
+	{ name: 'DMZ Interactive Map keys', url: 'https://dmzinteractivemap.com/keys', date: '2026-11-16' },
+	{ name: 'Hajin DMZ Keys', url: 'https://hajindmzkeys.com/keys/', date: '2026-11-10' },
+	{ name: 'AllThingsHow', url: 'https://allthings.how/modern-warfare-4-dmz-key-locations-which-door-each-key-opens/', date: '2026-10-21' }
+];
+
 /** the day this list was put together from the sources */
 export const DMZ_CHECKED = '2026-12-03';
 
@@ -83,6 +91,7 @@ export const DMZ_CATEGORIES: Record<DmzCategory, { name: string; about: string }
 };
 
 export type DmzAdvice = 'keep' | 'sell' | 'use' | 'extract';
+export type DmzThreat = 'low' | 'medium' | 'high' | 'critical' | 'extreme';
 
 export interface DmzItem {
 	id: string;
@@ -100,8 +109,24 @@ export interface DmzItem {
 	recipe?: { ing: readonly (readonly [string, number])[]; unlock?: string };
 	/** printable at the 3D printer once you have the recipe (exact ingredients not published) */
 	printable?: boolean;
-	/** map grid square (keys) */
+	/** map grid square (keys: the door's square) */
 	grid?: string;
+	/** keys: the place (POI · building) */
+	area?: string;
+	/** keys: the door itself (floor, colour, signs) */
+	spot?: string;
+	/** keys: the easiest way to the door, nearby exfils, gear to bring */
+	route?: string;
+	/** keys: what the room holds */
+	inside?: string;
+	/** keys: where you find the key */
+	drop?: string;
+	/** keys: how dangerous the area is (the game's threat level) */
+	threat?: DmzThreat;
+	/** keys: used up after one door, or opens again */
+	uses?: 'single' | 'multi';
+	/** keys that open doors in several places: every square */
+	grids?: readonly string[];
 	/** other names / shorthands people type */
 	aka?: readonly string[];
 	/** false = only one shaky source, or the sources disagree */
@@ -317,84 +342,341 @@ export const DMZ_ITEMS: readonly DmzItem[] = [
 	it("Chemist's Dog Tag", 'dogtag', 'legendary', undefined),
 	it('Lieutenant Dog Tag Case', 'dogtag', undefined, undefined, { advice: 'extract', use: 'Extract it to move the Boss Board forward. Carrying it gives your position away.' }),
 
-	// ── keys (rarity + grid from MetaRadar; value $100 per CODMunity / DMZ Codex) ──
-	key('The Citadel South Wing', 'uncommon', 'B3'),
-	key('Gangbyeon Apartment B', 'uncommon', 'G7'),
-	key('Mill Explosives Lab', 'uncommon', 'D8'),
-	key('Bank Branch Vault Access', 'rare'),
-	key('Black Market Weapons Locker Key', 'rare', undefined, { use: 'Opens the lockers behind the contraband shops in Deadtown and Hanrim Village.' }),
-	key('Gun Store Weapons Locker Key', 'rare', undefined, { use: 'Comes in the Explosives Equipment Kit (DMZ level 16).', verified: false }),
-	key('Coin Mining Den', 'rare', 'G6'),
-	key('Field Depot', 'rare', 'B5'),
-	key('Fire Station Storage', 'rare'),
-	key('Gangbyeon Apartment A', 'rare', 'G7'),
-	key('Gas Station Electrical Room', 'rare', 'H6'),
-	key('Haejeok Radio Station', 'rare'),
-	key('Haksan School Armory', 'rare', 'B7'),
-	key('Hanwoori Art Records Room', 'rare'),
-	key('Hazard Storehouse', 'rare', 'I4'),
-	key('Hotel Lucera Lobby', 'rare', 'H7'),
-	key("Imjin Mill Foreman's Office", 'rare', 'D8'),
-	key("Jang-ui's Converted Power Room", 'rare', 'H6'),
-	key("Jin-Tae's Private Lounge", 'rare', 'F4'),
-	key("Mechanic's Shack", 'rare', 'F5'),
-	key('Militia Arms Depot', 'rare', 'G7'),
-	key('Mirae Electrical Room', 'rare', 'F5'),
-	key('Old Barber Shop', 'rare', 'I7'),
-	key('Police Station Armory', 'rare'),
-	key('Prison Encampment Storage', 'rare', 'C3'),
-	key('Reactor 02 Control Room', 'rare', 'I4'),
-	key('Rice Mill Bunker', 'rare', 'D8'),
-	key('Shop Records Room', 'rare', 'F7'),
-	key('South Block Armory', 'rare', 'B3'),
-	key('Staff Emergency Exfil Keycard', 'rare'),
-	key('Super User Data Access Keycard', 'rare'),
-	key('The Citadel Main Control Room', 'rare', 'B3'),
-	key('The Citadel Secondary Control Room', 'rare', 'B3'),
-	key("The Warden's Key", 'rare'),
-	key('Train Depot Storage Room', 'rare', 'E5'),
-	key('Underground Propaganda Store Room', 'rare', 'B6'),
-	key('Utility Maintenance Storage', 'rare', 'H4'),
-	key('Weapons Mod Workshop', 'rare', 'B5'),
-	key('Air Base Access Card', 'epic', 'B5', { use: 'Multi-use key card for the air base.' }),
-	key('Commandant Office', 'epic', 'B5'),
-	key('Counting Room Vault', 'epic', 'F4'),
-	key('Executive Arms Auction', 'epic', 'G6'),
-	key('Hanex Guard Station', 'epic', 'G6'),
-	key('Hoesik Supply Room', 'epic', 'D8'),
-	key('Lucera Suite 703 Bedroom', 'epic', 'H7'),
-	key('Netshin IT Room', 'epic', 'G6'),
-	key('Police Weapon Depository', 'epic', 'G7'),
-	key('Re-Education Center Annex', 'epic', 'B7'),
-	key('Vault Armory', 'epic', 'F4'),
-	key('Air Base Armory Keycard', 'legendary', 'B5', { use: 'Single-use key card for the air base armory.' }),
-	key('Deep Vault 301', 'legendary'),
-	key('Deep Vault 406', 'legendary'),
-	key("Gorani's Scout Overlook", 'legendary', 'D8'),
-	key("Iskra's Control Room", 'legendary', 'F7'),
-	key("Kang's Arms Incinerator", 'legendary', 'B3'),
-	key("Roze's High-Rise Armory", 'legendary', 'G6'),
-	key("Supreme Leader's Bunker Access Card", 'legendary', 'B6'),
-	key("The Chemist's Secure Armory", 'legendary', 'I4'),
-	key("The Doctor's Command Office", 'legendary', 'F5'),
-	key('Air Base DRC Weapons Locker', 'ultra', 'B6'),
-	key('Reactor DRC Locker', 'ultra', 'H4'),
-	key('Shopping DRC Locker', 'ultra', 'H6'),
-	key('X01 Vault DRC Locker Key', 'ultra'),
-	key('Deep Vault 106', undefined),
-	key('Archive Closet', undefined),
-	key('Audit Room', undefined),
-	key('Executive Room', undefined, undefined, { use: 'X01: holds valuables like the Gilded Medal of Absolute Loyalty.' }),
-	key('Hospital Chemical Lab Key', undefined),
-	key('Hospital Chemical Lockers', undefined),
-	key('Maintenance Room', undefined),
-	key('Netshin Security Office', undefined),
-	key('Police Station Key', undefined),
-	key('Downtown Branch Lobby Main', 'uncommon'),
-	key('Black Keycard', undefined),
-	key('Boathouse Key', undefined, undefined, { use: 'Mission key.' }),
+	// ── keys: where the door is and how to get there (KEY_SOURCES, read 2026-12-03); value $100 per CODMunity / DMZ Codex ──
+	// Hajin
+	key('Counting Room Vault', 'epic', 'F4', {
+		area: 'Cheongun Village · Heavenly Luck Casino',
+		spot: 'Main floor, the staff area behind the gaming floor: dark wooden door with a keypad and a fingerprint reader.',
+		route: 'From the front entrance go right through the double doors, follow the corridor to the next double doors on the left; the vault is at the end of the next hallway. Nearest exfils: Cheongun Village Eastern Residential (1 square east) and Cheongun Village (1 square south-west).',
+		inside: 'Weapons locker (can hold the Zip Gun recipe), safe-deposit boxes, caches and a safe: Nuclear Program Files, Encrypted Archive, even a Gold Skull.',
+		drop: 'Operation Silent Ledger reward; also the Rice Mill industrial locker and the military locker in Haksan School Armory.',
+		threat: 'high'
+	}),
+	key('Vault Armory', 'epic', 'F4', {
+		area: 'Cheongun Village · Heavenly Luck Casino underground parking',
+		spot: 'Generator level of the car park: grey door by a yellow RESTRICTED AREA sign, a caged room with a counter window.',
+		route: 'From the casino floor take the white side door and the stairwell down. The parking can also be reached through the casino sewers.',
+		inside: '2 weapons lockers (a weapon manual, e.g. PPSh-41), 2 rifle cases, 2 armor boxes, military bags (Nuclear Program Files), a Cipher Code Ledger.',
+		drop: 'Duffel bags (one reported at Songdo Wharf), the casino carpet, and decontaminated Irradiated Containers.',
+		threat: 'high'
+	}),
+	key("Jin-Tae's Private Lounge", 'legendary', 'F4', {
+		area: 'Cheongun Village · Heavenly Luck Casino penthouse',
+		spot: "Lieutenant Jin-Tae's lounge at the top of the casino.",
+		route: 'Take the basement elevator up to the penthouse, then go upstairs to the east.',
+		drop: 'Chance from Lieutenant Jin-Tae.',
+		threat: 'high'
+	}),
+	key('Heavenly Luck Casino Ground Floor', 'uncommon', 'F4', { area: 'Cheongun Village · Heavenly Luck Casino', spot: 'The casino ground floor.', threat: 'high' }),
+	key("Mechanic's Shack", 'rare', 'F5', {
+		area: 'Cheongun Village',
+		spot: 'Small hut with one door, south of the Cheongun clinic.',
+		inside: 'Footlockers, rifle case, armor box, tool chest, military lockers, bags. KG-7 Vulcan and Power Regulator can drop.',
+		threat: 'low'
+	}),
+	key('Train Depot Storage Room', 'rare', 'E5', {
+		area: 'Cheongun Village · train station',
+		spot: 'Basement storeroom of the train station.',
+		route: 'The station is next to the fire station: head for the fire station and go down into the station basement.',
+		aka: ['rail depot storage']
+	}),
+	key('Fire Station Storage', 'rare', 'E4', {
+		area: 'Fire stations: Cheongun Village, Imjin Farmland, NuriGO Mall',
+		spot: 'The storage room in the fire station.',
+		uses: 'multi',
+		grids: ['E4', 'D8', 'H6']
+	}),
+	key('Gun Store Weapons Locker Key', 'rare', 'E4', {
+		area: 'Gun stores: west Cheongun Village and north Songdo Wharf',
+		spot: 'Tall green locker "GUN STORE WEAPONS LOCKER" in the back room.',
+		route: 'Cheongun (E4): the shop with a counter and a cartoon mascot poster, stairs down to the back room. Songdo Wharf (H6/I6): low building with glass doors beside the yellow-canopy fuel station, through the INFORMATION lobby and down to the green back room.',
+		inside: 'KG-7 Vulcan sniper, Cipher Code Ledger, Control Unit, Zip Gun, a rifle, small items.',
+		drop: 'Explosives Equipment Kit (DMZ level 16), Trap Equipment Kit (DMZ level 42), or loot.',
+		threat: 'low',
+		uses: 'single',
+		grids: ['E4', 'I6'],
+		note: 'One key opens ONE locker and is used up.'
+	}),
+	key('Black Market Weapons Locker Key', 'rare', 'C5', {
+		area: 'Black markets: Hanrim Village, Deadtown, Pyeonghwa Village',
+		spot: 'The weapons locker in the stockroom behind the sales counter (Hanrim: through the green double doors).',
+		drop: 'Recon Equipment Kit (DMZ level 46), or loot.',
+		uses: 'multi',
+		grids: ['C5', 'B7', 'C2'],
+		aka: ['blackmarket weapons locker']
+	}),
+	key('Police Station Armory', 'uncommon', 'C5', {
+		area: 'Police stations: Pyeonghwa Village, Revolution Dam, Cheongun Village, Wolves Stadium, NuriGO Mall',
+		spot: 'Basement corridor by the holding cells, beside the caged armory window.',
+		route: 'Main stairs down to the basement. Confirmed at Pyeonghwa Village and Revolution Dam.',
+		inside: 'Basic weapons locker and a military bag. A good place for weapon manuals.',
+		drop: 'Police Station Key: Recon Equipment Kit (DMZ level 19), or loot.',
+		uses: 'multi',
+		grids: ['C5', 'D3', 'F4', 'G7', 'H6'],
+		aka: ['police station key']
+	}),
+	key('Bank Branch Vault Access', 'rare', undefined, {
+		area: 'Bank branches: Songdo Wharf and Wolves Stadium',
+		spot: 'The cash vault in the bank branch.',
+		drop: 'Loot at the banks in Songdo Wharf and Wolves Stadium.'
+	}),
+	key('Hanex Bank Vault', 'rare', 'G6', {
+		area: 'Hanex Bank branches: The Grid, Wolves Stadium, Songdo Wharf',
+		spot: 'The Hanex Bank vault doors.',
+		route: 'Vault puzzle: the two six-digit codes are notes behind the Design Center Director\'s Office and Netshin Security Office doors.',
+		uses: 'multi',
+		grids: ['G6', 'F8', 'G7', 'I7'],
+		verified: false
+	}),
+	key('Mirae Electrical Room', 'rare', 'F5', {
+		area: 'Mirae General Hospital',
+		spot: 'North-west basement parking, level B2: grey double door in the purple-walled section under "Danger".',
+		inside: 'Tool chest, footlocker, bags: Electronic Sensors, Encrypted Archive, armor plates, Electronics.',
+		drop: 'Operation Critical Extraction reward.',
+		threat: 'low'
+	}),
+	key("The Doctor's Command Office", 'legendary', 'F5', {
+		area: 'Mirae General Hospital',
+		spot: 'Upper-floor offices: a converted conference room behind pale wooden double doors.',
+		route: 'Take the hospital stairwell up to the office floor.',
+		inside: 'Lieutenant crate with the Tempered Armor Vest recipe.',
+		drop: 'Lieutenant The Doctor.'
+	}),
+	key('Hospital Chemical Lab Key', 'rare', 'F5', { area: 'Mirae General Hospital', spot: 'The hospital chemical lab.' }),
+	key('Hospital Chemical Lockers', 'rare', 'F5', { area: 'Mirae General Hospital', spot: 'The chemical lockers in the hospital.' }),
+	key("Iskra's Control Room", 'legendary', 'F7', {
+		area: 'Cheonwang Peak Array',
+		spot: 'Upstairs in the long, narrow broadcast building (the southern building between E6 and F6).',
+		route: 'Climb to the 4th (top) floor, turn right off the stairs, the door is straight ahead. Exfils: Daesong Ridge (1 square south), Mujin Pass (1 square north), Imjin Farmland Northern (1 square west).',
+		inside: '2 Legendary and 3 Rare weapons, Rare equipment, rare resources, up to $12,500 cash.',
+		drop: "Lieutenant Iskra (near F6), together with Iskra's Dog Tag.",
+		threat: 'high'
+	}),
+	key('Haejeok Radio Station', 'rare', 'D6', { area: 'Imjin Suburb, north-west of Cheonwang Peak Array', spot: 'Locked room at the radio station.' }),
+	key('Shop Records Room', 'rare', 'F7', {
+		area: 'Wolves Stadium',
+		spot: 'Above the Goh24 supermarket south of the clinic: frosted-glass door in a narrow hallway, next to an apartment-sale poster.',
+		route: 'Go in through the grey glass double doors in the red-brick wall and up. Close to Iskra\'s Control Room.',
+		threat: 'medium'
+	}),
+	key('Police Weapon Depository', 'epic', 'G7', { area: 'Wolves Stadium', spot: 'Auxiliary police armory just north of the police station.' }),
+	key('Militia Arms Depot', 'rare', 'G7', {
+		area: 'Hajin River Heights · Compound Echo',
+		spot: 'Armory on the lower floor of Gangbyeon Apartment B.',
+		drop: 'Can turn up in a duffel bag in The Citadel East Wing.'
+	}),
+	key('Gangbyeon Apartment A', 'rare', 'G7', { area: 'Hajin River Heights · Compound Echo', spot: 'The glass double doors of Gangbyeon Apartment A.' }),
+	key('Gangbyeon Apartment B', 'uncommon', 'G7', { area: 'Hajin River Heights · Compound Echo', spot: 'Gangbyeon Apartment B.', drop: 'Often on a shelf in the same compound.' }),
+	key('Executive Arms Auction', 'epic', 'G6', {
+		area: 'The Grid · DBN Headquarters',
+		spot: 'The arms-auction room at the top of DBN HQ: dark teal door on a carpeted office floor.',
+		threat: 'extreme'
+	}),
+	key('Hanex Guard Station', 'epic', 'G6', { area: 'The Grid · Hanex Bank tower', spot: 'Guard station on an upper floor near the Hanex Bank vault.' }),
+	key('Netshin IT Room', 'epic', 'G6', {
+		area: 'The Grid · Netshin Tech Complex',
+		spot: 'High-security server room on the upper floors.',
+		drop: 'Found in an apartment locker.',
+		threat: 'extreme'
+	}),
+	key('Netshin Security Office', 'rare', 'G6', {
+		area: 'The Grid · Netshin Tech Complex',
+		spot: 'The security office, in a green-lit hallway.',
+		route: 'Take the elevator, cross the hall and go down one floor.',
+		inside: 'A six-digit note for one of the Hanex Bank vaults.',
+		drop: 'Reported in Hotel Lucera room 703 (on the bed or the kitchen table).',
+		verified: false
+	}),
+	key("Roze's High-Rise Armory", 'legendary', 'G6', {
+		area: 'The Grid · Netshin high-rise',
+		spot: 'The armory in the Netshin high-rise (exact door not published yet).',
+		drop: 'Operation Grid Assault (story mission) reward.',
+		threat: 'extreme'
+	}),
+	key("Design Center Director's Office", 'rare', 'G7', {
+		area: 'The Grid · Hanwoori Design Complex',
+		spot: 'Named office on the top floor (not the Art Records Room).',
+		route: 'Take the elevator to the top floor.',
+		inside: 'A desk note with a six-digit code for one Hanex Bank vault.',
+		drop: 'Desks and toolboxes on the roof and the floor below at Minsok Art School.',
+		verified: false
+	}),
+	key('Hanwoori Art Records Room', 'rare', 'G7', { area: 'The Grid · Hanwoori Design Complex', spot: 'The art records room.' }),
+	key('Lucera Suite 703 Bedroom', 'epic', 'H7', { area: 'The Grid · Hotel Lucera', spot: 'Executive suite on an upper floor.' }),
+	key('Hotel Lucera Lobby', 'rare', 'H7', { area: 'The Grid · Hotel Lucera', spot: 'The glass street door into the lobby.' }),
+	key('Downtown Branch Lobby Main', 'uncommon', 'G6', { area: 'The Grid' }),
+	key('The Grid Side Access', 'uncommon', 'G6', { area: 'The Grid' }),
+	key('Gas Station Electrical Room', 'rare', 'H6', {
+		area: 'The Grid · Construction Zone gas station',
+		spot: 'Grey metal door next to a noticeboard.',
+		note: 'One map puts it at Songdo Wharf (H7) instead.'
+	}),
+	key('Coin Mining Den', 'rare', 'G6', {
+		area: 'NuriGO West',
+		spot: 'Grey door under the "OFFICE" sign on the stairwell landing marked 3.',
+		route: 'The multi-storey building with the red-railed stairwell: climb to landing 3.',
+		drop: 'Operation Shopping Hacks reward.'
+	}),
+	key("Jang-ui's Converted Power Room", 'legendary', 'H6', {
+		area: 'NuriGO Mall',
+		spot: 'Enclosed generator room on the bottom floor, next to the robot dog agility course.',
+		drop: 'Chance from Lieutenant Jang-ui.'
+	}),
+	key('Shopping DRC Locker', 'ultra', 'H6', {
+		area: 'NuriGO Mall · DRC Labs',
+		spot: 'DRC locker in the DRC Labs, deep in the high-security lower parking garage under the mall.'
+	}),
+	key("The Warden's Key", 'rare', undefined, {
+		area: 'NuriGO Mall · underground shopping district',
+		spot: "The Warden's sealed loot room under NuriGO Mall.",
+		inside: 'A high-value plate carrier recipe, rare components, a weapon manual.',
+		drop: 'Lieutenant The Warden.',
+		verified: false
+	}),
+	key('Old Barber Shop', 'rare', 'I7', { area: 'Songdo Wharf', spot: 'The barber shop next to the crab shack, south side.' }),
+	key('Reactor DRC Locker', 'ultra', 'H4', {
+		area: 'Haneul Nuclear Reactor · Reactor 02',
+		spot: 'A locker (not a door) under water in the round reactor pool; its spot changes, look for the red outline.',
+		route: 'Go into the damaged (western) containment building, climb to the top, work down to the ground floor and through the double doors into the core. Radiation Red Zone: wear a gas mask + radiation gear or a hazmat suit. Exfils: Cheongun Village Eastern Residential (G4), NuriGO Mall (H5).',
+		inside: '2 Ultra weapons, Ultra equipment, a weapon manual and more.',
+		drop: 'Operation Fallen Ember reward.',
+		threat: 'extreme'
+	}),
+	key("The Chemist's Secure Armory", 'legendary', 'I4', {
+		area: 'Haneul Nuclear Reactor',
+		spot: 'White double doors near the boathouse on the far north-east shore, on the edge of the Red Zone.',
+		route: 'Find the boathouse, then turn away from it: the white double doors are the armory. Bring a gas mask or a hazmat suit.',
+		drop: 'Lieutenant The Chemist (spawns in the radiation zone near H4).',
+		threat: 'high'
+	}),
+	key('Reactor 02 Control Room', 'rare', 'I4', { area: 'Haneul Nuclear Reactor · Reactor 02', spot: 'The control room inside the Reactor 02 building.', route: 'Bring radiation gear. Close to the Reactor DRC Locker.', note: 'One map says grid H4.' }),
+	key('Utility Maintenance Storage', 'rare', 'H4', { area: 'Haneul Nuclear Reactor', spot: 'Maintenance room under the transformer area next to Reactor 01.', route: 'Bring radiation gear.' }),
+	key('Hazard Storehouse', 'rare', 'I4', {
+		area: 'Haneul Nuclear Reactor · south shore',
+		spot: 'White corrugated shed marked STORAGE: the light-blue door with blue barrels beside it.',
+		threat: 'high'
+	}),
+	key('Boathouse Key', undefined, 'I4', { area: 'Haneul Nuclear Reactor · boathouse', verified: false, note: 'Probably the Haneul Boat House door, next to the Chemist\'s Secure Armory.' }),
+	key('Imjin Mill Foreman\'s Office', 'rare', 'D8', { area: 'Imjin Farmland · Rice Mill', spot: 'First-floor foreman\'s office, near the Rice Mill Bunker.' }),
+	key('Rice Mill Bunker', 'rare', 'D8', { area: 'Imjin Farmland · Rice Mill', spot: 'Green metal door with a round handle.', threat: 'low' }),
+	key('Hoesik Supply Room', 'epic', 'D8', { area: 'Imjin Farmland · Rice Mill', spot: 'Military supply closet in the southernmost office building at the rice mill.' }),
+	key('Mill Explosives Lab', 'uncommon', 'D8', { area: 'Imjin Farmland · Rice Mill', spot: 'The explosives lab in the rice mill.' }),
+	key("Gorani's Scout Overlook", 'legendary', 'D8', {
+		area: 'Imjin Farmland · Rice Mill',
+		spot: "Grey steel door with a red hazard sign at the very top of the main rice mill building: Gorani's loot room.",
+		route: 'Climb up through the rice mill (some parkour); it is the last door at the top.',
+		inside: 'Lieutenant crate, 2 weapons lockers, a rifle case, 5 military lockers, ammo boxes.',
+		drop: "Lieutenant Gorani's backpack (Paid Intel \"Kill Gorani\" at Mujin Pass; he hides in the woods south of Cheonwang Peak Array)."
+	}),
+	key('Re-Education Center Annex', 'epic', 'B7', { area: 'Deadtown · Re-Education Center', spot: 'Ground floor of the main building: wooden door near "NO PUBLIC ACCESS".', threat: 'medium' }),
+	key('Underground Propaganda Store Room', 'rare', 'B6', { area: 'Deadtown · under the Re-Education Center', spot: 'Off a dark corridor in the utility tunnels under the Re-Education Center.', threat: 'medium' }),
+	key('Underground Equipment Storage', 'rare', 'B7', { area: 'Deadtown · underground', verified: false }),
+	key('Haksan School Armory', 'rare', 'B7', {
+		area: 'Deadtown · Haksan School',
+		spot: 'Makeshift armory upstairs: red wooden door with a glass panel, in the school with teal-and-white tiles.',
+		route: 'The school is north-east of the Re-Education Center; take the outdoor walkway with red railings.',
+		inside: 'Weapons, a Medium Backpack, a Defibrillator, 3D printer materials.',
+		threat: 'low'
+	}),
+	key('Field Depot', 'rare', 'B5', { area: 'Chang-san Air Base', spot: 'Corrugated-metal hangar: white door with a red panel.', threat: 'critical' }),
+	key('Weapons Mod Workshop', 'rare', 'B5', { area: 'Chang-san Air Base', spot: 'Second floor of the military repair garage, west of the clinic.' }),
+	key('Commandant Office', 'epic', 'B5', { area: 'Chang-san Air Base · Admin Complex No. 2', spot: 'Off the hallway with the red curtains and flags.', threat: 'extreme' }),
+	key('Air Base Access Card', 'epic', 'B5', {
+		area: 'Chang-san Air Base',
+		spot: 'Locked doors around the air base.',
+		drop: 'Containers during Operation Iron Citadel.',
+		uses: 'multi',
+		threat: 'extreme'
+	}),
+	key('Air Base Armory Keycard', 'legendary', 'B5', {
+		area: 'Chang-san Air Base · bunker',
+		spot: 'The bunker armory.',
+		drop: 'Not a drop: upgrade the Air Base Access Card at the Admin Complex No. 2 terminal during Operation Iron Citadel.',
+		uses: 'single',
+		threat: 'extreme'
+	}),
+	key("Supreme Leader's Bunker Access Card", 'legendary', 'B6', {
+		area: 'Chang-san Air Base · bunker under Admin Complex No. 2',
+		spot: 'Blast doors painted with red star crests; the card reader is on the red brick wall to their right.',
+		route: 'From Admin Complex No. 2 take the stairwell marked 02 down to the basement, follow the corridor and the metal stairs. Exfils: Chang-san Air Base Southern (right next to it), Chang-san Eastern (1 square east), Deadtown Northern (C6).',
+		drop: 'Operation Iron Citadel reward; also Lieutenant Bale (Re-Education Center, Deadtown).',
+		uses: 'single',
+		threat: 'extreme'
+	}),
+	key('Air Base DRC Weapons Locker', 'ultra', 'B6', { area: 'Chang-san Air Base · bunker', spot: 'The secure armory deep in the air base bunker (south hillside).', threat: 'extreme' }),
+	key("Kang's Arms Incinerator", 'legendary', 'B3', { area: '14th Political Prison · the Citadel', spot: 'Fortified incinerator room in the north-west wing of the Citadel.' }),
+	key('The Citadel South Wing', 'uncommon', 'B3', { area: '14th Political Prison · the Citadel', spot: 'The south wing of the Citadel.' }),
+	key('The Citadel Main Control Room', 'rare', 'B3', { area: '14th Political Prison · the Citadel', spot: 'Door next to the "Officers Only" sign.' }),
+	key('The Citadel Secondary Control Room', 'rare', 'B3', { area: '14th Political Prison · the Citadel' }),
+	key('The Citadel East Wing Office', 'uncommon', 'C3', { area: '14th Political Prison · the Citadel east wing' }),
+	key('South Block Armory', 'rare', 'B3', { area: '14th Political Prison · the Citadel', drop: 'Seen on the counter in the Citadel main control room.' }),
+	key('Prison Encampment Storage', 'rare', 'C3', { area: '14th Political Prison', spot: 'Ordnance storage on the south-east side of the prison camp.' }),
+	key('Silo Control Room', undefined, 'A6', {
+		area: 'Underground Silo Complex (entrances around the west of the map)',
+		spot: 'Locked control room; the way passes a stairway near silo 42.',
+		uses: 'multi',
+		verified: false
+	}),
+	key('Black Keycard', undefined, undefined, { note: 'Its door has not been found yet.', verified: false }),
 	key('Helicopter Key', undefined, undefined, { use: 'Mission key.' }),
-	key('Encodable Blank Keycard', undefined, undefined, { use: 'Encode it at the Supply Depot (Maintenance or Executive Access) or the Data Center (Engineering or Audit Officer Access).', printable: true }),
+	// X01 (the black site)
+	key('Deep Vault 301', 'legendary', 'C2', {
+		area: 'X01 · Deep Vault (first floor)',
+		spot: 'Through the Deep Vault gate, then room 301 inside the vault.',
+		route: 'Behind the Core Room objective. Opening the gate does not use the key up: keep it in a secure slot. Leave by forcing the south-east lift and climbing the shaft before the power is cut.',
+		inside: 'Armory floor with weapon lockers, Argonaut Armor in the middle, a Weapons Grade Isotope.',
+		drop: 'Usually the commander The Captain (Juggernaut).',
+		uses: 'multi'
+	}),
+	key('Deep Vault 406', 'legendary', 'C2', {
+		area: 'X01 · Deep Vault',
+		spot: 'Room 406 inside the Deep Vault.',
+		drop: 'Reported on a desk in the Executive Room (encode a blank keycard as Executive Access to get in). Not guaranteed.'
+	}),
+	key('Deep Vault 106', 'legendary', 'D2', {
+		area: 'X01 · Deep Vault lab level',
+		spot: 'Room 106 (number painted next to the door).',
+		route: 'Take the elevator behind the Deep Vault gate down to the lab level.',
+		inside: 'Medical lab: lieutenant crate, supply crate, 2 weapons lockers, a rifle case.'
+	}),
+	key('X01 Vault DRC Locker Key', 'ultra', 'C2', { area: 'X01 · Deep Vault Core Room', spot: 'DRC weapons locker in the Core Room armory.', drop: 'Extremely rare.' }),
+	key('Executive Room', 'legendary', 'C5', {
+		area: 'X01 · Admin Offices (second floor)',
+		spot: 'Near the statue in the Admin Offices.',
+		inside: 'Valuables like the Gilded Medal of Absolute Loyalty; a desk that can hold the Deep Vault 406 key.',
+		aka: ['executive access']
+	}),
+	key('Audit Room', 'epic', 'G5', {
+		area: 'X01 · Main Warehouse floor',
+		spot: 'Office at the end of a dark corridor: red no-entry sign, card reader on the left.',
+		route: 'Up the east stairwell of the Main Warehouse hall, then turn the corner at the end of the dark corridor.',
+		inside: '2 weapons lockers, a floor safe, a cache. One run had a Legendary medal ($15,000) in the safe.',
+		drop: 'Jackets and lockers around X01 (Supply Depot, Bio Lab, Admin Offices); or encode a blank keycard as Audit Officer Access.',
+		aka: ['audit officer access']
+	}),
+	key('Maintenance Room', 'epic', 'E5', {
+		area: 'X01 · Production Assembly',
+		spot: 'Top (3rd) floor, south-west corner by the fenced pipework: plain metal door, card reader on the right.',
+		inside: '14 containers: military lockers, server blades, filing cabinets, a supply crate.',
+		drop: 'Encode a blank keycard as Maintenance Access at the Supply Depot encoder (F2).',
+		aka: ['maintenance access']
+	}),
+	key('Archive Closet', 'epic', 'H5', { area: 'X01 · Data Center (first floor)' }),
+	key('Small Test Chamber', 'epic', 'F4', { area: 'X01 · Tech Lab', spot: 'In front of the security checkpoints in the Tech Lab.' }),
+	key("Superintendent's Office", 'epic', 'E4', { area: 'X01 · Main Warehouse (second floor)' }),
+	key("Lt. Chol-Min's Stash Room", 'legendary', 'E7', { area: 'X01 · Motor Pool (second floor)' }),
+	key('Staff Emergency Exfil Keycard', 'rare', undefined, {
+		area: 'X01',
+		spot: 'Emergency Egress shafts near the Cargo Bay and in the Medical Wing: an instant squad exfil.',
+		drop: 'Found in X01, or printed at the X01 3D printer (2 CPU, 4 Printed Circuit Boards, 8 Control Units).'
+	}),
+	key('Super User Data Access Keycard', 'rare', undefined, { area: 'X01', spot: 'Flooded barracks under the Supply Depot, reached after the power is cut.' }),
+	key('Encodable Blank Keycard', 'epic', undefined, {
+		area: 'X01',
+		use: 'Not a key by itself: encode it at a Keycard Encoder. Supply Depot = Maintenance or Executive Access, Data Center = Engineering or Audit Officer Access.',
+		drop: 'Loot in X01, or print it at the Production Assembly 3D printer (6 Printed Circuit Boards + 8 Control Units).',
+		recipe: r(undefined, ['Printed Circuit Board', 6], ['Control Units', 8])
+	}),
 
 	// ── weapon manuals ──
 	...MANUAL_GUNS.map((gun) =>
@@ -473,7 +755,8 @@ const INDEX = DMZ_ITEMS.map((item) => {
 	const names = [item.name, ...(item.aka ?? [])].map(norm);
 	const words = names.flatMap((n) => n.split(' '));
 	const initials = names.map((n) => n.split(' ').map((w) => w[0]).join(''));
-	return { item, names, words, initials, joined: names.map((n) => n.replace(/ /g, '')) };
+	const place = norm([item.area ?? '', item.grid ?? '', ...(item.grids ?? [])].join(' '));
+	return { item, names, words, initials, joined: names.map((n) => n.replace(/ /g, '')), place: place.split(' ').filter(Boolean) };
 });
 
 /** Quick search as you type: prefix of words, part of the name, initials ("srk"), squashed ("selfrev"). */
@@ -492,6 +775,8 @@ export function searchItems(query: string, limit = 30): DmzItem[] {
 		else if (e.initials.some((ini) => ini === squashed)) score = 45;
 		else if (e.names.some((n) => n.includes(q)) || e.joined.some((j) => j.includes(squashed))) score = 30;
 		else if (squashed.length >= 2 && e.initials.some((ini) => ini.startsWith(squashed))) score = 20;
+		// places: "casino", "reactor", "b5" list the keys there
+		else if (e.place.length && toks.every((t) => e.place.some((w) => w.startsWith(t)))) score = 15;
 		if (!score) continue;
 		// manuals and keys crowd the list: keep them below plain items on equal scores
 		if (e.item.cat === 'manual') score -= 2;

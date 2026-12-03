@@ -23,6 +23,13 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'dmz-keys-where',
+		date: '2026-12-03',
+		kind: 'update',
+		title: 'DMZ keys: where the door is',
+		text: 'The DMZ item lookup now shows where each key opens, the easiest way there, the danger, what is inside and where the key drops.'
+	},
+	{
 		id: 'dmz-item-lookup',
 		date: '2026-12-03',
 		kind: 'new',

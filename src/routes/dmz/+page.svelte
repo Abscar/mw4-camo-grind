@@ -12,6 +12,7 @@
 		DMZ_SOURCES,
 		DMZ_CATEGORIES,
 		DMZ_CHECKED,
+		KEY_SOURCES,
 		itemByName,
 		searchItems,
 		usedIn,
@@ -29,6 +30,7 @@
 	const CAT_ORDER = Object.keys(DMZ_CATEGORIES) as DmzCategory[];
 	const SOURCE_NAME = Object.fromEntries(DMZ_SOURCES.map((s) => [s.id, s.name]));
 	const RARITY_RANK = { ultra: 6, legendary: 5, epic: 4, rare: 3, uncommon: 2, common: 1 } as const;
+	const THREAT = { low: 'Low', medium: 'Medium', high: 'High', critical: 'Critical', extreme: 'Extreme' } as const;
 	const ADVICE: Record<DmzAdvice, string> = { keep: 'Keep', sell: 'Sell', use: 'Use it', extract: 'Extract' };
 
 	const results = $derived.by((): DmzItem[] => {
@@ -153,6 +155,7 @@
 				<li>Just start typing: a part of the name, the first letters (<b class="text-fg">srk</b> = Self-Revive Kit) or a shorthand (<b class="text-fg">nvg</b>).</li>
 				<li><b class="text-fg">↑ ↓</b> pick a result, <b class="text-fg">Esc</b> clears. Tap an ingredient to jump to it.</li>
 				<li>Or tap a type above to see all of them, most valuable first.</li>
+				<li>Keys show where their door is and the easiest way there. Type a place (<b class="text-fg">casino</b>, <b class="text-fg">reactor</b>) or a square (<b class="text-fg">b5</b>) to see the keys there.</li>
 			</ul>
 			<p class="mt-3 text-xs">{DMZ_ITEMS.length} items: keys, weapon manuals, ingredients, valuables, gear and more.</p>
 		</section>
@@ -172,7 +175,7 @@
 						<span class="min-w-0 flex-1">
 							<span class="block truncate font-head text-[15px] font-semibold text-fg">{item.name}</span>
 							<span class="block truncate text-xs text-muted">
-								{DMZ_CATEGORIES[item.cat].name}{item.rarity ? ` · ${item.rarity[0].toUpperCase()}${item.rarity.slice(1)}` : ''}{item.grid ? ` · grid ${item.grid}` : ''}
+								{DMZ_CATEGORIES[item.cat].name}{item.rarity ? ` · ${item.rarity[0].toUpperCase()}${item.rarity.slice(1)}` : ''}{item.grid ? ` · grid ${item.grid}` : ''}{item.area ? ` · ${item.area.split(' · ')[0]}` : ''}
 							</span>
 						</span>
 						{#if item.advice}<span class="dmz-advice flex-none" data-a={item.advice}>{ADVICE[item.advice]}</span>{/if}
@@ -181,6 +184,26 @@
 
 					{#if open}
 						<div class="dmz-body grid gap-3 border-t border-line bg-panel-2 px-3.5 py-3 text-sm">
+							{#if item.area || item.spot}
+								<div class="dmz-where grid gap-1.5">
+									<h2 class="dmz-h">Where it opens</h2>
+									<p class="text-fg">
+										<b>{item.area ?? 'Place not published yet'}</b>{#if item.grid}<span class="dmz-grid">{item.grid}</span>{/if}
+									</p>
+									{#if item.grids && item.grids.length > 1}<p class="text-xs text-muted">Doors in {item.grids.length} places: {item.grids.join(', ')}</p>{/if}
+									{#if item.threat || item.uses}
+										<p class="flex flex-wrap gap-1.5">
+											{#if item.threat}<span class="dmz-threat" data-t={item.threat}>Threat: {THREAT[item.threat]}</span>{/if}
+											{#if item.uses}<span class="dmz-uses">{item.uses === 'single' ? 'Single use' : 'Not used up'}</span>{/if}
+										</p>
+									{/if}
+									{#if item.spot}<p class="text-fg"><b class="dmz-lbl">Door:</b> {item.spot}</p>{/if}
+									{#if item.route}<p class="text-fg"><b class="dmz-lbl">Easiest way there:</b> {item.route}</p>{/if}
+									{#if item.inside}<p class="text-fg"><b class="dmz-lbl">Inside:</b> {item.inside}</p>{/if}
+									{#if item.drop}<p class="text-fg"><b class="dmz-lbl">Where you find the key:</b> {item.drop}</p>{/if}
+								</div>
+							{/if}
+
 							<div>
 								<h2 class="dmz-h">What it's for</h2>
 								<p class="text-fg">{item.use ?? DMZ_CATEGORIES[item.cat].about}</p>
@@ -242,9 +265,9 @@
 	{/if}
 
 	<footer class="mt-4 grid gap-1 px-1 text-xs text-muted">
-		<p>Collected {shortDate(DMZ_CHECKED)} from the DMZ databases below. They often disagree on values, so each value shows its source. Things change with patches.</p>
+		<p>Collected {shortDate(DMZ_CHECKED)} from the DMZ databases and key maps below. They often disagree on values, so each value shows its source. Things change with patches.</p>
 		<p class="flex flex-wrap gap-x-4">
-			{#each DMZ_SOURCES as s (s.id)}
+			{#each [...DMZ_SOURCES, ...KEY_SOURCES] as s (s.name)}
 				<a class="inline-flex min-h-11 items-center underline decoration-dotted underline-offset-2 hover:text-fg" href={s.url} target="_blank" rel="noopener noreferrer">{s.name} ({shortDate(s.date)})</a>
 			{/each}
 		</p>
@@ -359,6 +382,44 @@
 		color: var(--t-accent);
 		font-family: var(--font-hud);
 	}
+	.dmz-where {
+		padding: 0.6rem 0.75rem;
+		border: 1px solid var(--t-line);
+		border-radius: 12px;
+		background: linear-gradient(180deg, color-mix(in srgb, var(--rar) 9%, var(--t-panel)), var(--t-panel));
+		box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.04);
+	}
+	.dmz-grid {
+		margin-left: 0.5rem;
+		padding: 0.05rem 0.45rem;
+		border-radius: 6px;
+		background: var(--t-accent);
+		color: var(--t-on-accent);
+		font-family: var(--font-hud);
+		font-size: 12px;
+		font-weight: 700;
+	}
+	.dmz-lbl {
+		color: var(--t-muted);
+		font-weight: 600;
+	}
+	.dmz-threat,
+	.dmz-uses {
+		padding: 0.1rem 0.5rem;
+		border: 1px solid currentColor;
+		border-radius: 999px;
+		font-family: var(--t-font-head);
+		font-size: 10.5px;
+		font-weight: 700;
+		letter-spacing: 0.05em;
+		text-transform: uppercase;
+	}
+	.dmz-uses { color: var(--t-muted); }
+	.dmz-threat[data-t='low'] { color: #4fbf5b; }
+	.dmz-threat[data-t='medium'] { color: #d8c23a; }
+	.dmz-threat[data-t='high'] { color: #e8a33a; }
+	.dmz-threat[data-t='critical'],
+	.dmz-threat[data-t='extreme'] { color: #e5484d; }
 	.dmz-warn {
 		padding: 0.5rem 0.7rem;
 		border-radius: 10px;
