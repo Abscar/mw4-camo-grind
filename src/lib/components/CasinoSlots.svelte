@@ -13,6 +13,14 @@
 	that give ×2, ×5, ×10 and so on"): a weed shows its ×value on the reel; on a winning screen they glow
 	and a big "×n" pops up. In free spins every WILD that lands is drawn again on a layer over the reels
 	(.sticky-layer, the same grid as the cells) so it stays put while the reels spin under it.
+	In Skeddbar (2026-12-02, the user: "gör den till en fysisk maskin som ska stå i skeddbar. man ska kunna betta på
+	sina vinster som i Book of skedd också"): `cabinet` = it sits in the painted cabinet of MadnessSkeddbar (no own
+	box, logo or lever: the painting has them, its lever calls `pull()`), `gamble` = a win can be gambled on a card
+	(SlotGamble.svelte, Book Of Skedd's rules). Both are off on the site.
+	`cash` (2026-12-03, the user: "det ska inte vara burgers från camogrind sidan som dras här utan de e spelets
+	currency … samma odds som en helt vanlig svensk slot"): played with Abscars Madness cash. Every spin / buy / guess is
+	handed to `cash(net)` (the game books it on its wallet) instead of the squad's burger bank; plain odds (no luck,
+	no control room), no radio news; the words say $ instead of 🍔.
 	The whole spin with its bonuses and free spins is worked out and booked at once (squad.recordGame),
 	then shown; the boxes you tap only decide the order the worked-out prizes come in. `hidden` = burgers
 	won but not shown yet, so the balance above doesn't give the result away.
@@ -66,8 +74,25 @@
 	import FortuneLogo from './FortuneLogo.svelte';
 	import SlotSymbolView from './SlotSymbol.svelte';
 	import WinPose from './WinPose.svelte';
+	import SlotGamble from './SlotGamble.svelte';
+	import { canGamble } from '#lib/book.ts';
+	import { asCash } from '#lib/cashText.ts';
 
-	let { balance, hidden = $bindable(0), pending = $bindable(0), free }: { balance: number; hidden?: number; pending?: number; free?: FreePlay } = $props();
+	interface Props {
+		balance: number;
+		hidden?: number;
+		pending?: number;
+		free?: FreePlay;
+		/** in a painted cabinet (Skeddbar): no own box, logo or lever */
+		cabinet?: boolean;
+		/** a win may be gambled on a card (Book Of Skedd's rules) */
+		gamble?: boolean;
+		/** a spin (or the gamble) is running: the painted lever waits */
+		busy?: boolean;
+		/** played with Abscars Madness cash: each booked result goes here (not to the squad) */
+		cash?: (net: number) => void;
+	}
+	let { balance, hidden = $bindable(0), pending = $bindable(0), free, cabinet = false, gamble = false, busy = $bindable(false), cash }: Props = $props();
 	// played for free (the Madness Slot's free spins, freePlay.ts): spins left, what they've won
 	let freeLeft = $state(0);
 	let freeWon = 0;
@@ -85,7 +110,12 @@
 		hidden = 0;
 		pending = 0;
 	});
-	const s = t.casino.slots;
+	const s = $derived(cash ? asCash(t.casino.slots) : t.casino.slots);
+	const unit = (n: number) => (cash ? `$${n.toLocaleString('en-US')}` : `${n.toLocaleString('en-US')} 🍔`);
+	/** where a booked result goes: the game's wallet, or the squad's burger bank */
+	const book = (net: number, same = false) => (cash ? cash(net) : squad.recordGame(net, undefined, same ? { sameGame: true } : undefined));
+	/** plain odds in cash play; on the site your luck and Abscar's control room count */
+	const luckOf = () => (cash ? 0 : squad.luck('slots'));
 	const uid = $props.id();
 	const u = `slot-${uid}`;
 
@@ -386,7 +416,7 @@
 	/** Book a paid spin or a bought feature at once, then show it all. */
 	async function run(p: Play) {
 		// booked now (closing the page changes nothing), shown below
-		if (!free) squad.recordGame(p.net);
+		if (!free) book(p.net);
 		hidden = p.win;
 		spinning = true;
 		wins = [];
@@ -415,7 +445,7 @@
 		if (!alive) return;
 		if (bonuses || p.capped) {
 			lastWin = p.win;
-			message = `${s.lastWin}: ${p.win.toLocaleString('en-US')} 🍔${p.capped ? ` · ${s.maxWin(MAX_WIN)}` : ''}`;
+			message = `${s.lastWin}: ${unit(p.win)}${p.capped ? ` · ${s.maxWin(MAX_WIN)}` : ''}`;
 		}
 		hidden = 0;
 		tier = winTier(p);
@@ -423,7 +453,7 @@
 			celebrate = true;
 			sound.play(tier === 'jackpot' ? 'divergence' : 'maxed');
 			setTimeout(() => (celebrate = false), reduce() ? 2200 : 3400);
-			if (!free) squad.casinoNews(t.casino.event.slots(p.win, tier));
+			if (!free && !cash) squad.casinoNews(t.casino.event.slots(p.win, tier));
 		}
 		spinning = false;
 	}
@@ -443,13 +473,53 @@
 		if (free) return freeSpin(free);
 		if (spinning) return;
 		if (bet > shown) {
-			toast.show(t.casino.broke, undefined, 6000);
+			toast.show(cash ? asCash(t.casino.broke) : t.casino.broke, undefined, 6000);
 			return;
 		}
 		buyAsk = null;
 		// Abscar's control room (casino-rig.ts): a screen he picked for this spin, or your luck
-		const forced = squad.takeForced('slots');
-		await run(forced ? playScreen(forced.what, bet, rand) : lucky(squad.luck('slots'), rand, () => play(bet, rand), (p) => p.net));
+		const forced = cash ? null : squad.takeForced('slots');
+		offer = null;
+		const p = forced ? playScreen(forced.what, bet, rand) : lucky(luckOf(), rand, () => play(bet, rand), (x) => x.net);
+		await run(p);
+		offerFrom(p);
+	}
+
+	/** the painted lever (Skeddbar's cabinet) */
+	export function pull() {
+		if (!gambleOpen) void spin();
+	}
+
+	/* ----- the gamble (only with `gamble`, never in auto spin or free play) ----- */
+	/** the last win, while it may be gambled (until the next spin) */
+	let offer = $state<{ amount: number; bet: number } | null>(null);
+	let gambleOpen = $state(false);
+	$effect(() => {
+		busy = spinning || gambleOpen;
+	});
+	function offerFrom(p: Play) {
+		if (gamble && !free && alive && !auto.running && p.win > 0 && canGamble(p.win, p.bet, 'red', 0)) offer = { amount: p.win, bet: p.bet };
+	}
+	function openGamble() {
+		if (!offer || spinning) return;
+		gambleOpen = true;
+		hidden = offer.amount;
+	}
+	function gambled(net: number, amount: number) {
+		// booked now, as part of the spin it gambles; the balance holds back what's still at stake
+		book(net, true);
+		hidden = amount;
+		lastWin = amount;
+	}
+	function gambleOver(kept: number, steps: number) {
+		const o = offer;
+		gambleOpen = false;
+		offer = null;
+		hidden = 0;
+		lastWin = kept;
+		message = kept > 0 ? (cash ? asCash(t.casino.book) : t.casino.book).collected(kept) : t.casino.book.gambleWrong;
+		if (!cash && o && steps > 0 && kept > o.amount && kept >= o.bet * 25) squad.casinoNews(t.casino.event.slotsGamble(kept, steps));
+		void tick().then(() => spinBtn?.focus());
 	}
 
 	/* ----- buy bonus: asked first, since it's a big stake ----- */
@@ -457,7 +527,7 @@
 	const buyWhat = (k: BuyKind) => (k === 'free' ? s.buyWhat.free(BUY_FREE_SPINS) : s.buyWhat[k]);
 	function askBuy(k: BuyKind) {
 		if (price(k) > shown) {
-			toast.show(t.casino.broke, undefined, 6000);
+			toast.show(cash ? asCash(t.casino.broke) : t.casino.broke, undefined, 6000);
 			return;
 		}
 		buyAsk = k;
@@ -467,7 +537,10 @@
 		buyAsk = null;
 		if (!k || spinning || price(k) > shown) return;
 		message = s.buyKinds[k];
-		await run(lucky(squad.luck('slots'), rand, () => buy(k, bet, rand), (p) => p.net));
+		offer = null;
+		const p = lucky(luckOf(), rand, () => buy(k, bet, rand), (x) => x.net);
+		await run(p);
+		offerFrom(p);
 	}
 
 	// ----- auto spin (2026-11-16; since 2026-11-21 the same on every machine: autoSpin.svelte.ts) -----
@@ -504,7 +577,7 @@
 	const RAIN = Array.from({ length: 14 }, (_, i) => ({ x: (i * 37) % 100, d: (i % 5) * 0.18, dur: 1.4 + (i % 4) * 0.25 }));
 </script>
 
-<div class="bandit" class:spinning>
+<div class="bandit" class:spinning class:in-cab={cabinet}>
 	<div class="cabinet">
 		<!-- the marquee: chasing bulbs round the logo (2026-11-20, FortuneLogo); under it the line, in free spins
 		     their counter (the logo stays, so the reels never jump) -->
@@ -591,7 +664,7 @@
 						<span class="fs-sub">{s.freeIntroSub}</span>
 					{:else if banner.kind === 'outro'}
 						<span class="fs-kicker font-head">{s.freeOutro}</span>
-						<span class="amount font-head num">+{banner.won.toLocaleString('en-US')} 🍔</span>
+						<span class="amount font-head num">+{unit(banner.won)}</span>
 						<span class="fs-sub">{s.freeOutroSub(banner.spins)}</span>
 					{/if}
 					<span class="fs-tap">{s.continue} ▸</span>
@@ -605,7 +678,7 @@
 					<!-- your operator dancing (BurgiShop Win Pose, only when you wear it) -->
 					<WinPose size={64} />
 					<p class="big font-head">{s.tiers[tier === 'none' ? 'win' : tier]}</p>
-					<p class="amount font-head num">+{lastWin.toLocaleString('en-US')} 🍔</p>
+					<p class="amount font-head num">+{unit(lastWin)}</p>
 				</div>
 			{/if}
 		</div>
@@ -624,12 +697,28 @@
 				</div>
 			</div>
 			<div class="led win"><span>{s.lastWin}</span><b class="num">{lastWin.toLocaleString('en-US')}</b></div>
-			<button type="button" class="spin font-head" bind:this={spinBtn} disabled={spinning || auto.running} onclick={() => void spin()}>{spinning ? '…' : s.spin}</button>
+			<button type="button" class="spin font-head" bind:this={spinBtn} disabled={spinning || gambleOpen || auto.running} onclick={() => void spin()}>{spinning ? '…' : s.spin}</button>
 		</div>
+
+		<!-- in Skeddbar's cabinet: the painted buttons on its deck (red bet −, amber bet +, green spin) -->
+		{#if cabinet}
+			<button type="button" class="cab-btn minus" aria-label={`${t.casino.bet} −`} disabled={spinning || gambleOpen || bet === SLOT_BETS[0]} onclick={() => stepBet(-1)}></button>
+			<button type="button" class="cab-btn plus" aria-label={`${t.casino.bet} +`} disabled={spinning || gambleOpen || bet === SLOT_BETS[SLOT_BETS.length - 1]} onclick={() => stepBet(1)}></button>
+			<button type="button" class="cab-btn go" aria-label={s.spin} disabled={spinning || gambleOpen || auto.running} onclick={() => void spin()}></button>
+		{/if}
+
+		<!-- gamble, auto spin and buy bonus (in the cabinet: a rail under the deck) -->
+		<div class="rail">
+		{#if gamble && offer && !spinning && !gambleOpen}
+			<button type="button" class="gamble-btn font-head" onclick={openGamble}>
+				<span aria-hidden="true">🃏</span>
+				{(cash ? asCash(t.casino.book) : t.casino.book).gambleOffer(offer.amount)}
+			</button>
+		{/if}
 
 		{#if !free}
 		<!-- auto spin: AUTO (it turns into STOP while running) + how many (10 · 25 · 50 · 100 · 1,000) -->
-		<AutoSpinControls {auto} blocked={spinning || bet > shown} onstart={() => void runAuto()} />
+		<AutoSpinControls {auto} blocked={spinning || gambleOpen || bet > shown} onstart={() => { offer = null; void runAuto(); }} />
 
 		<!-- buy bonus: free spins, the Burger Box or a wheel spin at the current bet; asked first -->
 		<div class="buy" role="group" aria-label={s.buy}>
@@ -655,6 +744,7 @@
 			{/if}
 		</div>
 		{/if}
+		</div>
 
 		<!-- the Burger Box: open boxes until one says COLLECT (the prizes are worked out already) -->
 		{#if boxGame}
@@ -686,7 +776,7 @@
 				{#if boxGame.done}
 					<div class="bonus-result" role="status">
 						<p class="fs-kicker font-head">{s.boxWon}</p>
-						<p class="amount font-head num">+{boxGame.bonus.win.toLocaleString('en-US')} 🍔</p>
+						<p class="amount font-head num">+{unit(boxGame.bonus.win)}</p>
 						<button type="button" class="bonus-go font-head" onclick={closeBonus}>{s.continue}</button>
 					</div>
 				{/if}
@@ -741,7 +831,7 @@
 						<p class="fs-kicker font-head">
 							{WHEEL[wheelGame.bonus.slice].jackpot ? s.jackpot : wheelGame.bonus.spins ? s.wheelSpins(wheelGame.bonus.spins) : s.wheel}
 						</p>
-						{#if wheelGame.bonus.win}<p class="amount font-head num">+{wheelGame.bonus.win.toLocaleString('en-US')} 🍔</p>{/if}
+						{#if wheelGame.bonus.win}<p class="amount font-head num">+{unit(wheelGame.bonus.win)}</p>{/if}
 						<button type="button" class="bonus-go font-head" onclick={closeBonus}>{s.continue}</button>
 					</div>
 				{:else}
@@ -749,9 +839,14 @@
 				{/if}
 			</div>
 		{/if}
+		<!-- the gamble: over the whole cabinet -->
+		{#if gambleOpen && offer}
+			<SlotGamble amount={offer.amount} bet={offer.bet} plain={!!cash} money={cash ? 'cash' : 'burgers'} onguess={gambled} onend={gambleOver} />
+		{/if}
 	</div>
 
 	<!-- the lever: a big smoking holk, pulled down to spin -->
+	{#if !cabinet}
 	<button type="button" class="lever" class:pulled aria-label={s.pull} disabled={spinning} onclick={() => void spin()}>
 		<svg viewBox="-40 -90 102 316" aria-hidden="true">
 			<defs>
@@ -770,8 +865,10 @@
 			</g>
 		</svg>
 	</button>
+	{/if}
 </div>
 
+{#if !cabinet}
 <details class="paytable mt-3 text-xs text-muted">
 	<summary class="min-h-11 cursor-pointer content-center font-semibold">{s.paytable}</summary>
 	<p class="pb-2">{s.how}</p>
@@ -801,6 +898,7 @@
 	<p class="pb-1">{s.buyNote(BUY_PRICE.free, BUY_PRICE.box, BUY_PRICE.wheel)}</p>
 	<p class="pb-1">{s.maxNote(MAX_WIN)}</p>
 </details>
+{/if}
 
 <style>
 	/* the reels fill what's left beside the lever: 5 cells + the window's and cabinet's edges (≈ 58 px) */
@@ -817,6 +915,98 @@
 	@media (max-width: 519px) {
 		.bandit {
 			--lever: 58px;
+		}
+	}
+	/* in Skeddbar's painted cabinet: the painting is the box, the logo and the lever; the reels get the full width */
+	.bandit.in-cab {
+		--lever: 0px;
+		--cell: clamp(34px, calc((100cqi - 30px) / 5), 104px);
+		grid-template-columns: minmax(0, 1fr);
+		max-width: none;
+	}
+	.in-cab .cabinet {
+		padding: 0;
+		border: 0;
+		border-radius: 14px;
+		background: none;
+		box-shadow: none;
+	}
+	.in-cab .marquee {
+		margin-bottom: 6px;
+		padding: 4px 8px;
+		background: linear-gradient(180deg, rgb(42 10 6 / 0.85), rgb(18 3 2 / 0.85));
+	}
+	.in-cab .bulbs,
+	.in-cab .logo {
+		display: none;
+	}
+	.in-cab .lines {
+		min-height: 0;
+	}
+	/* the cabinet's painting has its own frame: the panel shows only the readouts (the deck's buttons step the bet) */
+	.in-cab .stepper,
+	.in-cab .panel .spin {
+		display: none;
+	}
+	/* where these sit on the painting is the cabinet's business (MadnessSkeddbar places them) */
+	.in-cab .cabinet {
+		position: static;
+	}
+	.rail {
+		display: contents;
+	}
+	.cab-btn {
+		border: 0;
+		border-radius: 999px;
+		background: radial-gradient(closest-side, rgb(255 255 255 / 0), rgb(255 255 255 / 0));
+		cursor: pointer;
+		transition:
+			background 0.15s,
+			transform 0.08s,
+			box-shadow 0.15s;
+	}
+	.cab-btn:hover:not(:disabled),
+	.cab-btn:focus-visible {
+		background: radial-gradient(closest-side, rgb(255 240 200 / 0.35), rgb(255 240 200 / 0));
+		box-shadow: 0 0 18px rgb(255 200 90 / 0.45);
+	}
+	.cab-btn:active:not(:disabled) {
+		transform: translateY(2px) scale(0.97);
+		background: radial-gradient(closest-side, rgb(0 0 0 / 0.25), rgb(0 0 0 / 0));
+	}
+	.cab-btn:disabled {
+		cursor: default;
+		background: radial-gradient(closest-side, rgb(0 0 0 / 0.35), rgb(0 0 0 / 0));
+	}
+	.gamble-btn {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 6px;
+		width: 100%;
+		min-height: 44px;
+		margin-top: 8px;
+		padding: 0 16px;
+		border: 2px solid #ff6a6a;
+		border-radius: 999px;
+		background: linear-gradient(180deg, #b3141b, #5a060b);
+		color: #fff;
+		font-size: 13px;
+		font-weight: 900;
+		letter-spacing: 0.06em;
+		box-shadow: 0 0 12px rgb(255 60 60 / 0.5), inset 0 1px 0 rgb(255 255 255 / 0.25);
+		cursor: pointer;
+		animation: gamble-pulse 1.1s ease-in-out infinite alternate;
+	}
+	.gamble-btn:hover {
+		filter: brightness(1.12);
+	}
+	.gamble-btn:active {
+		transform: translateY(1px);
+	}
+	@keyframes gamble-pulse {
+		to {
+			box-shadow: 0 0 4px rgb(255 60 60 / 0.3), inset 0 1px 0 rgb(255 255 255 / 0.25);
 		}
 	}
 	@supports not (width: 1cqi) {

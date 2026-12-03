@@ -788,6 +788,18 @@ export const KNOCK_TEXT = {
 };
 
 /** the navigator in your car and a trip on the highway (trips.ts, MadnessNavigator / MadnessTrip) */
+/** inside Skeddbar (MadnessSkeddbar.svelte; 2026-12-02): the bar, and Abscar's Fortune standing by the wall */
+export const SKEDDBAR_TEXT = {
+	title: 'Skeddbar',
+	sub: 'Green neon, cold ones and one old slot machine by the wall.',
+	machine: 'Abscar’s Fortune',
+	play: 'Play the machine',
+	outside: 'Back outside',
+	away: 'Step away',
+	pull: 'Pull the lever',
+	how: 'Plays with your cash, at normal slot odds. Pull the cigar or press the green button (red / amber = bet down / up). After a win you can gamble it on a card: the right colour doubles it, the right suit gives 4 times it.'
+};
+
 export const TRIP_TEXT = {
 	pick: 'Where to?',
 	youAre: 'You are here',
@@ -799,12 +811,13 @@ export const TRIP_TEXT = {
 	skip: 'Fast travel',
 	skipHelp: 'You know the way: fast travel skips the drive.',
 	firstHelp: 'Drive there once and fast travel opens.',
-	how: 'Steer with left and right. Follow the white line and take the exit on the right. Crash and you are simply put back on the road. If the police turn up: keep away from them, or pull the handbrake so they shoot past.',
+	how: 'Steer with left and right. Follow the white line and take the exit on the right. Hold the handbrake and steer to drift for as long as you like; steer the other way to flick it across. Crash and you are simply put back on the road. If the police turn up: keep away from them, or pull the handbrake so they shoot past.',
 	soon: 'More places are on their way.',
 	headingFor: 'Heading for',
 	skipIntro: 'Space to skip',
 	arrived: 'You have arrived',
 	soonHere: 'Nothing to do here yet. Soon.',
+	goInside: 'Step inside',
 	home: 'Drive home',
 	skipHome: 'Fast travel home',
 	paused: 'Pulled over',
@@ -815,4 +828,11 @@ export const TRIP_TEXT = {
 	hand: 'Handbrake',
 	fined: (n: number) => `fined $${n}`,
 	stats: (s: number, dents: number, missed: number) => `${s} s on the road · ${dents === 0 ? 'not a scratch' : dents === 1 ? '1 crash' : `${dents} crashes`}${missed ? ` · ${missed} missed ${missed === 1 ? 'exit' : 'exits'}` : ''}`
+};
+
+/** Skeddbar walked like the HQ (MadnessBarWalk.svelte; 2026-12-03): the place's name and its "use" prompts */
+export const BAR_WALK_TEXT = {
+	where: 'Out on the town',
+	door: 'Back to the car',
+	fortune: 'Play Abscar’s Fortune'
 };

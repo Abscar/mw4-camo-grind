@@ -32,7 +32,7 @@ test('every casino win line the games post is read as a win, with its amount and
 });
 
 test('every game’s own radio line is known by its emoji (a new game: add its emoji to GAME_MARK in casinoFloor.ts)', () => {
-	const sideLines = new Set(['bjSide', 'bookGamble']);
+	const sideLines = new Set(['bjSide', 'bookGamble', 'slotsGamble']);
 	for (const [key, fn] of Object.entries(ev)) {
 		if (sideLines.has(key) || typeof fn !== 'function') continue;
 		const w = asWin(msg(fn(5000, 'big', 'red')));
