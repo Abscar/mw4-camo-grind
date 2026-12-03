@@ -72,10 +72,10 @@ export const DMZ_CATEGORIES: Record<DmzCategory, { name: string; about: string }
 	gear: { name: 'Gear', about: 'Worn gear for special areas (night, radiation, high drops).' },
 	ingredient: {
 		name: 'Ingredient',
-		about: 'Crafting ingredient for the 3D printer and the FOB upgrades. Commanders drop the rare ones.'
+		about: 'Crafting ingredient. Commanders drop the rare ones.'
 	},
 	resource: { name: 'Resource', about: 'Basic 3D printer material.' },
-	valuable: { name: 'Valuable', about: 'Intel, a trophy or a cash item: you carry it out and sell it or spend it on FOB upgrades.' },
+	valuable: { name: 'Valuable', about: 'Intel, a trophy or a cash item that you carry out.' },
 	dogtag: { name: 'Dog tag', about: 'Dog tag: progression item, not a cash item.' },
 	key: {
 		name: 'Key',
@@ -928,7 +928,7 @@ export function verdictOf(item: DmzItem): DmzVerdict {
 					upgrades,
 					why: ['No FOB upgrade or recipe needs it: take it on your next run, and sell the spares you will not use.', sells].filter(Boolean)
 				};
-			return { advice: item.advice ?? 'use', upgrades, why: [item.use ?? DMZ_CATEGORIES[item.cat].about] };
+			return { advice: item.advice ?? 'use', upgrades, why: [item.use ?? aboutFor(item)] };
 	}
 }
 
@@ -938,6 +938,22 @@ const BY_NAME = new Map(DMZ_ITEMS.map((i) => [i.name.toLowerCase(), i]));
 
 export function itemByName(name: string): DmzItem | undefined {
 	return BY_NAME.get(name.toLowerCase());
+}
+
+/**
+ * The category line under "What it is", made true for THIS item (2026-12-03, the user: "if the item can NOT be used for FOB
+ * upgrades, why does it say so?"): upgrades and recipes are only named when one really takes the item.
+ */
+export function aboutFor(item: DmzItem): string {
+	const base = DMZ_CATEGORIES[item.cat].about;
+	if (item.cat !== 'valuable' && item.cat !== 'ingredient') return base;
+	const ups = upgradesFor(item).length;
+	const recipes = usedIn(item).length;
+	const uses = [recipes ? '3D printer recipes' : '', ups ? 'FOB upgrades' : ''].filter(Boolean);
+	if (uses.length) return `${base} ${uses.join(' and ')} use it, so keep what they need.`;
+	return item.cat === 'valuable'
+		? `${base} No FOB upgrade or recipe uses it: extract it and sell it.`
+		: `${base} No recipe or upgrade we know of uses it yet.`;
 }
 
 /** the items whose recipe uses this one */

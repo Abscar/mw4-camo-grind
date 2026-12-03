@@ -20,6 +20,7 @@
 		valueOf,
 		verdictOf,
 		keyWorth,
+		aboutFor,
 		FOB_UPGRADES,
 		type FobUpgrade,
 		type DmzCategory,
@@ -483,8 +484,8 @@
 
 							<div>
 								<h2 class="dmz-h">What it is</h2>
-								<p class="text-fg">{item.use ?? DMZ_CATEGORIES[item.cat].about}</p>
-								{#if item.use && item.cat !== 'manual'}<p class="mt-1 text-xs text-muted">{DMZ_CATEGORIES[item.cat].about}</p>{/if}
+								<p class="text-fg">{item.use ?? aboutFor(item)}</p>
+								{#if item.use && item.cat !== 'manual'}<p class="mt-1 text-xs text-muted">{aboutFor(item)}</p>{/if}
 							</div>
 
 							{#if item.recipe || item.printable || usedIn(item).length}
@@ -1016,5 +1017,203 @@
 		border-radius: 10px;
 		background: color-mix(in srgb, #e8a33a 12%, transparent);
 		color: var(--t-fg);
+	}
+
+	/* ── "Stash" look (2026-12-03, the user: make the window match the game's stash menu it sits beside; design by GPT,
+	   ritningar/dmz-logo/dmz-stash-mockup.png). Same in every site theme: smoky charcoal, thin light-grey lines,
+	   square corners, condensed uppercase headings, rarity on a left edge + square marker. ── */
+	:global(html[data-theme]:has(.dmz-layout)) {
+		--t-bg: #1b1e1e;
+		--t-glow-1: rgb(150 160 160 / 0.07);
+		--t-glow-2: rgb(110 120 120 / 0.05);
+		--t-panel: rgb(38 42 43 / 0.92);
+		--t-panel-2: rgb(44 49 50 / 0.94);
+		--t-line: #4b5153;
+		--t-fg: #e2e5e4;
+		--t-muted: #9aa0a0;
+		--t-dim: #6a6f70;
+		--t-accent: #d3d8d9;
+		--t-on-accent: #141616;
+		--t-font-head: 'Bahnschrift SemiCondensed', Bahnschrift, 'DIN Alternate', 'Roboto Condensed', 'Arial Narrow', sans-serif;
+		--t-radius: 2px;
+		--t-shadow: none;
+		--t-deco: none;
+		--dmz-common: #a3a9ab;
+		--dmz-uncommon: #67b35f;
+		--dmz-rare: #468ad8;
+		--dmz-epic: #9b78d1;
+		--dmz-legendary: #e9b04c;
+		--dmz-ultra: #d4554c;
+		--dmz-sell: #e3a94b;
+		--dmz-keep: #8fcf6a;
+		--dmz-use: #6aa6e6;
+		--dmz-extract: #ae8ee0;
+		color-scheme: dark;
+	}
+	:global(html[data-theme]:has(.dmz-layout) body) {
+		background:
+			radial-gradient(900px 600px at 20% 0%, rgb(255 255 255 / 0.05), transparent 70%),
+			radial-gradient(700px 500px at 100% 100%, rgb(0 0 0 / 0.35), transparent 70%),
+			#1b1e1e;
+	}
+	.dmz-layout :is(h1, h2, h3, .dmz-h) {
+		text-transform: uppercase;
+		letter-spacing: 0.08em;
+	}
+	.dmz-layout .rounded-full:not(.dmz-step):not(.dmz-dot) {
+		border-radius: 2px;
+	}
+	.dmz-layout :global(.chip) {
+		border-radius: 2px;
+		border: 1px solid var(--t-line);
+		background: rgb(255 255 255 / 0.03);
+		color: var(--t-fg);
+		font-family: var(--t-font-head);
+		text-transform: uppercase;
+		letter-spacing: 0.08em;
+		box-shadow: none;
+	}
+	.dmz-layout :global(.chip[aria-pressed='true']) {
+		background: #585e5d;
+		border-color: #8a9091;
+		color: #fff;
+	}
+	.dmz-layout .dmz-field {
+		border-radius: 2px;
+		border: 1px solid #6b7173;
+		background: rgb(20 23 23 / 0.85);
+		box-shadow: none;
+	}
+	.dmz-layout .dmz-field:focus-within {
+		border-color: #c9cfd0;
+		box-shadow: 0 0 0 1px rgb(201 207 208 / 0.35);
+	}
+	.dmz-layout .dmz-search {
+		background: linear-gradient(180deg, #1b1e1e 75%, rgb(27 30 30 / 0));
+	}
+	.dmz-layout .dmz-views {
+		gap: 0;
+		padding: 0;
+		border: 1px solid var(--t-line);
+		border-radius: 2px;
+		background: rgb(255 255 255 / 0.02);
+		box-shadow: none;
+	}
+	.dmz-layout .dmz-view {
+		border-radius: 0;
+		font-family: var(--t-font-head);
+		text-transform: uppercase;
+		letter-spacing: 0.12em;
+		color: var(--t-fg);
+		font-weight: 600;
+	}
+	.dmz-layout .dmz-view + .dmz-view {
+		border-left: 1px solid var(--t-line);
+	}
+	.dmz-layout .dmz-view[aria-pressed='true'] {
+		background: linear-gradient(180deg, #646a69, #535958);
+		box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12);
+		color: #fff;
+	}
+	.dmz-layout .dmz-view-n {
+		background: none;
+		padding: 0;
+		color: var(--t-muted);
+	}
+	/* item cards: rarity as a left edge and a square marker */
+	.dmz-layout .dmz-row {
+		border-color: var(--t-line);
+		border-left: 4px solid var(--rar);
+		background: rgb(38 42 43 / 0.9);
+	}
+	.dmz-layout .dmz-row[data-rarity='none'],
+	.dmz-layout .dmz-row[data-rarity='common'] { --rar: var(--dmz-common); }
+	.dmz-layout .dmz-row[data-rarity='uncommon'] { --rar: var(--dmz-uncommon); }
+	.dmz-layout .dmz-row[data-rarity='rare'] { --rar: var(--dmz-rare); }
+	.dmz-layout .dmz-row[data-rarity='epic'] { --rar: var(--dmz-epic); }
+	.dmz-layout .dmz-row[data-rarity='legendary'] { --rar: var(--dmz-legendary); }
+	.dmz-layout .dmz-row[data-rarity='ultra'] { --rar: var(--dmz-ultra); }
+	.dmz-layout .dmz-row.open {
+		border-color: #6b7173;
+		border-left-color: var(--rar);
+	}
+	.dmz-layout .dmz-dot {
+		border-radius: 1px;
+		box-shadow: none;
+	}
+	.dmz-layout .dmz-head {
+		background: linear-gradient(90deg, color-mix(in srgb, var(--rar) 10%, transparent), transparent 55%);
+	}
+	.dmz-layout .dmz-head > span:nth-child(2) > span:first-child {
+		font-family: var(--t-font-head);
+		text-transform: uppercase;
+		letter-spacing: 0.05em;
+	}
+	.dmz-layout .dmz-body {
+		background: rgb(28 31 31 / 0.92);
+	}
+	.dmz-layout .dmz-keepbtn {
+		border-left-color: var(--t-line);
+	}
+	.dmz-layout .dmz-keepbtn[aria-pressed='true'],
+	.dmz-layout .dmz-keepbtn[data-plan] {
+		color: var(--dmz-keep);
+		background: color-mix(in srgb, var(--dmz-keep) 10%, transparent);
+	}
+	/* sell / keep / use / extract: square badges in muted colours */
+	.dmz-layout .dmz-advice {
+		border-radius: 2px;
+		letter-spacing: 0.1em;
+	}
+	.dmz-layout .dmz-advice[data-a='keep'] { color: var(--dmz-keep); }
+	.dmz-layout .dmz-advice[data-a='sell'] { color: var(--dmz-sell); }
+	.dmz-layout .dmz-advice[data-a='use'] { color: var(--dmz-use); }
+	.dmz-layout .dmz-advice[data-a='extract'] { color: var(--dmz-extract); }
+	.dmz-layout .dmz-verdict {
+		--vc: var(--dmz-use);
+		border-radius: 2px;
+		border-color: #5a6062;
+		background: rgb(255 255 255 / 0.025);
+		box-shadow: none;
+	}
+	.dmz-layout .dmz-verdict[data-a='keep'] { --vc: var(--dmz-keep); }
+	.dmz-layout .dmz-verdict[data-a='sell'] { --vc: var(--dmz-sell); }
+	.dmz-layout .dmz-verdict[data-a='extract'] { --vc: var(--dmz-extract); }
+	.dmz-layout .dmz-verdict-tag {
+		border-radius: 2px;
+	}
+	.dmz-layout .dmz-keep {
+		border-color: var(--t-line);
+		background: rgb(38 42 43 / 0.92);
+	}
+	.dmz-layout .dmz-kept,
+	.dmz-layout .dmz-goal,
+	.dmz-layout .dmz-upg,
+	.dmz-layout .dmz-worth {
+		border-radius: 2px;
+	}
+	.dmz-layout .dmz-goal[aria-pressed='true'] {
+		border-color: #9aa0a1;
+		background: rgb(255 255 255 / 0.06);
+	}
+	.dmz-layout .dmz-goal[aria-pressed='true'] .dmz-box {
+		border-color: var(--dmz-keep);
+		background: var(--dmz-keep);
+	}
+	.dmz-layout .dmz-count {
+		color: var(--t-fg);
+	}
+	.dmz-layout .dmz-bar > span {
+		background: var(--dmz-keep);
+	}
+	.dmz-layout .dmz-ing,
+	.dmz-layout .dmz-mini {
+		border-radius: 2px;
+	}
+	.dmz-layout .dmz-head > span:nth-child(2) > span:nth-child(2),
+	.dmz-layout [aria-live='polite'] {
+		font-family: var(--t-font-head);
+		text-transform: uppercase;
+		letter-spacing: 0.08em;
 	}
 </style>

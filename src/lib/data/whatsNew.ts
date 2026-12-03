@@ -23,6 +23,20 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'dmz-stash-look',
+		date: '2026-12-03',
+		kind: 'update',
+		title: 'DMZ lookup: a stash-grey look',
+		text: 'The DMZ window now matches the game stash menu: smoky grey panels, thin lines and the loot colours on every item.'
+	},
+	{
+		id: 'dmz-honest-uses',
+		date: '2026-12-03',
+		kind: 'update',
+		title: 'DMZ items: only true uses shown',
+		text: 'An item card only mentions FOB upgrades or recipes when one really needs it. The rest just say to extract and sell.'
+	},
+	{
 		id: 'dmz-search-typos',
 		date: '2026-12-03',
 		kind: 'update',

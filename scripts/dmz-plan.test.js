@@ -69,3 +69,16 @@ test('search forgives typos (the user types fast while playing)', async () => {
 	assert.equal(top('gold'), 'Gold Bar');
 	assert.equal(searchItems('zz').length, 0);
 });
+
+test('no item card claims an upgrade use it does not have', async () => {
+	const m = await import('../src/lib/data/dmzItems.ts');
+	const denies = /no (recipe or )?(fob )?upgrade[^.]*\.|no recipe or (fob )?upgrade[^.]*\./gi;
+	for (const i of m.DMZ_ITEMS) {
+		if (m.upgradesFor(i).length || i.cat === 'field') continue; // "Field upgrade" is a slot name
+		const v = m.verdictOf(i);
+		const text = [i.use, m.aboutFor(i), ...v.why].filter(Boolean).join(' ').replace(denies, '');
+		assert.doesNotMatch(text, /upgrade/i, i.name);
+	}
+	assert.match(m.aboutFor(m.itemByName('Weapons Grade Isotope')), /No FOB upgrade or recipe uses it/);
+	assert.match(m.aboutFor(m.itemByName('Gold Bar')), /FOB upgrades use it/);
+});
