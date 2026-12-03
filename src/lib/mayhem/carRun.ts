@@ -55,11 +55,16 @@ export const TRAFFIC_V = 40;
 /** steering: lateral units per second at full lock, and how fast it gets there */
 export const STEER = 5.6;
 const STEER_ACC = 60;
-/** how close (lateral) two cars must be to touch */
+/** wider lanes (the user, 2026-12-03: "gör filerna lite bredare"): the cars are this much narrower than a lane than
+ *  they were, both drawn (carRunArt.ts) and when they touch; the lanes themselves stay 1 lateral unit apart */
+export const LANE_WIDE = 1.2;
+/** the room the drivers (rivals, the police, the bot) keep from a car, in lanes: unchanged by LANE_WIDE */
 export const HIT = 0.68;
+/** how close (lateral) you must be to touch a car straight from behind */
+export const REAR_HIT = HIT / LANE_WIDE;
 /** side by side the traffic counts narrower than straight from behind, and its front part narrower still (hitWidth) */
-export const SIDE_HIT = 0.56;
-export const FRONT_HIT = 0.46;
+export const SIDE_HIT = 0.56 / LANE_WIDE;
+export const FRONT_HIT = 0.46 / LANE_WIDE;
 /** passing a car this close (lateral) is a near miss */
 export const NEAR = 1.25;
 /** how far ahead of the camera the car's nose is; the car is PLAYER_LEN long behind that */
@@ -342,12 +347,12 @@ type Obstacle = { z: number; len: number; a: number; b: number; v: number };
 /**
  * How close (lateral) you may come to a traffic car before it's a crash, by where along it you are (the user,
  * 2026-12-01: "hitboxen på NPC-bilarna är lite smalare längre fram så att man kan köra om dem och nästan liksom
- * nudda dem"): straight into its back = HIT; side by side the body counts narrower (SIDE_HIT), and narrower still
+ * nudda dem"): straight into its back = REAR_HIT; side by side the body counts narrower (SIDE_HIT), and narrower still
  * along its front part (FRONT_HIT, the nose tapers), so overtaking feels a hair's breadth away.
  * `along` = how far your nose has come past its rear bumper, in road units.
  */
 export function hitWidth(c: { len: number }, along: number, rearEnd: boolean) {
-	if (rearEnd) return HIT;
+	if (rearEnd) return REAR_HIT;
 	const k = along / c.len;
 	return k > 0.6 ? FRONT_HIT : SIDE_HIT;
 }
