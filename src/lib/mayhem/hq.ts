@@ -52,7 +52,7 @@ export const FLOORS = [250, 500] as const;
 export const CEILS = [20, 282] as const;
 export const VIEW_H = 270;
 
-export type Station = 'operator' | 'levels' | 'deploy' | 'gun' | 'skills' | 'settings' | 'sim' | 'workshop' | 'cave' | 'gym' | 'barber' | 'dealer' | 'garage' | 'brawl' | 'clicker' | 'drive';
+export type Station = 'operator' | 'levels' | 'deploy' | 'gun' | 'skills' | 'settings' | 'sim' | 'workshop' | 'cave' | 'gym' | 'barber' | 'dealer' | 'garage' | 'brawl' | 'clicker' | 'drive' | 'maker';
 export type RoomId = 'war' | 'heli' | 'armory' | 'lab' | 'sim' | 'workshop' | 'gym' | 'barber' | 'dealer' | 'garage' | 'pgarage' | 'club';
 
 export interface Room {
@@ -93,11 +93,14 @@ export const roomW = (r: Room) => r.x1 - r.x0;
 export const CAVE_DOOR = { station: 'cave' as Station, floor: 1 as const, sx: 84 };
 /** The Burger Clicker (burgerClicker.ts): the burger button under the Helipad's platform, a second station in that room */
 export const CLICKER_SPOT = { station: 'clicker' as Station, floor: 0 as const, sx: 1092 };
+/** The Level maker (levelMaker.ts, 2026-12-02): a drawing board in the War room, left of the mission table */
+export const MAKER_SPOT = { station: 'maker' as Station, floor: 0 as const, sx: 625 };
 /** every station and where it stands (a room's own + the cave's crack + the clicker) */
 export const SPOTS: { station: Station; floor: 0 | 1; sx: number; id: RoomId }[] = [
 	...ROOMS.filter((r) => r.station).map((r) => ({ station: r.station!, floor: r.floor, sx: r.sx, id: r.id })),
 	{ ...CAVE_DOOR, id: 'armory' },
 	{ ...CLICKER_SPOT, id: 'heli' },
+	{ ...MAKER_SPOT, id: 'war' }
 ];
 /** how near a station you must stand to use it */
 export const NEAR = 46;
