@@ -60,7 +60,8 @@ export const GRIP: Record<string, [number, number]> = {
 	pila: [0.43, 0.62],
 	'rpg-8': [0.42, 0.6],
 	jokr: [0.42, 0.64],
-	'pm-40-anvil': [0.3, 0.61]
+	'pm-40-anvil': [0.3, 0.61],
+	'jak-12': [0.29, 0.63]
 };
 const GRIP_KIND: Record<Exclude<GunKind, 'melee'>, [number, number]> = {
 	pistol: [0.3, 0.5],

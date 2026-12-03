@@ -1,4 +1,5 @@
 <script lang="ts">
+	import MadIcon from './MadIcon.svelte';
 	/**
 	 * Abscars Madness: Burgi Motors, the car dealer (2026-11-30, garage.ts). A spot-lit showroom stage with the car,
 	 * arrows + a strip of every car to browse, its nickname, three bars (speed / grip / style) and the price. Buying asks
@@ -104,11 +105,11 @@
 <div class="cd">
 	<div class="cd-head">
 		<p class="cd-pill">
-			<span title={T.walletHelp}>💵 <b class="num cd-cash">{T.money(wallet)}</b></span>
+			<span title={T.walletHelp}><MadIcon id="cash" /> <b class="num cd-cash">{T.money(wallet)}</b></span>
 			<span class="cd-dim">· {T.dealer.owned(garage.own.length, CAR_OFFERS.length)}</span>
 		</p>
 		{#if garage.own.length}
-			<button type="button" class="mh-btn sm" onclick={ongarage}>🛠 {T.dealer.toGarage}</button>
+			<button type="button" class="mh-btn sm" onclick={ongarage}><MadIcon id="wrench" /> {T.dealer.toGarage}</button>
 		{/if}
 	</div>
 
@@ -135,7 +136,7 @@
 		<div class="cd-buy">
 			<p class="cd-price num">{T.money(offer.price)}</p>
 			{#if mine}
-				<button type="button" class="mh-btn primary" onclick={ongarage}>🛠 {T.dealer.toGarage}</button>
+				<button type="button" class="mh-btn primary" onclick={ongarage}><MadIcon id="wrench" /> {T.dealer.toGarage}</button>
 			{:else if short > 0}
 				<button type="button" class="mh-btn" disabled>{T.dealer.short(T.money(short))}</button>
 			{:else}
@@ -150,7 +151,7 @@
 			<button type="button" class="cd-card" role="option" aria-selected={i === at} onclick={() => ((at = i), (sure = false))}>
 				<canvas class="cd-thumb" use:thumb={o.id}></canvas>
 				<span class="cd-card-n">{o.nick}</span>
-				<span class="cd-card-p num" class:own={owns(garage, o.id)}>{owns(garage, o.id) ? '✔' : T.money(o.price)}</span>
+				<span class="cd-card-p num" class:own={owns(garage, o.id)}>{#if owns(garage, o.id)}<MadIcon id="check" />{:else}{T.money(o.price)}{/if}</span>
 			</button>
 		{/each}
 	</div>

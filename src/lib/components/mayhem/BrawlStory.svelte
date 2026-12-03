@@ -1,4 +1,5 @@
 <script lang="ts">
+	import MadIcon from './MadIcon.svelte';
 	/**
 	 * Madness Brawl's story mode on screen (brawlStory.ts has the chapters): before each fight a face-off card (both
 	 * fighters painted by painter.ts, the coach's words, their taunt), then the brawl itself (MadnessFight with the
@@ -153,13 +154,13 @@
 {:else}
 	<div class="bs" role="dialog" aria-modal="true" aria-labelledby="bs-name">
 		<div class="bs-top">
-			<span class="bs-kick font-head">🥊 {STORY_TITLE}</span>
+			<span class="bs-kick font-head"><MadIcon id="glove" /> {STORY_TITLE}</span>
 			<ol class="bs-dots" aria-label={T.progress(save.won.length, STORY.length)}>
 				{#each STORY as c, j (c.id)}
 					<li class:won={save.won.includes(c.id)} class:here={j === i} aria-current={j === i ? 'step' : undefined}></li>
 				{/each}
 			</ol>
-			<button type="button" class="bs-x" aria-label={T.close} onclick={onclose}>✕</button>
+			<button type="button" class="bs-x" aria-label={T.close} onclick={onclose}><MadIcon id="close" /></button>
 		</div>
 
 		{#if phase === 'intro'}
@@ -190,7 +191,7 @@
 					<div class="bs-coach">
 						<span class="bs-who font-head">{COACH}</span>
 						<p>{result.won ? ch.win : ch.lose}</p>
-						{#if result.belt}<p class="bs-belt">🏆 {STORY_EPILOGUE}</p>{/if}
+						{#if result.belt}<p class="bs-belt"><MadIcon id="trophy" /> {STORY_EPILOGUE}</p>{/if}
 					</div>
 					{#if result.won && !result.first}<p class="bs-small">{T.replay}</p>{/if}
 					<div class="bs-row">

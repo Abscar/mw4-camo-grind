@@ -1,4 +1,5 @@
 <script lang="ts">
+	import MadIcon from './MadIcon.svelte';
 	/**
 	 * The navigator in your car (trips.ts; 2026-12-02, the user: "man hoppar in i sin bil, går in i sin gps/navigator
 	 * väljer location"): the station of your own garage. The screen is a GPT picture (tripPics 'nav': the unit in the
@@ -48,7 +49,7 @@
 				<button type="button" class="nv-card" role="option" aria-selected={i === at} onclick={() => (at = i)}>
 					<span class="nv-card-n font-head">{p.name}</span>
 					<span class="nv-card-b">{p.blurb}</span>
-					<span class="nv-card-d num">{T.km(p.km)}{canSkip(trips, p.id) ? ' · ✔' : ''}</span>
+					<span class="nv-card-d num">{T.km(p.km)}{#if canSkip(trips, p.id)} · <MadIcon id="check" />{/if}</span>
 				</button>
 			{/each}
 		</div>

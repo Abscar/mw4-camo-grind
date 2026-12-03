@@ -22,7 +22,14 @@ const URLS = {
 	'gun-launcher': new URL('../assets/mayhem/sprites/gun-launcher.webp', import.meta.url).href,
 	chicken: new URL('../assets/mayhem/sprites/chicken.webp', import.meta.url).href,
 	knives: new URL('../assets/mayhem/sprites/knives.webp', import.meta.url).href,
-	tesla: new URL('../assets/mayhem/sprites/tesla.webp', import.meta.url).href
+	tesla: new URL('../assets/mayhem/sprites/tesla.webp', import.meta.url).href,
+	// the rest of the gadgets, GPT-painted (2026-12-03, ritningar/till-designer/41-prylar-vapen)
+	boots: new URL('../assets/mayhem/sprites/gadget-boots.webp', import.meta.url).href,
+	boomerang: new URL('../assets/mayhem/sprites/gadget-boomerang.webp', import.meta.url).href,
+	disco: new URL('../assets/mayhem/sprites/gadget-disco.webp', import.meta.url).href,
+	hole: new URL('../assets/mayhem/sprites/gadget-hole.webp', import.meta.url).href,
+	cloud: new URL('../assets/mayhem/sprites/gadget-cloud.webp', import.meta.url).href,
+	burger: new URL('../assets/mayhem/sprites/gadget-burger.webp', import.meta.url).href
 } as const;
 export type SpriteId = keyof typeof URLS;
 

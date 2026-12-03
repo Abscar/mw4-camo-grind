@@ -6,6 +6,7 @@
 	shared menu skin (madness-ui.css).
 -->
 <script lang="ts">
+	import MadIcon from './MadIcon.svelte';
 	import { onMount } from 'svelte';
 	import { mayhemText as M } from '#lib/i18n/mayhem.ts';
 	import { CLICKER_ITEMS, TAP_ID, canOwnMore, costOf, countAt, owned, rateOf, rateText, shortNum, tapOf, type Clicker } from '#lib/mayhem/burgerClicker.ts';
@@ -109,7 +110,7 @@
 
 <div class="bc">
 	{#if away >= 1}
-		<p class="bc-away" role="status"><span aria-hidden="true">🌙</span> {T.away(full(away))}</p>
+		<p class="bc-away" role="status"><MadIcon id="moon" /> {T.away(full(away))}</p>
 	{/if}
 
 	<div class="bc-main">
@@ -167,7 +168,7 @@
 						</span>
 						<span class="bc-own num font-head" aria-label={T.owned(n)}>{n}</span>
 						<button type="button" class="bc-buy num" disabled={!ok} onclick={() => buyOne(it.id)} aria-label={more ? T.buyLabel(it.name, shortNum(cost)) : T.maxLabel(it.name)}>
-							{#if more}<span aria-hidden="true">🍔</span> {shortNum(cost)}{:else}{T.max}{/if}
+							{#if more}<MadIcon id="burger" /> {shortNum(cost)}{:else}{T.max}{/if}
 						</button>
 					</li>
 				{/each}

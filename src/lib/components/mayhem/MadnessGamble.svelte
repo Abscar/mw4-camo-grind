@@ -6,6 +6,7 @@
 	closing the page mid-gamble keeps what the cards said. A fair card from a full deck.
 -->
 <script lang="ts">
+	import MadIcon from './MadIcon.svelte';
 	import { onDestroy, onMount, tick } from 'svelte';
 	import { drawCard, gamble, isRed, type GambleGuess } from '#lib/book.ts';
 	import { mayhemText as M } from '#lib/i18n/mayhem.ts';
@@ -83,7 +84,7 @@
 	<p class="mg-title font-head">🃏 {M.done.gambleTitle}</p>
 	<p class="mg-help">{M.done.gambleHelp}</p>
 	<div class="mg-amounts">
-		<p><span>{M.done.gambleStake}</span><b class="num">{fmt(stake)} 🍔</b></p>
+		<p><span>{M.done.gambleStake}</span><b class="num">{fmt(stake)} <MadIcon id="burger" /></b></p>
 		<p><span>{B.colourWin}</span><b class="num">{fmt(stake * 2)}</b></p>
 		<p><span>{B.suitWin}</span><b class="num">{fmt(stake * 4)}</b></p>
 	</div>
