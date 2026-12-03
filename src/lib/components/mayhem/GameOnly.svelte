@@ -86,9 +86,9 @@
 		failed = false;
 		void load();
 		open = true;
-		// the song keeps going into the game's HQ (most people press PLAY / Enter first, which is also the click that
-		// lets sound start); it goes quiet when a level starts (the mw4:madness-screen listener below)
-		if (music) void startMusic();
+		// the title song stops at the door: the game has its own songs (music.ts, 2026-12-03: lo-fi in the HQ, a song
+		// per chapter, the highway, Braddah)
+		stopMusic();
 		goFull();
 	}
 	function close() {
@@ -159,11 +159,9 @@
 		if (music) void startMusic();
 		const vis = () => pauseMusic(document.hidden);
 		document.addEventListener('visibilitychange', vis);
-		// in the game: the song plays in the HQ, not in levels / on the result screen
-		const onScreen = (e: Event) => {
-			if (!open) return;
-			if ((e as CustomEvent<string>).detail === 'menu' && music) void startMusic();
-			else stopMusic();
+		// in the game the title song is never on (the game plays its own songs, music.ts)
+		const onScreen = () => {
+			if (open) stopMusic();
 		};
 		window.addEventListener('mw4:madness-screen', onScreen);
 		return () => {

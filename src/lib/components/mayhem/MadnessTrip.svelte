@@ -49,14 +49,19 @@
 		look: Look;
 		grow?: number;
 		onclose: () => void;
+		/** on the road (true) or at the place (false): the page plays the highway song only while you drive (music.ts) */
+		onroad?: (on: boolean) => void;
 	}
-	let { place, skip, ride, keys, sfx, touchy, shake, onseen, onfine, wallet, onslot, look, grow = 0, onclose }: Props = $props();
+	let { place, skip, ride, keys, sfx, touchy, shake, onseen, onfine, wallet, onslot, look, grow = 0, onclose, onroad }: Props = $props();
 
 	const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 	const dest = untrack(() => place);
 	type Phase = 'out' | 'there' | 'back';
 	let phase = $state<Phase>(untrack(() => (skip ? 'there' : 'out')));
 	let paused = $state(false);
+	$effect(() => {
+		onroad?.(phase !== 'there');
+	});
 	/** the black between the scenes: 1 = black */
 	let dark = $state(1);
 	let stats = $state('');
