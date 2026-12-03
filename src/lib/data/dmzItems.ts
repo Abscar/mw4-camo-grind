@@ -74,7 +74,7 @@ export const DMZ_CATEGORIES: Record<DmzCategory, { name: string; about: string }
 		about: 'Crafting ingredient for the 3D printer and the FOB upgrades. Commanders drop the rare ones.'
 	},
 	resource: { name: 'Resource', about: 'Basic 3D printer material.' },
-	valuable: { name: 'Valuable', about: 'Extract it and sell it at the FOB, unless an upgrade needs it.' },
+	valuable: { name: 'Valuable', about: 'Intel, a trophy or a cash item: you carry it out and sell it or spend it on FOB upgrades.' },
 	dogtag: { name: 'Dog tag', about: 'Dog tag: progression item, not a cash item.' },
 	key: {
 		name: 'Key',
@@ -103,8 +103,8 @@ export interface DmzItem {
 	/** what it's for, in a sentence */
 	use?: string;
 	advice?: DmzAdvice;
-	/** what to keep it for (FOB upgrades, MetaRadar's counts) */
-	keep?: string;
+	/** why to keep / sell / use it, when the general rule (verdictOf) doesn't fit */
+	why?: string;
 	/** how to 3D print it: ingredient names + counts */
 	recipe?: { ing: readonly (readonly [string, number])[]; unlock?: string };
 	/** printable at the 3D printer once you have the recipe (exact ingredients not published) */
@@ -181,7 +181,7 @@ export const DMZ_ITEMS: readonly DmzItem[] = [
 	it('Door Breacher Charge', 'consumable', 'ultra', { c: 600, w: 600, m: 600 }, { use: 'Opens a locked door without its key. Used up when you use it.', recipe: r('reward at DMZ level 62', ['Stock Rod', 1]), aka: ['breacher'] }),
 
 	// ── plate carriers ──
-	it('Armor Plate', 'armor', 'common', { c: 150, m: 150 }, { use: 'One armor plate for your vest. No recipe needs it: sell the spares.', advice: 'sell', aka: ['plate'] }),
+	it('Armor Plate', 'armor', 'common', { c: 150, m: 150 }, { use: 'One armor plate for your vest.', advice: 'sell', why: 'No recipe or FOB upgrade needs it: keep enough to refill your vest and sell the spares.', aka: ['plate'] }),
 	it('1-Plate Armor Vest', 'armor', 'uncommon', { c: 500, w: 500, m: 500, x: 500, i: 500 }, { use: 'Plate carrier with 1 plate slot.', advice: 'sell', recipe: r(undefined, ['Synthetics', 25], ['Metals', 25]), aka: ['1 plate'] }),
 	it('2-Plate Armor Vest', 'armor', 'rare', { c: 1000, w: 1000, m: 1000, x: 1000, i: 1000 }, { use: 'A more durable plate carrier with 2 plate slots.', advice: 'sell', recipe: r('DMZ level 2', ['Synthetics', 50], ['Reactive Metals', 5]), aka: ['2 plate'] }),
 	it('2-Plate Ballistic Gel Vest', 'armor', 'epic', { i: 2500 }, { use: '2 plate slots; armor regen is reported.', printable: true, verified: false }),
@@ -275,32 +275,32 @@ export const DMZ_ITEMS: readonly DmzItem[] = [
 	it('Parachute', 'gear', 'legendary', { c: 5000, x: 5000 }, { use: 'Reusable parachute.', printable: true }),
 
 	// ── ingredients ──
-	it('Rigid Synthetics', 'ingredient', 'uncommon', { c: 200, w: 200 }, { advice: 'keep', keep: 'Keep 30: Stash Item I (10), Dog Tag Case I (10), MIA I (10). Used in 12 recipes.' }),
-	it('Reactive Metals', 'ingredient', 'uncommon', { c: 200, w: 400, m: 400, x: 200 }, { advice: 'keep', keep: 'Keep 40: Stash Weapon I (20), Gunsmith I (20). Used in 8 recipes.' }),
-	it('Biomaterials', 'ingredient', 'uncommon', { c: 800, w: 300, m: 300, x: 200 }, { advice: 'keep', keep: 'Keep 30: Dog Tag Case I (10), Uncommon Ingredient Print I (20).' }),
-	it('Detonators', 'ingredient', 'uncommon', { c: 900, w: 900, m: 900, x: 200 }, { advice: 'keep', keep: 'Keep 20: Dog Tag Case II.' }),
-	it('Control Units', 'ingredient', 'uncommon', { c: 400, w: 400, m: 400, x: 200 }, { advice: 'keep', keep: 'Keep 30: Vendor Item II (20), MIA I (10). Used in 10+ recipes.', aka: ['control unit'] }),
-	it('Electronic Sensors', 'ingredient', 'uncommon', { c: 600, x: 600 }, { advice: 'keep', keep: 'Keep 30: Stash Item I (10), Vendor Item I (20).' }),
-	it('Stock Rod', 'ingredient', 'rare', { c: 500 }, { advice: 'keep', keep: 'Keep 10: Stash Weapon I.' }),
-	it('Binding Catalyst', 'ingredient', 'rare', { c: 1200, w: 1200, m: 1200, x: 500 }, { advice: 'keep', keep: 'Keep 20: MIA II (10), Epic Ingredient Print I (10).' }),
-	it('Structural Alloy', 'ingredient', 'rare', undefined, { advice: 'keep', keep: 'Keep 20: Stash Weapon II.' }),
-	it('CPU', 'ingredient', 'rare', { c: 500, x: 500 }, { advice: 'keep', keep: 'Keep 20: Gunsmith I (10), Vendor Item I (10).' }),
-	it('Nitro Compounds', 'ingredient', 'rare', { x: 500 }, { advice: 'keep', keep: 'Keep 30: Gunsmith II (20), MIA II (10).' }),
-	it('High-Tenacity Fibers', 'ingredient', 'rare', { x: 500 }, { advice: 'keep', keep: 'Keep 40: Stash Weapon II (20), Vendor II (10), Uncommon Ingredient Print I (10).' }),
-	it('Printed Circuit Board', 'ingredient', 'rare', { x: 500 }, { advice: 'keep', keep: 'Keep 20: Vendor I (10), Epic Ingredient Print I (10).', aka: ['pcb'] }),
-	it('Nylon Cloth', 'ingredient', 'rare', { x: 500 }, { advice: 'keep', keep: 'Keep 20: Dog Tag Case II (10), Vendor II (10).' }),
-	it('Alloyed Plating', 'ingredient', 'epic', { c: 2500, w: 2500, m: 2500, x: 1500 }, { advice: 'keep', keep: 'Keep a few unless you have a big stack.' }),
-	it('Ballistic Fabric', 'ingredient', 'epic', { x: 1500 }, { advice: 'keep', keep: 'Keep 30: MIA Recovery Discount IV.' }),
-	it('Nylon Laminate', 'ingredient', 'epic', { x: 1500 }, { advice: 'keep', keep: 'Keep 30: MIA IV.' }),
-	it('Power Regulator', 'ingredient', 'epic', { x: 1500 }, { advice: 'keep', keep: 'Keep 20: Dog Tag Case II (5), Gunsmith I (5), MIA III (10).' }),
-	it('Comms Module', 'ingredient', 'epic', { x: 1500 }, { advice: 'keep', keep: 'Keep 30 for the FOB upgrades.' }),
-	it('Stabilized Reagents', 'ingredient', 'epic', undefined, { advice: 'keep', keep: 'Keep 30: Stash Weapon III.' }),
-	it('Volatile Explosives', 'ingredient', 'epic', undefined, { advice: 'keep', keep: 'Keep 30: Stash Weapon III.' }),
-	it('Turned Components', 'ingredient', 'epic', undefined, { advice: 'keep', keep: 'Keep 10: Stash Weapon II.' }),
-	it('Military Composites', 'ingredient', 'legendary', { c: 3500, x: 3500 }, { advice: 'keep', keep: 'Keep 15: Gunsmith II (10), Epic Ingredient Print I (5).', use: 'Boss-level ingredient.' }),
-	it('Experimental Compounds', 'ingredient', 'legendary', { x: 3500 }, { advice: 'keep', keep: 'Keep a few.', use: 'Boss-level ingredient.' }),
-	it('Nano-Structured Alloy', 'ingredient', 'legendary', undefined, { advice: 'keep', keep: 'Keep 12: Stash Weapon III (10), Vendor II (2).', use: 'Boss-level ingredient.' }),
-	it('Prototype RF Module', 'ingredient', 'legendary', undefined, { advice: 'keep', keep: 'Keep 12: Vendor I (2), MIA IV (10).', use: 'Boss-level ingredient.' }),
+	it('Rigid Synthetics', 'ingredient', 'uncommon', { c: 200, w: 200 }, { advice: 'keep' }),
+	it('Reactive Metals', 'ingredient', 'uncommon', { c: 200, w: 400, m: 400, x: 200 }, { advice: 'keep' }),
+	it('Biomaterials', 'ingredient', 'uncommon', { c: 800, w: 300, m: 300, x: 200 }, { advice: 'keep' }),
+	it('Detonators', 'ingredient', 'uncommon', { c: 900, w: 900, m: 900, x: 200 }, { advice: 'keep' }),
+	it('Control Units', 'ingredient', 'uncommon', { c: 400, w: 400, m: 400, x: 200 }, { advice: 'keep', aka: ['control unit'] }),
+	it('Electronic Sensors', 'ingredient', 'uncommon', { c: 600, x: 600 }, { advice: 'keep' }),
+	it('Stock Rod', 'ingredient', 'rare', { c: 500 }, { advice: 'keep' }),
+	it('Binding Catalyst', 'ingredient', 'rare', { c: 1200, w: 1200, m: 1200, x: 500 }, { advice: 'keep' }),
+	it('Structural Alloy', 'ingredient', 'rare', undefined, { advice: 'keep' }),
+	it('CPU', 'ingredient', 'rare', { c: 500, x: 500 }, { advice: 'keep' }),
+	it('Nitro Compounds', 'ingredient', 'rare', { x: 500 }, { advice: 'keep' }),
+	it('High-Tenacity Fibers', 'ingredient', 'rare', { x: 500 }, { advice: 'keep' }),
+	it('Printed Circuit Board', 'ingredient', 'rare', { x: 500 }, { advice: 'keep', aka: ['pcb'] }),
+	it('Nylon Cloth', 'ingredient', 'rare', { x: 500 }, { advice: 'keep' }),
+	it('Alloyed Plating', 'ingredient', 'epic', { c: 2500, w: 2500, m: 2500, x: 1500 }, { advice: 'keep' }),
+	it('Ballistic Fabric', 'ingredient', 'epic', { x: 1500 }, { advice: 'keep' }),
+	it('Nylon Laminate', 'ingredient', 'epic', { x: 1500 }, { advice: 'keep' }),
+	it('Power Regulator', 'ingredient', 'epic', { x: 1500 }, { advice: 'keep' }),
+	it('Comms Module', 'ingredient', 'epic', { x: 1500 }, { advice: 'keep' }),
+	it('Stabilized Reagents', 'ingredient', 'epic', undefined, { advice: 'keep' }),
+	it('Volatile Explosives', 'ingredient', 'epic', undefined, { advice: 'keep' }),
+	it('Turned Components', 'ingredient', 'epic', undefined, { advice: 'keep' }),
+	it('Military Composites', 'ingredient', 'legendary', { c: 3500, x: 3500 }, { advice: 'keep', use: 'Boss-level ingredient.' }),
+	it('Experimental Compounds', 'ingredient', 'legendary', { x: 3500 }, { advice: 'keep', use: 'Boss-level ingredient.' }),
+	it('Nano-Structured Alloy', 'ingredient', 'legendary', undefined, { advice: 'keep', use: 'Boss-level ingredient.' }),
+	it('Prototype RF Module', 'ingredient', 'legendary', undefined, { advice: 'keep', use: 'Boss-level ingredient.' }),
 
 	// ── resources ──
 	it('Synthetics', 'resource', 'common', undefined, { advice: 'keep', use: BASE }),
@@ -309,37 +309,37 @@ export const DMZ_ITEMS: readonly DmzItem[] = [
 	it('Metals', 'resource', 'common', undefined, { advice: 'keep', use: BASE }),
 
 	// ── valuables ──
-	it('Gold Bar', 'valuable', 'ultra', { c: 25000, x: 25000, m: 25000, i: 25000 }, { advice: 'keep', keep: 'Keep 5: Stash Weapon III. Sell the rest.' }),
-	it('Gold Skull', 'valuable', 'ultra', { x: 25000, i: 25000 }, { advice: 'sell', note: 'MetaRadar: no upgrade needs it. DMZ Codex: players report Stash tier IV costs five.', verified: false }),
+	it('Gold Bar', 'valuable', 'ultra', { c: 25000, x: 25000, m: 25000, i: 25000 }, { advice: 'keep' }),
+	it('Gold Skull', 'valuable', 'ultra', { x: 25000, i: 25000 }, { note: 'MetaRadar (28 Oct) said nothing needs it; DMZ Codex (3 Dec) lists 5 for Stash Item Upgrade IV.' }),
 	it('Gilded Medal of Absolute Loyalty', 'valuable', 'legendary', { x: 15000, i: 15000 }, { advice: 'sell', use: 'Found in the X01 Executive Room. Extract and sell at the FOB.' }),
 	it('Weapons Grade Isotope', 'valuable', 'legendary', { i: 12000 }, { advice: 'sell' }),
-	it('Sanctioned Assassination List', 'valuable', 'legendary', undefined, { advice: 'keep', keep: 'Keep 5: MIA Recovery Discount IV.' }),
+	it('Sanctioned Assassination List', 'valuable', 'legendary', undefined, { advice: 'keep' }),
 	it('Human Trial Records: R-18', 'valuable', 'epic', { x: 8000 }, { advice: 'sell', use: 'X01 valuable. Extract and sell at the FOB.' }),
 	it('Gilded Maritime Relic', 'valuable', 'epic', { x: 7000 }, { advice: 'sell', use: 'X01 valuable. Extract and sell at the FOB.' }),
 	it('Ceramic Pup of Loyalty', 'valuable', 'epic', { x: 6000 }, { advice: 'sell', use: 'X01 valuable. Extract and sell at the FOB.' }),
 	it('Animal Trial Records: R-4', 'valuable', 'rare', { x: 3000 }, { advice: 'sell', use: 'X01 valuable. Extract and sell at the FOB.', aka: ['r-4 bio-compound'] }),
-	it('Cipher Code Ledger', 'valuable', 'epic', { c: 5000, x: 5000, i: 5000 }, { advice: 'sell' }),
-	it('Foreign Intelligence Targets', 'valuable', 'epic', { x: 5000 }, { advice: 'keep', keep: 'Keep 5: MIA Recovery Discount III.' }),
-	it('W.M.D Manifest', 'valuable', 'epic', { c: 5000 }, { advice: 'keep', keep: 'Keep 5: MIA Recovery Discount III.', aka: ['wmd manifest'] }),
+	it('Cipher Code Ledger', 'valuable', 'epic', { c: 5000, x: 5000, i: 5000 }),
+	it('Foreign Intelligence Targets', 'valuable', 'epic', { x: 5000 }, { advice: 'keep' }),
+	it('W.M.D Manifest', 'valuable', 'epic', { c: 5000 }, { advice: 'keep', aka: ['wmd manifest'] }),
 	it('Medal of Unquestioning Service', 'valuable', 'rare', { x: 2500 }, { advice: 'sell' }),
-	it('Encrypted Archive', 'valuable', 'rare', { x: 2000, m: 2000 }, { advice: 'keep', keep: 'Keep 10: Bank Upgrade VI.' }),
-	it('Nuclear Program Files', 'valuable', 'rare', { x: 2000, m: 2000 }, { advice: 'keep', keep: 'Keep 15: Bank VI (10), MIA II (5).' }),
-	it('Degraded Execution Footage', 'valuable', 'rare', { x: 2000, m: 2000 }, { advice: 'keep', keep: 'Keep 15: Bank V (10), MIA II (5).' }),
-	it('Cash Bag', 'valuable', 'rare', { x: 1500, i: 1500 }, { advice: 'extract', use: 'Its cash only counts once you exfil with it.' }),
-	it('Ballistic Flight Logs', 'valuable', 'uncommon', { c: 1000, x: 1000, m: 1000, i: 1000 }, { advice: 'keep', keep: 'Keep 5: Bank Upgrade IV.' }),
-	it('Infantry Invasion Plans', 'valuable', 'uncommon', { x: 1000, m: 1000, i: 1000 }, { advice: 'keep', keep: 'Keep 5: Bank Upgrade III.' }),
-	it('Regional Combat Notes', 'valuable', 'uncommon', { x: 1000, m: 1000, i: 1000 }, { advice: 'keep', keep: 'Keep 10: Bank IV (5), MIA I (5).' }),
+	it('Encrypted Archive', 'valuable', 'rare', { x: 2000, m: 2000 }, { advice: 'keep' }),
+	it('Nuclear Program Files', 'valuable', 'rare', { x: 2000, m: 2000 }, { advice: 'keep' }),
+	it('Degraded Execution Footage', 'valuable', 'rare', { x: 2000, m: 2000 }, { advice: 'keep' }),
+	it('Cash Bag', 'valuable', 'rare', { x: 1500, i: 1500 }, { advice: 'extract', use: 'A bag of DMZ cash.', why: 'Its cash only counts once you exfil with it: carry it out, do not drop it for loot.' }),
+	it('Ballistic Flight Logs', 'valuable', 'uncommon', { c: 1000, x: 1000, m: 1000, i: 1000 }, { advice: 'keep' }),
+	it('Infantry Invasion Plans', 'valuable', 'uncommon', { x: 1000, m: 1000, i: 1000 }, { advice: 'keep' }),
+	it('Regional Combat Notes', 'valuable', 'uncommon', { x: 1000, m: 1000, i: 1000 }, { advice: 'keep' }),
 	it('North Korean Bayonet', 'valuable', 'uncommon', { x: 1000 }, { advice: 'sell' }),
 
 	// ── dog tags ──
-	it('Steel Dog Tag', 'dogtag', 'common', undefined),
-	it("Scavenger's Dog Tag", 'dogtag', 'legendary', undefined),
-	it("Bale's Dog Tag", 'dogtag', 'legendary', undefined, { advice: 'extract', use: 'Carrying it draws rival squads to you. Extract it to move your intel forward.' }),
-	it("Roze's Dog Tag", 'dogtag', 'legendary', undefined),
+	it('Steel Dog Tag', 'dogtag', 'common', undefined, { advice: 'extract', use: 'Taken from a player you killed: it shows their bounty, who killed them and when.', why: 'Extract it: you only get the bounty cash if you get out with the tag (most tags carry none, Wanted players carry big ones). Extracted tags go in your Dog Tag Case.' }),
+	it("Scavenger's Dog Tag", 'dogtag', 'legendary', undefined, { advice: 'extract', use: 'Lieutenant tag from that boss.', why: 'Extract it for Boss Board progress. Its sell value is not published.' }),
+	it("Bale's Dog Tag", 'dogtag', 'legendary', undefined, { advice: 'extract', why: 'Extract it: it moves your intel forward. Not a cash item.', use: 'Carrying it draws rival squads to you. Extract it to move your intel forward.' }),
+	it("Roze's Dog Tag", 'dogtag', 'legendary', undefined, { advice: 'extract', use: 'Lieutenant tag from that boss.', why: 'Extract it for Boss Board progress. Its sell value is not published.' }),
 	it("Gorani's Dog Tag", 'dogtag', 'legendary', undefined, { advice: 'extract', use: 'Lieutenant tag: extract it for Boss Board progress.' }),
 	it("Iskra's Dog Tag", 'dogtag', undefined, undefined, { advice: 'extract', use: 'Lieutenant tag: extract it for Boss Board progress.' }),
 	it("Jin-Tae's Dog Tag", 'dogtag', undefined, undefined, { advice: 'extract', use: 'Lieutenant tag: extract it for Boss Board progress.' }),
-	it("Chemist's Dog Tag", 'dogtag', 'legendary', undefined),
+	it("Chemist's Dog Tag", 'dogtag', 'legendary', undefined, { advice: 'extract', use: 'Lieutenant tag from that boss.', why: 'Extract it for Boss Board progress. Its sell value is not published.' }),
 	it('Lieutenant Dog Tag Case', 'dogtag', undefined, undefined, { advice: 'extract', use: 'Extract it to move the Boss Board forward. Carrying it gives your position away.' }),
 
 	// ── keys: where the door is and how to get there (KEY_SOURCES, read 2026-12-03); value $100 per CODMunity / DMZ Codex ──
@@ -717,6 +717,144 @@ export const DMZ_ITEMS: readonly DmzItem[] = [
 	it('K9 Battery Core', 'mission', undefined, undefined, { use: "For the Shopping Hacks mission. Destroyed cores don't count.", aka: ['pristine k9 battery core'] }),
 	it('Dog Tag Case', 'mission', undefined, undefined)
 ];
+
+// ── keep or sell, and why (2026-12-03, the user: "'unless an upgrade needs it' is vague: I want to know what things
+// are for, whether to sell or not and why") ──
+
+export interface FobUpgrade {
+	id: string;
+	name: string;
+	/** what it gives you, in plain words */
+	does: string;
+	/** DMZ cash it costs (undefined = not published) */
+	cash?: number;
+	cost: readonly (readonly [string, number])[];
+	/** true = two sources agree; false = one site, "community reported" */
+	sure: boolean;
+	note?: string;
+}
+
+/** where the FOB upgrade costs come from (read 2026-12-03) */
+export const FOB_SOURCES: readonly Omit<DmzSource, 'id'>[] = [
+	{ name: 'DMZ Codex FOB upgrades', url: 'https://dmzcodex.com/fob-upgrade-tracker/', date: '2026-12-03' },
+	{ name: 'GamerFuzion upgrade order', url: 'https://www.gamerfuzion.com/modern-warfare-4-dmz-what-to-upgrade-first-3d-printer-upgrade-order-valuables-not-to-sell/', date: '2026-12-01' }
+];
+
+const MIA = 'Getting an operator back after they go missing in action (you died) costs 5% less.';
+const SHARED = 'The sites disagree whether this cost belongs to Stash Item II or Dog Tag Case II.';
+
+/** every FOB upgrade (bought at the 3D printer, DMZ level 2+), one tier each */
+export const FOB_UPGRADES: readonly FobUpgrade[] = [
+	{ id: 'bank1', name: 'Bank Upgrade I', does: 'Your bank holds up to $250,000 DMZ cash (from $100,000).', cash: 20000, cost: [], sure: true },
+	{ id: 'bank2', name: 'Bank Upgrade II', does: 'Your bank holds up to $500,000.', cash: 50000, cost: [], sure: true },
+	{ id: 'bank3', name: 'Bank Upgrade III', does: 'Your bank holds up to $1,000,000.', cash: 100000, cost: [['Infantry Invasion Plans', 5]], sure: true, note: 'One site says 1 plan, two say 5.' },
+	{ id: 'bank4', name: 'Bank Upgrade IV', does: 'Your bank holds up to $2,000,000.', cash: 200000, cost: [['Ballistic Flight Logs', 5], ['Regional Combat Notes', 5]], sure: false },
+	{ id: 'bank5', name: 'Bank Upgrade V', does: 'Your bank holds up to $5,000,000.', cash: 500000, cost: [['Degraded Execution Footage', 10]], sure: false },
+	{ id: 'bank6', name: 'Bank Upgrade VI', does: 'Your bank holds up to $10,000,000.', cash: 500000, cost: [['Nuclear Program Files', 10], ['Encrypted Archive', 10]], sure: false },
+	{ id: 'bank7', name: 'Bank Upgrade VII', does: 'Your bank holds up to $25,000,000.', cash: 500000, cost: [['W.M.D Manifest', 10]], sure: false },
+	{ id: 'bank8', name: 'Bank Upgrade VIII', does: 'Your bank holds up to $50,000,000.', cash: 500000, cost: [['Foreign Intelligence Targets', 10], ['Cipher Code Ledger', 10]], sure: false },
+	{ id: 'bank9', name: 'Bank Upgrade IX', does: 'Your bank holds up to $100,000,000.', cash: 500000, cost: [['Sanctioned Assassination List', 10]], sure: false },
+	{ id: 'stashItem1', name: 'Stash Item Upgrade I', does: '+18 item slots in your stash.', cash: 10000, cost: [['Rigid Synthetics', 10], ['Electronic Sensors', 10]], sure: true },
+	{ id: 'stashItem2', name: 'Stash Item Upgrade II', does: 'More item slots in your stash (how many is not confirmed).', cash: 50000, cost: [['Detonators', 20], ['Nylon Cloth', 10], ['Power Regulator', 5]], sure: false, note: SHARED },
+	{ id: 'stashItem3', name: 'Stash Item Upgrade III', does: '+18 item slots in your stash.', cash: 100000, cost: [['Binding Catalyst', 20], ['Stock Rod', 20], ['Alloyed Plating', 10]], sure: false },
+	{ id: 'stashItem4', name: 'Stash Item Upgrade IV', does: '+18 item slots in your stash.', cost: [['Gold Skull', 5], ['Alloyed Plating', 30], ['Experimental Compounds', 10], ['Turned Components', 30]], sure: false },
+	{ id: 'stashWeapon1', name: 'Stash Weapon Upgrade I', does: '+6 weapon slots in your stash.', cash: 50000, cost: [['Reactive Metals', 20], ['Stock Rod', 10], ['Comms Module', 5]], sure: true },
+	{ id: 'stashWeapon2', name: 'Stash Weapon Upgrade II', does: '+6 weapon slots in your stash.', cash: 100000, cost: [['Structural Alloy', 20], ['High-Tenacity Fibers', 20], ['Turned Components', 10]], sure: false },
+	{ id: 'stashWeapon3', name: 'Stash Weapon Upgrade III', does: '+6 weapon slots in your stash.', cost: [['Gold Bar', 5], ['Stabilized Reagents', 30], ['Volatile Explosives', 30], ['Nano-Structured Alloy', 10]], sure: false },
+	{ id: 'mia1', name: 'MIA Recovery Discount I', does: MIA, cash: 0, cost: [['Regional Combat Notes', 5], ['Control Units', 10], ['Rigid Synthetics', 10]], sure: true },
+	{ id: 'mia2', name: 'MIA Recovery Discount II', does: MIA, cost: [['Nuclear Program Files', 5], ['Degraded Execution Footage', 5], ['Binding Catalyst', 10], ['Nitro Compounds', 10]], sure: true },
+	{ id: 'mia3', name: 'MIA Recovery Discount III', does: MIA, cost: [['W.M.D Manifest', 5], ['Foreign Intelligence Targets', 5], ['Power Regulator', 10], ['Comms Module', 10]], sure: false },
+	{ id: 'mia4', name: 'MIA Recovery Discount IV', does: MIA, cost: [['Sanctioned Assassination List', 5], ['Ballistic Fabric', 30], ['Nylon Laminate', 30], ['Prototype RF Module', 10]], sure: false },
+	{ id: 'gunsmith1', name: 'Gunsmith Discount I', does: 'Everything at the Gunsmith costs 5% less.', cash: 50000, cost: [['Reactive Metals', 20], ['CPU', 10], ['Power Regulator', 5]], sure: true },
+	{ id: 'gunsmith2', name: 'Gunsmith Discount II', does: 'Another 5% off at the Gunsmith.', cash: 100000, cost: [['Nitro Compounds', 20], ['Comms Module', 10], ['Military Composites', 10]], sure: false },
+	{ id: 'vendor1', name: 'Vendor Item Slots I', does: 'The Vendor sells more items.', cost: [['Electronic Sensors', 20], ['CPU', 10], ['Printed Circuit Board', 10], ['Prototype RF Module', 2]], sure: true },
+	{ id: 'vendor2', name: 'Vendor Item Slots II', does: 'The Vendor sells even more items.', cost: [['Control Units', 20], ['High-Tenacity Fibers', 10], ['Nylon Cloth', 10], ['Nano-Structured Alloy', 2]], sure: false },
+	{ id: 'dogtag1', name: 'Dog Tag Case Storage I', does: '+20 slots in the case for the dog tags you take from players.', cash: 10000, cost: [['Rigid Synthetics', 10], ['Biomaterials', 10]], sure: false },
+	{ id: 'dogtag2', name: 'Dog Tag Case Storage II', does: 'Another +20 dog tag slots.', cash: 50000, cost: [['Detonators', 20], ['Nylon Cloth', 10], ['Power Regulator', 5]], sure: false, note: SHARED },
+	{ id: 'uncPrint1', name: 'Uncommon Ingredient Printing I', does: 'The 3D printer can make Uncommon ingredients.', cash: 50000, cost: [['Biomaterials', 20], ['High-Tenacity Fibers', 10], ['Comms Module', 5]], sure: false },
+	{ id: 'epicPrint1', name: 'Epic Ingredient Printing I', does: 'The 3D printer can make Epic ingredients.', cash: 100000, cost: [['Binding Catalyst', 10], ['Printed Circuit Board', 10], ['Military Composites', 5]], sure: true }
+];
+
+/** how many 3D printer recipes use an ingredient (MetaRadar keep-or-sell, 28 Oct 2026) */
+const RECIPE_COUNT: Record<string, number> = {
+	Biomaterials: 5, 'Control Units': 10, Detonators: 6, 'Electronic Sensors': 5, 'Reactive Metals': 8, 'Rigid Synthetics': 12,
+	'Binding Catalyst': 5, CPU: 3, 'High-Tenacity Fibers': 4, 'Nitro Compounds': 6, 'Nylon Cloth': 5, 'Printed Circuit Board': 2,
+	'Stock Rod': 3, 'Structural Alloy': 5, 'Alloyed Plating': 3, 'Ballistic Fabric': 2, 'Comms Module': 2, 'Nylon Laminate': 3,
+	'Power Regulator': 3, 'Stabilized Reagents': 2, 'Turned Components': 2, 'Volatile Explosives': 3, 'Experimental Compounds': 2,
+	'Military Composites': 2, 'Nano-Structured Alloy': 1, 'Prototype RF Module': 3,
+	Chemicals: 39, Electronics: 17, Metals: 28, Synthetics: 30
+};
+
+/** the FOB upgrades that use this item, with how many each takes */
+export function upgradesFor(item: DmzItem): { upgrade: FobUpgrade; count: number }[] {
+	const n = item.name.toLowerCase();
+	const out: { upgrade: FobUpgrade; count: number }[] = [];
+	for (const u of FOB_UPGRADES) {
+		const hit = u.cost.find(([name]) => name.toLowerCase() === n);
+		if (hit) out.push({ upgrade: u, count: hit[1] });
+	}
+	return out;
+}
+
+export interface DmzVerdict {
+	advice: DmzAdvice;
+	/** how many to keep for upgrades, when there is a number */
+	keep?: number;
+	/** the reasons, one short sentence each */
+	why: string[];
+	upgrades: { upgrade: FobUpgrade; count: number }[];
+}
+
+const USE_CATS = new Set<DmzCategory>(['consumable', 'armor', 'backpack', 'tactical', 'lethal', 'field', 'fire', 'gear']);
+const cash = (n: number) => '$' + n.toLocaleString('en-US');
+
+/** keep, sell, use or extract, with the reasons spelled out (no "unless" left for the player to work out) */
+export function verdictOf(item: DmzItem): DmzVerdict {
+	const upgrades = upgradesFor(item);
+	const val = valueOf(item);
+	const sells = val ? `It sells for ${cash(val.typical)}.` : '';
+	const recipes = RECIPE_COUNT[item.name] ?? 0;
+	const recipeLine = recipes ? `It also goes into ${recipes} 3D printer recipe${recipes === 1 ? '' : 's'}.` : '';
+
+	if (upgrades.length) {
+		const keep = upgrades.reduce((n, u) => n + u.count, 0);
+		const list = upgrades.map((u) => `${u.upgrade.name} (${u.count})`).join(', ');
+		const many = upgrades.length > 1;
+		return {
+			advice: 'keep',
+			keep,
+			upgrades,
+			why: [
+				`Keep ${keep} in your stash: ${many ? 'these FOB upgrades need' : 'this FOB upgrade needs'} it: ${list}.`,
+				recipeLine,
+				`Sell anything above ${keep}, and all of it once you have built ${many ? 'those upgrades' : 'that upgrade'}.${sells ? ' ' + sells : ''}`
+			].filter(Boolean)
+		};
+	}
+	if (item.why) return { advice: item.advice ?? 'sell', upgrades, why: [item.why, sells].filter(Boolean) };
+	switch (item.cat) {
+		case 'resource':
+			return { advice: 'keep', upgrades, why: [`The base material of ${recipes} 3D printer recipes: always pick it up and keep it. It has no sell value.`] };
+		case 'ingredient':
+			return recipes
+				? { advice: 'keep', upgrades, why: [`No FOB upgrade needs it, but ${recipes} 3D printer recipes do: keep a few for printing, sell a big stack.`, sells].filter(Boolean) }
+				: { advice: 'keep', upgrades, why: ['No upgrade or recipe is known to use it yet: keep a few in case one does.', sells].filter(Boolean) };
+		case 'key':
+			return { advice: 'use', upgrades, why: ['Open its room: key rooms hold better loot than normal containers. Keep the key in a secure slot until you do; it only sells for $100.'] };
+		case 'manual':
+			return { advice: 'extract', upgrades, why: ['Get it out: it unlocks the gun at the Gunsmith and pays 5,000 DMZ cash every time, even for a duplicate.'] };
+		case 'valuable':
+			return { advice: 'sell', upgrades, why: ['No FOB upgrade or recipe needs it, so it is only worth cash: extract it and sell it at the FOB.', sells].filter(Boolean) };
+		default:
+			if (USE_CATS.has(item.cat))
+				return {
+					advice: item.advice === 'keep' ? 'keep' : 'use',
+					upgrades,
+					why: ['No FOB upgrade or recipe needs it: take it on your next run, and sell the spares you will not use.', sells].filter(Boolean)
+				};
+			return { advice: item.advice ?? 'use', upgrades, why: [item.use ?? DMZ_CATEGORIES[item.cat].about] };
+	}
+}
 
 // ── lookups ──
 

@@ -84,3 +84,29 @@ test('keys: where the door is, valid squares and threat, place search finds them
 	assert.equal(searchItems('counting')[0].name, 'Counting Room Vault');
 	assert.equal(searchItems('police station key')[0].name, 'Police Station Armory');
 });
+
+test('keep or sell: every item gets a clear verdict with a reason, upgrades point at real items', async () => {
+	const { FOB_UPGRADES, verdictOf, upgradesFor } = await import('../src/lib/data/dmzItems.ts');
+	assert.equal(new Set(FOB_UPGRADES.map((u) => u.id)).size, FOB_UPGRADES.length);
+	for (const u of FOB_UPGRADES) {
+		assert.ok(u.does.length > 5, u.id);
+		for (const [name, n] of u.cost) {
+			assert.ok(itemByName(name), `${u.id}: ${name} is not an item`);
+			assert.ok(Number.isInteger(n) && n > 0, u.id);
+		}
+	}
+	for (const i of DMZ_ITEMS) {
+		const v = verdictOf(i);
+		assert.ok(['keep', 'sell', 'use', 'extract'].includes(v.advice), i.name);
+		assert.ok(v.why.length > 0 && v.why.every((w) => w.length > 10), `${i.name}: needs a reason`);
+		assert.ok(!v.why.join(' ').includes('unless an upgrade'), `${i.name}: vague reason`);
+	}
+	const plans = verdictOf(itemByName('Infantry Invasion Plans'));
+	assert.equal(plans.advice, 'keep');
+	assert.equal(plans.keep, 5);
+	assert.equal(verdictOf(itemByName('Weapons Grade Isotope')).advice, 'sell');
+	assert.equal(verdictOf(itemByName('Gold Bar')).keep, 5);
+	assert.equal(verdictOf(itemByName('Sanctioned Assassination List')).keep, 15);
+	assert.equal(verdictOf(itemByName('Weapon Manual: M4')).advice, 'extract');
+	assert.deepEqual(upgradesFor(itemByName('Medkit')), []);
+});

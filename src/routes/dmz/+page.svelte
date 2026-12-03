@@ -13,10 +13,12 @@
 		DMZ_CATEGORIES,
 		DMZ_CHECKED,
 		KEY_SOURCES,
+		FOB_SOURCES,
 		itemByName,
 		searchItems,
 		usedIn,
 		valueOf,
+		verdictOf,
 		type DmzCategory,
 		type DmzItem,
 		type DmzAdvice
@@ -168,6 +170,7 @@
 		<ul class="grid gap-2">
 			{#each results as item, n (item.id)}
 				{@const val = valueOf(item)}
+				{@const vd = verdictOf(item)}
 				{@const open = n === picked}
 				<li id="dmz-row-{n}" class="dmz-row overflow-hidden rounded-card border bg-panel shadow-card" class:open data-rarity={item.rarity ?? 'none'}>
 					<button type="button" class="dmz-head flex min-h-12 w-full items-center gap-3 px-3.5 py-2 text-left" aria-expanded={open} onclick={() => (picked = open ? -1 : n)}>
@@ -178,12 +181,28 @@
 								{DMZ_CATEGORIES[item.cat].name}{item.rarity ? ` · ${item.rarity[0].toUpperCase()}${item.rarity.slice(1)}` : ''}{item.grid ? ` · grid ${item.grid}` : ''}{item.area ? ` · ${item.area.split(' · ')[0]}` : ''}
 							</span>
 						</span>
-						{#if item.advice}<span class="dmz-advice flex-none" data-a={item.advice}>{ADVICE[item.advice]}</span>{/if}
+						<span class="dmz-advice flex-none" data-a={vd.advice}>{ADVICE[vd.advice]}{vd.keep ? ' ' + vd.keep : ''}</span>
 						<span class="dmz-val flex-none text-right font-hud text-sm font-bold text-fg">{val ? money(val.typical) : '–'}</span>
 					</button>
 
 					{#if open}
+						{@const verdict = verdictOf(item)}
 						<div class="dmz-body grid gap-3 border-t border-line bg-panel-2 px-3.5 py-3 text-sm">
+							<div class="dmz-verdict grid gap-1.5" data-a={verdict.advice}>
+								<p class="flex items-center gap-2">
+									<span class="dmz-verdict-tag">{ADVICE[verdict.advice]}{verdict.keep ? ` ${verdict.keep}` : ''}</span>
+									<span class="dmz-h !mb-0">Sell or keep, and why</span>
+								</p>
+								{#each verdict.why as line, k (k)}<p class="text-fg">{line}</p>{/each}
+								{#if verdict.upgrades.length}
+									<ul class="mt-1 grid gap-1">
+										{#each verdict.upgrades as u (u.upgrade.id)}
+											<li class="dmz-upg"><b>{u.upgrade.name}</b> <span class="font-hud text-accent">needs {u.count}</span>{#if !u.upgrade.sure}<span class="dmz-rep">reported</span>{/if}<span class="block text-xs text-fg">{u.upgrade.does}</span><span class="block text-xs text-muted">Full cost: {[u.upgrade.cash ? money(u.upgrade.cash) : '', ...u.upgrade.cost.map(([n, c]) => c + ' ' + n)].filter(Boolean).join(' + ')}{u.upgrade.note ? ' · ' + u.upgrade.note : ''}</span></li>
+										{/each}
+									</ul>
+								{/if}
+							</div>
+
 							{#if item.area || item.spot}
 								<div class="dmz-where grid gap-1.5">
 									<h2 class="dmz-h">Where it opens</h2>
@@ -205,10 +224,9 @@
 							{/if}
 
 							<div>
-								<h2 class="dmz-h">What it's for</h2>
+								<h2 class="dmz-h">What it is</h2>
 								<p class="text-fg">{item.use ?? DMZ_CATEGORIES[item.cat].about}</p>
 								{#if item.use && item.cat !== 'manual'}<p class="mt-1 text-xs text-muted">{DMZ_CATEGORIES[item.cat].about}</p>{/if}
-								{#if item.keep}<p class="mt-1.5 text-fg"><b class="dmz-keep">Keep for upgrades:</b> {item.keep}</p>{/if}
 							</div>
 
 							{#if item.recipe || item.printable || usedIn(item).length}
@@ -265,9 +283,9 @@
 	{/if}
 
 	<footer class="mt-4 grid gap-1 px-1 text-xs text-muted">
-		<p>Collected {shortDate(DMZ_CHECKED)} from the DMZ databases and key maps below. They often disagree on values, so each value shows its source. Things change with patches.</p>
+		<p>Collected {shortDate(DMZ_CHECKED)} from the DMZ databases, key maps and FOB upgrade lists below. They often disagree on values, so each value shows its source. Things change with patches.</p>
 		<p class="flex flex-wrap gap-x-4">
-			{#each [...DMZ_SOURCES, ...KEY_SOURCES] as s (s.name)}
+			{#each [...DMZ_SOURCES, ...KEY_SOURCES, ...FOB_SOURCES] as s (s.name)}
 				<a class="inline-flex min-h-11 items-center underline decoration-dotted underline-offset-2 hover:text-fg" href={s.url} target="_blank" rel="noopener noreferrer">{s.name} ({shortDate(s.date)})</a>
 			{/each}
 		</p>
@@ -358,8 +376,42 @@
 		text-transform: uppercase;
 		color: var(--t-muted);
 	}
-	.dmz-keep {
-		color: #4fbf5b;
+	.dmz-verdict {
+		--vc: #3c8fe0;
+		padding: 0.65rem 0.8rem;
+		border: 1px solid color-mix(in srgb, var(--vc) 55%, var(--t-line));
+		border-radius: 12px;
+		background: linear-gradient(180deg, color-mix(in srgb, var(--vc) 13%, var(--t-panel)), var(--t-panel));
+		box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05);
+	}
+	.dmz-verdict[data-a='keep'] { --vc: #4fbf5b; }
+	.dmz-verdict[data-a='sell'] { --vc: #e8a33a; }
+	.dmz-verdict[data-a='extract'] { --vc: #a65ee0; }
+	.dmz-verdict-tag {
+		padding: 0.15rem 0.6rem;
+		border-radius: 999px;
+		background: var(--vc);
+		color: #101214;
+		font-family: var(--t-font-head);
+		font-size: 12px;
+		font-weight: 800;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+	}
+	.dmz-rep {
+		margin-left: 0.4rem;
+		padding: 0 0.35rem;
+		border: 1px solid var(--t-line);
+		border-radius: 6px;
+		color: var(--t-muted);
+		font-size: 10px;
+		text-transform: uppercase;
+		letter-spacing: 0.05em;
+	}
+	.dmz-upg {
+		padding: 0.35rem 0.55rem;
+		border-radius: 8px;
+		background: color-mix(in srgb, var(--t-fg) 4%, transparent);
 	}
 	.dmz-ing {
 		display: inline-flex;

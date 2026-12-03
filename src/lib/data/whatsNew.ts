@@ -23,6 +23,13 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'dmz-keep-or-sell',
+		date: '2026-12-03',
+		kind: 'update',
+		title: 'DMZ lookup: keep or sell, and why',
+		text: 'Every DMZ item now says keep, sell, use or extract and why: how many to keep, which FOB upgrade needs them and what that upgrade gives.'
+	},
+	{
 		id: 'dmz-keys-where',
 		date: '2026-12-03',
 		kind: 'update',
