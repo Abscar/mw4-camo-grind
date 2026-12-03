@@ -4,15 +4,18 @@
  * should bring the mid-season dates), or when the user asks ("uppdatera").
  *
  * Checked 2026-11-11, re-checked 2026-11-12 (Wager Match started; nothing else moved) and 2026-12-01
- * (Wager Match ends 2 Dec, so it left the strip; Reloaded expected 3 Dec; Ranked Play in Season 2). Only the Season 1 start is official. callofduty.com couldn't be read directly,
- * so "official" = Activision's own wording as quoted by Impulse Gamer, timesaver.gg and GamerFuzion.
+ * (Wager Match ends 2 Dec, so it left the strip; Reloaded expected 3 Dec; Ranked Play in Season 2) and 2026-12-03
+ * (Reloaded came 2 Dec, read in Activision's own Reloaded blog + patch notes in the browser: JAK 12 + ZLR
+ * Talonhawk are out, War on Christmas dates, Ranked Preseason coming soon). The Season 1 end is still a guess. Before 3 Dec callofduty.com
+ * couldn't be read directly, so "official" there = Activision's wording as quoted by Impulse Gamer,
+ * timesaver.gg and GamerFuzion.
  * Everything not announced is `verified: false` with where the guess comes from, so the page marks it.
  * Dates are whole days ("YYYY-MM-DD", the viewer's calendar): no source gives times for the guesses.
  */
 
 import type { Fact } from './weapons.ts';
 
-export const SEASON_CHECKED = '2026-12-01';
+export const SEASON_CHECKED = '2026-12-03';
 
 export interface SeasonInfo {
 	name: string;
@@ -49,23 +52,33 @@ export interface SeasonEvent {
 
 export const SEASON_EVENTS: SeasonEvent[] = [
 	{
-		id: 'reloaded',
-		name: 'Season 1 Reloaded',
-		on: '2026-12-03',
+		id: 'tinyMaps',
+		name: 'Stairway + Hallway',
+		on: '2026-12-04',
 		fact: {
-			text: 'Mid-season update',
-			verified: false,
-			note: 'Not announced by Activision. The in-game Battle Pass Bonus Rewards countdown ends 2 Dec 10 PM PT = 3 Dec 07:00 Swedish time (timesaver, unplayed, iggm), and Infinity Ward wrote around 25 Nov that they’d “be back next week with Season 1 Reloaded”.'
+			text: 'Two tiny Multiplayer maps (fast kills)',
+			verified: true,
+			note: 'Activision’s Season 1 Reloaded blog (1 Dec), War on Christmas Scheduled Operations: “December 4: two tiny maps drop into Multiplayer: Stairway, Hallway”.'
+		}
+	},
+	{
+		id: 'snowModes',
+		name: 'Stay Frosty + Snowball Fight',
+		on: '2026-12-09',
+		fact: {
+			text: 'Two limited-time Multiplayer modes',
+			verified: true,
+			note: 'Activision’s Season 1 Reloaded blog (1 Dec), War on Christmas Scheduled Operations: “December 9: Stay Frosty and Snowball Fight” arrive in Multiplayer.'
 		}
 	},
 	{
 		id: 'newGuns',
 		name: 'JAK 12 + ZLR Talonhawk',
-		when: 'later in Season 1',
+		when: 'out now: free in the War on Christmas Event Pass',
 		fact: {
 			text: 'Two more weapons to grind',
 			verified: true,
-			note: 'Activision’s Season 1 blog: “Later in the season, gain access to the full-auto JAK 12 Shotgun and the … ZLR Talonhawk” (in-season event rewards). Which event: not announced.'
+			note: 'Activision’s Season 1 Reloaded blog (1 Dec) and patch notes (2 Dec): both are free-track rewards in the War on Christmas Event Pass (earn XP in any mode), live since 2 Dec. The event runs to about 5 Jan (Gamerant, Dexerto).'
 		}
 	},
 	{
@@ -75,17 +88,17 @@ export const SEASON_EVENTS: SeasonEvent[] = [
 		fact: {
 			text: 'No event announced',
 			verified: true,
-			note: 'Nothing announced for December as of 1 Dec. Two have run: 13–16 Nov and 25–30 Nov (Double XP + Double Weapon XP, announced on X by Infinity Ward / Call of Duty). Joint Fire gives an XP boost for 24 hours every Friday of Season 1.'
+			note: 'Nothing announced for December as of 3 Dec. Two have run: 13–16 Nov and 25–30 Nov. The War on Christmas free track has a 1-hour Double XP token, and Joint Fire gives an XP boost for 24 hours every Friday of Season 1 (Activision, 2 Dec).'
 		}
 	},
 	{
 		id: 'ranked',
 		name: 'Ranked Play',
-		when: 'Season 2',
+		when: 'Preseason coming soon',
 		fact: {
-			text: 'Multiplayer and Warzone',
+			text: 'Multiplayer, CDL rules',
 			verified: true,
-			note: 'Infinity Ward’s weekly update, 11 Nov: “Ranked for Warzone and multiplayer will be coming in Season 2” (quoted by timesaver, Insider Gaming, unplayed). No day given.'
+			note: 'Activision’s 2 Dec patch notes list “Ranked Preseason (CDL Moshpit)” under Coming Soon: 4v4 Hardpoint, Search and Destroy and Hijack, friendly fire on, no day given. Infinity Ward said full Ranked comes in Season 2 (11 Nov).'
 		}
 	}
 ];

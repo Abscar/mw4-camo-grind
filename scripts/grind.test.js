@@ -59,8 +59,8 @@ test('steps: Specials first, then the ladder; who is open when', () => {
 	assert.deepEqual(st(0, 0b111), ['done', 'done', 'done', 'active', 'locked', 'locked']);
 	assert.deepEqual(st(1, 0), ['done', 'done', 'done', 'done', 'active', 'locked']);
 	assert.deepEqual(st(3, 0), ['done', 'done', 'done', 'done', 'done', 'done']);
-	// not out yet: nothing open
-	assert.deepEqual(stepsOf('jak-12').map((s) => stepStatus('jak-12', s, 0, 0)), ['locked', 'locked', 'locked']);
+	// JAK 12 came out 2 Dec (Season 1 Reloaded): its 3 Special camos are open like any gun's
+	assert.deepEqual(stepsOf('jak-12').map((s) => stepStatus('jak-12', s, 0, 0)), ['active', 'active', 'active', 'locked', 'locked', 'locked']);
 	assert.deepEqual(activeSteps('m4', 1, 0).map((s) => s.key), ['p']);
 });
 
@@ -156,7 +156,7 @@ test('filters: status filters and suggestions from saved progress only', () => {
 	const W = (id) => WEAPONS.find((w) => w.id === id);
 	assert.ok(matchesStatus('done', s, W('m4')));
 	assert.ok(!matchesStatus('available', s, W('m4')));
-	assert.ok(!matchesStatus('available', s, W('jak-12')), 'not out yet');
+	assert.ok(matchesStatus('available', s, W('jak-12')), 'out since 2 Dec');
 	assert.ok(matchesStatus('near', s, W('han-86')), '40/50 headshots');
 	assert.ok(!matchesStatus('near', s, W('axion')), '10/50');
 	assert.ok(matchesStatus('near', s, W('csg-35')), 'all 3 before Gold done');

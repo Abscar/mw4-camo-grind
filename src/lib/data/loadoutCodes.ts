@@ -3,7 +3,7 @@
  * (WeaponCode.svelte; 2026-11-12, the user's ask: "a little button on the guns where you tick your
  * camos, tap it and the meta code is copied").
  *
- * A dated SNAPSHOT of codmunity.gg's weapon pages (/weapon/mw4/<gun>), read 2026-12-01: for each gun
+ * A dated SNAPSHOT of codmunity.gg's weapon pages (/weapon/mw4/<gun>), read 2026-12-03: for each gun
  * the best-ranked Multiplayer build that has a code and no Apex part (the user asked for "no Apex").
  * Nine guns (Hyeon Burst, Patriot XMR, VEL 46, Rezi 12, Warlord, MAR-9, KG-7 Vulcan, SANG 9mm,
  * Krait P68) have only Apex builds in Multiplayer there: they get the best-ranked one WITH the Apex
@@ -32,7 +32,7 @@ export interface LoadoutCode {
 }
 
 export const CODES_SOURCE = 'codmunity.gg';
-export const CODES_READ = '2026-12-01';
+export const CODES_READ = '2026-12-03';
 
 export const LOADOUT_CODES: Record<string, LoadoutCode> = {
 	'han-86': {
@@ -50,7 +50,7 @@ export const LOADOUT_CODES: Record<string, LoadoutCode> = {
 	m4: {
 		code: 'A05-43QCD-D1G9C-A311',
 		role: 'Versatile',
-		date: '2026-11-13',
+		date: '2026-12-02',
 		attachments: [
 			{ slot: 'Muzzle', name: 'FSS IS300' },
 			{ slot: 'Barrel', name: 'FT Cannonade 7"' },
@@ -62,7 +62,7 @@ export const LOADOUT_CODES: Record<string, LoadoutCode> = {
 	'hyeon-burst': {
 		code: 'A09-43QCD-D4HTW-VI11',
 		role: 'Versatile',
-		date: '2026-11-06',
+		date: '2026-12-02',
 		attachments: [
 			{ slot: 'Muzzle', name: 'FSS IS40' },
 			{ slot: 'Barrel', name: 'Mugi Hwando-Z3 521mm' },
@@ -114,7 +114,7 @@ export const LOADOUT_CODES: Record<string, LoadoutCode> = {
 	axion: {
 		code: 'A04-43QCD-D48EV-J911',
 		role: 'Versatile',
-		date: '2026-11-06',
+		date: '2026-12-02',
 		attachments: [
 			{ slot: 'Barrel', name: 'Matuzek S5-Brace' },
 			{ slot: 'Rear Grip', name: 'Matuzek Lockgrip' },
@@ -138,7 +138,7 @@ export const LOADOUT_CODES: Record<string, LoadoutCode> = {
 	'cronen-osprey': {
 		code: 'A02-43QCD-CXJDX-MS11',
 		role: 'Versatile',
-		date: '2026-11-06',
+		date: '2026-12-02',
 		attachments: [
 			{ slot: 'Muzzle', name: 'XRK Mil-Tac Suppressor' },
 			{ slot: 'Rear Grip', name: 'Cronen 56' },
@@ -162,7 +162,7 @@ export const LOADOUT_CODES: Record<string, LoadoutCode> = {
 	'vel-46': {
 		code: 'S03-43QCD-D4EP7-KU11',
 		role: 'Versatile',
-		date: '2026-11-06',
+		date: '2026-12-02',
 		attachments: [
 			{ slot: 'Muzzle', name: 'FSS Crackdown' },
 			{ slot: 'Barrel', name: 'VB-46 Series 11' },
@@ -212,8 +212,7 @@ export const LOADOUT_CODES: Record<string, LoadoutCode> = {
 	'csg-35': {
 		code: 'S01-3K9Y5-NZF8J-NL11',
 		role: 'Versatile',
-		date: '2026-12-01',
-		dated: false,
+		date: '2026-12-03',
 		attachments: [
 			{ slot: 'Muzzle', name: 'EXP Forage-Tac' },
 			{ slot: 'Stock', name: 'RASH-90 Heavy Stock' },
@@ -250,6 +249,19 @@ export const LOADOUT_CODES: Record<string, LoadoutCode> = {
 		],
 		note: 'All its Multiplayer builds use the Apex, so this one has the Warlord Lumen (it unlocks at the gun’s max level; swap it out in the gunsmith if you don’t have it yet).'
 	},
+	'jak-12': {
+		code: 'C02-8UWUE-12771',
+		role: 'Versatile',
+		date: '2026-12-03',
+		dated: false,
+		attachments: [
+			{ slot: 'Muzzle', name: 'EXP Firelite 12' },
+			{ slot: 'Barrel', name: 'XRK Rev-1200' },
+			{ slot: 'Laser', name: 'QFL-S4.5' },
+			{ slot: 'Magazine', name: '30 Round Drum' },
+			{ slot: 'Underbarrel', name: 'Mire-50 Tac Grip' }
+		]
+	},
 	'finn-lmg': {
 		code: 'L03-3RHVB-TA311',
 		role: 'Versatile',
@@ -265,7 +277,7 @@ export const LOADOUT_CODES: Record<string, LoadoutCode> = {
 	'type-73': {
 		code: 'L04-KSMFT-I99S1-1',
 		role: 'Versatile',
-		date: '2026-11-21',
+		date: '2026-12-03',
 		attachments: [
 			{ slot: 'Muzzle', name: 'Gauge-12 Mono' },
 			{ slot: 'Laser', name: 'Schlager Visiv-5' },
@@ -289,15 +301,15 @@ export const LOADOUT_CODES: Record<string, LoadoutCode> = {
 		]
 	},
 	'mar-9': {
-		code: 'M02-3M5Z7-FMQ11',
-		role: 'Close range',
-		date: '2026-11-13',
+		code: 'M02-3M5Z9-XNB11',
+		role: 'Versatile',
+		date: '2026-12-03',
 		attachments: [
-			{ slot: 'Muzzle', name: 'Meiko 30CAL-SP' },
-			{ slot: 'Barrel', name: 'Bruen Ironhide 76' },
+			{ slot: 'Barrel', name: 'Bruen Reaper-X' },
 			{ slot: 'Laser', name: 'SZ Gen.6 PEQ' },
 			{ slot: 'Rear Grip', name: 'Schlager PLM-S9' },
 			{ slot: 'Magazine', name: '30 Round Mag' },
+			{ slot: 'Underbarrel', name: 'FSS Tac90 Grip' },
 			{ slot: 'Apex', name: 'MAR-9 Auto' }
 		],
 		note: 'All its Multiplayer builds use the Apex, so this one has the MAR-9 Auto (it unlocks at the gun’s max level; swap it out in the gunsmith if you don’t have it yet).'
@@ -329,7 +341,7 @@ export const LOADOUT_CODES: Record<string, LoadoutCode> = {
 	'kg-7-vulcan': {
 		code: 'R04-2G9Q4-VHSZY-11',
 		role: 'Sniper',
-		date: '2026-11-11',
+		date: '2026-12-02',
 		attachments: [
 			{ slot: 'Muzzle', name: 'Ivanov QR600' },
 			{ slot: 'Barrel', name: 'TT Baem 12"' },

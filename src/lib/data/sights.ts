@@ -52,7 +52,8 @@ const AR = [...AR8, 'kastov-762'];
 const SMG = ['iso-nightshade', 'vel-46', 'wz-55-striga', 'ppsh-41', 'x-58-nyx'];
 /** The Wz.55 Striga has neither the Corio Bisect nor the SZ Lonewolf Flip. */
 const SMG4 = SMG.filter((g) => g !== 'wz-55-striga');
-const SG = ['rezi-12', 'warlord'];
+/** JAK 12 (out 2 Dec): codmunity's weapon page lists the same 19 optics as the Rezi 12; zooms assumed the same. */
+const SG = ['rezi-12', 'warlord', 'jak-12'];
 const LMG2 = ['type-73', 'apoc-338'];
 const MR = ['mar-9', 'oris-8-6', 'mosin-nagant'];
 const MR2 = ['mar-9', 'oris-8-6'];

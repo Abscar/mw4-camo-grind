@@ -70,22 +70,27 @@ export const META_RANKS: Record<LoadoutMode, MetaBoard> = {
 	// Hyeon, ISO, M4, Mosin; KG-7 + VEL A). Osprey, Hyeon and M4 are top tier on all three (9 points),
 	// in pick-rate order (codmunity 8.1 %, 6.7 %, M4 below); KG-7 (codmunity S) and ISO follow on 8.
 	// Every class's leader was checked against the same pages; the ranks below the leader are from 12 Nov.
+	// Re-weighed 2026-12-03 after Season 1 Reloaded (2 Dec patch): codmunity 3 Dec (S: Axion, VEL 46, Hyeon,
+	// Osprey, KG-7; A: JAK 12, M4, ISO, Kastov, Patriot, Squall, Striga …) and wzstats 3 Dec (META: Osprey,
+	// Axion, ISO, M4, Mosin, KG-7). Dexerto hasn't updated since 9 Nov, so it only breaks ties. Axion,
+	// Osprey and KG-7 are top tier on both; Hyeon (codmunity S) and M4 (wzstats META) follow. Striga up to
+	// A (both A now). JAK 12 (new 2 Dec): codmunity A, not on wzstats yet.
 	mp: {
-		date: '2026-11-22',
+		date: '2026-12-03',
 		sources: 'codmunity.gg, wzstats.gg and Dexerto',
 		overall: [
+			p('axion', 'S'),
 			p('cronen-osprey', 'S'),
 			p('hyeon-burst', 'S'),
-			p('m4', 'S'),
 			p('kg-7-vulcan', 'S'),
-			p('iso-nightshade', 'S')
+			p('m4', 'S')
 		],
 		classes: {
 			'assault-rifles': [
+				p('axion', 'S'),
 				p('cronen-osprey', 'S'),
 				p('hyeon-burst', 'S'),
 				p('m4', 'S'),
-				p('axion', 'S'),
 				p('kastov-762', 'A'),
 				p('patriot-xmr', 'A'),
 				p('oden', 'A'),
@@ -96,11 +101,15 @@ export const META_RANKS: Record<LoadoutMode, MetaBoard> = {
 				p('iso-nightshade', 'S'),
 				p('vel-46', 'S'),
 				p('ppsh-41', 'A'),
+				p('wz-55-striga', 'A'),
 				p('x-58-nyx', 'A', { verified: false, note: 'wzstats and Dexerto rate it A, codmunity only C.' }),
-				p('wz-55-striga', 'B'),
 				p('csg-35', 'B')
 			],
-			shotguns: [p('rezi-12', 'B'), p('warlord', 'C')],
+			shotguns: [
+				p('jak-12', 'A', { verified: false, note: 'New on 2 Dec: codmunity rates it A (its only A shotgun), wzstats doesn’t list it yet.' }),
+				p('rezi-12', 'B'),
+				p('warlord', 'C')
+			],
 			lmgs: [
 				p('finn-lmg', 'B'),
 				p('type-73', 'B'),
@@ -164,7 +173,11 @@ export const META_RANKS: Record<LoadoutMode, MetaBoard> = {
 				p('csg-35', 'B', CR),
 				p('ppsh-41', 'B', CR)
 			],
-			shotguns: [p('rezi-12', 'B', CR), p('warlord', 'C', CR)],
+			shotguns: [
+				p('rezi-12', 'B', CR),
+				p('warlord', 'C', CR),
+				p('jak-12', 'C', { ...CR, verified: false, note: 'New on 2 Dec: no Warzone tier list rates it yet.' })
+			],
 			lmgs: [
 				p('finn-lmg', 'B', LR),
 				p('apoc-338', 'C', {

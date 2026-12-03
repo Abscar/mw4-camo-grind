@@ -2,7 +2,7 @@
  * Apex attachments (2026-11-12, the user's ask: "add Apex metas for every weapon's own Apex
  * attachment"). Every MW4 gun with a gunsmith has one Apex attachment of its own: a conversion
  * part in a separate slot (not one of the five), unlocked at the gun's max level. Some block
- * normal slots. Launchers and the knife have none; JAK 12 isn't out yet.
+ * normal slots. Launchers and melee weapons have none. JAK 12 (out 2 Dec): JAK Barrage, Activision's Reloaded blog.
  *
  * `effect` and `blocks` come from mw4-kunskap/vapen-och-attachments.md ("Alla Apex Attachments":
  * games.gg, GamerFuzion, codmunity, Timesaver). `blocks` is empty when no source names a
@@ -46,6 +46,7 @@ export const APEX: Record<string, ApexInfo> = {
 
 	// ---------- Shotguns ----------
 	'rezi-12': { name: 'Rezi 12 Enforcer', effect: 'Pump action with explosive slugs for longer range.', blocks: [] },
+	'jak-12': { name: 'JAK Barrage', effect: 'Fires adhesive explosives that stick to surfaces and targets, then detonate.', blocks: ['Laser'] },
 	warlord: { name: 'Warlord Lumen', effect: 'A strobe that disorients while you aim. Has to recharge between uses.', blocks: ['Optic', 'Laser'] },
 
 	// ---------- LMGs ----------

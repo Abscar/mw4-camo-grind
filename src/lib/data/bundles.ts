@@ -14,6 +14,9 @@
  * - 1 Dec refresh: ids 7680–8010 tried again; six new bundles (Diresteel, Ivory Widow, Hunting Season,
  *   Ash Drake, Smuggler, Night Fuse), none of the old ones gone. The free one-emblem "Gift Pack"
  *   pages that come and go (8006, 8019, 8020) are left out.
+ * - 3 Dec refresh (Season 1 Reloaded): ids 7755–7930 tried; Mrs. Klaus added (Snow Queen is Valen's skin,
+ *   Activision's Reloaded blog). Ghost Gone Dark (7810) and Liquid Cooled (7776) wait until their stickers
+ *   have pictures. The small DMZ kits (Mobility Equipment, Restock, SERE, Triage) are left out: no cosmetics.
  *
  * `id` is Activision's store id (never reuse one). A bundle's stickers, charms and large decals are
  * in cosmetics.ts too (the test checks), so the tab can show our drawing of them. Prices are COD
@@ -22,7 +25,7 @@
  * Tested in scripts/bundles.test.js.
  */
 
-export const BUNDLES_CHECKED = '2026-12-01';
+export const BUNDLES_CHECKED = '2026-12-03';
 export const BUNDLES_SOURCES = 'Activision’s store pages (callofduty.com/store), itemshop.gg';
 
 /** How long a bundle counts as new after its first day in the store. */
@@ -107,6 +110,24 @@ const MC_FX = 'mastercraft tracers deathfx';
 const FX = 'tracers deathfx';
 
 export const BUNDLES: Bundle[] = [
+	{
+		id: 7787,
+		name: 'Mrs. Klaus',
+		labels: ['Ultra Skin'],
+		price: 2800,
+		from: '2026-12-02',
+		items: [
+			gun('cronen-squall', 'Sleighmaker', 'legendary'),
+			gun('wz-55-striga', 'Coal Justice', 'legendary'),
+			op('Snow Queen', 'Valen', 'ultra'),
+			x('finisher', 'Prying In'),
+			x('charm', 'Ornamental'),
+			x('emblem', 'Guess What It Is!'),
+			x('loading', 'For You'),
+			x('card', 'Just Chillin’')
+		],
+		note: 'Activision’s Reloaded blog also lists a “Chilled Out” vehicle skin and a DMZ SERE Kit and says the Cronen Squall blueprint has its Apex attachment; the store page doesn’t show those.'
+	},
 	{
 		id: 7771,
 		name: 'Night Fuse',

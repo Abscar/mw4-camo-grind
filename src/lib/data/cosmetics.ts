@@ -16,6 +16,7 @@
  * - Battle Pass tiers Activision didn't list: Detonated's and CODCentral's tier 1–100 lists agree on
  *   every name and tier (16 Nov) → `verified: true`; "free" marks are CODCentral's
  * - Wager Match: GameRant + Detonated agree → `verified: true`
+ * - War on Christmas Event Pass (3 Dec): Activision's Season 1 Reloaded blog → `verified: true`
  * - Thanksgiving Duty Roster (1 Dec): GameRant, CODCentral and iggm agree → `verified: true`;
  *   Joint Fire's rewards only on CODCentral → `verified: false`
  * - Boot Camp event: games.gg, Insider Gaming and gamingpromax agree → `verified: true`
@@ -30,7 +31,7 @@
  * scripts/cosmetics.test.js.
  */
 
-export const COSMETICS_CHECKED = '2026-12-01';
+export const COSMETICS_CHECKED = '2026-12-03';
 export const COSMETICS_SOURCES =
 	'Activision (callofduty.com blogs, store pages, support pages), itemshop.gg, Destructoid, GameRant, Dexerto, Detonated, CODCentral, games.gg, Insider Gaming, TheGamer, iggm, mmoexp, codskins.co.uk, codmw4.wiki, cod-mw4.wiki';
 
@@ -115,6 +116,10 @@ const BETA_NOTE = 'Named in Activision’s own open beta guide. Beta rewards car
 const BOOT_CAMP_END = '2026-11-06';
 /** Items added in the 20 Nov refresh (with the Bundles list). */
 const NEW20 = { added: '2026-11-20' };
+/** Items added in the 3 Dec refresh (Season 1 Reloaded: the War on Christmas Event Pass). */
+const NEW1203 = { added: '2026-12-03' };
+const XMAS_END = '2027-01-05';
+const XMAS_NOTE = 'Named in Activision’s Season 1 Reloaded blog (1 Dec). The end day (5 Jan) is from Gamerant and Sportskeeda; Activision gives none.';
 /** Items added in the 1 Dec refresh (six new bundles, the Thanksgiving Duty Roster and Joint Fire events). */
 const NEW1201 = { added: '2026-12-01' };
 
@@ -187,6 +192,9 @@ export const COSMETICS: Cosmetic[] = [
 		verified: false,
 		note: 'Only CODCentral lists Joint Fire’s rewards. The event itself (24 hours every Friday) is confirmed by several outlets.'
 	}),
+	item('charm', 'store', 'Ornamental', 'Store: Mrs. Klaus Bundle', NEW1203),
+	item('charm', 'event', 'Joy Thief', 'War on Christmas Event Pass, free track', { ...NEW1203, until: XMAS_END, note: XMAS_NOTE }),
+	item('charm', 'event', 'Snow Day', 'War on Christmas Event Pass, Premium Track (1,100 COD Points)', { ...NEW1203, gunScreen: true, until: XMAS_END, note: XMAS_NOTE }),
 	item('charm', 'event', 'Hazard Ready', 'Boot Camp event: reach DMZ level 5', { ...NEW, until: BOOT_CAMP_END }),
 	item('charm', 'event', 'High Voltage', 'Boot Camp event: B or better on the Intermediate Mobility Course (Proving Grounds)', {
 		...NEW,

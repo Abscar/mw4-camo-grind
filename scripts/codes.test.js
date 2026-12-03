@@ -7,7 +7,7 @@ import { LOADOUT_CODES } from '../src/lib/data/loadoutCodes.ts';
 import { LOADOUTS, MAX_ATTACHMENTS, SLOT_ORDER } from '../src/lib/data/loadouts.ts';
 import { SITE_BUILDS } from '../src/lib/data/siteBuilds.ts';
 import { WEAPON_BY_ID } from '../src/lib/data/weapons.ts';
-import { HARDCORE_BUILDS, HARDCORE_NO } from '../src/lib/data/hardcoreBuilds.ts';
+import { HARDCORE_BUILDS, HARDCORE_NO, HARDCORE_PENDING } from '../src/lib/data/hardcoreBuilds.ts';
 import { APEX_BUILDS } from '../src/lib/data/apexBuilds.ts';
 import { buildText, codeFor, sameParts } from '../src/lib/buildCopy.ts';
 
@@ -146,6 +146,6 @@ test('Hardcore builds (codmunity app screenshots, 2026-11-15): real guns, real-l
 	}
 	for (const id of HARDCORE_NO) assert.ok(WEAPON_BY_ID.get(id), id);
 	// every gun with a gunsmith has one (or codmunity says it isn't for Hardcore), each with its code
-	for (const id of Object.keys(LOADOUTS)) assert.ok(HARDCORE_BUILDS[id] || HARDCORE_NO.includes(id), ` has no Hardcore build`);
+	for (const id of Object.keys(LOADOUTS)) assert.ok(HARDCORE_BUILDS[id] || HARDCORE_NO.includes(id) || HARDCORE_PENDING.includes(id), ` has no Hardcore build`);
 	for (const [id, list] of Object.entries(HARDCORE_BUILDS)) for (const h of list) assert.ok(h.code, `: no code`);
 });

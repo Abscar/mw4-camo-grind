@@ -181,3 +181,6 @@ export const HARDCORE_BUILDS: Record<string, HardcoreBuild[]> = {
 
 /** codmunity's weapon pages: "Not Recommended for Hardcore" (read 14 Nov 2026). */
 export const HARDCORE_NO = ['kg-7-vulcan', 'astaroth-57', 'signal-50'];
+
+/** Guns newer than the screenshots (HARDCORE_READ): no Hardcore card until the app is read again. */
+export const HARDCORE_PENDING = ['jak-12'];

@@ -152,7 +152,14 @@ export const SPECIAL_LOOKS: Record<string, Look> = {
 	// FSS Carbon Edge 1095
 	'Raster Lite': { k: 'shards', bg: '#1e2424', colors: ['#adab8d', '#225864', '#dba62c', '#71775b', '#1e2424'], n: 70, size: 16 },
 	Stockpile: { k: 'motif', m: 'rods', bg: '#3f382e', colors: ['#211a11', '#5a5247', '#766e61', '#989083'] },
-	Deathbed: { k: 'motif', m: 'skulls', bg: '#060606', colors: ['#b3b3b3', '#797979', '#202020'] }
+	Deathbed: { k: 'motif', m: 'skulls', bg: '#060606', colors: ['#b3b3b3', '#797979', '#202020'] },
+	// JAK 12 + ZLR Talonhawk (Season 1 Reloaded, 2 Dec): colours picked out of codmunity.gg's camo icons, 3 Dec
+	Landfall: { k: 'blobs', bg: '#6b7a34', layers: [['#8a6e45', 14, 12], ['#d9c99a', 10, 8], ['#2b2a2a', 7, 10], ['#3fc0b4', 3, 7], ['#566a2a', 8, 8]], angular: true },
+	'High Woods': { k: 'motif', m: 'treeline', bg: '#6b675a', colors: ['#4e4a3e', '#867d6a', '#a3866a', '#5d6a3a', '#3a3a32'] },
+	Lowtac: { k: 'pixels', bg: '#161616', layers: [['#8c8c8c', 0.28, 6], ['#c8c8c8', 0.14, 4], ['#4a4a4a', 0.2, 5]], cell: 4 },
+	'Chemical Remix': { k: 'blobs', bg: '#d6d0b4', layers: [['#3aa8a8', 12, 11], ['#e0386a', 9, 9], ['#e2cf2a', 9, 9], ['#2a2224', 7, 10], ['#1f6f72', 6, 7]], blur: 1.2, angular: true },
+	Peat: { k: 'blobs', bg: '#2e3a22', layers: [['#3f4d2c', 14, 12], ['#1d2618', 10, 10], ['#6f7466', 9, 6], ['#9a9c92', 6, 3]], blur: 1.6 },
+	'Reef Wash': { k: 'stripes', bg: '#2f8a92', layers: [['#1c6a7a', 9, 9], ['#5aa9a2', 9, 8], ['#b9c7b0', 6, 5], ['#14525e', 7, 6]], angle: 90, len: 80, jitter: 5, smooth: true }
 };
 
 /** Gold, Platinum and Harmonic Break in the card, like the ticked boxes in the list. */

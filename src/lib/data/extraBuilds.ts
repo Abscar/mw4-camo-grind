@@ -31,7 +31,7 @@ export type ExtraBuild = Loadout;
 
 type Parts = Partial<Record<AttachmentSlot, string>>;
 
-const READ = '2026-12-01';
+const READ = '2026-12-03';
 const COMPUTED = 'Worked out from codmunity.gg’s attachment stats';
 
 function notes(n: number, level: number | null, first: string[], why: string): string {
@@ -533,6 +533,23 @@ export const EXTRA_BUILDS: Record<string, Partial<Record<ExtraKind, ExtraBuild>>
 				Stock: 'Mugi Tac-717 Stock',
 				'Rear Grip': 'DV3-Sinsok Grip'
 			},
+			true
+		)
+	},
+	'jak-12': {
+		ads: speed('ads', 20, 41, { Laser: 'Schlager Visiv-5', Barrel: 'Crestline-54 MKV', 'Rear Grip': 'JAK Rubber Grip' }),
+		sprint: speed(
+			'sprint',
+			1,
+			41,
+			{ Barrel: 'Crestline-54 MKV', Laser: 'Schlager Visiv-5', Underbarrel: 'Mire-50 Tac Grip', 'Rear Grip': 'JAK Rubber Grip' },
+			1
+		),
+		range: reach(
+			0,
+			39,
+			53,
+			{ Barrel: 'XRK Rev-1200', Muzzle: 'EXP Firelite 12', Laser: 'Schlager Visiv-5', 'Rear Grip': 'JAK Rubber Grip' },
 			true
 		)
 	},

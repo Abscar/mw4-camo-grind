@@ -24,7 +24,7 @@
  * season data (season.ts) or when the user asks. Tested in scripts/extra-camos.test.js.
  */
 
-export const EXTRA_CAMOS_CHECKED = '2026-12-01';
+export const EXTRA_CAMOS_CHECKED = '2026-12-03';
 
 /** The three lists, in the order the switch shows them. */
 export const EXTRA_STATUSES = ['now', 'upcoming', 'expired'] as const;
@@ -186,8 +186,8 @@ export const EXTRA_CAMOS: ExtraCamo[] = [
 		note: 'The event’s animated mastery camo, for every weapon. The name comes from guides reading the game.'
 	}),
 	camo('event', 'Season 1 Reloaded camo events', ALL, 'More camo events in the mid-season update (names not revealed)', 'official', 'Activision (Season 1 patch notes, 5 Nov; Season 1 blog)', {
-		later: 'Season 1 Reloaded (expected 3 Dec from the in-game countdown, not announced).',
-		note: 'Activision: more events, “including camo events”, arrive through Season 1 and Season 1 Reloaded. Details come with the Reloaded blog.'
+		later: 'Some time in Season 1 Reloaded (out since 2 Dec): no camo event announced yet.',
+		note: 'Activision: more events, “including camo events”, arrive through Season 1 and Season 1 Reloaded. The Reloaded blog (1 Dec) lists War on Christmas and Resolution: Kill, neither with a weapon camo; Activision says more events come during the season.'
 	}),
 
 	// ----- Secrets & hidden challenges -----

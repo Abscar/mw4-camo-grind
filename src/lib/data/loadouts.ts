@@ -29,6 +29,10 @@
  * published, or the sites disagree about whether the gun is any good. The `note` says why, and
  * the popup shows it as text. A build from a single site is normal and is not flagged.
  *
+ * Season 1 Reloaded (2 Dec patch, checked 2026-12-03): the patch only changed damage and range, no
+ * attachments, so the builds stand; the META codes and subclasses were refreshed from codmunity the same
+ * day. JAK 12 added (codmunity's #1 MP build; no Warzone build anywhere yet).
+ *
  * Launchers and melee weapons have no attachments, so they have no meta class.
  */
 
@@ -423,6 +427,17 @@ export const LOADOUTS: Record<string, WeaponLoadouts> = {
 			Underbarrel: 'Mire-50 Tac Grip',
 			Laser: 'Bruen 22-LPW',
 			Ammunition: '12 Gauge Slug'
+		})
+	},
+	'jak-12': {
+		// New on 2 Dec (Season 1 Reloaded): codmunity's #1 Multiplayer build, read 3 Dec. No Warzone build
+		// published yet.
+		mp: build('Versatile', CODMUNITY, '2026-12-03', {
+			Muzzle: 'EXP Firelite 12',
+			Barrel: 'XRK Rev-1200',
+			Laser: 'QFL-S4.5',
+			Magazine: '30 Round Drum',
+			Underbarrel: 'Mire-50 Tac Grip'
 		})
 	},
 

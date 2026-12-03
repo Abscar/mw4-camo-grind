@@ -27,7 +27,7 @@ test('sights: the guns take the number of optics the game lists (ggranked, 20 No
 	const COUNT = {
 		'han-86': 23, m4: 23, 'hyeon-burst': 23, 'patriot-xmr': 23, 'kastov-762': 22, oden: 23, axion: 23, 'cronen-squall': 23, 'cronen-osprey': 23,
 		'iso-nightshade': 18, 'vel-46': 18, 'wz-55-striga': 16, 'ppsh-41': 18, 'x-58-nyx': 18, 'csg-35': 7,
-		'rezi-12': 19, warlord: 19, 'finn-lmg': 16, 'type-73': 22, 'apoc-338': 22,
+		'rezi-12': 19, warlord: 19, 'jak-12': 19 /* codmunity, 3 Dec */, 'finn-lmg': 16, 'type-73': 22, 'apoc-338': 22,
 		'mar-9': 29, 'oris-8-6': 30, 'mosin-nagant': 28, 'sang-9mm': 3, 'krait-p68': 3, '50-gs': 16, 'mojave-357': 13
 	};
 	assert.deepEqual(Object.keys(COUNT).sort(), [...NORMAL].sort());

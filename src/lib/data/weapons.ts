@@ -77,10 +77,11 @@ const GOLD: Fact = ok('15 Kills in a Single Match');
 
 const lv = (level: number): Unlock => ({ kind: 'level', level, verified: false });
 const bp = (tier: number): Unlock => ({ kind: 'battlePass', tier, verified: true });
-const event = (): Unlock => ({
+/** Free-track reward in the War on Christmas Event Pass (Season 1 Reloaded, 2 Dec 2026: Activision's blog + patch notes). */
+const warOnChristmas = (): Unlock => ({
 	kind: 'event',
-	verified: false,
-	note: 'Season 1 event reward. Which event, and when, has not been announced yet.'
+	verified: true,
+	note: 'Free reward in the War on Christmas Event Pass (Season 1 Reloaded, from 2 Dec 2026): earn XP in any mode.'
 });
 
 /**
@@ -93,6 +94,8 @@ const event = (): Unlock => ({
  */
 const SPECIALS_CHECKED = 'codmunity.gg and Destructoid agree (checked 2026-11-08)';
 const S1_SPECIALS = 'Only codmunity.gg lists this one so far (2026-11-08)';
+/** JAK 12 + ZLR Talonhawk (out 2 Dec): Game Rant's camo checklist and codmunity.gg agree, read 3 Dec. */
+const RELOADED_SPECIALS = 'Game Rant and codmunity.gg agree (read 2026-12-03)';
 
 const sp = (name: string, text: string, fact?: Partial<Fact>): SpecialCamo => ({
 	name,
@@ -232,7 +235,11 @@ export const CLASSES: WeaponClass[] = [
 				sp('Corrupted Clay', '10 Double Kills'),
 				sp('Magma Ire', '50 Prone Kills')
 			]),
-			s1(17, 'jak-12', 'JAK-12', event())
+			s1(17, 'jak-12', 'JAK-12', warOnChristmas(), [
+				sp('Landfall', '20 Kills while Jumping', { note: RELOADED_SPECIALS }),
+				sp('High Woods', '30 Kills while not Moving', { note: RELOADED_SPECIALS }),
+				sp('Lowtac', '40 Kills while Sliding', { note: RELOADED_SPECIALS })
+			])
 		]
 	},
 	{
@@ -389,7 +396,11 @@ export const CLASSES: WeaponClass[] = [
 				sp('Stockpile', '25 Kills with the Heavy Melee Finisher'),
 				sp('Deathbed', '2 Kills within 5 Seconds ×25')
 			]),
-			s1(36, 'zlr-talonhawk', 'ZLR Talonhawk', event())
+			s1(36, 'zlr-talonhawk', 'ZLR Talonhawk', warOnChristmas(), [
+				sp('Chemical Remix', '25 Kills while Jumping', { note: RELOADED_SPECIALS }),
+				sp('Peat', '25 Kills with the Heavy Melee Finisher', { note: RELOADED_SPECIALS }),
+				sp('Reef Wash', '2 Kills within 5 Seconds ×25', { note: RELOADED_SPECIALS })
+			])
 		]
 	}
 ];

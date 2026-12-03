@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'weekly-check-3-dec-reloaded',
+		date: '2026-12-03',
+		kind: 'update',
+		title: 'Season 1 Reloaded: buffs, nerfs, JAK 12',
+		text: '14 guns changed in the 2 Dec patch, JAK 12 + Talonhawk are out with a meta class, new META codes, Axion tops the meta, new dates.',
+		tab: 'grind'
+	},
+	{
 		id: 'weekly-check-1-dec',
 		date: '2026-12-02',
 		kind: 'update',

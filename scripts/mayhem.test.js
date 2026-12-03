@@ -34,7 +34,9 @@ test('every released weapon has sensible game stats', () => {
 		if (g.kind !== 'melee') assert.ok(g.mag >= 2 && g.pellets >= 1 && g.speed > 0, w.id);
 	}
 	assert.equal(gunOf(STARTER).kind, 'pistol');
-	assert.ok(OUT_WEAPONS.length < WEAPONS.length, 'unreleased guns are left out');
+	// every gun is out since Season 1 Reloaded (2 Dec): unreleased ones would still be left out
+	assert.ok(OUT_WEAPONS.length <= WEAPONS.length);
+	for (const w of WEAPONS) if (!w.specials.length) assert.ok(!OUT_WEAPONS.includes(w), `${w.id} is not out yet`);
 });
 
 test('every level loads, the player lands and the camera stays inside the level', () => {

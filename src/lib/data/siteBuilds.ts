@@ -4,7 +4,7 @@
  * a small copy button (2026-11-12, the user's ask: "all the different multiplayer and warzone
  * subclasses, neatly with the other metas on the red gun card").
  *
- * A dated SNAPSHOT of codmunity.gg's weapon pages (/weapon/mw4/<gun>), read 2026-12-01: the build
+ * A dated SNAPSHOT of codmunity.gg's weapon pages (/weapon/mw4/<gun>), read 2026-12-03: the build
  * cards the page shows openly (Versatile, Close range, Long range, Sniper, Sniper support, Apex
  * build), in codmunity's rank order. Its "Additional Loadouts" (Max sprint speed, Min ADS …) are
  * Premium-locked on the website and were NOT taken from the page data: our own worked-out versions
@@ -31,7 +31,7 @@ type Parts = Partial<Record<AttachmentSlot, string>>;
 type Extras = { note?: string; verified?: boolean };
 
 export const SITE_SOURCE = 'codmunity.gg';
-const READ = '2026-12-01';
+const READ = '2026-12-03';
 
 function site(code: string, rank: number, role: string, date: string | null, parts: Parts, pro: boolean, extras: Extras = {}): SiteBuild {
 	return { ...build(role, SITE_SOURCE, date ?? READ, parts, extras), code, rank, pro, dated: date !== null };
@@ -89,7 +89,7 @@ export const SITE_BUILDS: Record<string, Record<SiteMode, SiteBuild[]>> = {
 				'A03-3KB4J-BPH2Q-FL11',
 				1,
 				'Long range',
-				'2026-11-25',
+				'2026-12-02',
 				{
 					Optic: 'Cronen R808',
 					Muzzle: 'FSS IS300',
@@ -103,7 +103,7 @@ export const SITE_BUILDS: Record<string, Record<SiteMode, SiteBuild[]>> = {
 				'A03-AUXZ7-Y56N1-1',
 				2,
 				'Sniper support',
-				'2026-11-30',
+				'2026-12-02',
 				{ Optic: 'ZLR Type C', Muzzle: 'XRK Mil-Tac Suppressor', Barrel: 'SA K556 16"', Magazine: '45 Round Mag', Stock: 'Meiko L9P-Fold' },
 				false
 			)
@@ -115,7 +115,7 @@ export const SITE_BUILDS: Record<string, Record<SiteMode, SiteBuild[]>> = {
 				'A05-43QCD-D1G9C-A311',
 				1,
 				'Versatile',
-				'2026-11-13',
+				'2026-12-02',
 				{
 					Muzzle: 'FSS IS300',
 					Barrel: 'FT Cannonade 7"',
@@ -139,6 +139,22 @@ export const SITE_BUILDS: Record<string, Record<SiteMode, SiteBuild[]>> = {
 					Apex: 'M4 Hurricane'
 				},
 				false
+			),
+			site(
+				'A05-43QM8-AZGWX-3411',
+				3,
+				'Apex build',
+				null,
+				{
+					Muzzle: 'XRK Mil-Tac Suppressor',
+					Optic: 'ZLR Type C',
+					'Rear Grip': 'Schlager STB Grip',
+					Ammunition: '5.56 NATO Overpressured',
+					Underbarrel: 'FSS Tac90 Grip',
+					Apex: 'M16 Burst'
+				},
+				false,
+				{ note: 'Uses the Season 1 event Apex M16 Burst, which you may not have yet.' }
 			)
 		],
 		wz: [
@@ -161,7 +177,7 @@ export const SITE_BUILDS: Record<string, Record<SiteMode, SiteBuild[]>> = {
 				'A05-3KB4J-BPH2Q-EW11',
 				2,
 				'Long range',
-				'2026-11-13',
+				'2026-12-02',
 				{
 					Optic: 'Cronen R808',
 					Muzzle: 'FSS IS300',
@@ -179,7 +195,7 @@ export const SITE_BUILDS: Record<string, Record<SiteMode, SiteBuild[]>> = {
 				'A09-43QCD-D4HTW-VI11',
 				1,
 				'Versatile',
-				'2026-11-06',
+				'2026-12-02',
 				{
 					Muzzle: 'FSS IS40',
 					Barrel: 'Mugi Hwando-Z3 521mm',
@@ -229,7 +245,7 @@ export const SITE_BUILDS: Record<string, Record<SiteMode, SiteBuild[]>> = {
 				'A09-3KBRP-XM6IH-6911',
 				1,
 				'Long range',
-				'2026-11-25',
+				'2026-12-02',
 				{
 					Optic: 'Locus PX3 Canted',
 					Muzzle: 'FSS IS300',
@@ -245,7 +261,7 @@ export const SITE_BUILDS: Record<string, Record<SiteMode, SiteBuild[]>> = {
 				'A09-3KB4J-C2AT3-3P11',
 				2,
 				'Long range',
-				'2026-11-25',
+				'2026-12-02',
 				{
 					Optic: 'Cronen R808',
 					Muzzle: 'FSS IS300',
@@ -297,11 +313,11 @@ export const SITE_BUILDS: Record<string, Record<SiteMode, SiteBuild[]>> = {
 				'B04-26ERW-3NI1L-11',
 				1,
 				'Long range',
-				'2026-11-25',
+				'2026-12-02',
 				{
 					Optic: 'Cronen R808',
 					Muzzle: 'EXP Undertow Gen. 2',
-					Barrel: 'SO 898F 19',
+					Barrel: 'SO 898F 19"',
 					Magazine: '50 Round Drum Mag',
 					Stock: 'Hanbit B56T-L9'
 				},
@@ -360,7 +376,7 @@ export const SITE_BUILDS: Record<string, Record<SiteMode, SiteBuild[]>> = {
 				'A01-23Y1W-CE5UH-11',
 				1,
 				'Long range',
-				'2026-11-25',
+				'2026-12-02',
 				{
 					Optic: 'Cronen R808',
 					Muzzle: 'Gauge-12 Mono',
@@ -451,7 +467,7 @@ export const SITE_BUILDS: Record<string, Record<SiteMode, SiteBuild[]>> = {
 				'A04-43QCD-D48EV-J911',
 				1,
 				'Versatile',
-				'2026-11-06',
+				'2026-12-02',
 				{
 					Barrel: 'Matuzek S5-Brace',
 					'Rear Grip': 'Matuzek Lockgrip',
@@ -492,12 +508,12 @@ export const SITE_BUILDS: Record<string, Record<SiteMode, SiteBuild[]>> = {
 		],
 		wz: [
 			site(
-				'A04-26ERW-3NG95-11',
+				'A04-26ETA-CNC6B-11',
 				1,
 				'Long range',
-				'2026-11-06',
-				{ Optic: 'Cronen R808', Muzzle: 'FSS IS300', Barrel: 'SA DMN-L 30', Magazine: '40 Round Mag', Stock: 'TA Harrow Stock' },
-				false
+				'2026-12-02',
+				{ Optic: 'Cronen R808', Muzzle: 'FSS IS300', Barrel: 'SA DMN-L 30"', Underbarrel: 'FSS Fireline Grip', Magazine: '100 Round Drum' },
+				true
 			),
 			site(
 				'A04-5FNB3-5Q11',
@@ -554,11 +570,11 @@ export const SITE_BUILDS: Record<string, Record<SiteMode, SiteBuild[]>> = {
 				'B03-3KB4J-BPH2Q-EW11',
 				1,
 				'Long range',
-				'2026-11-11',
+				'2026-12-02',
 				{
 					Optic: 'Cronen R808',
 					Muzzle: 'EXP Undertow Gen. 2',
-					Barrel: 'FJX Sypher 27',
+					Barrel: 'FJX Sypher 27"',
 					Magazine: '30 Round Mag',
 					Ammunition: '6.8 Wrath High Velocity'
 				},
@@ -572,7 +588,7 @@ export const SITE_BUILDS: Record<string, Record<SiteMode, SiteBuild[]>> = {
 				'A02-43QCD-CXJDX-MS11',
 				1,
 				'Versatile',
-				'2026-11-06',
+				'2026-12-02',
 				{
 					Muzzle: 'XRK Mil-Tac Suppressor',
 					'Rear Grip': 'Cronen 56',
@@ -617,7 +633,7 @@ export const SITE_BUILDS: Record<string, Record<SiteMode, SiteBuild[]>> = {
 				'A02-2TKF8-24ZCN-11',
 				1,
 				'Long range',
-				'2026-11-06',
+				'2026-12-02',
 				{
 					Optic: 'Locus PX3 Canted',
 					Muzzle: 'FSS IS300',
@@ -625,13 +641,13 @@ export const SITE_BUILDS: Record<string, Record<SiteMode, SiteBuild[]>> = {
 					Underbarrel: 'FSS Fireline Grip',
 					Magazine: '60 Round Mag'
 				},
-				true
+				false
 			),
 			site(
 				'A02-A46HI-N11',
 				2,
 				'Sniper support',
-				'2026-11-13',
+				'2026-12-02',
 				{
 					Muzzle: 'XRK Mil-Tac Suppressor',
 					Barrel: 'GKL-700 14"',
@@ -680,9 +696,9 @@ export const SITE_BUILDS: Record<string, Record<SiteMode, SiteBuild[]>> = {
 				'S06-3K9Y5-K39PZ-B911',
 				1,
 				'Close range',
-				'2026-11-11',
+				'2026-12-02',
 				{
-					Barrel: 'ZLR Mag-Z 9',
+					Barrel: 'ZLR Mag-Z 9"',
 					Magazine: '40 Round Mag',
 					'Rear Grip': 'Demo STP-1',
 					Stock: 'EXP G2-44 Stock',
@@ -694,7 +710,7 @@ export const SITE_BUILDS: Record<string, Record<SiteMode, SiteBuild[]>> = {
 				'S06-3K9Y5-LJH5N-Z711',
 				2,
 				'Sniper support',
-				'2026-11-13',
+				'2026-12-02',
 				{
 					Barrel: 'ZLR Carbon-900',
 					Underbarrel: 'FSS Fireline Grip',
@@ -712,7 +728,7 @@ export const SITE_BUILDS: Record<string, Record<SiteMode, SiteBuild[]>> = {
 				'S03-43QCD-D4EP7-KU11',
 				1,
 				'Versatile',
-				'2026-11-06',
+				'2026-12-02',
 				{
 					Muzzle: 'FSS Crackdown',
 					Barrel: 'VB-46 Series 11',
@@ -741,22 +757,8 @@ export const SITE_BUILDS: Record<string, Record<SiteMode, SiteBuild[]>> = {
 		],
 		wz: [
 			site(
-				'S03-3K9Y5-L7T46-8711',
-				1,
-				'Close range',
-				'2026-11-16',
-				{
-					Muzzle: 'TA TacPro-56',
-					Barrel: 'RV-B v2 Barrel',
-					Underbarrel: 'FSS Fireline Grip',
-					Stock: 'EXP U-Turn Stock',
-					Ammunition: '4.6x30mm High Velocity'
-				},
-				true
-			),
-			site(
 				'S03-3K9Y5-K3HJT-KW11',
-				2,
+				1,
 				'Sniper support',
 				'2026-11-13',
 				{
@@ -764,6 +766,20 @@ export const SITE_BUILDS: Record<string, Record<SiteMode, SiteBuild[]>> = {
 					Barrel: 'VB-46 Series 11',
 					Magazine: '60 Round Drum',
 					'Rear Grip': 'V46 R-Skel Grip',
+					Ammunition: '4.6x30mm High Velocity'
+				},
+				false
+			),
+			site(
+				'S03-3K9Y5-L7T46-8711',
+				2,
+				'Close range',
+				'2026-12-03',
+				{
+					Muzzle: 'TA TacPro-56',
+					Barrel: 'RV-B v2 Barrel',
+					Underbarrel: 'FSS Fireline Grip',
+					Stock: 'EXP U-Turn Stock',
 					Ammunition: '4.6x30mm High Velocity'
 				},
 				false
@@ -804,16 +820,8 @@ export const SITE_BUILDS: Record<string, Record<SiteMode, SiteBuild[]>> = {
 		],
 		wz: [
 			site(
-				'S04-AUXZ6-DU1Q1-1',
-				1,
-				'Close range',
-				'2026-11-12',
-				{ Optic: 'ZLR Type C', Muzzle: 'FTAC Silent Recon', Barrel: 'GW Sender 500', Magazine: '50 Round Drum Mag', Stock: 'Wire Stock' },
-				true
-			),
-			site(
 				'S04-AUXZ6-DTWY1-1',
-				2,
+				1,
 				'Sniper support',
 				'2026-11-13',
 				{
@@ -824,6 +832,14 @@ export const SITE_BUILDS: Record<string, Record<SiteMode, SiteBuild[]>> = {
 					Stock: 'EXP Calvary II Stock'
 				},
 				false
+			),
+			site(
+				'S04-AUXZ6-DU1Q1-1',
+				2,
+				'Close range',
+				'2026-12-03',
+				{ Optic: 'ZLR Type C', Muzzle: 'FTAC Silent Recon', Barrel: 'GW Sender 500', Magazine: '50 Round Drum Mag', Stock: 'Wire Stock' },
+				true
 			)
 		]
 	},
@@ -875,12 +891,18 @@ export const SITE_BUILDS: Record<string, Record<SiteMode, SiteBuild[]>> = {
 		],
 		wz: [
 			site(
-				'S05-AV35W-SP4W1-1',
+				'S05-3LZ4W-1YY11',
 				1,
 				'Close range',
-				'2026-11-06',
-				{ Optic: 'ZLR Type C', Muzzle: 'Full Port Comp', Barrel: 'TT Banseok-24N', Underbarrel: 'Mire-50 Tac Grip', Stock: 'MT-L5 Jinhwa' },
-				false
+				'2026-12-03',
+				{
+					Muzzle: 'FTAC Silent Recon',
+					Barrel: 'Hanbit RDR-Tiger 50',
+					Magazine: '53 Round Mag',
+					Stock: 'MT-L5 Jinhwa',
+					Laser: 'Schlager Visiv-5'
+				},
+				true
 			)
 		]
 	},
@@ -968,7 +990,7 @@ export const SITE_BUILDS: Record<string, Record<SiteMode, SiteBuild[]>> = {
 				'S01-3K9Y5-NZF8J-NL11',
 				2,
 				'Versatile',
-				null,
+				'2026-12-03',
 				{
 					Muzzle: 'EXP Forage-Tac',
 					Stock: 'RASH-90 Heavy Stock',
@@ -984,7 +1006,7 @@ export const SITE_BUILDS: Record<string, Record<SiteMode, SiteBuild[]>> = {
 				'S01-32TJW-V12UW-B511',
 				1,
 				'Close range',
-				'2026-11-08',
+				'2026-12-03',
 				{
 					Muzzle: 'RTR-8 Pro',
 					Magazine: '40 Round Mag',
@@ -1082,6 +1104,40 @@ export const SITE_BUILDS: Record<string, Record<SiteMode, SiteBuild[]>> = {
 			)
 		]
 	},
+	'jak-12': {
+		mp: [
+			site(
+				'C02-8UWUE-12771',
+				1,
+				'Versatile',
+				null,
+				{
+					Muzzle: 'EXP Firelite 12',
+					Barrel: 'XRK Rev-1200',
+					Laser: 'QFL-S4.5',
+					Magazine: '30 Round Drum',
+					Underbarrel: 'Mire-50 Tac Grip'
+				},
+				false
+			),
+			site(
+				'C02-445XZ-E51',
+				3,
+				'Apex build',
+				null,
+				{
+					Muzzle: 'FTAC LTS-707',
+					Barrel: 'Crestline-54 MKV',
+					Stock: 'LT-JK12 Sleeve',
+					'Rear Grip': 'JAK Stonegrip',
+					Underbarrel: 'FSS Tac90 Grip',
+					Apex: 'JAK Barrage'
+				},
+				false
+			)
+		],
+		wz: []
+	},
 	'finn-lmg': {
 		mp: [
 			site(
@@ -1135,11 +1191,11 @@ export const SITE_BUILDS: Record<string, Record<SiteMode, SiteBuild[]>> = {
 				'L03-3KAR8-MWQ56-JH11',
 				1,
 				'Long range',
-				'2026-11-25',
+				'2026-12-02',
 				{
 					Optic: 'SZ Helios Holo',
 					Muzzle: 'FSS IS300',
-					Barrel: 'TA Sustain-99 20',
+					Barrel: 'TA Sustain-99 20"',
 					'Rear Grip': 'Schlager KM60-G',
 					Ammunition: '5.56 NATO High Velocity'
 				},
@@ -1153,7 +1209,7 @@ export const SITE_BUILDS: Record<string, Record<SiteMode, SiteBuild[]>> = {
 				'L04-KSMFT-I99S1-1',
 				1,
 				'Versatile',
-				'2026-11-21',
+				'2026-12-03',
 				{
 					Muzzle: 'Gauge-12 Mono',
 					Laser: 'Schlager Visiv-5',
@@ -1168,7 +1224,7 @@ export const SITE_BUILDS: Record<string, Record<SiteMode, SiteBuild[]>> = {
 				'L04-KSM3Z-RTE51-1',
 				2,
 				'Close range',
-				'2026-11-20',
+				'2026-12-03',
 				{
 					Muzzle: 'Gauge-12 Mono',
 					Laser: 'Schlager Visiv-5',
@@ -1248,11 +1304,11 @@ export const SITE_BUILDS: Record<string, Record<SiteMode, SiteBuild[]>> = {
 				'L02-VJU6U-6MEJ1-1',
 				1,
 				'Long range',
-				'2026-11-07',
+				'2026-12-02',
 				{
 					Optic: 'SZ Helios Holo',
 					Muzzle: 'TV Multical-77',
-					Barrel: 'SA Trident 24.5',
+					Barrel: 'SA Trident 24.5"',
 					'Rear Grip': 'FSS TCB-1 Grip',
 					Stock: 'EXP Arc-7 Stock'
 				},
@@ -1263,31 +1319,31 @@ export const SITE_BUILDS: Record<string, Record<SiteMode, SiteBuild[]>> = {
 	'mar-9': {
 		mp: [
 			site(
-				'M02-3M5Z7-FMQ11',
-				1,
-				'Close range',
-				'2026-11-13',
-				{
-					Muzzle: 'Meiko 30CAL-SP',
-					Barrel: 'Bruen Ironhide 76',
-					Laser: 'SZ Gen.6 PEQ',
-					'Rear Grip': 'Schlager PLM-S9',
-					Magazine: '30 Round Mag',
-					Apex: 'MAR-9 Auto'
-				},
-				false
-			),
-			site(
 				'M02-3M5Z9-XNB11',
-				2,
+				1,
 				'Versatile',
-				'2026-11-10',
+				'2026-12-03',
 				{
 					Barrel: 'Bruen Reaper-X',
 					Laser: 'SZ Gen.6 PEQ',
 					'Rear Grip': 'Schlager PLM-S9',
 					Magazine: '30 Round Mag',
 					Underbarrel: 'FSS Tac90 Grip',
+					Apex: 'MAR-9 Auto'
+				},
+				false
+			),
+			site(
+				'M02-3M5Z7-FMQ11',
+				2,
+				'Close range',
+				'2026-12-03',
+				{
+					Muzzle: 'Meiko 30CAL-SP',
+					Barrel: 'Bruen Ironhide 76',
+					Laser: 'SZ Gen.6 PEQ',
+					'Rear Grip': 'Schlager PLM-S9',
+					Magazine: '30 Round Mag',
 					Apex: 'MAR-9 Auto'
 				},
 				false
@@ -1356,10 +1412,10 @@ export const SITE_BUILDS: Record<string, Record<SiteMode, SiteBuild[]>> = {
 				'M01-Y1K6I-VQN55-1',
 				1,
 				'Long range',
-				'2026-11-25',
+				'2026-12-02',
 				{
 					Optic: 'SZ Helios Holo',
-					Barrel: 'EXP Shadow-70 14',
+					Barrel: 'EXP Shadow-70 14"',
 					Magazine: '20 Round Mag',
 					'Rear Grip': 'Bruen C-Wrap 60',
 					Bolt: 'Lightfire-5 Quick Bolt'
@@ -1431,7 +1487,7 @@ export const SITE_BUILDS: Record<string, Record<SiteMode, SiteBuild[]>> = {
 				'R04-2G9Q4-VHSZY-11',
 				1,
 				'Sniper',
-				'2026-11-11',
+				'2026-12-02',
 				{
 					Muzzle: 'Ivanov QR600',
 					Barrel: 'TT Baem 12"',
@@ -1463,10 +1519,10 @@ export const SITE_BUILDS: Record<string, Record<SiteMode, SiteBuild[]>> = {
 				'R04-3K9Y5-JTFYN-8S51',
 				1,
 				'Sniper',
-				'2026-11-02',
+				'2026-12-02',
 				{
 					Muzzle: 'Gauge-12 Mono',
-					Barrel: 'Haebang RMT762 29',
+					Barrel: 'Haebang RMT762 29"',
 					Stock: 'TT G76-RP Stock',
 					Ammunition: '7.62x54mmR High Velocity',
 					Bolt: 'KT76 Light Bolt'
@@ -1662,10 +1718,10 @@ export const SITE_BUILDS: Record<string, Record<SiteMode, SiteBuild[]>> = {
 				'P03-3YHFT-QL11',
 				1,
 				'Close range',
-				'2026-11-06',
+				'2026-12-02',
 				{
 					Muzzle: 'SFO Proto-33',
-					Barrel: 'XRK Doc-40 6',
+					Barrel: 'XRK Doc-40 6"',
 					Magazine: '20 Round Mag',
 					'Rear Grip': 'Shonay R-Wrap',
 					'Trigger Action': 'P68 Tapper 9'
@@ -1778,10 +1834,10 @@ export const SITE_BUILDS: Record<string, Record<SiteMode, SiteBuild[]>> = {
 				'P07-43QCL-4VT7C-XN11',
 				1,
 				'Close range',
-				null,
+				'2026-12-02',
 				{
 					Muzzle: 'Matuzek H357-M Comp',
-					Barrel: 'XRK Greywolf 7.5',
+					Barrel: 'XRK Greywolf 7.5"',
 					Laser: 'GW MDL-2',
 					Ammunition: '.357 Magnum Snake Shot',
 					Cylinder: 'Mojave Speed Cylinder'
