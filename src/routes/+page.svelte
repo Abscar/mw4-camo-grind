@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
-	import { asset } from '$app/paths';
+	import { asset, resolve } from '$app/paths';
 	import { OFFLINE_FILE, clearLinkFromAddress, linkCodeInAddress } from '#lib/browser.ts';
 	import { DIVERGENCE_REQUIRED, LADDER, MAX_LEVEL } from '#lib/data/camos.ts';
 	import { CLASSES, WEAPONS } from '#lib/data/weapons.ts';
@@ -508,6 +508,8 @@
 				<p>{t.help.howTo}</p>
 				<p>{t.help.divergence(DIVERGENCE_REQUIRED)}</p>
 				<p>{t.help.sources}</p>
+				<!-- the DMZ item lookup, its own page for a small window next to the game (2026-12-03) -->
+				<p><a class="font-semibold text-fg underline decoration-dotted underline-offset-2" href={resolve('/dmz')}>DMZ item lookup</a>: type what you found in a match, see what it is for, crafting and value.</p>
 			</div>
 			<HideButton id="help" inline class="mt-px" />
 		</footer>

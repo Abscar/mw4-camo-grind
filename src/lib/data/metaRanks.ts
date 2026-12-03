@@ -1,6 +1,6 @@
 /**
  * The meta list ("Meta top 5", MetaSection): the best guns per weapon class right now, in
- * Multiplayer and in Warzone, plus an overall top 5. The user's ask, 2026-11-10.
+ * Multiplayer, Warzone and DMZ (2026-12-03), plus an overall top 5. The user's ask, 2026-11-10.
  *
  * A dated SNAPSHOT like loadouts.ts and balance.ts: refresh it with them (the meta moves with
  * every balance patch). Research notes: mw4-kunskap/meta.md ("Topp 5 per klass").
@@ -27,7 +27,15 @@ export interface MetaPick {
 	verified: boolean;
 	/** Why it's unconfirmed, or a short caveat. */
 	note?: string;
+	/**
+	 * DMZ only (2026-12-03, the user: "the most value-for-money builds?"): what the gun costs to field.
+	 * 'budget' = cheap to build and to lose (common parts, an easy weapon manual); 'premium' = worth it
+	 * only when you can afford to lose it. Left out = the sources say nothing either way.
+	 */
+	cost?: MetaCost;
 }
+
+export type MetaCost = 'budget' | 'premium';
 
 export interface MetaBoard {
 	/** When the snapshot was taken (YYYY-MM-DD). */
@@ -46,17 +54,18 @@ export const META_TOP = 5;
 /** How many of the overall list "Absolute meta" (MetaPodium) shows, with their meta classes. */
 export const META_PODIUM = 3;
 
-type Extras = { role?: string; note?: string; verified?: boolean };
+type Extras = { role?: string; note?: string; verified?: boolean; cost?: MetaCost };
 
 const p = (id: string, tier: MetaTier, extras: Extras = {}): MetaPick => {
-	const { verified = true, role, note } = extras;
-	return { id, tier, verified, ...(role ? { role } : {}), ...(note ? { note } : {}) };
+	const { verified = true, role, note, cost } = extras;
+	return { id, tier, verified, ...(role ? { role } : {}), ...(note ? { note } : {}), ...(cost ? { cost } : {}) };
 };
 
 const LR = { role: 'Long range' };
 const CR = { role: 'Close range' };
 const SN = { role: 'Sniper' };
 const SEC = { role: 'Secondary' };
+const PVE = { role: 'Vs AI (PvE)' };
 
 export const META_RANKS: Record<LoadoutMode, MetaBoard> = {
 	// Multiplayer, 2026-11-10: codmunity.gg/mw4 (updated 10 Nov, tiers + pick rates), wzstats.gg/mw4/meta
@@ -198,6 +207,100 @@ export const META_RANKS: Record<LoadoutMode, MetaBoard> = {
 				p('signal-50', 'C', { ...SN, verified: false, note: 'wzstats rates it A, codmunity only D.' })
 			],
 			pistols: [p('krait-p68', 'B', SEC), p('sang-9mm', 'C', SEC), p('mojave-357', 'D', SEC), p('50-gs', 'D', SEC)]
+		}
+	},
+	// DMZ (2026-12-03, the user's ask: "a DMZ tab on our meta list" + "the most value-for-money builds"):
+	// codmunity.gg/tier-list/mw4-dmz (3 Dec, after the 2 Dec patch; pick-rate driven: M4 24.2 %, Patriot XMR,
+	// VEL 46, Striga, FiNN on top) and wzstats.gg/mw4/dmz (3 Dec; PvE tiers + "DMZ Meta" list + build prices).
+	// The two disagree a lot, so the October guides (dmzradar.com, Playhub, games.gg, Skycoach, NoobFeed)
+	// break ties: Han 86, PPSh-41 and ISO Nightshade are top on nearly all of them. No big outlet (Dexerto,
+	// GameRant) has a DMZ list. DMZ is AI-heavy (big magazines, LMGs and suppressors do better) and every gun,
+	// slot and part costs DMZ Cash; a gun can only be bought again after extracting with its Weapon Manual.
+	// cost: wzstats' full-build prices (Season 1): 4 attachments ≈ $75k (Han 86 $74,750, PPSh-41 $76,500),
+	// 5 attachments ≈ $135–142k (M4 $141,750, ISO $140,500, KG-7 $136,500). wzstats calls Han 86 its
+	// "Budget" kit; Playhub would "spend Cash on the M4 and Nightshade first". Classes hold only what the
+	// sources rank (the test allows that for DMZ). Research notes: mw4-kunskap/meta.md ("DMZ").
+	dmz: {
+		date: '2026-12-03',
+		sources: 'codmunity.gg and wzstats.gg (ties: dmzradar.com, Playhub, games.gg)',
+		overall: [
+			p('m4', 'S', { ...LR, cost: 'premium' }),
+			p('han-86', 'S', {
+				...LR,
+				cost: 'budget',
+				verified: false,
+				note: 'Top tier on wzstats and every October guide, but only A (#14) on codmunity.'
+			}),
+			p('ppsh-41', 'S', { ...CR, cost: 'budget' }),
+			p('iso-nightshade', 'A', { ...CR, cost: 'premium' }),
+			p('vel-46', 'A', {
+				...CR,
+				verified: false,
+				note: 'codmunity rates it Absolute Meta (#3), wzstats D on its PvE list, the guides B or C.'
+			}),
+			p('patriot-xmr', 'A', {
+				...LR,
+				verified: false,
+				note: 'Only codmunity puts it on top (#2, 10.5 % pick rate); everyone else B.'
+			}),
+			p('type-73', 'A', { ...PVE, verified: false, note: 'Best LMG for AI on wzstats and Playhub, but C on codmunity.' }),
+			p('kastov-762', 'A', LR)
+		],
+		classes: {
+			'assault-rifles': [
+				p('m4', 'S', { ...LR, cost: 'premium' }),
+				p('han-86', 'S', {
+					...LR,
+					cost: 'budget',
+					verified: false,
+					note: 'Top tier on wzstats and every October guide, but only A (#14) on codmunity.'
+				}),
+				p('patriot-xmr', 'A', {
+					...LR,
+					verified: false,
+					note: 'Only codmunity puts it on top (#2, 10.5 % pick rate); everyone else B.'
+				}),
+				p('kastov-762', 'A', LR),
+				p('hyeon-burst', 'B', LR),
+				p('cronen-squall', 'B', LR),
+				p('oden', 'B', LR),
+				p('axion', 'B', { ...LR, verified: false, note: 'codmunity rates it A, wzstats D on its PvE list.' }),
+				p('cronen-osprey', 'B', { ...LR, verified: false, note: 'codmunity rates it A, wzstats D on its PvE list.' })
+			],
+			smgs: [
+				p('ppsh-41', 'S', { ...CR, cost: 'budget' }),
+				p('iso-nightshade', 'A', { ...CR, cost: 'premium' }),
+				p('vel-46', 'A', {
+					...CR,
+					verified: false,
+					note: 'codmunity rates it Absolute Meta (#3), wzstats D on its PvE list, the guides B or C.'
+				}),
+				p('x-58-nyx', 'B', CR),
+				p('wz-55-striga', 'B', { ...CR, verified: false, note: 'Absolute Meta on codmunity only; the others B to D.' }),
+				p('csg-35', 'C', CR)
+			],
+			shotguns: [
+				p('rezi-12', 'A', CR),
+				p('warlord', 'A', { ...CR, verified: false, note: 'games.gg calls it the best shotgun, Playhub only C.' }),
+				p('jak-12', 'B', { ...CR, verified: false, note: 'New on 2 Dec: only codmunity has rated it yet (A).' })
+			],
+			lmgs: [
+				p('type-73', 'A', { ...PVE, verified: false, note: 'Best LMG for AI on wzstats and Playhub, but C on codmunity.' }),
+				p('finn-lmg', 'A', LR),
+				p('apoc-338', 'C', LR)
+			],
+			'marksman-rifles': [p('oris-8-6', 'B', LR), p('mar-9', 'B', LR), p('mosin-nagant', 'C', SN)],
+			'sniper-rifles': [
+				p('kg-7-vulcan', 'A', { ...SN, cost: 'premium' }),
+				p('signal-50', 'A', { ...SN, verified: false, note: 'Best sniper on Skycoach and A on wzstats, but C on codmunity.' }),
+				p('astaroth-57', 'C', SN)
+			],
+			pistols: [
+				p('krait-p68', 'C', SEC),
+				p('50-gs', 'D', { role: 'Budget main', cost: 'budget' }),
+				p('sang-9mm', 'D', SEC),
+				p('mojave-357', 'D', SEC)
+			]
 		}
 	}
 };

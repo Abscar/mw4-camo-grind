@@ -16,10 +16,10 @@ test('loadouts: every key is a real weapon, and no launcher or melee weapon has 
 	}
 });
 
-test('loadouts: modes are mp/wz and every weapon entry has at least one build', () => {
+test('loadouts: modes are mp/wz/dmz and every weapon entry has at least one build', () => {
 	for (const [id, modes] of Object.entries(LOADOUTS)) {
 		assert.ok(Object.keys(modes).length > 0, id);
-		for (const mode of Object.keys(modes)) assert.ok(['mp', 'wz'].includes(mode), `${id}: ${mode}`);
+		for (const mode of Object.keys(modes)) assert.ok(['mp', 'wz', 'dmz'].includes(mode), `${id}: ${mode}`);
 	}
 });
 

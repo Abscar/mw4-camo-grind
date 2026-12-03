@@ -22,7 +22,7 @@
 	import BuildCopy from './BuildCopy.svelte';
 	import WeaponIcon from './WeaponIcon.svelte';
 
-	const MODES: LoadoutMode[] = ['mp', 'wz'];
+	const MODES: LoadoutMode[] = ['mp', 'wz', 'dmz'];
 	const uid = $props.id();
 
 	const mode = $derived(metaMode.mode);

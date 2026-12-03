@@ -1,6 +1,6 @@
 <!--
 	One weapon's builds, used in the weapon card's Meta tab and in the meta popup (LoadoutDialog).
-	Per mode (Multiplayer, then Warzone): our meta class first (data/loadouts.ts, weighed across the
+	Per mode (Multiplayer, then Warzone, then DMZ when the gun has a DMZ build): our meta class first (data/loadouts.ts, weighed across the
 	meta sites), then every published subclass with a build code (data/siteBuilds.ts: codmunity's
 	Versatile / Close range / Long range / Sniper / Sniper support / Apex builds, in its rank order;
 	2026-11-12, the user's ask: "all the multiplayer and warzone subclasses, neatly with the other
@@ -23,14 +23,14 @@
 	import { squad } from '#lib/squad.svelte.ts';
 	import { liveClasses } from '#lib/squad-classes.ts';
 	import { agoParts } from '#lib/squad-codec.ts';
-	import { buildText, codeFor, twinOf } from '#lib/buildCopy.ts';
+	import { buildText, codeFor, siteBuildsFor, twinOf } from '#lib/buildCopy.ts';
 	import { codeView } from '#lib/codeView.svelte.ts';
 	import { APEX } from '#lib/data/apex.ts';
 	import { APEX_BUILDS } from '#lib/data/apexBuilds.ts';
 	import { EXTRA_BUILDS, EXTRA_KINDS } from '#lib/data/extraBuilds.ts';
 	import { HARDCORE_BUILDS, HARDCORE_NO } from '#lib/data/hardcoreBuilds.ts';
 	import { LOADOUTS, type Loadout, type LoadoutMode } from '#lib/data/loadouts.ts';
-	import { SITE_BUILDS, type SiteBuild } from '#lib/data/siteBuilds.ts';
+	import type { SiteBuild } from '#lib/data/siteBuilds.ts';
 	import { WEAPON_BY_ID } from '#lib/data/weapons.ts';
 	import { t } from '#lib/i18n/en.ts';
 	import { shortDate } from '#lib/ui.ts';
@@ -38,7 +38,7 @@
 	let { weaponId, columns = true }: { weaponId: string; columns?: boolean } = $props();
 
 	const uid = $props.id();
-	const MODES: LoadoutMode[] = ['mp', 'wz'];
+	const MODES: LoadoutMode[] = ['mp', 'wz', 'dmz'];
 	const grid = $derived(`grid gap-3 ${columns ? 'sm:grid-cols-2' : ''}`);
 
 	const weaponName = $derived(WEAPON_BY_ID.get(weaponId)?.name ?? weaponId);
@@ -47,10 +47,12 @@
 	const modes = $derived(
 		MODES.map((mode) => {
 			const meta = LOADOUTS[weaponId]?.[mode];
-			const site = SITE_BUILDS[weaponId]?.[mode] ?? [];
+			const site = siteBuildsFor(weaponId, mode);
 			const twin = twinOf(weaponId, mode, meta);
 			return { mode, meta, twin, others: site.filter((b) => b !== twin) };
 		})
+			// DMZ (2026-12-03) only shows for the few guns the DMZ sources cover, never as an empty card on every gun
+			.filter((m) => m.mode !== 'dmz' || m.meta || m.others.length)
 	);
 	/** Multiplayer Hardcore (codmunity's app, data/hardcoreBuilds.ts): next to the meta class, at the top. */
 	const hardcore = $derived(HARDCORE_BUILDS[weaponId] ?? []);

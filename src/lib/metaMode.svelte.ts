@@ -1,5 +1,5 @@
 /**
- * Multiplayer or Warzone for the meta boxes: "Absolute meta" (MetaPodium) and "Meta top 5" (MetaSection)
+ * Multiplayer, Warzone or DMZ (2026-12-03) for the meta boxes: "Absolute meta" (MetaPodium) and "Meta top 5" (MetaSection)
  * share one switch, so they never show different modes. Remembered on this device under
  * `mw4-camo-grind:meta` (the key Meta top 5 has used since 2026-11-10). The prerendered page shows
  * Multiplayer; the saved choice is read after load (`load()`, from a component's onMount).
@@ -17,7 +17,7 @@ class MetaMode {
 		this.#loaded = true;
 		try {
 			const saved = localStorage.getItem(STORE_KEY);
-			if (saved === 'mp' || saved === 'wz') this.mode = saved;
+			if (saved === 'mp' || saved === 'wz' || saved === 'dmz') this.mode = saved;
 		} catch {
 			// storage blocked: start on Multiplayer every time
 		}

@@ -36,7 +36,8 @@
  * Launchers and melee weapons have no attachments, so they have no meta class.
  */
 
-export type LoadoutMode = 'mp' | 'wz';
+/** DMZ (2026-12-03, the user's ask: a DMZ tab on the meta list) only has builds for the guns the DMZ sources cover. */
+export type LoadoutMode = 'mp' | 'wz' | 'dmz';
 
 export type AttachmentSlot =
 	| 'Optic'
@@ -728,6 +729,94 @@ export const LOADOUTS: Record<string, WeaponLoadouts> = {
 		)
 	}
 };
+
+/**
+ * DMZ meta classes (2026-12-03, with the DMZ tab on the meta list): the guns at the top of META_RANKS.dmz.
+ * In DMZ every gun, attachment slot and part costs DMZ Cash (the 4th slot ≈ $30k, the 5th ≈ $55k on
+ * wzstats), so each note says what the build costs fully built where a source prices it. Budget picks use
+ * a 4-attachment build on purpose (the user asked for the most value-for-money builds).
+ */
+const DMZ_DATE = '2026-12-03';
+const DMZRADAR = 'dmzradar.com';
+const DMZ: Record<string, Loadout> = {
+	m4: build(
+		'Long range',
+		`${WZSTATS} + ${DMZRADAR}`,
+		DMZ_DATE,
+		{ Optic: 'IOTA-D', Muzzle: 'FSS IS300', Underbarrel: 'FSS Fireline Grip', Laser: 'SA Laz-500', Magazine: '60 Round Drum' },
+		{ note: 'About $141,750 DMZ Cash fully built (wzstats). The base gun is about $6,000: drop the laser for a cheaper run.' }
+	),
+	'han-86': build(
+		'Budget (4 parts)',
+		WZSTATS,
+		DMZ_DATE,
+		{ Optic: 'ZLR Type C', Muzzle: 'XRK Mil-Tac Suppressor', Laser: 'Schlager Visiv-5', 'Rear Grip': 'XRK Justice II Grip' },
+		{ note: 'About $74,750 DMZ Cash, half the price of a 5-part build. wzstats calls the Han 86 its Budget kit.' }
+	),
+	'ppsh-41': build(
+		'Close range (4 parts)',
+		`${WZSTATS} + ${DMZRADAR}`,
+		DMZ_DATE,
+		{ Muzzle: 'FTAC Silent Recon', Barrel: 'Hanbit RDR-Tiger 50-XL', Laser: 'Schlager Visiv-5', Magazine: '53 Round Mag' },
+		{ note: 'About $76,500 DMZ Cash, and the cheapest base gun of the meta (about $3,750).' }
+	),
+	'iso-nightshade': build(
+		'Close range',
+		`${WZSTATS} + ${DMZRADAR}`,
+		DMZ_DATE,
+		{ Muzzle: 'XRK Herder 40', Barrel: 'ZLR Carbon-900', Laser: 'Schlager Visiv-5', Magazine: '50 Round Drum Mag', 'Rear Grip': 'Bruen MOD3' },
+		{ note: 'About $140,500 DMZ Cash fully built (wzstats).' }
+	),
+	'vel-46': build(
+		'Close range',
+		CODMUNITY,
+		'2026-11-24',
+		{
+			Muzzle: 'FSS Crackdown',
+			Barrel: 'XRK Tango 380 Barrel',
+			Underbarrel: 'FSS Tac90 Grip',
+			Magazine: '60 Round Drum',
+			'Rear Grip': 'Sakin Rubber Grip',
+			Apex: 'VEL 46 Snap'
+		},
+		{ verified: false, note: 'codmunity’s top close-range gun in DMZ, but wzstats and the guides rate it much lower.' }
+	),
+	'patriot-xmr': build(
+		'Long range',
+		CODMUNITY,
+		'2026-11-24',
+		{
+			Optic: 'KV Corsac Holo',
+			Muzzle: 'EXP Undertow Gen. 2',
+			Underbarrel: 'FSS Tac90 Grip',
+			Magazine: '50 Round Drum Mag',
+			'Rear Grip': 'EXP TR-Wrap',
+			Apex: 'Patriot XMR Volt'
+		},
+		{ verified: false, note: 'Only codmunity rates it top tier in DMZ.' }
+	),
+	'type-73': build(
+		'Vs AI (PvE)',
+		`${WZSTATS} + ${DMZRADAR}`,
+		DMZ_DATE,
+		{ Optic: 'Cronen R808', Muzzle: 'Gauge-12 Mono', Barrel: 'Haebang ET-9D 772mm', Laser: 'Schlager Visiv-5', Stock: 'ST V.1 Woodgrain' },
+		{ note: 'For AI-heavy runs and bosses. The base gun is about $7,500.' }
+	),
+	'kastov-762': build(
+		'Long range',
+		DMZRADAR,
+		'2026-10-28',
+		{ Optic: 'Cronen Zero-K', Muzzle: 'DS RKT-90', Underbarrel: 'FSS Fireline Grip', Laser: 'Schlager Visiv-5', Magazine: '45 Round Mag 7.62' }
+	),
+	'kg-7-vulcan': build(
+		'Sniper',
+		`${WZSTATS} + ${DMZRADAR}`,
+		DMZ_DATE,
+		{ Muzzle: 'Ivanov QR600', Barrel: 'Haebang Naseon v.5 26"', Laser: 'Schlager Visiv-5', Stock: 'TT G76-RP Stock', Comb: 'Haebang YNC-45' },
+		{ note: 'About $136,500 DMZ Cash fully built, and the dearest base gun here (about $16,000).' }
+	)
+};
+for (const [id, l] of Object.entries(DMZ)) LOADOUTS[id].dmz = l;
 
 /** The most recent build date, for the "snapshot from" line. */
 export const LOADOUTS_AS_OF: string = Object.values(LOADOUTS)

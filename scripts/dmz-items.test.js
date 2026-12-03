@@ -1,0 +1,69 @@
+// The DMZ item lookup (2026-12-03): data shape, recipes point at real items, values have sources, search finds things fast.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { DMZ_ITEMS, DMZ_SOURCES, DMZ_CATEGORIES, itemByName, usedIn, valueOf, searchItems } from '../src/lib/data/dmzItems.ts';
+
+const RARITIES = new Set(['common', 'uncommon', 'rare', 'epic', 'legendary', 'ultra']);
+const SOURCES = new Set(DMZ_SOURCES.map((s) => s.id));
+
+test('items: unique ids and names, known categories and rarities', () => {
+	assert.ok(DMZ_ITEMS.length > 200);
+	assert.equal(new Set(DMZ_ITEMS.map((i) => i.id)).size, DMZ_ITEMS.length, 'ids unique');
+	assert.equal(new Set(DMZ_ITEMS.map((i) => i.name.toLowerCase())).size, DMZ_ITEMS.length, 'names unique');
+	for (const i of DMZ_ITEMS) {
+		assert.ok(i.id && /^[a-z0-9-]+$/.test(i.id), i.name);
+		assert.ok(DMZ_CATEGORIES[i.cat], `${i.name}: category ${i.cat}`);
+		if (i.rarity) assert.ok(RARITIES.has(i.rarity), `${i.name}: rarity ${i.rarity}`);
+		if (i.grid) assert.match(i.grid, /^[A-J]\d{1,2}$/, i.name);
+	}
+});
+
+test('values: every value has a known source and is a sane number', () => {
+	for (const i of DMZ_ITEMS) {
+		for (const [src, n] of Object.entries(i.v ?? {})) {
+			assert.ok(SOURCES.has(src), `${i.name}: unknown source ${src}`);
+			assert.ok(Number.isInteger(n) && n > 0 && n <= 100000, `${i.name}: value ${n}`);
+		}
+	}
+	for (const s of DMZ_SOURCES) assert.match(s.date, /^\d{4}-\d{2}-\d{2}$/);
+	const gold = valueOf(itemByName('Gold Bar'));
+	assert.deepEqual(gold, { typical: 25000, low: 25000, high: 25000, count: 4 });
+	const vest = valueOf(itemByName('3-Plate Armor Vest'));
+	assert.equal(vest.typical, 5000);
+	assert.equal(vest.high, 7500);
+	assert.equal(valueOf(itemByName('Basic Pack')), undefined);
+});
+
+test('recipes: every ingredient is an item, counts are positive, and usedIn finds the way back', () => {
+	for (const i of DMZ_ITEMS) {
+		for (const [ing, n] of i.recipe?.ing ?? []) {
+			assert.ok(itemByName(ing), `${i.name}: ingredient ${ing} is not in the list`);
+			assert.ok(Number.isInteger(n) && n > 0, `${i.name}: ${ing} count`);
+		}
+	}
+	const bio = usedIn(itemByName('Biomaterials')).map((i) => i.name);
+	assert.deepEqual(bio.sort(), ['Medkit', 'Self-Revive Kit']);
+	assert.ok(usedIn(itemByName('Chemicals')).length >= 5);
+});
+
+test('every weapon manual is there once', () => {
+	const manuals = DMZ_ITEMS.filter((i) => i.cat === 'manual');
+	assert.equal(manuals.length, 37);
+});
+
+test('search: a few letters find the item first', () => {
+	const first = (q) => searchItems(q)[0]?.name;
+	assert.equal(first('gold b'), 'Gold Bar');
+	assert.equal(first('nvg'), 'Night Vision Goggles');
+	assert.equal(first('srk'), 'Self-Revive Kit');
+	assert.equal(first('self rev'), 'Self-Revive Kit');
+	assert.equal(first('selfrev'), 'Self-Revive Kit');
+	assert.equal(first('medkit'), 'Medkit');
+	assert.equal(first('binding'), 'Binding Catalyst');
+	assert.equal(first('wmd'), 'W.M.D Manifest');
+	assert.equal(first('mar-9'), 'Weapon Manual: MAR-9');
+	assert.equal(first('bale'), "Bale's Dog Tag");
+	assert.ok(searchItems('vault').length >= 5);
+	assert.deepEqual(searchItems(''), []);
+	assert.deepEqual(searchItems('zzzzqqq'), []);
+});

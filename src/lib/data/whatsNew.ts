@@ -23,6 +23,21 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'dmz-item-lookup',
+		date: '2026-12-03',
+		kind: 'new',
+		title: 'DMZ item lookup',
+		text: 'Found something in DMZ? Type a few letters and see what it is for, what it crafts and what it sells for. Link at the bottom of the page.'
+	},
+	{
+		id: 'meta-dmz-tab',
+		date: '2026-12-03',
+		kind: 'new',
+		title: 'DMZ meta + budget builds',
+		text: 'The meta lists got a DMZ button: the best DMZ guns per class, their builds with what they cost, and Budget / Premium tags.',
+		tab: 'grind'
+	},
+	{
 		id: 'weekly-check-3-dec-reloaded',
 		date: '2026-12-03',
 		kind: 'update',

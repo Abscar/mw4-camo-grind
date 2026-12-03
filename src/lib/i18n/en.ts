@@ -884,14 +884,15 @@ export const en = {
 
 	loadout: {
 		tag: 'Meta',
-		open: (weapon: string) => `Meta class for ${weapon} (Multiplayer and Warzone)`,
+		open: (weapon: string) => `Meta class for ${weapon} (Multiplayer, Warzone and DMZ)`,
 		title: (weapon: string) => `${weapon} meta class`,
 		/** The popup's small line above the gun's name. */
 		file: 'Meta class',
-		modes: { mp: 'Multiplayer', wz: 'Warzone' },
+		modes: { mp: 'Multiplayer', wz: 'Warzone', dmz: 'DMZ' },
 		none: {
 			mp: 'No Multiplayer meta class published for this gun yet.',
-			wz: 'No Warzone meta class published for this gun yet.'
+			wz: 'No Warzone meta class published for this gun yet.',
+			dmz: 'No DMZ meta class published for this gun yet.'
 		},
 		/** The gun's own Apex attachment and builds that use it (MetaBuilds). */
 		apex: {
@@ -948,7 +949,11 @@ export const en = {
 		legend: { S: 'Top meta', A: 'Strong', B: 'Solid', C: 'Niche', D: 'Weak' },
 		openHint: 'open its meta class',
 		snapshot: (sources: string, date: string) =>
-			`A snapshot of ${sources} on ${date}. The meta moves with every balance patch. Tap a gun for its meta class.`
+			`A snapshot of ${sources} on ${date}. The meta moves with every balance patch. Tap a gun for its meta class.`,
+		/** DMZ price tags (2026-12-03): what a gun costs to field and to lose. */
+		cost: { budget: 'Budget', premium: 'Premium' },
+		costLabel: { budget: 'cheap to build and to lose', premium: 'expensive: bring it when you can afford to lose it' },
+		costKey: 'Budget = cheap to build and to lose. Premium = only when you can afford to lose it.'
 	},
 
 	/** "Absolute meta" above Meta top 5 (MetaPodium, 2026-11-22): the 3 best guns with their meta class. */

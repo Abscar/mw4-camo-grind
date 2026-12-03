@@ -1,6 +1,6 @@
 <!--
 	"Meta top 5" (the user's ask, 2026-11-10): the best guns per weapon class right now plus an
-	overall top 5, for Multiplayer or Warzone (a switch, remembered on this device). Data: the dated
+	overall top 5, for Multiplayer, Warzone or DMZ (2026-12-03; a switch, remembered on this device). Data: the dated
 	snapshot in data/metaRanks.ts. Tapping a gun opens its meta class (the same popup as the
 	crosshair button on each weapon, LoadoutDialog). The switch is shared with "Absolute meta"
 	(MetaPodium, right above) through metaMode.svelte.ts.
@@ -21,7 +21,7 @@
 	import AbscarOperator from './AbscarOperator.svelte';
 	import WeaponIcon from './WeaponIcon.svelte';
 
-	const MODES: LoadoutMode[] = ['mp', 'wz'];
+	const MODES: LoadoutMode[] = ['mp', 'wz', 'dmz'];
 	const TIERS = ['S', 'A', 'B', 'C', 'D'] as const;
 
 	// one switch for both meta boxes (Absolute meta above shares it), remembered per device
@@ -70,6 +70,11 @@
 					{#if m === 'mp'}
 						<svg viewBox="0 0 16 16" aria-hidden="true"
 							><circle cx="8" cy="8" r="4.6" /><path d="M8 1.2v3.4M8 11.4v3.4M1.2 8h3.4M11.4 8h3.4" /></svg
+						>
+					{:else if m === 'dmz'}
+						<!-- a backpack: DMZ is the extraction mode -->
+						<svg viewBox="0 0 16 16" aria-hidden="true"
+							><path d="M6 3.2V2.4a2 2 0 0 1 4 0v.8" /><rect x="3.2" y="3.2" width="9.6" height="11.4" rx="2.6" /><path d="M5.6 9.4h4.8v3H5.6Z" class="fill" /></svg
 						>
 					{:else}
 						<svg viewBox="0 0 16 16" aria-hidden="true"
@@ -131,11 +136,15 @@
 									<span class="flex min-w-0">
 										<span class="weapon-name block truncate font-semibold" class:unverified={!pick.verified}>{name}</span>
 									</span>
-									{#if pick.role}<span class="mt-0.5 block text-[11.5px] leading-tight text-muted">{pick.role}</span>{/if}
+									<!-- the DMZ price tag sits beside the role, so long gun names keep their room -->
+									{#if pick.role}<span class="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11.5px] leading-tight text-muted"
+											><span class="whitespace-nowrap">{pick.role}</span
+											>{#if pick.cost}<span class="mb-cost font-head" data-cost={pick.cost} aria-hidden="true">{t.metaList.cost[pick.cost]}</span>{/if}</span
+										>{/if}
 								</span>
 								<span class="meta-tier font-head" data-tier={pick.tier} aria-hidden="true">{pick.tier}</span>
 								<span class="sr-only"
-									>, {t.metaList.tier(pick.tier)}{#if !pick.verified}, {t.unverified}{/if} – {t.metaList.openHint}</span
+									>, {t.metaList.tier(pick.tier)}{#if pick.cost}, {t.metaList.cost[pick.cost]}: {t.metaList.costLabel[pick.cost]}{/if}{#if !pick.verified}, {t.unverified}{/if} – {t.metaList.openHint}</span
 								>
 							</button>
 						</li>
@@ -162,7 +171,12 @@
 				</li>
 			{/each}
 		</ul>
-		<p class="min-w-[16rem] flex-1 text-xs text-muted">{t.metaList.snapshot(board.sources, shortDate(board.date))}</p>
+		<p class="min-w-[16rem] flex-1 text-xs text-muted">
+			{#if mode === 'dmz'}<span class="mb-cost-key"
+					><span class="mb-cost font-head" data-cost="budget" aria-hidden="true">{t.metaList.cost.budget}</span>{t.metaList.costKey}</span
+				>{/if}
+			{t.metaList.snapshot(board.sources, shortDate(board.date))}
+		</p>
 	</footer>
 </section>
 
@@ -260,6 +274,36 @@
 	.mb-switch svg .fill {
 		fill: currentColor;
 		stroke: none;
+	}
+
+	/* DMZ price tag next to a gun's name (2026-12-03): a small pill, green for budget, gold for premium */
+	.mb-cost {
+		flex: none;
+		padding: 0.08rem 0.42rem;
+		border: 1px solid color-mix(in srgb, var(--cost) 55%, transparent);
+		border-radius: 999px;
+		background: linear-gradient(180deg, color-mix(in srgb, var(--cost) 26%, transparent), color-mix(in srgb, var(--cost) 12%, transparent));
+		box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 14%, transparent);
+		font-size: 9.5px;
+		font-weight: 700;
+		letter-spacing: 0.08em;
+		line-height: 1.35;
+		text-transform: uppercase;
+		color: color-mix(in srgb, var(--cost) 70%, var(--t-fg));
+		white-space: nowrap;
+	}
+	.mb-cost[data-cost='budget'] {
+		--cost: var(--t-ok, #3ecf6a);
+	}
+	.mb-cost[data-cost='premium'] {
+		--cost: #e2b54a;
+	}
+	.mb-cost-key {
+		display: flex;
+		align-items: center;
+		gap: 0.45rem;
+		margin-bottom: 0.3rem;
+		color: var(--t-fg);
 	}
 
 	/* the cards */

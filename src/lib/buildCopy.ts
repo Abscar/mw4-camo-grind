@@ -7,7 +7,7 @@
 	paste in a chat; a game code is the game's own encoding and is never made up here.
 */
 import type { Loadout, LoadoutMode } from './data/loadouts.ts';
-import { SITE_BUILDS } from './data/siteBuilds.ts';
+import { SITE_BUILDS, type SiteBuild } from './data/siteBuilds.ts';
 
 const norm = (s: string) => s.toLowerCase().replace(/["”″]/g, '').replace(/\s+/g, ' ').trim();
 
@@ -19,10 +19,14 @@ export function sameParts(a: Pick<Loadout, 'attachments'>, b: Pick<Loadout, 'att
 	);
 }
 
+/** The gun's published subclasses in a mode (codmunity has none for DMZ, so DMZ gets an empty list). */
+export const siteBuildsFor = (weaponId: string, mode: LoadoutMode): SiteBuild[] =>
+	mode === 'dmz' ? [] : (SITE_BUILDS[weaponId]?.[mode] ?? []);
+
 /** The published subclass with exactly this build's parts, if there is one (it carries the code). */
 export function twinOf(weaponId: string, mode: LoadoutMode, l: Pick<Loadout, 'attachments'> | undefined) {
 	if (!l) return undefined;
-	return (SITE_BUILDS[weaponId]?.[mode] ?? []).find((b) => sameParts(l, b));
+	return siteBuildsFor(weaponId, mode).find((b) => sameParts(l, b));
 }
 
 /** The game code for this build, when a published subclass has exactly its parts. */
