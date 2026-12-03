@@ -1155,6 +1155,12 @@
 		requestAnimationFrame(() => (startPic = gunPic(id)));
 	});
 
+	/**
+	 * the levels whose opening cutscene (intro.ts) has played since you picked your operator (2026-12-03, the user: the first
+	 * time you play a map, and every time you've picked him; never on a restart / play again). The page is made fresh for
+	 * each pick on the character select, so this starts empty then.
+	 */
+	const introSeen = new Set<string>();
 	function begin(id: string = levelId, labRun: { game: LabGame; s: LabSettings } | null = null) {
 		const sim = id === SIM_LEVEL.id;
 		const inCave = id === CAVE_LEVEL.id || id === HOME_LEVEL.id;
@@ -1202,6 +1208,11 @@
 		tutResult = false;
 		tut = tutor ? new TutorialRun() : null;
 		tut?.setup(game);
+		if (!sim && !inCave && !tutor && !lab && !introSeen.has(id)) {
+			introSeen.add(id);
+			game.startIntro();
+			sfx.preload(['rok-tandare', 'rok-in', 'rok-puff']);
+		}
 		tutCard = tut ? { i: tut.i, done: false } : null;
 		drops = [];
 		dropKey = '';
@@ -1610,7 +1621,7 @@
 			time: Math.floor(g.time),
 			cs: Math.floor(g.time * 100),
 			gadget: !!g.kit.slot || g.kit.fuel > 0,
-			cine: g.special?.kind === 'showdown' || g.madnessCard >= 0,
+			cine: g.special?.kind === 'showdown' || g.madnessCard >= 0 || !!g.intro,
 			hint: g.takeover || tut ? '' : settings.hints && g.time < (g.level.id === LEVELS[0].id ? 12 : 8) ? (g.level.id === LEVELS[0].id ? `${g.level.hint} ${M.hud.stealthTip}` : g.level.hint) : !p.held && p.hp > 0 && !g.carry && !g.home ? FIGHT_TEXT.hint : ''
 		};
 		for (const k of Object.keys(next) as (keyof typeof next)[]) if (h[k] !== next[k]) (h as Record<string, unknown>)[k] = next[k];

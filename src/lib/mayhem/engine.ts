@@ -38,6 +38,7 @@ import type { SkillId } from './skills.ts';
 import { PERK_OF as PERK_IDS } from './perks.ts';
 import { BOLT_DMG, BOLT_JUMPS, BOLT_R, BOUNCES, BURGER_DMG, BURGER_EVERY, BURGER_HEAL, BURGER_KEEP, BURGERS, BURN_DPS, BURN_SPREAD, BURN_T, CANNON_KICK, DICE_EVERY, DICE_FACES, FIREWORK_COLOURS, FIREWORK_FAN, FIREWORK_N, FIREWORK_T, FIVE_EVERY, FIVE_FAN, PERK_CALL, SPIN_DOWN, SPIN_UP, fanAngles, perkOf, spinRate, zigzag, type PerkId } from './perks.ts';
 import { Gadgets, type GadgetId, type GadgetSound } from './gadgets.ts';
+import { INTRO_BLOW, INTRO_CUES, INTRO_DIST, INTRO_END, INTRO_LEN, INTRO_SPEED, INTRO_TOSS } from './intro.ts';
 import { CaveRun } from './cave.ts';
 import { Drift } from './drift.ts';
 import { HOME_JUMP, HOME_LEVEL, HomeRun } from './homeRun.ts';
@@ -884,6 +885,10 @@ export class Mayhem {
 	arena: Arena;
 	skills: Set<SkillId>;
 	player: Fighter;
+	/** the opening cutscene (intro.ts): seconds into it, null = not playing; the page asks for it with startIntro() */
+	intro: { t: number; cue: number; tossed: boolean } | null = null;
+	/** the holk he flicked onto the floor in the intro: flies, lands, lies there glowing until it burns out */
+	butt: { x: number; y: number; vx: number; vy: number; a: number; spin: number; down: boolean; life: number } | null = null;
 	enemies: Fighter[] = [];
 	bullets: Bullet[] = [];
 	pickups: Pickup[] = [];
@@ -1207,6 +1212,143 @@ export class Mayhem {
 	}
 	groundAt(x: number) {
 		return this.#onGroundAt(x);
+	}
+	/**
+	 * the opening cutscene (intro.ts, 2026-12-03): a strut's walk that ends at the level's start, from the left when
+	 * there's room there, else from the start a stretch into the level (never over a gap, into a wall or up to an enemy);
+	 * the level holds still until he has had his drag and flicked the holk away
+	 */
+	startIntro() {
+		const p = this.player;
+		const sol = this.solids();
+		/** how far he can walk from the start in a direction before a gap, a wall or an enemy */
+		const room = (dir: 1 | -1) => {
+			let k = 0;
+			for (; k < INTRO_DIST; k += 8) {
+				const x = p.x + dir * (k + 8);
+				if (x < 24 || x > this.mainW - 24) break;
+				if (p.y >= FLOOR - 1 && !this.#onGroundAt(x)) break;
+				if (sol.some((b) => x > b.x - 14 && x < b.x + b.w + 14 && p.y - 20 > b.y && p.y - 60 < b.y + b.h)) break;
+				if (this.enemies.some((e) => Math.abs(e.x - x) < 160 && Math.abs(e.y - p.y) < 120)) break;
+			}
+			return k;
+		};
+		const back = room(-1);
+		this.intro = { t: 0, cue: 0, tossed: false };
+		if (back >= 140) {
+			this.#introTo = p.x;
+			p.x -= back;
+		} else if (p.x - back <= 32 && !this.room) {
+			// the level's left edge is close: he walks in from off the picture (a little past the start if it's that close)
+			this.#introTo = p.x + Math.min(room(1), Math.max(0, 150 - (p.x + 40)));
+			p.x = -40;
+		} else {
+			this.#introTo = p.x + room(1);
+		}
+		// the level's name card waits until he's done
+		this.#introCards = this.popups.filter((u) => u.screen && u.tone === 'wave');
+		this.popups = this.popups.filter((u) => !this.#introCards.includes(u));
+		p.facing = 1;
+		p.vx = 0;
+		this.#snap = true;
+		this.#camera(0, { ...this.#prev, aimX: p.x + 200, aimY: p.y - 60 });
+	}
+	/** where his walk-in ends */
+	#introTo = 0;
+	/** the name card held back during the cutscene */
+	#introCards: Mayhem['popups'] = [];
+	#introDone() {
+		this.intro = null;
+		for (const u of this.#introCards) this.popups.push({ ...u, t: 0 });
+		this.#introCards = [];
+	}
+	/** skip the cutscene: he stands at the start with the gun out, the holk already on the floor */
+	skipIntro() {
+		if (!this.intro) return;
+		const p = this.player;
+		p.x = this.#introTo;
+		p.vx = 0;
+		if (!this.intro.tossed) this.#tossButt(true);
+		this.#introDone();
+		this.#snap = true;
+	}
+	#tossButt(onFloor: boolean) {
+		const p = this.player;
+		const x = p.x + p.facing * 26;
+		const y = p.y - 50;
+		this.butt = onFloor
+			? { x: p.x + p.facing * 46, y: p.y - 2, vx: 0, vy: 0, a: 0.15, spin: 0, down: true, life: 25 }
+			: { x, y, vx: p.facing * 150, vy: 60, a: 0.8, spin: p.facing * 14, down: false, life: 25 };
+		if (this.intro) this.intro.tossed = true;
+	}
+	#introStep(dt: number, inp: Input, press: (k: keyof Input) => boolean) {
+		const it = this.intro!;
+		const p = this.player;
+		// any key (or a click / tap) skips it
+		if ((['jump', 'fire', 'use', 'dive', 'left', 'right', 'down', 'pick', 'holk', 'dash', 'nade', 'knife', 'gadget', 'call', 'slide'] as (keyof Input)[]).some((k) => press(k))) {
+			this.skipIntro();
+			return;
+		}
+		it.t += dt;
+		const walking = it.t < INTRO_END.walk + 0.4 && p.x < this.#introTo - 0.5;
+		p.vx = walking ? INTRO_SPEED : 0;
+		if (walking && p.x + INTRO_SPEED * dt > this.#introTo) p.vx = (this.#introTo - p.x) / Math.max(dt, 1e-3);
+		p.facing = 1;
+		// off the left edge the physics would push him back in: walk him there by hand (he's on the floor)
+		if (p.x < 24) {
+			p.x += p.vx * dt;
+			p.walk += Math.abs(p.vx) * dt * 0.05;
+			p.onGround = true;
+		} else this.#physics(p, dt);
+		if (!walking) p.vx = 0;
+		while (it.cue < INTRO_CUES.length && it.t >= INTRO_CUES[it.cue][0]) this.events.push({ t: 'smoke', e: INTRO_CUES[it.cue++][1] });
+		// the lighter's flame catches: a few sparks at the tip
+		if (it.t >= INTRO_CUES[0][0] && it.t < INTRO_CUES[0][0] + 0.12 && this.r() < 0.6)
+			this.parts.push({ x: p.x + 24, y: p.y - 79, vx: (this.r() - 0.3) * 90, vy: -30 - this.r() * 60, life: 0.3, max: 0.3, kind: 'spark', r: 1.2 });
+		// the drag: thin smoke curls off the ember
+		if (it.t > INTRO_CUES[0][0] && it.t < INTRO_TOSS && this.r() < dt * 9)
+			this.parts.push({ x: p.x + 26 + this.r() * 4, y: p.y - 80, vx: 6 + this.r() * 10, vy: -26 - this.r() * 20, life: 1.1, max: 1.1, kind: 'smoke', r: 2 + this.r() * 2, c: 'holk' });
+		// blowing it out: a stream of puffs out of the mouth, forward and up
+		if (it.t >= INTRO_BLOW.from && it.t < INTRO_BLOW.to && this.r() < dt * 16)
+			this.parts.push({ x: p.x + 14, y: p.y - 80, vx: 60 + this.r() * 50, vy: -18 - this.r() * 24, life: 1.2, max: 1.2, kind: 'smoke', r: 2.5 + this.r() * 3, c: 'holk' });
+		if (!it.tossed && it.t >= INTRO_TOSS) this.#tossButt(false);
+		this.#buttStep(dt);
+		this.#world(dt, dt);
+		this.#camera(dt, { ...inp, aimX: p.x + 200, aimY: p.y - 60 });
+		if (it.t >= INTRO_LEN) this.#introDone();
+	}
+	/** the flicked holk: falls, bounces once, lies glowing and burns out */
+	#buttStep(dt: number) {
+		const b = this.butt;
+		if (!b) return;
+		b.life -= dt;
+		if (b.life <= 0) {
+			this.butt = null;
+			return;
+		}
+		if (b.down) return;
+		const y0 = b.y;
+		b.vy += GRAV * 0.6 * dt;
+		b.x += b.vx * dt;
+		b.y += b.vy * dt;
+		b.a += b.spin * dt;
+		let land = b.y >= FLOOR - 2 && this.#onGroundAt(b.x) ? FLOOR - 2 : 0;
+		if (!land) for (const pl of this.plats) if (y0 <= pl.y - 2 && b.y >= pl.y - 2 && b.x > pl.x && b.x < pl.x + pl.w) land = pl.y - 2;
+		if (land) {
+			b.y = land;
+			if (b.vy > 140) {
+				// one little bounce, a puff of sparks
+				b.vy = -b.vy * 0.3;
+				b.vx *= 0.5;
+				b.spin *= 0.4;
+				for (let i = 0; i < 6; i++) this.parts.push({ x: b.x, y: b.y, vx: (this.r() - 0.5) * 120, vy: -40 - this.r() * 80, life: 0.35, max: 0.35, kind: 'spark', r: 1.2 });
+			} else {
+				b.down = true;
+				b.vx = b.vy = 0;
+				b.a = 0.12 * Math.sign(b.spin || 1);
+			}
+		}
+		if (b.y > H + 200) this.butt = null;
 	}
 	noise(x: number, y: number, r: number) {
 		this.#noise(x, y, r);
@@ -1665,6 +1807,10 @@ export class Mayhem {
 		this.events = [];
 		// a Madness Brawl is on (fight.ts, drawn by MadnessFight): the level holds still until it's settled
 		if (this.brawl) return;
+		if (this.intro) {
+			this.#introStep(dt, inp, press);
+			if (this.intro) return;
+		}
 		if (this.#brawlCool > 0) this.#brawlCool -= dt;
 		if (this.over) {
 			this.overT += dt;
@@ -1745,6 +1891,7 @@ export class Mayhem {
 		this.cave?.step(dt);
 		this.home?.step(dt, inp);
 		this.#world(wdt, pdt);
+		this.#buttStep(wdt);
 		this.kit.world(wdt);
 		this.melee.world(wdt);
 		if (this.munchT > 0) this.#munchies(dt);

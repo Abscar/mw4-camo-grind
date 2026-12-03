@@ -31,6 +31,8 @@ function ball(c: Ctx, g: CanvasGradient, x: number, y: number, rx: number, ry: n
 }
 const fireG = (c: Ctx) => unit(c, 'fire', [[0, 'rgba(255,246,200,1)'], [0.22, 'rgba(255,216,90,0.95)'], [0.5, 'rgba(255,138,26,0.7)'], [0.78, 'rgba(255,58,18,0.3)'], [1, 'rgba(200,30,10,0)']]);
 const smokeG = (c: Ctx) => unit(c, 'smoke', [[0, 'rgba(38,36,32,0.8)'], [0.55, 'rgba(38,36,32,0.42)'], [1, 'rgba(38,36,32,0)']]);
+/** holk smoke (the level intro's drag, 2026-12-03): pale and milky, not the dark battle smoke */
+const holkG = (c: Ctx) => unit(c, 'holk', [[0, 'rgba(226,222,210,0.62)'], [0.55, 'rgba(208,204,192,0.3)'], [1, 'rgba(200,196,186,0)']]);
 const dustG = (c: Ctx) => unit(c, 'dust', [[0, 'rgba(132,120,100,0.7)'], [0.6, 'rgba(120,110,92,0.3)'], [1, 'rgba(120,110,92,0)']]);
 const warmG = (c: Ctx) => unit(c, 'warm', [[0, 'rgba(255,200,120,0.55)'], [0.4, 'rgba(255,140,50,0.2)'], [1, 'rgba(255,110,30,0)']]);
 const goldG = (c: Ctx) => unit(c, 'gold', [[0, 'rgba(255,220,110,0.8)'], [1, 'rgba(255,200,60,0)']]);
@@ -164,7 +166,11 @@ export function drawPart(c: Ctx, q: FxPart, k: number) {
 		}
 		default: {
 			// smoke / dust: soft, never a hard disc; small floor puffs are warm dust, big ones dark smoke
-			if (q.r < 5.5) ball(c, dustG(c), q.x, q.y, q.r * 1.5, q.r * 1.3, k * 0.75);
+			if (q.c === 'holk') {
+				// it spreads as it rises and thins out
+				const g = 1 + (1 - k) * 1.2;
+				ball(c, holkG(c), q.x, q.y, q.r * 1.4 * g, q.r * 1.2 * g, k * 0.5);
+			} else if (q.r < 5.5) ball(c, dustG(c), q.x, q.y, q.r * 1.5, q.r * 1.3, k * 0.75);
 			else ball(c, smokeG(c), q.x, q.y, q.r * 1.4, q.r * 1.3, k * 0.6);
 		}
 	}
