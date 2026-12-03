@@ -31,6 +31,9 @@
 	import { STORY, cleanBrawl, hasBelt, recordFight } from '#lib/mayhem/brawlStory.ts';
 	import { labDefaults, labHomeLevel, type LabGame, type LabSettings } from '#lib/mayhem/simLab.ts';
 	import { WS_TEXT } from '#lib/i18n/workshop.ts';
+	import { XP, XP_TEXT, addXp, canPrestige, cleanXp, clearXp, levelOf, perksAt, prestige as doPrestige, seedXp, type XpSave } from '#lib/mayhem/xp.ts';
+	import MadnessLevelPanel from './MadnessLevelPanel.svelte';
+	import MadnessXpMeter from './MadnessXpMeter.svelte';
 	import { DAILY_CAP, MAX_LV as GYM_MAX_LV, addRep, cleanGym, gymPerks, liveStreak, repsLeft, strength, streakMult } from '#lib/mayhem/gym.ts';
 	import type { GymInfo } from '#lib/mayhem/gymArt.ts';
 	import { burgerIdsIn, buyWs, cleanWorkshop, decoOf, emptyPress, perksOf, wear, type LookSlot } from '#lib/mayhem/workshop.ts';
@@ -104,7 +107,7 @@
 
 	const KEY = 'mw4-camo-grind:mayhem';
 	/** `cash` = every dollar ever looted on this device, `spent` = dollars spent on Armory attachments (wallet = cash − spent); `parts` = the old Gun Parts (no longer used) */
-	type Camp = { done?: Record<string, LevelRecord>; skills?: SkillId[]; tree?: number; armory?: unknown; parts?: number; cash?: number; spent?: number; found?: string[]; simBest?: number; kills?: number; ws?: unknown; cave?: CaveSave; homeBest?: number; gym?: unknown; barber?: unknown; garage?: unknown; respec?: number; fines?: number; slotIn?: number; slotOut?: number; brawl?: unknown; knock?: unknown; boot?: number; clicker?: unknown };
+	type Camp = { done?: Record<string, LevelRecord>; skills?: SkillId[]; tree?: number; armory?: unknown; parts?: number; cash?: number; spent?: number; found?: string[]; simBest?: number; kills?: number; ws?: unknown; cave?: CaveSave; homeBest?: number; gym?: unknown; barber?: unknown; garage?: unknown; respec?: number; fines?: number; slotIn?: number; slotOut?: number; brawl?: unknown; knock?: unknown; boot?: number; clicker?: unknown; xp?: unknown };
 	type Saved = { op?: SquadOp; gun?: string; mute?: boolean; level?: string; camp?: Camp; settings?: unknown; hq?: { seen?: string[]; secret?: boolean }; reset?: number; czIntro?: number };
 	function readSaved(): Saved {
 		try {
@@ -305,6 +308,7 @@
 	function gymRep() {
 		const r = addRep(gymState, Date.now());
 		setCamp({ gym: r.state });
+		if (r.gained > 0) giveXp(XP.rep);
 		if (r.levelUp) sfx.play({ t: 'sfx', k: 'gym-level', or: { t: 'switch' } });
 		else if (!r.capped) {
 			sfx.play({ t: 'sfx', k: 'gym-lyft', or: { t: 'land', hard: false } });
@@ -352,6 +356,7 @@
 		trip = { n: ++tripN, place, skip };
 	}
 	function tripSeen(id: string) {
+		giveXp(XP.trip);
 		const next = markSeen(trips, id);
 		if (next === trips) return;
 		trips = next;
@@ -370,12 +375,14 @@
 		const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 		const r = recordKnock(knockSave, setup, place, kos, today);
 		setCamp({ knock: r.state, ...(r.pay ? { cash: looted + r.pay } : {}) });
+		giveXp(place === 1 ? XP.knockWin : XP.knockPlay);
 		if (r.pay) sfx.play({ t: 'switch' });
 		return { pay: r.pay };
 	}
 	function storyResult(id: string, won: boolean, perfect: boolean) {
 		const r = recordFight(brawlSave, id, won, perfect);
 		setCamp({ brawl: r.state, ...(r.pay ? { cash: looted + r.pay } : {}) });
+		if (won) giveXp(r.first ? XP.chapter : XP.chapterAgain);
 		if (r.pay) sfx.play({ t: 'switch' });
 		return { pay: r.pay, first: r.first, belt: r.belt };
 	}
@@ -487,7 +494,7 @@
 	let cashCarry = 0;
 	function bankCash(n: number) {
 		if (n <= 0) return;
-		const x = n * (1 + wsPerks.cash) + cashCarry;
+		const x = n * (1 + wsPerks.cash + xpPerks.cash) + cashCarry;
 		const whole = Math.floor(x);
 		cashCarry = x - whole;
 		setCamp({ cash: looted + whole });
@@ -603,6 +610,59 @@
 	function setCamp(c: Camp) {
 		saved = { ...saved, camp: { ...camp, ...c } };
 		writeSaved(saved);
+	}
+
+	// ---------- XP, levels and prestige (xp.ts) ----------
+	/** a save from before XP starts with what its kills and cleared levels are worth (no cash for that) */
+	const xpSave = $derived.by<XpSave>(
+		() =>
+			cleanXp(camp.xp) ??
+			seedXp(
+				kills,
+				ALL_LEVELS.filter((l) => done[l.id]?.clear).map((l) => ({ difficulty: difficultyOf(l.id), all: !!done[l.id]?.all, clean: !!done[l.id]?.clean }))
+			)
+	);
+	const xpLv = $derived(levelOf(xpSave.xp));
+	const xpPerks = $derived(perksAt(xpSave.peak));
+	/** XP earned since the last run started (shown on the result covers) */
+	let runXp = $state(0);
+	/** a level reached since the last run started (the result cover's meter says LEVEL UP) */
+	let runUp = $state(false);
+	/** the level-up note at the top (its own, so the autosave note can't cover it) */
+	let xpNote = $state<{ n: number; text: string } | null>(null);
+	let xpNoteN = 0;
+	let xpNoteTimer = 0;
+	function noteXp(text: string) {
+		xpNote = { n: ++xpNoteN, text };
+		clearTimeout(xpNoteTimer);
+		xpNoteTimer = window.setTimeout(() => (xpNote = null), 4600);
+	}
+	let levelPanel = $state(false);
+	/** add XP (before boosts): new levels pay cash and say so in a little note */
+	function giveXp(base: number) {
+		if (tut || base <= 0) return;
+		const r = addXp(xpSave, base);
+		if (r.state === xpSave) return;
+		setCamp({ xp: r.state, ...(r.cash ? { cash: looted + r.cash } : {}) });
+		runXp += r.gained;
+		if (r.ups.length) {
+			const top = r.ups[r.ups.length - 1];
+			runUp = true;
+			noteXp(XP_TEXT.levelUp(top, r.cash) + (r.unlocked.length ? ` · ${r.unlocked.map((u) => XP_TEXT.unlocked(u.name)).join(' · ')}` : ''));
+			sfx.play({ t: 'sfx', k: 'gym-level', or: { t: 'switch' } });
+		}
+	}
+	function closeLevelPanel() {
+		levelPanel = false;
+		tick().then(() => escFirst?.focus());
+	}
+	function prestigeNow() {
+		const p = doPrestige(xpSave);
+		if (!p) return;
+		setCamp({ xp: p.state, cash: looted + p.cash });
+		noteXp(XP_TEXT.prestiged(p.state.prestige));
+		sfx.play({ t: 'sfx', k: 'gym-level', or: { t: 'switch' } });
+		autosave();
 	}
 	/** open = the one before it cleared AND (for a new chapter) the movement it's built around unlocked */
 	const isOpen = (i: number, rec: Record<string, LevelRecord> = done, have: Set<SkillId> = skillSet) =>
@@ -1165,6 +1225,8 @@
 		playing = tutor ? TUTORIAL_LEVEL : custom ?? LEVEL_BY_ID.get(id) ?? (id === CAVE_LEVEL.id ? CAVE_LEVEL : id === HOME_LEVEL.id ? HOME_LEVEL : LEVELS[0]);
 		homeResult = null;
 		simResult = null;
+		runXp = 0;
+		runUp = false;
 		caveScreen = null;
 		caveResult = null;
 		if (!sim && !inCave && !tutor && !mine) levelId = id;
@@ -1179,10 +1241,10 @@
 		bankedKills = 0;
 		runKills0 = kills;
 		// the HQ Workshop's upgrades: more HP (helipad, + the simulation room's emitters), more knives (armory)
-		const bonusHp = wsPerks.hp + (sim ? wsPerks.simHp : 0) + gymP.hp;
+		const bonusHp = wsPerks.hp + (sim ? wsPerks.simHp : 0) + gymP.hp + xpPerks.hp;
 		if (bonusHp > 0) game.player.hp = game.player.maxHp = game.player.maxHp + bonusHp;
 		game.bonusKnives = wsPerks.knives;
-		game.gymPower = gymP.melee;
+		game.gymPower = gymP.melee + xpPerks.melee;
 		game.gymGrow = gymP.grow;
 		game.ride = ride;
 		game.knives = game.knivesStart;
@@ -1351,6 +1413,7 @@
 		const k = g.stats.kills;
 		if (g.level.sim || g.level.id === TUTORIAL_ID || isMade(g.level.id) || k <= bankedKills) return;
 		setCamp({ kills: kills + (k - bankedKills) });
+		giveXp((k - bankedKills) * XP.kill);
 		bankedKills = k;
 	}
 
@@ -1395,6 +1458,7 @@
 		if (clean) rec.clean = 1;
 		bankKills(g);
 		const paid = paidBits(id);
+		if (!g.foundSecret) giveXp(clearXp(difficultyOf(id), !old.clear, all && !old.all, clean && !old.clean));
 		const bestTime = !old.best || time < old.best;
 		if (bestTime) rec.best = time;
 		const i = LEVELS.findIndex((l) => l.id === id);
@@ -1500,6 +1564,7 @@
 		const cv = game.cave;
 		const s = cv.toSave();
 		const before = caveBest;
+		giveXp(XP.cave);
 		caveResult = { time: s.time ?? 0, deaths: s.deaths ?? 0, pct: cv.percent, best: cv.best, newBest: !!cv.best && (!before || cv.best < before) };
 		setCamp({ cave: s });
 		result = null;
@@ -1516,6 +1581,7 @@
 		const cash = won && !lab ? h.cash(time) : 0;
 		const newBest = won && !lab && (!homeBest || time < homeBest);
 		if (cash) bankCash(cash);
+		if (won && !lab) giveXp(XP.home);
 		if (newBest) setCamp({ homeBest: time });
 		homeResult = { won, time, flips: h.flips, drops: h.drops, cash, best: lab ? 0 : newBest ? time : homeBest, newBest: newBest && homeBest > 0 };
 		result = null;
@@ -1530,6 +1596,7 @@
 		// a lab run (own settings) keeps no record
 		const record = !lab && g.wave > before;
 		if (record) setCamp({ simBest: g.wave });
+		if (!lab) giveXp(g.wave * XP.wave);
 		simResult = { wave: g.wave, kills: g.stats.kills, score: g.score, record: record && before > 0, best: lab ? before : Math.max(before, g.wave) };
 		result = null;
 		screen = 'done';
@@ -1800,7 +1867,8 @@
 			}
 			if (e.code === 'Escape' && !e.repeat) {
 				e.preventDefault();
-				if (station) closeStation();
+				if (levelPanel) closeLevelPanel();
+				else if (station) closeStation();
 				else if (!practice) openEscMenu(!escMenu);
 			}
 			return;
@@ -2233,6 +2301,11 @@
 		{#if onclose}<button type="button" class="mh-close" onclick={onclose} aria-label={M.close}>✕ <span>{M.close}</span></button>{/if}
 	</header>
 
+	{#if xpNote}
+		{#key xpNote.n}
+			<p class="mh-saved mh-lvup" role="status"><span aria-hidden="true">★</span> {xpNote.text}</p>
+		{/key}
+	{/if}
 	{#if saveNote}
 		{#key saveNote.n}
 			<p class="mh-saved" class:fail={saveNote.fail} class:long={saveNote.long} role="status">
@@ -2494,6 +2567,7 @@
 							{#if hr.cash}<div><dt>{M.home.cash}</dt><dd class="num cash">{M.cash.amount(hr.cash)}</dd></div>{/if}
 						</dl>
 						{#if hr.best}<p class="mh-cover-s num">{M.home.best(hr.best.toFixed(1))}</p>{/if}
+						{#if !lab}<div class="mh-xp-row"><MadnessXpMeter save={xpSave} gained={runXp} up={runUp} /></div>{/if}
 						<div class="mh-row">
 							<button type="button" class="mh-btn primary" onclick={() => begin(HOME_LEVEL.id, lab)}>{M.home.again}</button>
 							{#if lab}
@@ -2518,6 +2592,7 @@
 							<div><dt>{M.cave.deaths}</dt><dd class="num">{cr.deaths}</dd></div>
 							<div><dt>{M.cave.mapPct}</dt><dd class="num">{cr.pct}%</dd></div>
 						</dl>
+						<div class="mh-xp-row"><MadnessXpMeter save={xpSave} gained={runXp} up={runUp} /></div>
 						<div class="mh-row">
 							<button type="button" class="mh-btn primary" onclick={() => begin(CAVE_LEVEL.id)}>{M.cave.explore}</button>
 							<button type="button" class="mh-btn" onclick={() => toMenu('armory')}>{M.cave.toHq}</button>
@@ -2537,6 +2612,7 @@
 							<div><dt>{M.sim.kills}</dt><dd class="num">{sr.kills}</dd></div>
 							<div><dt>{M.done.score}</dt><dd class="num">{fmt(sr.score)}</dd></div>
 						</dl>
+						{#if !lab}<div class="mh-xp-row"><MadnessXpMeter save={xpSave} gained={runXp} up={runUp} /></div>{/if}
 						<div class="mh-row">
 							<button type="button" class="mh-btn primary" onclick={() => begin(SIM_LEVEL.id, lab)}>{M.sim.again}</button>
 							<button type="button" class="mh-btn" onclick={() => toMenu('sim')}>{M.sim.toHq}</button>
@@ -2585,6 +2661,7 @@
 							<div><dt>{M.done.acc}</dt><dd class="num">{result.acc}%</dd></div>
 							<div><dt>{M.done.cash}</dt><dd class="num cash">{M.cash.amount(result.cash)}</dd></div>
 						</dl>
+						<div class="mh-xp-row"><MadnessXpMeter save={xpSave} gained={runXp} up={runUp} /></div>
 						<div class="mh-speed">
 							<p class="mh-speed-h font-head">🏁 {M.speed.boardTitle}</p>
 							{#if resultLevel?.speedrun && resultLevel.par}
@@ -2687,6 +2764,7 @@
 				<div class="mh-cover mh-esc-cover" role="presentation" onpointerdown={(e) => e.target === e.currentTarget && openEscMenu(false)}>
 					<div class="mh-pop mh-esc" role="dialog" aria-modal="true" aria-labelledby="mh-esc-h">
 						<p id="mh-esc-h" class="mh-cover-t font-head">{M.escMenu.title}</p>
+						<MadnessXpMeter save={xpSave} onopen={() => (levelPanel = true)} />
 						<div class="mh-col">
 							<button type="button" class="mh-btn primary big" bind:this={escFirst} onclick={() => openEscMenu(false)}>▶ {M.resume}</button>
 							{#if screen === 'menu'}
@@ -2712,6 +2790,9 @@
 						<p class="mh-cover-s mh-esc-hint">{M.escMenu.hint}</p>
 					</div>
 				</div>
+				{#if levelPanel}
+					<MadnessLevelPanel save={xpSave} onprestige={prestigeNow} onclose={closeLevelPanel} />
+				{/if}
 			{/if}
 		</div>
 	</div>
@@ -4288,6 +4369,13 @@
 		width: min(100%, 320px);
 		gap: 4px;
 	}
+	.mh-esc > :global(.xm) {
+		margin: 2px 0 6px;
+	}
+	/* the level meter on the result covers (xp.ts) */
+	.mh-xp-row {
+		width: min(100%, 420px);
+	}
 	.mh-esc .mh-btn {
 		min-height: 48px;
 		justify-content: center;
@@ -5107,6 +5195,26 @@
 	}
 	.mh-saved.long {
 		animation-duration: 4.2s;
+	}
+	/* a new level / prestige (xp.ts): top middle, gold, a little longer */
+	.mh-saved.mh-lvup {
+		top: 64px;
+		bottom: auto;
+		right: auto;
+		left: 50%;
+		translate: -50% 0;
+		padding: 11px 20px;
+		font-size: 14px;
+		color: #ffe9a8;
+		box-shadow:
+			0 0 0 1px rgb(255 210 90 / 0.85),
+			0 0 26px -2px rgb(255 170 40 / 0.6),
+			inset 0 1px 0 rgb(255 236 204 / 0.18),
+			0 12px 28px -8px rgb(0 0 0 / 0.85);
+		animation-duration: 4.6s;
+	}
+	.mh-lvup span {
+		color: #e8b84a;
 	}
 	.mh-saved.fail {
 		border-color: rgb(255 140 90 / 0.7);
