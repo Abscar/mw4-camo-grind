@@ -1703,43 +1703,7 @@ export function drawLootRush(c: Ctx, L: LootRush, pw: number, ph: number) {
 	c.beginPath();
 	c.ellipse(LAMP.x, LAMP.y + 3, 3.4, 3, 0, 0, Math.PI * 2);
 	c.fill();
-	// the spoke wheel on the vault door, turning slowly (chrome)
-	const cx = BW / 2, cy = 112;
-	c.save();
-	c.translate(cx, cy);
-	c.rotate(tt * 0.3);
-	c.lineCap = 'round';
-	for (let i = 0; i < 6; i++) {
-		c.rotate(Math.PI / 3);
-		c.strokeStyle = CHROME_EDGE;
-		c.lineWidth = 6;
-		c.beginPath();
-		c.moveTo(0, 0);
-		c.lineTo(34, 0);
-		c.stroke();
-		c.strokeStyle = '#8a929c';
-		c.lineWidth = 4.4;
-		c.stroke();
-		c.strokeStyle = '#f2f5f8';
-		c.lineWidth = 1.2;
-		c.beginPath();
-		c.moveTo(0, -0.9);
-		c.lineTo(34, -0.9);
-		c.stroke();
-		c.fillStyle = '#d8dee4';
-		c.beginPath();
-		c.arc(34, 0, 3.6, 0, Math.PI * 2);
-		c.fill();
-	}
-	c.restore();
-	c.lineCap = 'butt';
-	c.fillStyle = chromeGrad(c, cy - 9, cy + 9);
-	c.beginPath();
-	c.arc(cx, cy, 9, 0, Math.PI * 2);
-	c.fill();
-	c.strokeStyle = CHROME_EDGE;
-	c.lineWidth = 0.7;
-	c.stroke();
+	// (the drawn spoke wheel that turned on the vault door is REMOVED, user 2026-12-03: "bort med den")
 	// the alarm going off
 	if (L.alarmT > 0 || L.busted) {
 		c.fillStyle = `rgba(200,24,14,${L.busted ? 0.2 + Math.sin(L.t * 12) * 0.07 : L.alarmT * 0.45})`;
