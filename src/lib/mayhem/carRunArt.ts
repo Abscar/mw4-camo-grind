@@ -25,7 +25,7 @@
  * lights flash (light only: glows on the bar, on the road and in the corner of the screen it is coming from), a
  * warning mark on your side when it turns in, the chase's time as a bar, POLICE / PULLED OVER / YOU LOST THEM.
  */
-import { bendAt, CAR_FRONT, CarRun, CHASE_T, COMBO_T, FINE, guideX, PLAYER_LEN, rampWidth, rampX, RIVAL_LEN, RUN_LENGTH, TRIP_EXIT, TRIP_VMAX, VMAX, type Cop, type Rival, type Traffic } from './carRun.ts';
+import { bendAt, CAR_FRONT, CarRun, LANE_WIDE, CHASE_T, COMBO_T, FINE, guideX, PLAYER_LEN, rampWidth, rampX, RIVAL_LEN, RUN_LENGTH, TRIP_EXIT, TRIP_VMAX, VMAX, type Cop, type Rival, type Traffic } from './carRun.ts';
 import { tripPic } from './tripPics.ts';
 import { drawSedanBack, SEDAN_BACK_H } from './sedanArt.ts';
 import type { RideDraw } from './garage.ts';
@@ -284,8 +284,10 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 	const u = ph / 270; // one design pixel
 	const hor = ph * 0.4;
 	const P = Z_NEAR * (ph - hor);
-	// lateral: 4.6 lanes span the canvas width at the bottom row (the camera follows the car most of the way over)
-	const LW = pw / (4.6 * (ph - hor));
+	// lateral: 4.6 lanes span the canvas width at the bottom row (the camera follows the car most of the way over);
+	// the lanes are LANE_WIDE wider than that (2026-12-03) while the cars keep their size (CW)
+	const LW = (pw / (4.6 * (ph - hor))) * LANE_WIDE;
+	const CW = 1 / LANE_WIDE;
 	const camX = run.x * 0.72;
 	const crashShake = run.crashed && run.hold < 0.5 && shake ? (0.5 - run.hold) * 14 * u : 0;
 	const ox = crashShake ? (Math.random() - 0.5) * crashShake : 0;
@@ -446,11 +448,11 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 	const things: Thing[] = [];
 	for (const k of run.traffic) {
 		const z = k.z - run.dist;
-		if (z > 2.4 && z < Z_FAR) things.push({ z, draw: () => trafficCar(c, k, sx(k.x, z), sy(z), LW * (P / z), z) });
+		if (z > 2.4 && z < Z_FAR) things.push({ z, draw: () => trafficCar(c, k, sx(k.x, z), sy(z), LW * CW * (P / z), z) });
 	}
 	for (const r of run.rivals) {
 		const z = r.z - run.dist;
-		if (z > 2.4 && z < Z_FAR) things.push({ z, draw: () => rivalCar(c, r, sx(r.x, z), sy(z), LW * (P / z), z, run.t) });
+		if (z > 2.4 && z < Z_FAR) things.push({ z, draw: () => rivalCar(c, r, sx(r.x, z), sy(z), LW * CW * (P / z), z, run.t) });
 	}
 	if (run.trip) {
 		// the exit's signs: one in good time, one where the lane opens, one in the fork (lamps there stand further out)
@@ -467,7 +469,7 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 	const cop = run.cop;
 	if (cop) {
 		const z = cop.z - run.dist;
-		if (z > 2.4 && z < Z_FAR) things.push({ z, draw: () => copCar(c, cop, sx(cop.x, z), sy(z), LW * (P / z), z, run.t) });
+		if (z > 2.4 && z < Z_FAR) things.push({ z, draw: () => copCar(c, cop, sx(cop.x, z), sy(z), LW * CW * (P / z), z, run.t) });
 	}
 	const lampStep = 26;
 	for (let z0 = Math.ceil(run.dist / lampStep) * lampStep; z0 < run.dist + Z_FAR; z0 += lampStep) {
@@ -482,7 +484,7 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 		}
 	}
 	// the car from behind (in the same list: cars just beside you are drawn in front of it)
-	const carW = LW * (P / CAR_Z) * 0.82;
+	const carW = LW * CW * (P / CAR_Z) * 0.82;
 	things.push({
 		z: CAR_Z,
 		draw: () => {

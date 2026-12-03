@@ -2,7 +2,7 @@
 // drives in → the road dash → finish = super speed + fire bullets; crash = nothing; the bar empties either way).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CarRun, carefulSteer, CLOSE, FRONT_HIT, HB_MIN, HIT, hitWidth, LANES, makeTraffic, RUN_LENGTH, SIDE_HIT, V0 } from '../src/lib/mayhem/carRun.ts';
+import { CarRun, carefulSteer, CLOSE, FRONT_HIT, HB_MIN, HIT, hitWidth, LANES, makeTraffic, REAR_HIT, RUN_LENGTH, SIDE_HIT, V0 } from '../src/lib/mayhem/carRun.ts';
 import { BOOST_SPEED, BOOST_T, CAR_ARRIVE, FLOOR, MADNESS_MAX, Mayhem, NO_INPUT, SPECIAL_DELAY } from '../src/lib/mayhem/engine.ts';
 import { STARTER } from '../src/lib/mayhem/guns.ts';
 
@@ -154,10 +154,10 @@ test('a near miss pays and builds a combo; touching a car side by side is a cras
 
 test('the traffic is narrower from the side than from behind, and narrowest along its front', () => {
 	const car = { len: 3 };
-	assert.equal(hitWidth(car, 0.3, true), HIT);
+	assert.equal(hitWidth(car, 0.3, true), REAR_HIT);
 	assert.equal(hitWidth(car, 1, false), SIDE_HIT);
 	assert.equal(hitWidth(car, 2.5, false), FRONT_HIT);
-	assert.ok(FRONT_HIT < SIDE_HIT && SIDE_HIT < HIT && CLOSE > SIDE_HIT);
+	assert.ok(FRONT_HIT < SIDE_HIT && SIDE_HIT < REAR_HIT && REAR_HIT < HIT && CLOSE > SIDE_HIT);
 	// overtaking a car with its front just 0.5 lanes off your side: no crash, a squeeze (double pay)
 	const run = new CarRun(5);
 	run.rivals = [];
