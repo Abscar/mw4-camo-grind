@@ -668,7 +668,7 @@ test('the dive kick: down + attack in the air plunges diagonally and bounces off
 	const st = ready({ fighters: 2 });
 	const [a, b] = st.f;
 	a.x = -60;
-	a.y = -120;
+	a.y = -180;
 	a.grounded = false;
 	a.state = 'air';
 	a.facing = 1;
@@ -691,4 +691,38 @@ test('the dive kick: down + attack in the air plunges diagonally and bounces off
 	c.state = 'air';
 	knockStep(st2, [{ ...NO_KIN, down: true, b: true }]);
 	assert.equal(c.move, 'dair');
+});
+
+test('the wind-ups can be read: only the jabs are instant, the big hits take longest', () => {
+	for (const k of ['jab', 'jab2']) assert.ok(KMOVES[k].start <= 3, k);
+	for (const [k, m] of Object.entries(KMOVES)) {
+		if (k === 'jab' || k === 'jab2' || k === 'nair' || k === 'uspec') continue;
+		assert.ok(m.start >= 6, `${k} winds up (${m.start})`);
+		if (m.heavy) assert.ok(m.start >= 14, `${k} is a heavy hit you can see coming (${m.start})`);
+	}
+});
+
+test('the stand-still dummy: it never presses anything, nobody loses a life, no pay and nothing recorded', () => {
+	const st = ready({ fighters: 2, stocks: 1, practice: true });
+	const bot = new KnockBot('dummy', () => 0.5);
+	const b = st.f[1];
+	for (let k = 0; k < 300; k++) {
+		const i = bot.input(st, 1);
+		assert.deepEqual(i, NO_KIN);
+		knockStep(st, [{ ...NO_KIN, a: k % 20 === 0 }, i]);
+	}
+	assert.equal(b.x, st.stage.starts[1]);
+	// knocked off the screen: back again with the life still there
+	b.x = st.stage.blast.r + 50;
+	run(st, 400);
+	assert.equal(b.stocks, 1);
+	assert.notEqual(st.phase, 'over');
+	assert.ok(b.falls >= 1);
+	const s = { fighters: 2, stocks: 3, diff: 'dummy' };
+	assert.equal(cleanKnockSettings(s).diff, 'dummy');
+	assert.equal(winPay(s), 0);
+	const save = cleanKnock(null);
+	const r = recordKnock(save, s, 1, 3, '2026-12-03');
+	assert.equal(r.pay, 0);
+	assert.deepEqual(r.state, save);
 });
