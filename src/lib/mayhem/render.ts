@@ -43,6 +43,8 @@ import { myLook } from './myLook.ts';
 import { meleePose, type MeleeKit } from './melee.ts';
 import { drawMeleeFx, meleePic } from './meleeArt.ts';
 import { alpha, smokeBall, WF } from './warfilm.ts';
+import { introPhase, introPose, INTRO_LEN } from './intro.ts';
+import { hintPlate, hudText } from './roomFx.ts';
 import { drawFreeze, drawGear } from './gearArt.ts';
 import { barricade, belt, burger, cashBundle, crate, cracked, door, exitDoor, flag, glow, keyCard, laser, moverDeco, onFire, pad, pit, plank, platform, portalDoor, press, roomBack, roomExit, secretVent, sludge, spikes, switchBox, twinkle, wallBlock, wallDoor, barrel, arrowSpot, drawAirDust, drawEnemyArrow, drawPart, drawRocket, drawSplat, drawTracer, popupFont } from './levelPropsArt.ts';
 
@@ -284,9 +286,9 @@ function holkCannon(c: Ctx, f: Fighter, t: number) {
 }
 
 
-function drawPlayer(c: Ctx, f: Fighter, op: string, t: number, pic: GunPic | null, wind = 0, grow = 0, swing?: number) {
+function drawPlayer(c: Ctx, f: Fighter, op: string, t: number, pic: GunPic | null, wind = 0, grow = 0, swing?: number, over?: Partial<Pose>) {
 	// the player's own scale (Munchies makes you bigger); your own look (myLook); the HQ gym (gym.ts) builds you up: bulkier and a bit taller, drawn only
-	const pose = poseOf(f, t, wind, swing);
+	const pose = over ? { ...poseOf(f, t, wind, swing), ...over } : poseOf(f, t, wind, swing);
 	const look = myLook(op);
 	const gun = meleePic(f.held?.id) ?? pic;
 	if (pose.spin === undefined) return paintBuilt(c, look, f.x, f.y, f.scale, pose, 7, gun, grow);
@@ -654,6 +656,7 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	for (const sp of g.splats) drawSplat(c, sp);
 	peePuddle(c, g);
 	for (const k of g.corpses) drawCorpse(c, k, v.op);
+	if (g.butt) drawButt(c, g.butt, g.t);
 	for (const k of g.pickups) if (k.heal > 0) burger(c, k.x, k.y, g.t);
 	for (const k of g.pickups) if (k.cash && inView(k.x - 14, k.x + 14)) cashBundle(c, k.x, k.y, g.t, k.spin, k.onGround, k.life);
 	// a holk on the floor (Holk Haze): small, glowing green, blinking before it fades
@@ -787,7 +790,8 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 			c.rotate(flip * pv.facing);
 			c.translate(-pv.x, -(pv.y - 45));
 		}
-		drawPlayer(c, pv, v.op, g.t, v.gun ?? null, g.windup >= 0 ? Math.max(0.05, g.windK()) : 0, g.gymGrow, g.windup >= 0 && !g.autoSwing ? g.swingA : undefined);
+		if (g.intro) introPlayer(c, g, pv, v.op);
+		else drawPlayer(c, pv, v.op, g.t, v.gun ?? null, g.windup >= 0 ? Math.max(0.05, g.windK()) : 0, g.gymGrow, g.windup >= 0 && !g.autoSwing ? g.swingA : undefined);
 		if (g.pee > 0) peeStream(c, g);
 		if (g.munchT > 0 && pv.hp > 0) holkCannon(c, pv, g.t);
 		if (g.home?.bag) drawBag(c, pv.x - pv.facing * 10, pv.y - 34 + Math.sin(pv.walk * 3) * 2);
@@ -1130,6 +1134,90 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	drawShowdownScreen(c, g, VW, VH);
 	if (g.home) drawHomeHud(c, g, VW);
 	if (g.munchT > 0) drawMunchHud(c, g.munchT, g.munchAte, VW, VH, g.t);
+	if (g.intro) introBars(c, g.intro.t);
 	warmCard();
 	if (g.madnessCard >= 0) drawMadnessCard(c, g.madnessCard, VW, VH, SPECIAL_DELAY, v.shake !== false, g.nextSpecial, g.madnessFills - 1);
+}
+
+// ---------- the level's opening cutscene (intro.ts, 2026-12-03) ----------
+
+/** the GPT holk from the character select (451 × 241: lit end bottom left, twisted tip top right), loaded on first use
+ *  (a URL like figPic's, so the Node tests can load this module) */
+const holkUrl = new URL('../assets/mayhem/charselect/holk.webp', import.meta.url).href;
+let holkImg: HTMLImageElement | null = null;
+function holkPic(): HTMLImageElement | null {
+	if (!holkImg && typeof Image !== 'undefined') {
+		holkImg = new Image();
+		holkImg.src = holkUrl;
+	}
+	return holkImg?.complete && holkImg.naturalWidth ? holkImg : null;
+}
+/** the holk at (x, y) = the point it is held at (~68 % / 30 % of the picture), lit end pointing along angle a, len px long */
+function holkAt(c: Ctx, x: number, y: number, a: number, len: number, ember: number, facing: number) {
+	const im = holkPic();
+	// the ember's glow first, at the lit end
+	const tip = len * 0.62;
+	const ex = x + Math.cos(a) * tip * facing;
+	const ey = y + Math.sin(a) * tip;
+	c.save();
+	c.globalCompositeOperation = 'lighter';
+	glow(c, ex, ey, 6 + ember * 9, 6 + ember * 9, '#ff7a24', 0.25 + ember * 0.55);
+	c.restore();
+	if (!im) return;
+	c.save();
+	c.translate(x, y);
+	c.scale(facing, 1);
+	// the picture's own lit end points down-left (≈ 200° from its tip): turn it so the lit end leads along a
+	c.rotate(a - Math.PI + 0.33);
+	const w = len;
+	const h = (len * 241) / 451;
+	c.drawImage(im, -w * 0.68, -h * 0.3, w, h);
+	c.restore();
+}
+
+/** the player during the cutscene: holstered, empty hands strutting in, then the holk at the mouth (painter strike spots) */
+function introPlayer(c: Ctx, g: Mayhem, f: Fighter, op: string) {
+	const it = g.intro!;
+	const ip = introPose(it.t);
+	const walking = introPhase(it.t) === 'walk';
+	const over: Partial<Pose> = walking ? { gun: null } : { gun: null, strike: { hf: ip.hf, hb: ip.hb } };
+	drawPlayer(c, f, op, g.t, null, 0, g.gymGrow, undefined, over);
+	const s = f.scale;
+	// the painter moves an empty front hand 9 px back on the parts figures: follow it
+	const hx = f.x + f.facing * (ip.hf[0] - 9) * s;
+	const hy = f.y + ip.hf[1] * s;
+	if (ip.holk) holkAt(c, hx + f.facing * 2 * s, hy - 1 * s, ip.tilt, 30 * s, ip.ember, f.facing);
+	// the lighter's little flame under the tip
+	if (ip.lighter > 0.05) {
+		const lx = hx + f.facing * 10 * s;
+		const ly = hy + 4 * s;
+		c.save();
+		c.globalCompositeOperation = 'lighter';
+		glow(c, lx, ly - 3, 10 * ip.lighter, 12 * ip.lighter, '#ffb040', 0.8 * ip.lighter);
+		c.fillStyle = `rgba(255,226,140,${0.9 * ip.lighter})`;
+		c.beginPath();
+		c.ellipse(lx, ly - 3 * ip.lighter, 1.6, 4 * ip.lighter, 0, 0, Math.PI * 2);
+		c.fill();
+		c.restore();
+	}
+}
+
+/** the flicked holk on the floor (or in the air): glows and blinks before it burns out */
+function drawButt(c: Ctx, b: NonNullable<Mayhem['butt']>, t: number) {
+	if (b.life < 3 && Math.floor(b.life * 6) % 2) return;
+	const ember = b.down ? 0.35 + 0.25 * Math.sin(t * 3.1) : 0.7;
+	holkAt(c, b.x, b.y - 1, b.a, 22, ember * Math.min(1, b.life / 6), 1);
+}
+
+/** the cutscene's small skip hint, low in the middle above the HUD's own film bar (the page's letterbox frames it already) */
+function introBars(c: Ctx, t: number) {
+	const a = Math.max(0, Math.min(1, (t - 0.5) / 0.4, (INTRO_LEN - t) / 0.3));
+	if (a <= 0.02) return;
+	c.save();
+	c.globalAlpha = a;
+	const w = 104;
+	const y = VH - 66;
+	hintPlate(c, VW / 2 - w / 2, y, w, 18);
+	hudText(c, 'ANY KEY · SKIP', VW / 2, y + 13, 10, undefined, 'center');
+	c.restore();
 }
