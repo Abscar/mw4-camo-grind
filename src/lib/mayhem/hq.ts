@@ -6,6 +6,8 @@
  * comms = settings). Pure: no DOM; MadnessHQ.svelte runs it, hqRender.ts draws it, scripts/madness-hq.test.js tests it.
  */
 
+import { boxesOf, cleanLayout, joinKey, joinsOf, LAYOUT_KEY, liftStops, problems, rideX, SLIDE_RUN, type HqLayout, type LBox, type PieceKind, type RideKind } from './hqLayout.ts';
+
 /** the HQ is 3 rooms wide and 2 floors tall; the camera shows one floor (VIEW_H tall) */
 export const HQ_W = 1440;
 /**
@@ -95,8 +97,10 @@ export const CLICKER_SPOT = { station: 'clicker' as Station, floor: 0 as const, 
 export const SPOTS: { station: Station; floor: 0 | 1; sx: number; id: RoomId }[] = [
 	...ROOMS.filter((r) => r.station).map((r) => ({ station: r.station!, floor: r.floor, sx: r.sx, id: r.id })),
 	{ ...CAVE_DOOR, id: 'armory' },
-	{ ...CLICKER_SPOT, id: 'heli' }
+	{ ...CLICKER_SPOT, id: 'heli' },
 ];
+/** how near a station you must stand to use it */
+export const NEAR = 46;
 export const ROOM_BY_ID = new Map(ROOMS.map((r) => [r.id, r]));
 
 /** one-way ledges you can jump onto (and drop through with down) */
@@ -139,6 +143,10 @@ export interface Area {
 	/** the floor's height at x0 and at x1 (art space) */
 	y0: number;
 	y1: number;
+	/** a building piece from the layout editor (hqLayout.ts LPiece): a stairwell, a corridor or a catwalk */
+	piece?: PieceKind;
+	/** a stairwell that goes UP to the right (its picture mirrored, the upper landing on the right) */
+	flip?: boolean;
 }
 /**
  * a stairwell: how wide it is, how far its floor drops from left to right, and how wide the flat landings at its upper and lower end are
@@ -154,11 +162,16 @@ export const STAIRS: Area[] = [stairArea(0), stairArea(1), stairArea(2)];
 export const AREAS: Area[] = [...ROOMS.map((r) => ({ key: r.id as string, room: r, floor: r.floor, x0: r.x0, x1: r.x1, y0: FLOORS[r.floor], y1: FLOORS[r.floor] })), ...STAIRS];
 export const AREA = new Map(AREAS.map((a) => [a.key, a]));
 /** the floor's height under x in an area */
-export const groundAt = (a: Area, x: number) => (a.y0 === a.y1 ? a.y0 : a.y0 + (a.y1 - a.y0) * Math.max(0, Math.min(1, (x - a.x0 - STAIR_LAND[0]) / (a.x1 - a.x0 - STAIR_LAND[0] - STAIR_LAND[1]))));
+export const groundAt = (a: Area, x: number) => {
+	if (a.y0 === a.y1) return a.y0;
+	// the wide landing is always at the upper end (on the right when the stairwell goes up)
+	const [l0, l1] = a.y1 < a.y0 ? [STAIR_LAND[1], STAIR_LAND[0]] : STAIR_LAND;
+	return a.y0 + (a.y1 - a.y0) * Math.max(0, Math.min(1, (x - a.x0 - l0) / (a.x1 - a.x0 - l0 - l1)));
+};
 /** the ceiling over x in an area (the Helipad is open sky, but you still can't jump out of the picture) */
 export const ceilAt = (a: Area, x: number) => (a.room ? CEILS[a.floor] : groundAt(a, x) - STAIR_H);
 /** where an area's picture starts (the Helipad's sky reaches higher than a ceiling) */
-export const topOf = (a: Area) => (a.key === 'heli' ? -40 : a.room ? CEILS[a.floor] : a.y0 - STAIR_H);
+export const topOf = (a: Area) => (a.key === 'heli' ? -40 : a.room ? CEILS[a.floor] : Math.min(a.y0, a.y1) - STAIR_H);
 
 /**
  * Where each area is in the building: the world x of its left side and the world height of its floor there.
@@ -166,7 +179,7 @@ export const topOf = (a: Area) => (a.key === 'heli' ? -40 : a.room ? CEILS[a.flo
  * Armory, the lab and (half a floor down) the Simulation room; in the cellar the Brawl Club with its gym corner and,
  * down a few steps, the car hall (dealer, garage, your own garage).
  */
-const PLACE: Record<string, [number, number]> = {
+export const DEFAULT_PLACE: Record<string, [number, number]> = {
 	heli: [780, 0],
 	war: [0, 270],
 	barber: [480, 270],
@@ -183,6 +196,48 @@ const PLACE: Record<string, [number, number]> = {
 	garage: [1872, 1008],
 	pgarage: [2352, 1008]
 };
+/** the standard layout: the places above and the three ladders (Helipad↔Barbershop, War room↔Armory, lab↔gym corner) */
+export const DEFAULT_LAYOUT: HqLayout = {
+	place: DEFAULT_PLACE,
+	ladders: [
+		{ top: 'heli', bot: 'barber', wx: 840 },
+		{ top: 'war', bot: 'armory', wx: 392 },
+		{ top: 'lab', bot: 'gym', wx: 554 }
+	]
+};
+/** what the layout (hqLayout.ts) needs to know about each area */
+export const BOXES: LBox[] = AREAS.map((a) => ({ key: a.key, room: !!a.room, w: a.x1 - a.x0, up: a.y0 - topOf(a), drop: a.y1 - a.y0, spots: SPOTS.filter((s) => s.id === a.key).map((s) => s.sx - a.x0) }));
+/**
+ * A layout made in the layout editor and kept on this device (hqLayout.ts LAYOUT_KEY), used only when nothing in it
+ * would break the building; else the standard one. Read once when the game loads.
+ */
+export const CUSTOM_LAYOUT: HqLayout | null = (() => {
+	try {
+		if (typeof localStorage === 'undefined') return null;
+		const raw = localStorage.getItem(LAYOUT_KEY);
+		const l = raw ? cleanLayout(JSON.parse(raw), BOXES) : null;
+		return l && problems(BOXES, l, NEAR).length === 0 ? l : null;
+	} catch {
+		return null;
+	}
+})();
+export const LAYOUT: HqLayout = CUSTOM_LAYOUT ?? DEFAULT_LAYOUT;
+const PLACE = LAYOUT.place;
+// the layout's building pieces become areas of their own (each in its own art space, far from the rooms), and the
+// stairwells turned round go up to the right
+(LAYOUT.pieces ?? []).forEach((p, i) => {
+	const x0 = 9000 + i * 1000;
+	const st = p.kind === 'stair';
+	const a: Area = { key: p.key, room: null, floor: 1, x0, x1: x0 + (st ? STAIR_W : p.w), y0: FLOORS[1], y1: FLOORS[1] + (st ? STAIR_DROP : 0), piece: p.kind };
+	AREAS.push(a);
+	AREA.set(a.key, a);
+});
+for (const k of LAYOUT.flip ?? []) {
+	const a = AREA.get(k);
+	if (a && !a.room && a.y1 > a.y0) Object.assign(a, { y1: a.y0 - (a.y1 - a.y0), flip: true });
+}
+/** every area's box for the layout (the base ones + the pieces, flipped stairwells) */
+export const LAYOUT_BOXES: LBox[] = boxesOf(BOXES, LAYOUT);
 /** art space → the world: add this to a position in that area */
 export const OFF = new Map(AREAS.map((a) => [a.key, { dx: PLACE[a.key][0] - a.x0, dy: PLACE[a.key][1] - a.y0 }]));
 export const offOf = (key: string) => OFF.get(key)!;
@@ -211,19 +266,31 @@ export interface Join {
 	b: string;
 	door: boolean;
 }
-export const JOINS: Join[] = [
-	{ a: 'war', b: 'barber', door: true },
-	{ a: 'barber', b: 's1', door: true },
-	{ a: 's1', b: 'workshop', door: true },
-	{ a: 'armory', b: 'lab', door: true },
-	{ a: 'lab', b: 's2', door: true },
-	{ a: 's2', b: 'sim', door: true },
-	{ a: 'gym', b: 'club', door: false },
-	{ a: 'club', b: 's3', door: true },
-	{ a: 's3', b: 'dealer', door: true },
-	{ a: 'dealer', b: 'garage', door: false },
-	{ a: 'garage', b: 'pgarage', door: true }
-];
+/** derived from the layout: areas that meet side by side at the same floor height (hqLayout.ts joinsOf) */
+export const JOINS: Join[] = joinsOf(LAYOUT_BOXES, PLACE);
+/** the doors that look like a wall (hqLayout.ts secret): only the ones that are still a join */
+export const SECRETS: Join[] = JOINS.filter((j) => (LAYOUT.secret ?? []).includes(joinKey(j)));
+const isSecret = (j: Join | undefined) => !!j && SECRETS.includes(j);
+
+/**
+ * A ride between floors (2026-12-03): a lift stops at every floor its shaft passes, a pole and a slide go down only.
+ * stops = where you get on / off, top to bottom: the area, x in its art space, its floor in the world.
+ */
+export interface Ride {
+	kind: RideKind;
+	wx: number;
+	dir: 1 | -1;
+	stops: { key: string; x: number; wy: number }[];
+}
+export const RIDES: Ride[] = (LAYOUT.rides ?? []).map((r) => {
+	const keys = r.kind === 'lift' ? (liftStops(LAYOUT_BOXES, PLACE, r)?.stops ?? [r.top, r.bot]) : [r.top, r.bot];
+	return { kind: r.kind, wx: r.wx, dir: r.dir ?? 1, stops: keys.map((k) => ({ key: k, x: rideX(r, k) - (PLACE[k][0] - AREA.get(k)!.x0), wy: PLACE[k][1] })) };
+});
+/** how fast a ride goes (world units a second): the lift car, down the pole, down the slide */
+export const LIFT_V = 210;
+const POLE_V = 560;
+const SLIDE_V = 430;
+export { SLIDE_RUN };
 
 /** the stretch of areas joined side by side that an area is part of: its left and right end in the world (the camera stays on it) */
 export function rowBox(key: string): { x0: number; x1: number } {
@@ -245,7 +312,7 @@ export interface Ladder {
 	h: number;
 }
 const ladder = (top: string, bot: string, wx: number): Ladder => ({ top, bot, wx, tx: wx - offOf(top).dx, bx: wx - offOf(bot).dx, h: PLACE[bot][1] - PLACE[top][1] });
-export const LADDERS: Ladder[] = [ladder('heli', 'barber', 840), ladder('war', 'armory', 392), ladder('lab', 'gym', 554)];
+export const LADDERS: Ladder[] = LAYOUT.ladders.map((l) => ladder(l.top, l.bot, l.wx));
 
 /** where the ladders stand in a room (its art space): their tops and their feet */
 export const laddersIn = (key: string): number[] => LADDERS.flatMap((l) => [...(l.top === key ? [l.tx] : []), ...(l.bot === key ? [l.bx] : [])]);
@@ -264,8 +331,22 @@ export const tierOf = (id: RoomId): 0 | 1 | 2 | 3 => {
 	return y < 100 ? 0 : y < 450 ? 1 : y < 800 ? 2 : 3;
 };
 
+/** the map's grid: column, row (row = tierOf + 1). A layout of your own gets its columns from left to right per level. */
+const MAP_DEFAULT: Partial<Record<RoomId, [number, number]>> = { heli: [2, 1], war: [1, 2], barber: [2, 2], workshop: [3, 2], armory: [1, 3], lab: [2, 3], sim: [3, 3], club: [2, 4], dealer: [3, 4] };
+export const MAP_CELL: Partial<Record<RoomId, [number, number]>> = !CUSTOM_LAYOUT
+	? MAP_DEFAULT
+	: (() => {
+			const out: Partial<Record<RoomId, [number, number]>> = {};
+			for (const t of [0, 1, 2, 3] as const) {
+				const row = ZONES.filter((r) => tierOf(r.id) === t).sort((a, b) => PLACE[a.id][0] - PLACE[b.id][0]);
+				const pad = row.length < 3 ? Math.floor((3 - row.length) / 2) : 0;
+				row.forEach((r, i) => (out[r.id] = [i + 1 + pad, t + 1]));
+			}
+			return out;
+		})();
+
 // the ways between areas, for walking somewhere by yourself
-type Hop = { to: string; side: 1 | -1 } | { to: string; ladder: number; down: boolean };
+type Hop = { to: string; side: 1 | -1 } | { to: string; ladder: number; down: boolean } | { to: string; ride: number; from: number; stop: number };
 const HOPS = new Map<string, Hop[]>(AREAS.map((a) => [a.key, []]));
 for (const j of JOINS) {
 	HOPS.get(j.a)!.push({ to: j.b, side: 1 });
@@ -275,6 +356,14 @@ LADDERS.forEach((l, i) => {
 	HOPS.get(l.top)!.push({ to: l.bot, ladder: i, down: true });
 	HOPS.get(l.bot)!.push({ to: l.top, ladder: i, down: false });
 });
+// a lift goes both ways between all its floors, a pole and a slide only down
+RIDES.forEach((r, i) =>
+	r.stops.forEach((a, ai) =>
+		r.stops.forEach((b, bi) => {
+			if (ai !== bi && (r.kind === 'lift' || bi > ai)) HOPS.get(a.key)!.push({ to: b.key, ride: i, from: ai, stop: bi });
+		})
+	)
+);
 /** the first step of the shortest way from one area to another, and how many steps it is (null = no way) */
 export function wayTo(from: string, to: string): { hop: Hop | null; n: number } | null {
 	if (from === to) return { hop: null, n: 0 };
@@ -302,8 +391,6 @@ const JUMP2 = 470;
 const CLIMB = 120;
 const DASH_V = 420;
 const DASH_T = 0.16;
-/** how near a station you must stand to use it */
-export const NEAR = 46;
 /** body height (head top above the feet), like the game's BODY.top */
 const BODY_TOP = 92;
 
@@ -316,7 +403,7 @@ export interface HqInput {
 }
 export const HQ_NO_INPUT: HqInput = { left: false, right: false, jump: false, down: false, dash: false };
 
-export type HqEvent = { t: 'jump'; n: number } | { t: 'land' } | { t: 'step' } | { t: 'room'; id: RoomId } | { t: 'arrive'; station: Station } | { t: 'secret' } | { t: 'dash' } | { t: 'rep'; n: number } | { t: 'liftEnd' };
+export type HqEvent = { t: 'ride'; kind: RideKind; on: boolean } | { t: 'secretDoor' } | { t: 'jump'; n: number } | { t: 'land' } | { t: 'step' } | { t: 'room'; id: RoomId } | { t: 'arrive'; station: Station } | { t: 'secret' } | { t: 'dash' } | { t: 'rep'; n: number } | { t: 'liftEnd' };
 
 export interface Walker {
 	/** where you are, in the art space of the area you are in (Hq.at) */
@@ -336,6 +423,8 @@ export interface Walker {
 	dashCool: number;
 	walk: number;
 	stepAt: number;
+	/** riding a lift / pole / slide (RIDES[i]) from stop a to stop b: t seconds of dur; you count as in stop a's area until you get off */
+	ride?: { i: number; a: number; b: number; t: number; dur: number } | null;
 }
 
 /** which art-space floor a height is on */
@@ -373,6 +462,12 @@ export class Hq {
 	 */
 	posing = false;
 	pose = 0;
+	/** each lift's car: the world height of its floor (it comes to the floor you wait at) */
+	cars: number[] = RIDES.map((r) => r.stops[0]?.wy ?? 0);
+	/** each secret door (SECRETS): 0 shut … 1 open */
+	doors: number[] = SECRETS.map(() => 0);
+	#openDoors = new Set<number>();
+	#push = 0;
 	#prev: HqInput = { ...HQ_NO_INPUT };
 
 	constructor(at: RoomId = 'war') {
@@ -397,6 +492,7 @@ export class Hq {
 	get wFloor() {
 		const o = offOf(this.at.key);
 		const p = this.p;
+		if (p.ride) return this.wy;
 		if (p.climbing === null) return groundAt(this.at, p.x) + o.dy;
 		const L = LADDERS[p.climbing];
 		const k = Math.max(0, Math.min(1, (this.at.y0 - p.y) / L.h));
@@ -407,7 +503,7 @@ export class Hq {
 	near(): Room | null {
 		const p = this.p;
 		const r = this.at.room;
-		if (!r || p.climbing !== null || !p.onGround || p.ledge === PAD_LEDGE) return null;
+		if (!r || p.climbing !== null || p.ride || !p.onGround || p.ledge === PAD_LEDGE) return null;
 		for (const s of SPOTS) if (s.id === r.id && Math.abs(p.x - s.sx) < NEAR) return s.station === r.station ? r : { ...r, station: s.station, sx: s.sx };
 		return null;
 	}
@@ -443,6 +539,7 @@ export class Hq {
 		p.onGround = true;
 		p.ledge = -1;
 		p.climbing = null;
+		p.ride = null;
 		p.facing = 1;
 		this.target = null;
 		// the room change shows on the next step (step() starts a fresh event list)
@@ -474,6 +571,84 @@ export class Hq {
 			p.dashT = 0;
 		}
 		return this.posing;
+	}
+	/** the ride stop you stand at (a lift's door, the top of a pole or slide): ride i, stop s */
+	rideHere(): { i: number; s: number } | null {
+		const p = this.p;
+		if (!p.onGround || p.ledge >= 0 || p.climbing !== null || p.ride) return null;
+		for (let i = 0; i < RIDES.length; i++) {
+			const s = RIDES[i].stops.findIndex((st) => st.key === this.at.key && Math.abs(st.x - p.x) < 20);
+			if (s >= 0) return { i, s };
+		}
+		return null;
+	}
+	/** the lift's car is at stop s (you can get in) */
+	carAt(i: number, s: number) {
+		return Math.abs(this.cars[i] - RIDES[i].stops[s].wy) < 1;
+	}
+	/** E at a secret door: it opens (true = there was one) */
+	useSecret(): boolean {
+		const i = this.#secretBeside(60);
+		if (i < 0) return false;
+		this.#openSecret(i);
+		return true;
+	}
+	/** the secret door next to you (within d of it, in one of its two areas) */
+	#secretBeside(d: number): number {
+		const p = this.p;
+		return SECRETS.findIndex((j) => (j.a === this.at.key && this.at.x1 - p.x < d) || (j.b === this.at.key && p.x - this.at.x0 < d));
+	}
+	#openSecret(i: number) {
+		if (this.#openDoors.has(i)) return;
+		this.#openDoors.add(i);
+		this.events.push({ t: 'secretDoor' });
+	}
+	#passable(j: Join) {
+		return !isSecret(j) || this.doors[SECRETS.indexOf(j)] > 0.85;
+	}
+	#startRide(i: number, a: number, b: number) {
+		const p = this.p;
+		const r = RIDES[i];
+		const A = r.stops[a];
+		const B = r.stops[b];
+		this.at = AREA.get(A.key)!;
+		p.x = A.x;
+		p.vx = p.vy = 0;
+		p.dashT = 0;
+		this.posing = false;
+		const dy = Math.abs(B.wy - A.wy);
+		const dur = r.kind === 'lift' ? dy / LIFT_V + 0.35 : r.kind === 'pole' ? Math.sqrt((2 * dy) / POLE_V) * 0.9 + 0.1 : Math.hypot(dy, SLIDE_RUN) / SLIDE_V;
+		p.ride = { i, a, b, t: 0, dur };
+		if (r.kind === 'slide') p.facing = r.dir;
+		this.events.push({ t: 'ride', kind: r.kind, on: true });
+	}
+	/** a ride going on: where you are along it (world), and getting off at the end */
+	#riding(dt: number) {
+		const p = this.p;
+		const R = p.ride!;
+		const r = RIDES[R.i];
+		const A = r.stops[R.a];
+		const B = r.stops[R.b];
+		R.t = Math.min(R.dur, R.t + dt);
+		const k = R.t / R.dur;
+		const e = r.kind === 'lift' ? k * k * (3 - 2 * k) : r.kind === 'pole' ? k * k : k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+		const ax = r.wx;
+		const bx = r.kind === 'slide' ? r.wx + r.dir * SLIDE_RUN : r.wx;
+		const wx = ax + (bx - ax) * (r.kind === 'slide' ? k : 1);
+		const wy = A.wy + (B.wy - A.wy) * e;
+		const o = offOf(this.at.key);
+		p.x = (r.kind === 'slide' ? wx : ax) - o.dx;
+		p.y = wy - o.dy;
+		p.walk += dt * 2;
+		if (r.kind === 'lift') this.cars[R.i] = wy;
+		if (R.t >= R.dur) {
+			this.at = AREA.get(B.key)!;
+			p.x = B.x;
+			p.ride = null;
+			this.#standOn(groundAt(this.at, p.x));
+			this.events.push({ t: 'ride', kind: r.kind, on: false });
+			if (r.kind !== 'lift') this.events.push({ t: 'land' });
+		}
 	}
 	stopLift() {
 		if (!this.lift) return;
@@ -509,7 +684,9 @@ export class Hq {
 		// walking by itself: through the doors and along the ladders that lead to the target's area
 		if (this.target) {
 			const tg = this.target;
-			if (p.climbing !== null) {
+			if (p.ride) {
+				// on a ride: it takes you
+			} else if (p.climbing !== null) {
 				const L = LADDERS[p.climbing];
 				up = (wayTo(L.top, tg.key)?.n ?? 99) < (wayTo(L.bot, tg.key)?.n ?? 99);
 				downHeld = !up;
@@ -517,7 +694,11 @@ export class Hq {
 				const hop = wayTo(this.at.key, tg.key)?.hop;
 				if (!hop) this.target = null;
 				else if ('side' in hop) want = hop.side;
-				else {
+				else if ('ride' in hop) {
+					const st = RIDES[hop.ride].stops[hop.from];
+					if (Math.abs(st.x - p.x) > 6 || !p.onGround || p.ledge >= 0) want = Math.sign(st.x - p.x);
+					else if (RIDES[hop.ride].kind !== 'lift' || this.carAt(hop.ride, hop.from)) this.#startRide(hop.ride, hop.from, hop.stop);
+				} else {
 					const L = LADDERS[hop.ladder];
 					const lx = hop.down ? L.tx : L.bx;
 					if (Math.abs(lx - p.x) > 6 || !p.onGround || p.ledge >= 0) want = Math.sign(lx - p.x);
@@ -533,6 +714,44 @@ export class Hq {
 
 		p.dashCool -= dt;
 		p.drop -= dt;
+
+		// the lift cars come to the floor you wait at; the secret doors swing open / shut
+		const here = this.rideHere();
+		RIDES.forEach((r, i) => {
+			if (r.kind !== 'lift' || p.ride?.i === i || here?.i !== i) return;
+			const want = r.stops[here.s].wy;
+			const d = want - this.cars[i];
+			this.cars[i] += Math.sign(d) * Math.min(Math.abs(d), LIFT_V * dt);
+		});
+		for (const i of [...this.#openDoors]) {
+			const j = SECRETS[i];
+			if (this.at.key !== j.a && this.at.key !== j.b && !p.ride) this.#openDoors.delete(i);
+		}
+		this.doors = this.doors.map((v, i) => Math.max(0, Math.min(1, v + (this.#openDoors.has(i) ? 2.6 : -2) * dt)));
+
+		if (p.ride) {
+			this.#riding(dt);
+			this.#roomCheck();
+			this.#prev = { ...inp };
+			return;
+		}
+		// get on: up / down at a lift's door (its car here), down at the top of a pole or a slide
+		if (here && !this.target) {
+			const r = RIDES[here.i];
+			const upTo = r.kind === 'lift' && here.s > 0 ? here.s - 1 : -1;
+			const downTo = here.s < r.stops.length - 1 ? here.s + 1 : -1;
+			const ok = r.kind !== 'lift' || this.carAt(here.i, here.s);
+			if (press('down') && downTo >= 0 && ok) {
+				this.#startRide(here.i, here.s, downTo);
+				this.#prev = { ...inp };
+				return;
+			}
+			if (press('jump') && upTo >= 0 && !manualJumpWanted(inp)) {
+				if (ok) this.#startRide(here.i, here.s, upTo);
+				this.#prev = { ...inp };
+				return;
+			}
+		}
 
 		if (p.climbing !== null) {
 			const L = LADDERS[p.climbing];
@@ -613,9 +832,17 @@ export class Hq {
 		const from = this.at;
 		const jl = JOINS.find((j) => j.b === from.key);
 		const jr = JOINS.find((j) => j.a === from.key);
-		if (nx < from.x0 && jl) this.#enter(AREA.get(jl.a)!, nx - from.x0, -1);
-		else if (nx >= from.x1 && jr) this.#enter(AREA.get(jr.b)!, nx - from.x1, 1);
-		else p.x = this.clampIn(from, nx);
+		if (nx < from.x0 && jl && this.#passable(jl)) this.#enter(AREA.get(jl.a)!, nx - from.x0, -1);
+		else if (nx >= from.x1 && jr && this.#passable(jr)) this.#enter(AREA.get(jr.b)!, nx - from.x1, 1);
+		else {
+			p.x = this.clampIn(from, nx);
+			// pushing against a wall that is a secret door: it gives way
+			const sj = want > 0 ? jr : want < 0 ? jl : undefined;
+			if (sj && isSecret(sj) && p.x !== nx && p.onGround) {
+				this.#push += dt;
+				if (this.#push > 0.45) this.#openSecret(SECRETS.indexOf(sj));
+			} else this.#push = 0;
+		}
 		py += p.y - yWas;
 		const a = this.at;
 		const g = groundAt(a, p.x);
@@ -680,7 +907,7 @@ export class Hq {
 	 * (the vault's door stops you in the Workshop until the vault is bought)
 	 */
 	clampIn(a: Area, x: number) {
-		const open = (side: 'a' | 'b') => JOINS.some((j) => j[side] === a.key);
+		const open = (side: 'a' | 'b') => JOINS.some((j) => j[side] === a.key && this.#passable(j));
 		let hi = open('a') ? a.x1 - 0.01 : a.x1 - 14;
 		if (a.key === 'workshop' && !this.vaultOpen) hi = VAULT_X - 16;
 		return Math.max(open('b') ? a.x0 : a.x0 + 14, Math.min(hi, x));
