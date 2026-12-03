@@ -152,7 +152,7 @@ export const FREE_SPINS_N = 10;
 /** the bet each free spin is played at (burgers; Book Of Skedd: the line bet × 10 lines) */
 export const FREE_SPIN_BET = 20;
 /** burgers won → Madness cash, 1:1; clamped (never dropped) at FREE_SPIN_MAX, at least FREE_SPIN_MIN */
-export const FREE_SPIN_MAX = 50_000;
+export const FREE_SPIN_MAX = 5_000;
 export const FREE_SPIN_MIN = 25;
 export const freeSpinCash = (burgers: number) => Math.round(Math.min(FREE_SPIN_MAX, Math.max(FREE_SPIN_MIN, Number.isFinite(burgers) ? burgers : 0)));
 

@@ -5,6 +5,8 @@
 	workshop.ts = the catalogue and the rules; MayhemPage keeps the save and the wallet; hqRender draws what you own.
 -->
 <script lang="ts">
+	import { levelForPrice } from '#lib/mayhem/rank.ts';
+	import { RANK_TEXT as RK } from '#lib/i18n/rank.ts';
 	import { WS_TEXT as T } from '#lib/i18n/workshop.ts';
 	import {
 		LOOK_SLOTS,
@@ -27,6 +29,7 @@
 	let {
 		ws,
 		wallet,
+		level: opRank = 50,
 		burgersOwned,
 		burgers,
 		now,
@@ -37,6 +40,8 @@
 	}: {
 		ws: Workshop;
 		wallet: number;
+		/** your highest level (xp.ts peak): dearer things open later (rank.ts levelForPrice) */
+		level?: number;
 		burgersOwned: ReadonlySet<string>;
 		/** your burger balance (null = not in a squad) */
 		burgers: number | null;
@@ -46,6 +51,8 @@
 		onburger: (id: string) => boolean;
 		onpress: () => number;
 	} = $props();
+	/** dearer than the rank allows yet */
+	const lk = (cost: number) => levelForPrice(cost) > opRank;
 
 	type Tab = 'up' | 'press' | 'look' | 'lux' | 'burger';
 	const TABS: Tab[] = ['up', 'press', 'look', 'lux', 'burger'];
@@ -133,10 +140,10 @@
 					{#if cost === null}
 						<p class="ws-max">{it.tiers ? T.maxed : T.owned}</p>
 					{:else}
-						<button type="button" class="ws-buy" disabled={wallet < cost} onclick={() => buy(it)}>
-							{n ? T.upgrade(fmtCash(cost)) : T.buy(fmtCash(cost))}
+						<button type="button" class="ws-buy" disabled={wallet < cost || lk(cost)} onclick={() => buy(it)}>
+							{lk(cost) ? RK.need(levelForPrice(cost)) : n ? T.upgrade(fmtCash(cost)) : T.buy(fmtCash(cost))}
 						</button>
-						{#if wallet < cost}<p class="ws-need num">{T.need(cost - wallet)}</p>{/if}
+						{#if wallet < cost && !lk(cost)}<p class="ws-need num">{T.need(cost - wallet)}</p>{/if}
 					{/if}
 				</div>
 			{/each}
@@ -171,8 +178,8 @@
 				<p class="ws-lv num">{T.level(pressLv, press.cost.length)}</p>
 				<div class="ws-pips" aria-hidden="true">{#each press.cost as _, i (i)}<i class:on={i < pressLv}></i>{/each}</div>
 				{#if cost !== null}
-					<button type="button" class="ws-buy" disabled={wallet < cost} onclick={() => buy(press)}>{pressLv ? T.upgrade(fmtCash(cost)) : T.buy(fmtCash(cost))}</button>
-					{#if wallet < cost}<p class="ws-need num">{T.need(cost - wallet)}</p>{/if}
+					<button type="button" class="ws-buy" disabled={wallet < cost || lk(cost)} onclick={() => buy(press)}>{lk(cost) ? RK.need(levelForPrice(cost)) : pressLv ? T.upgrade(fmtCash(cost)) : T.buy(fmtCash(cost))}</button>
+					{#if wallet < cost && !lk(cost)}<p class="ws-need num">{T.need(cost - wallet)}</p>{/if}
 				{:else}
 					<p class="ws-max">{T.maxed}</p>
 				{/if}
@@ -191,7 +198,7 @@
 							<p class="ws-name"><span aria-hidden="true">{it.icon}</span> {it.name}</p>
 							{#if it.set}<p class="ws-set">{SETS.find((s) => s.id === it.set)?.name}</p>{/if}
 							{#if !have}
-								<button type="button" class="ws-buy" disabled={wallet < it.cost[0]} onclick={() => buy(it)}>{T.buy(fmtCash(it.cost[0]))}</button>
+								<button type="button" class="ws-buy" disabled={wallet < it.cost[0] || lk(it.cost[0])} onclick={() => buy(it)}>{lk(it.cost[0]) ? RK.need(levelForPrice(it.cost[0])) : T.buy(fmtCash(it.cost[0]))}</button>
 							{:else if on === it.id}
 								<button type="button" class="ws-buy ghost" onclick={() => onwear(slot, null)}>✔ {T.wearing} · {T.takeOff}</button>
 							{:else}
@@ -206,15 +213,15 @@
 		<div class="ws-grid">
 			{#each luxes as it (it.id)}
 				{@const have = levelOf(ws, it.id) > 0}
-				<div class="ws-card lux" data-id={it.id} class:owned={have} class:mega={it.cost[0] >= 250000}>
+				<div class="ws-card lux" data-id={it.id} class:owned={have} class:mega={it.cost[0] >= 100000}>
 					<p class="ws-name"><span aria-hidden="true">{it.icon}</span> {it.name}</p>
 					<p class="ws-what">{it.what}</p>
 					{#if it.set}<p class="ws-set">{SETS.find((s) => s.id === it.set)?.name}</p>{/if}
 					{#if have}
 						<p class="ws-max">✔ {T.owned}</p>
 					{:else}
-						<button type="button" class="ws-buy" disabled={wallet < it.cost[0]} onclick={() => buy(it)}>{T.buy(fmtCash(it.cost[0]))}</button>
-						{#if wallet < it.cost[0]}
+						<button type="button" class="ws-buy" disabled={wallet < it.cost[0] || lk(it.cost[0])} onclick={() => buy(it)}>{lk(it.cost[0]) ? RK.need(levelForPrice(it.cost[0])) : T.buy(fmtCash(it.cost[0]))}</button>
+						{#if wallet < it.cost[0] && !lk(it.cost[0])}
 							<p class="ws-need num">{T.need(it.cost[0] - wallet)}</p>
 							<div class="ws-bar" aria-hidden="true"><i style:width="{Math.min(100, (wallet / it.cost[0]) * 100)}%"></i></div>
 						{/if}

@@ -5,15 +5,17 @@
 	teaches on top, the Speedrunner picks below. Rules live in skills.ts (canPick / pick / unpick); this only draws.
 -->
 <script lang="ts">
-	import { BASIC_FROM, canPick, KILLS_PER_POINT, killsToNext, mainPath, MAX_PICKS, MAX_SPEED, MOVE_TECH, NODE_BY_ID, NODES, PATHS, pick, respecFee, RESPEC_EACH, RESPEC_MAX, SKILL_BY_ID, SPEEDRUNNER, unpick, type PickState, type SkillId, type SkillNode } from '#lib/mayhem/skills.ts';
+	import { BASIC_FROM, canPick, mainPath, MAX_PICKS, MAX_SPEED, MOVE_TECH, NODE_BY_ID, NODES, PATHS, pick, respecFee, RESPEC_EACH, RESPEC_MAX, SKILL_BY_ID, SPEEDRUNNER, unpick, type PickState, type SkillId, type SkillNode } from '#lib/mayhem/skills.ts';
 	import { LEVELS } from '#lib/mayhem/levels.ts';
 	import { mayhemText as M } from '#lib/i18n/mayhem.ts';
+	import { RANK_TEXT as RK } from '#lib/i18n/rank.ts';
 
 	let {
 		picks,
 		free,
 		earned,
-		kills,
+		level,
+		toNext,
 		done,
 		reset = false,
 		wallet,
@@ -22,7 +24,9 @@
 		picks: SkillId[];
 		free: number;
 		earned: number;
-		kills: number;
+		/** your level (xp.ts; rank.ts: one point per level above 1) and the XP to the next one */
+		level: number;
+		toNext: number;
 		done: Record<string, { clear?: unknown } | undefined>;
 		reset?: boolean;
 		/** looted cash left to spend: taking skills back costs a little (respecFee) */
@@ -127,7 +131,7 @@
 			<span>{M.skillPoints(free)}</span>
 		</div>
 		<div class="tr-meta">
-			<span>{M.earned(kills, earned, killsToNext(kills), KILLS_PER_POINT)}</span>
+			<span>{RK.points(level, earned, toNext)}</span>
 			<span class="tr-pips" aria-label={T.picks(pathCount, MAX_PICKS)}>
 				{#each { length: MAX_PICKS } as _, i (i)}<i class:on={i < pathCount}></i>{/each}
 				<small>{T.picks(pathCount, MAX_PICKS)} · {SPEEDRUNNER.name} {speedCount}/{MAX_SPEED}</small>

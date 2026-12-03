@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { RANK_TEXT as RK } from '#lib/i18n/rank.ts';
 	/**
 	 * The Brawl Club's panel (2026-12-01, the user: "en boxningsring … där man hänger för att göra allt som har med
 	 * Madness Brawl att göra. Vi kan ju ta practicen som vi har i simulatorn och sätta den där istället"): the story
@@ -24,8 +25,10 @@
 		/** Madness Knockout (knockout.ts): what the save remembers, and start a match */
 		knock: KnockSave;
 		onknock: (s: KnockSettings) => void;
+		/** > 0 = Super Snapa Smash is locked until this rank (rank.ts KNOCK_RANK) */
+		knockRank?: number;
 	}
-	let { save, opts, onopts, onstory, onpractice, knock, onknock }: Props = $props();
+	let { save, opts, onopts, onstory, onpractice, knock, onknock, knockRank = 0 }: Props = $props();
 
 	// the knockout match you last set up is remembered on this device
 	const SETUP = 'mw4-camo-grind:knock-setup';
@@ -122,7 +125,12 @@
 		</div>
 	</div>
 	<p class="mh-sim-x ko-pay">{K.pay(winPay(setup), paidLeft)}{#if knock.played} <span>{K.stats(knock.played, knock.won, knock.kos)}</span>{/if}</p>
-	<button type="button" class="mh-btn primary" onclick={() => onknock(setup)}>{K.start}</button>
+	{#if knockRank}
+		<button type="button" class="mh-btn primary" disabled>{RK.need(knockRank)}</button>
+		<p class="mh-sim-x">{RK.knockLocked(knockRank)}</p>
+	{:else}
+		<button type="button" class="mh-btn primary" onclick={() => onknock(setup)}>{K.start}</button>
+	{/if}
 </div>
 
 <div class="cl-prac"><MadnessSimLab games={['fight']} showBar={false} onstart={onpractice} /></div>

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { levelForPrice } from '#lib/mayhem/rank.ts';
+	import { RANK_TEXT as RK } from '#lib/i18n/rank.ts';
 	/**
 	 * Abscars Madness: Customize your character (2026-11-29). The HQ Barbershop's station (it opens by itself the first
 	 * time you start the game). A live preview of your operator on the left; colours and five gear slots on the right
@@ -34,6 +36,7 @@
 		op,
 		outfit,
 		wallet,
+		level = 50,
 		barber,
 		intro = false,
 		onchange,
@@ -44,6 +47,8 @@
 		outfit: Outfit | undefined;
 		/** looted cash you can spend */
 		wallet: number;
+		/** your highest level (xp.ts peak): dearer pieces open later (rank.ts levelForPrice) */
+		level?: number;
 		/** what you bought here */
 		barber: Barber;
 		/** the first start of the game: a welcome line, the button says "Done" */
@@ -261,8 +266,8 @@
 				{#if tryItem?.price}
 					<div class="cz-buy" aria-live="polite">
 						<p><b>{tryItem.name}</b> · <span class="num">{money(tryItem.price)}</span><br /><small>{T.tryingOn}</small></p>
-						<button type="button" class="cz-btn primary cz-buybtn" disabled={wallet < tryItem.price} onclick={buy}>
-							{wallet < tryItem.price ? T.needMore(money(tryItem.price - wallet)) : T.buy}
+						<button type="button" class="cz-btn primary cz-buybtn" disabled={wallet < tryItem.price || levelForPrice(tryItem.price) > level} onclick={buy}>
+							{levelForPrice(tryItem.price) > level ? RK.need(levelForPrice(tryItem.price)) : wallet < tryItem.price ? T.needMore(money(tryItem.price - wallet)) : T.buy}
 						</button>
 						<button type="button" class="cz-btn" onclick={() => (trying = null)}>{T.cancel}</button>
 					</div>

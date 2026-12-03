@@ -35,8 +35,8 @@ test('ids are unique, look like stored ids, prices go up level by level', () => 
 		if (it.burgers) assert.ok(it.id.startsWith('mhb-'), it.id);
 		assert.ok(it.name.length <= 40);
 	}
-	// a goal at a million
-	assert.ok(WS_ITEMS.some((i) => i.cost.at(-1) >= 1_000_000));
+	// a long goal at the top (the statue: a million until the 2026-12-03 balance, now about half)
+	assert.ok(WS_ITEMS.some((i) => !i.burgers && i.cost.at(-1) >= 400_000));
 });
 
 test('buying: costs cash, levels up to the max, refuses when broke', () => {

@@ -19,7 +19,10 @@
 	import MadnessWorkshop from './MadnessWorkshop.svelte';
 	import MadnessBurgerClicker from './MadnessBurgerClicker.svelte';
 	import MadnessLevelMaker from './MadnessLevelMaker.svelte';
-	import { buy as clickerBuy, cleanClicker, newClicker, settle as clickerSettle, tap as clickerTap, type Clicker } from '#lib/mayhem/burgerClicker.ts';
+	import { buy as clickerBuy, cleanClicker, deliver as clickerDeliver, fillOrders, newClicker, settle as clickerSettle, tap as clickerTap, type Clicker } from '#lib/mayhem/burgerClicker.ts';
+	import { isLocked, KNOCK_LEVEL, levelForPrice, partLevel, pointsFromLevel, stationLevel } from '#lib/mayhem/rank.ts';
+	import { unlocksBetween } from '#lib/mayhem/rankUnlocks.ts';
+	import { RANK_TEXT as RK } from '#lib/i18n/rank.ts';
 	import MadnessSimLab from './MadnessSimLab.svelte';
 	import MadnessBrawlClub from './MadnessBrawlClub.svelte';
 	import BrawlStory from './BrawlStory.svelte';
@@ -36,7 +39,7 @@
 	import MadnessXpMeter from './MadnessXpMeter.svelte';
 	import { DAILY_CAP, MAX_LV as GYM_MAX_LV, addRep, cleanGym, gymPerks, liveStreak, repsLeft, strength, streakMult } from '#lib/mayhem/gym.ts';
 	import type { GymInfo } from '#lib/mayhem/gymArt.ts';
-	import { burgerIdsIn, buyWs, cleanWorkshop, decoOf, emptyPress, perksOf, wear, type LookSlot } from '#lib/mayhem/workshop.ts';
+	import { burgerIdsIn, buyWs, cleanWorkshop, decoOf, emptyPress, nextCost, perksOf, wear, type LookSlot } from '#lib/mayhem/workshop.ts';
 	import type { HqMate } from '#lib/mayhem/hqWorkshopArt.ts';
 	import MadnessCave from './MadnessCave.svelte';
 	import { CAVE_LEVEL } from '#lib/mayhem/caveMap.ts';
@@ -58,7 +61,7 @@
 	import { addClear, ATT_BY_ID, ATTACHMENTS, buyPart, canBuyPart, cleanArmory, costOf, equipPart, kitStats, nextRankAt, rankOf, SLOTS, takesParts, type Armory, type Mods, type Slot } from '#lib/mayhem/gunsmith.ts';
 	import { bitsOf, difficultyOf, levelMax, levelPay } from '#lib/mayhem/rewards.ts';
 	import { boardFor, fmtDiff, fmtRun, medalOf, mergeTimes, recordCount, timesFrom, toCs, type Runner } from '#lib/mayhem/speedrun.ts';
-	import { BASIC_FROM, chapterMissing, cleanPicks, effectsOf, KILLS_PER_POINT, killsToNext, MADNESS_RESET, pointsFromKills, SKILL_BY_ID, skillCost, TREE_VERSION, type SkillId } from '#lib/mayhem/skills.ts';
+	import { BASIC_FROM, chapterMissing, cleanPicks, effectsOf, MADNESS_RESET, SKILL_BY_ID, skillCost, TREE_VERSION, type SkillId } from '#lib/mayhem/skills.ts';
 	import MadnessSkillTree from './MadnessSkillTree.svelte';
 	import { render } from '#lib/mayhem/render.ts';
 	import { drawRadar } from '#lib/mayhem/radar.ts';
@@ -67,7 +70,7 @@
 	import MadnessCustomize from './MadnessCustomize.svelte';
 	import MadnessCarDealer from './MadnessCarDealer.svelte';
 	import MadnessGarage from './MadnessGarage.svelte';
-	import { buyCar, buyPart as buyGaragePart, cleanGarage, MODEL_BY_ID, OFFER_BY_ID, rideOf, setActive, type Garage, type RideDraw } from '#lib/mayhem/garage.ts';
+	import { buyCar, buyPart as buyGaragePart, cleanGarage, MODEL_BY_ID, OFFER_BY_ID, PART_BY_ID, rideOf, setActive, type Garage, type RideDraw } from '#lib/mayhem/garage.ts';
 	import { STOCK_TUNE } from '#lib/mayhem/carModelsArt.ts';
 	import { GARAGE_TEXT } from '#lib/i18n/garage.ts';
 	import { GUIDES, GUIDE_TEXT, guideFor, type GuideId, type GuideKey, type GuideOpt } from '#lib/mayhem/pauseGuide.ts';
@@ -83,7 +86,7 @@
 	import medalBronze from '#lib/assets/mayhem/medal-bronze.webp';
 	/** the speedrun medals, GPT-painted (ritningar/till-designer/24-speedrun) */
 	const MEDAL_PIC = { gold: medalGold, silver: medalSilver, bronze: medalBronze } as const;
-	import { applyOutfit, buyGear, cleanBarber, cleanSave, emptyOutfit, isPlain, OUTFIT_KEY, type Outfit, type OutfitSave } from '#lib/mayhem/outfit.ts';
+	import { applyOutfit, buyGear, cleanBarber, cleanSave, emptyOutfit, GEAR_BY_ID, isPlain, OUTFIT_KEY, type Outfit, type OutfitSave } from '#lib/mayhem/outfit.ts';
 	import { baseLook, setOutfits } from '#lib/mayhem/myLook.ts';
 	import { outfitText } from '#lib/i18n/outfit.ts';
 	import { madSound } from '#lib/mayhem/sound.ts';
@@ -228,10 +231,8 @@
 	const treeReset = $derived(camp.tree !== TREE_VERSION && Array.isArray(camp.skills) && camp.skills.length > 0);
 	/** every enemy killed in campaign / bonus levels on this device (banked the moment it dies) */
 	const kills = $derived(typeof camp.kills === 'number' && Number.isFinite(camp.kills) && camp.kills > 0 ? Math.min(Math.floor(camp.kills), 1e9) : 0);
-	const earned = $derived(pointsFromKills(kills));
 	/** the bonus levels whose secret entrance you have found */
 	const found = $derived((Array.isArray(camp.found) ? camp.found : []).filter((id) => BONUS.some((b) => b.id === id)));
-	const free = $derived(earned - skillCost(skills));
 	// ---------- the Armory (gunsmith.ts): guns you finished a level with + their attachments ----------
 	const armory = $derived<Armory>(cleanArmory(camp.armory));
 	/** the Ranked tab's attachment cartoons (AttachmentIcon) per Armory slot / part */
@@ -251,6 +252,8 @@
 	}
 	/** buy an attachment with looted cash (it goes on at once) */
 	function buyAttachment(gunId: string, attId: string) {
+		const att = ATT_BY_ID.get(attId);
+		if (att && isLocked(partLevel(att.rank), peak)) return;
 		const next = buyPart(armory, gunId, attId, wallet);
 		if (next === armory) return;
 		setCamp({ armory: next, spent: spent + costOf(attId) });
@@ -422,6 +425,7 @@
 		if (pay > 0) setCamp({ fines: finesPaid + pay });
 	}
 	function carBuy(id: string): boolean {
+		if (priceLocked(OFFER_BY_ID.get(id)?.price ?? 0)) return false;
 		const r = buyCar(garage, id, wallet);
 		if (r.result !== 'ok') return false;
 		setCamp({ garage: r.state });
@@ -429,6 +433,7 @@
 		return true;
 	}
 	function partBuy(id: string): boolean {
+		if (priceLocked(PART_BY_ID.get(id)?.price ?? 0)) return false;
 		const r = buyGaragePart(garage, id, wallet);
 		if (r.result !== 'ok') return false;
 		setCamp({ garage: r.state });
@@ -439,6 +444,7 @@
 		if (next) setCamp({ garage: next });
 	}
 	function barberBuy(id: string): boolean {
+		if (priceLocked(GEAR_BY_ID.get(id)?.price ?? 0)) return false;
 		const r = buyGear(barber, id, wallet);
 		if (!r.ok) return false;
 		setCamp({ barber: r.barber });
@@ -449,6 +455,8 @@
 	const burgersOwned = $derived(burgerIdsIn(squad.shop?.own));
 	let wsNow = $state(Date.now());
 	function wsBuy(id: string): boolean {
+		const c = nextCost(ws, id);
+		if (c !== null && priceLocked(c)) return false;
 		const r = buyWs(ws, id, wallet, Date.now());
 		if (r.result !== 'ok') return false;
 		setCamp({ ws: r.state });
@@ -600,6 +608,8 @@
 	/** kills since the last bank, per run */
 	let bankedKills = 0;
 	let runKills0 = 0;
+	/** the highest level at the start of the run (the result says how many skill points it added) */
+	let runPeak0 = 1;
 	// what the HQ draws from the Workshop: upgrades, looks, the gold pile, trophies, squad mates on their bunks
 	const hqDeco = $derived(decoOf(ws, burgersOwned, wallet, { cleared, total: LEVELS.length, secrets: found.length, sim: simBest }, wsNow));
 	const hqMates = $derived<HqMate[]>(
@@ -624,6 +634,13 @@
 	);
 	const xpLv = $derived(levelOf(xpSave.xp));
 	const xpPerks = $derived(perksAt(xpSave.peak));
+	/* Locks (rank.ts, 2026-12-03, the user: "lås en massor med grejer bakom XP så att det inte är för enkelt i början"):
+	   shop things by price, some HQ rooms, attachment tiers, Super Snapa Smash and the skill points all go by the
+	   highest level ever reached (a prestige never locks anything again); a lock only stops the next buy */
+	const peak = $derived(xpSave.peak);
+	const earned = $derived(pointsFromLevel(peak));
+	const free = $derived(earned - skillCost(skills));
+	const priceLocked = (price: number) => isLocked(levelForPrice(price), peak);
 	/** XP earned since the last run started (shown on the result covers) */
 	let runXp = $state(0);
 	/** a level reached since the last run started (the result cover's meter says LEVEL UP) */
@@ -643,12 +660,13 @@
 		if (tut || base <= 0) return;
 		const r = addXp(xpSave, base);
 		if (r.state === xpSave) return;
+		const opened = unlocksBetween(xpSave.peak, r.state.peak);
 		setCamp({ xp: r.state, ...(r.cash ? { cash: looted + r.cash } : {}) });
 		runXp += r.gained;
 		if (r.ups.length) {
 			const top = r.ups[r.ups.length - 1];
 			runUp = true;
-			noteXp(XP_TEXT.levelUp(top, r.cash) + (r.unlocked.length ? ` · ${r.unlocked.map((u) => XP_TEXT.unlocked(u.name)).join(' · ')}` : ''));
+			noteXp(XP_TEXT.levelUp(top, r.cash) + (r.unlocked.length ? ` · ${r.unlocked.map((u) => XP_TEXT.unlocked(u.name)).join(' · ')}` : '') + (opened ? ` · ${RK.opened(opened)}` : ''));
 			sfx.play({ t: 'sfx', k: 'gym-level', or: { t: 'switch' } });
 		}
 	}
@@ -891,13 +909,34 @@
 		sfx.clip('loot-pengar');
 		return true;
 	}
+	/** a Kaka Klicker order delivered (burgerClicker.ts ORDERS): its cash goes straight to the wallet, its XP through xp.ts */
+	function clickerSell(i: number, big: boolean): { cash: number; xp: number; rush: boolean } | null {
+		const r = clickerDeliver(clicker, i, big, Date.now());
+		if (r.result !== 'ok') {
+			if (r.c !== clicker) setClicker(r.c);
+			return null;
+		}
+		clicker = r.c;
+		clickerDirty = false;
+		clearTimeout(clickerTimer);
+		setCamp({ clicker: r.c, cash: looted + r.cash });
+		const before = xpSave.total;
+		giveXp(r.xp);
+		sfx.clip('loot-pengar');
+		return { cash: r.cash, xp: Math.max(0, xpSave.total - before), rush: r.rush };
+	}
+	/** the counter fills by the clock while the panel is open */
+	function clickerOrders() {
+		const c = fillOrders(clicker, Date.now());
+		if (c !== clicker) setClicker(c);
+	}
 	/** bank what the kitchens made since the last look; more than a minute's worth away = worth telling */
 	function openClicker() {
 		const gone = clicker.at ? Date.now() - clicker.at : 0;
 		const s = clickerSettle(clicker, Date.now());
 		clickerAway = gone > 60_000 ? Math.floor(s.made) : 0;
 		sfx.preload(['munchies-tugga', 'loot-pengar']);
-		setClicker(s.c, false);
+		setClicker(fillOrders(s.c, Date.now()), false);
 	}
 	/* The Level maker (levelMaker.ts, the War room's drawing board): a made level is test-played like a real one, but
 	   pays nothing (no cash, kills, medals or records) and comes back to the board when it ends */
@@ -912,6 +951,11 @@
 	let stBack: HTMLButtonElement | undefined = $state();
 	function openStation(s: Station) {
 		escMenu = false;
+		const need = stationLevel(s);
+		if (isLocked(need, peak)) {
+			noteSave(RK.locked(M.hq.stations[s], need), true, true);
+			return;
+		}
 		if (s === 'clicker') openClicker();
 		station = s;
 		sfx.unlock();
@@ -1240,6 +1284,7 @@
 		game.lab = lab ? { ...lab.s } : null;
 		bankedKills = 0;
 		runKills0 = kills;
+		runPeak0 = xpSave.peak;
 		// the HQ Workshop's upgrades: more HP (helipad, + the simulation room's emitters), more knives (armory)
 		const bonusHp = wsPerks.hp + (sim ? wsPerks.simHp : 0) + gymP.hp + xpPerks.hp;
 		if (bonusHp > 0) game.player.hp = game.player.maxHp = game.player.maxHp + bonusHp;
@@ -1474,6 +1519,8 @@
 				return;
 			}
 		}
+		// the War room's bounty board: a share of the level's loot on top (a flat $40/90/175 until 2026-12-03)
+		const warCash = Math.round(g.cash * wsPerks.warBonus);
 		const heldId = g.player.held?.id ?? null;
 		const before = heldId ? armory[heldId] : undefined;
 		const nextArmory = heldId ? addClear(armory, heldId) : armory;
@@ -1495,10 +1542,10 @@
 			heads: g.stats.heads,
 			acc: g.stats.shots ? Math.round((g.stats.hits / g.stats.shots) * 100) : 0,
 			combo: g.stats.bestCombo,
-			gained: pointsFromKills(kills) - pointsFromKills(runKills0),
+			gained: pointsFromLevel(xpSave.peak) - pointsFromLevel(runPeak0),
 			learned: !old.clear && BASIC_FROM[id] ? (SKILL_BY_ID.get(BASIC_FROM[id])?.name ?? null) : null,
 			gun,
-			cash: g.cash + wsPerks.warBonus,
+			cash: g.cash + warCash,
 			all,
 			clean,
 			bestTime: bestTime && !!old.best,
@@ -1509,7 +1556,7 @@
 			luck: backpack.drop(difficultyOf(id), all)
 		};
 		// the War room's bounty board: a little extra for every level cleared
-		setCamp({ done: { ...done, [id]: rec }, armory: nextArmory, ...(wsPerks.warBonus ? { cash: looted + wsPerks.warBonus } : {}) });
+		setCamp({ done: { ...done, [id]: rec }, armory: nextArmory, ...(warCash ? { cash: looted + warCash } : {}) });
 		squad.syncMadness({ ...done, [id]: rec });
 		squad.syncMadTimes({ ...done, [id]: rec });
 		screen = 'done';
@@ -2991,9 +3038,9 @@
 				</div>
 				<p class="mh-note">{M.hq.deployNote}</p>
 			{:else if station === 'clicker'}
-				<MadnessBurgerClicker {clicker} away={clickerAway} ontap={clickerHit} onbuy={clickerShop} />
+				<MadnessBurgerClicker {clicker} away={clickerAway} ontap={clickerHit} onbuy={clickerShop} onsell={clickerSell} ontick={clickerOrders} />
 			{:else if station === 'skills'}
-				<MadnessSkillTree picks={skills} {free} {earned} {kills} {done} reset={treeReset} {wallet} onchange={setPicks} />
+				<MadnessSkillTree picks={skills} {free} {earned} level={xpLv.lv} toNext={xpLv.need ? xpLv.need - xpLv.into : 0} {done} reset={treeReset} {wallet} onchange={setPicks} />
 			{:else if station === 'settings'}
 				<div class="mh-setwrap">{@render settingsUi()}</div>
 				<div class="mh-box">
@@ -3007,7 +3054,7 @@
 					<p class="mh-note">{M.touchHint}</p>
 				</div>
 			{:else if station === 'workshop'}
-				<MadnessWorkshop {ws} {wallet} {burgersOwned} burgers={squad.myBank?.balance ?? null} now={wsNow} onbuy={wsBuy} onwear={wsWear} onburger={wsBurger} onpress={wsPress} />
+				<MadnessWorkshop {ws} {wallet} level={peak} {burgersOwned} burgers={squad.myBank?.balance ?? null} now={wsNow} onbuy={wsBuy} onwear={wsWear} onburger={wsBurger} onpress={wsPress} />
 			{:else if station === 'cave'}
 				<p class="mh-note">{M.cave.intro}</p>
 				<div class="mh-sim-card cave">
@@ -3038,15 +3085,15 @@
 					<button type="button" class="mh-btn sm" onclick={toClub}>{M.sim.toClub}</button>
 				</div>
 			{:else if station === 'brawl'}
-				<MadnessBrawlClub save={brawlSave} opts={settings.brawl} onopts={(b) => saveSettings({ ...settings, brawl: b })} onstory={startStory} onpractice={startLab} knock={knockSave} onknock={startKnock} />
+				<MadnessBrawlClub save={brawlSave} opts={settings.brawl} onopts={(b) => saveSettings({ ...settings, brawl: b })} onstory={startStory} onpractice={startLab} knock={knockSave} onknock={startKnock} knockRank={isLocked(KNOCK_LEVEL, peak) ? KNOCK_LEVEL : 0} />
 			{:else if station === 'drive'}
 				<MadnessNavigator car={OFFER_BY_ID.get(TRIP_CAR)?.nick ?? null} {trips} ondrive={(p) => startTrip(p, false)} onskip={(p) => startTrip(p, true)} />
 			{:else if station === 'dealer'}
-				<MadnessCarDealer {garage} {wallet} onbuy={carBuy} ongarage={() => openStation('garage')} />
+				<MadnessCarDealer {garage} {wallet} level={peak} onbuy={carBuy} ongarage={() => openStation('garage')} />
 			{:else if station === 'garage'}
-				<MadnessGarage {garage} {wallet} onbuy={partBuy} onchange={garageSet} ondealer={() => openStation('dealer')} />
+				<MadnessGarage {garage} {wallet} level={peak} onbuy={partBuy} onchange={garageSet} ondealer={() => openStation('dealer')} />
 			{:else if station === 'barber'}
-				<MadnessCustomize {op} outfit={outfits.by[op]} {wallet} {barber} intro={czIntro} onchange={changeOutfit} onbuy={barberBuy} onback={closeStation} />
+				<MadnessCustomize {op} outfit={outfits.by[op]} {wallet} level={peak} {barber} intro={czIntro} onchange={changeOutfit} onbuy={barberBuy} onback={closeStation} />
 				<!-- 2026-11-30, the user: "man bara får spela som abscar": no operator picker any more -->
 			{:else if station === 'operator'}
 				<button type="button" class="mh-btn primary mh-czopen" onclick={toBarber}>💈 {outfitText.open}</button>
@@ -3120,7 +3167,9 @@
 										</div>
 									</header>
 									{#each ATTACHMENTS.filter((x) => x.slot === slot) as att (att.id)}
-										{@const st = canBuyPart(armory, start, att.id, wallet)}
+										{@const st0 = canBuyPart(armory, start, att.id, wallet)}
+										{@const opNeed = (st0 === 'ok' || st0 === 'poor') && isLocked(partLevel(att.rank), peak) ? partLevel(att.rank) : 0}
+										{@const st = opNeed ? 'rank' : st0}
 										{@const on = onId === att.id}
 										<button
 											type="button"
@@ -3136,7 +3185,7 @@
 												<span class="mh-pn">{att.name}</span>
 												<span class="mh-pfx">{#each fxText(att.mods) as fx, i (i)}<em class:good={fx.good}>{fx.text}</em>{/each}</span>
 											</span>
-											<span class="mh-pst">{#if !on && st === 'rank'}<img class="mh-ico" src={ICON.lock} alt="" /> {M.armory.needRank(att.rank)}{:else}{on ? M.armory.takeOff : st === 'owned' ? M.armory.put : st === 'poor' ? M.armory.poor(att.cost) : M.armory.buy(att.cost)}{/if}</span>
+											<span class="mh-pst">{#if !on && opNeed}<img class="mh-ico" src={ICON.lock} alt="" /> {RK.lv(opNeed)}{:else if !on && st === 'rank'}<img class="mh-ico" src={ICON.lock} alt="" /> {M.armory.needRank(att.rank)}{:else}{on ? M.armory.takeOff : st === 'owned' ? M.armory.put : st === 'poor' ? M.armory.poor(att.cost) : M.armory.buy(att.cost)}{/if}</span>
 										</button>
 									{/each}
 								</section>

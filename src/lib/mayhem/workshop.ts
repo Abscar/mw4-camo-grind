@@ -40,7 +40,8 @@ const burger = (id: string, name: string, icon: string, what: string, cost: numb
 export const HELI_HP = [15, 30, 50];
 export const ARMORY_KNIVES = [1, 2, 3];
 export const LAB_CASH = [0.04, 0.08, 0.12];
-export const WAR_BONUS = [40, 90, 175];
+/** the War room's bounty: this share of a cleared level's loot on top (a flat $40/90/175 until 2026-12-03: farming 10 s speedruns paid more than playing) */
+export const WAR_BONUS = [0.1, 0.2, 0.3];
 export const SIM_HP = [25, 50, 100];
 export const COMMS_PRESS = [0.25, 0.5, 1];
 export const LOCKER_MATES = [2, 4, 7];
@@ -53,7 +54,7 @@ export const WS_ITEMS: WsItem[] = [
 	up('up-heli', 'Helipad', '🚁', 'A better ride in: more HP at the start of every level.', [1500, 6000, 20000], ['Armoured chopper', 'Gunship', 'Stealth hawk']),
 	up('up-armory', 'Armory', '🔪', 'More throwing knives on your belt at the start (and you carry more).', [1200, 5000, 16000], ['Knife rack', 'Glass wall', 'Black vault']),
 	up('up-lab', 'Augment lab', '🧪', 'Cash machines in the lab: more cash from everything you loot.', [2000, 8000, 25000], ['Bubbling flasks', 'Server rack', 'Server hall']),
-	up('up-war', 'War room', '🗺', 'A bounty board: extra cash every time you clear a level.', [1500, 6000, 18000], ['Corkboard', 'Holo board', 'Command deck']),
+	up('up-war', 'War room', '🗺', 'A bounty board: extra cash on top of what you loot, every time you clear a level.', [1500, 6000, 18000], ['Corkboard', 'Holo board', 'Command deck']),
 	up('up-comms', 'Satellite dish', '📡', 'A satellite dish feeds the money printer: it prints faster.', [1500, 6000, 18000], ['Rooftop antenna', 'Dish', 'Satellite uplink']),
 	up('up-sim', 'Simulation room', '🧟', 'Better holo-emitters: more HP when you start a simulation.', [1000, 4000, 12000], ['Old projectors', 'Holo panels', 'Full holo-deck']),
 	up('up-locker', 'Squad bunks', '🛏', 'Beds for the squad: your mates hang out in the HQ and talk to you.', [800, 3500, 12000], ['Two bunks', 'Four bunks', 'The whole squad']),
@@ -81,13 +82,13 @@ export const WS_ITEMS: WsItem[] = [
 	look('pet-drone', 'pet', 'Buddy drone', '🛸', 6000, 'military'),
 	// ---- luxury: one-off showpieces around the HQ ----
 	lux('lx-poster', 'Squad posters', '🖼', 'Posters of the squad in the Armory.', 1500, 'military'),
-	lux('lx-jukebox', 'Jukebox', '🎵', 'A glowing jukebox in the workshop.', 8000, 'party'),
-	lux('lx-arcade', 'Arcade cabinet', '🕹', 'A blinking arcade cabinet in the workshop.', 15000, 'luxury'),
-	lux('lx-aquarium', 'Shark tank', '🦈', 'A big tank with sharks in the war room.', 25000, 'luxury'),
-	lux('lx-tub', 'Rooftop hot tub', '🛁', 'Bubbles on the helipad under the stars.', 40000, 'party'),
-	lux('lx-chandelier', 'Gold chandelier', '💎', 'Hangs over the workshop and sparkles.', 60000, 'gangster'),
-	lux('lx-jet', 'Gold-plated chopper', '✨', 'Your helicopter, in solid gold.', 250000, 'luxury'),
-	lux('lx-statue', 'Golden Abscar statue', '🗿', 'The big one: a golden statue of Abscar in the vault.', 1000000, 'luxury'),
+	lux('lx-jukebox', 'Jukebox', '🎵', 'A glowing jukebox in the workshop.', 6000, 'party'),
+	lux('lx-arcade', 'Arcade cabinet', '🕹', 'A blinking arcade cabinet in the workshop.', 10000, 'luxury'),
+	lux('lx-aquarium', 'Shark tank', '🦈', 'A big tank with sharks in the war room.', 15000, 'luxury'),
+	lux('lx-tub', 'Rooftop hot tub', '🛁', 'Bubbles on the helipad under the stars.', 22000, 'party'),
+	lux('lx-chandelier', 'Gold chandelier', '💎', 'Hangs over the workshop and sparkles.', 32000, 'gangster'),
+	lux('lx-jet', 'Gold-plated chopper', '✨', 'Your helicopter, in solid gold.', 125000, 'luxury'),
+	lux('lx-statue', 'Golden Abscar statue', '🗿', 'The big one: a golden statue of Abscar in the vault.', 450000, 'luxury'),
 	// ---- the Burgi tab: paid with burgers ----
 	burger('mhb-grill', 'BBQ grill', '🔥', 'A smoking grill on the helipad.', 25000),
 	burger('mhb-sign', 'Spinning burger sign', '🍔', 'A giant burger turning on the helipad roof.', 60000),
@@ -117,7 +118,7 @@ export const RANKS: { at: number; name: string }[] = [
 	{ at: 25000, name: 'Commander' },
 	{ at: 100000, name: 'Warlord' },
 	{ at: 400000, name: 'Kingpin' },
-	{ at: 1500000, name: 'Madness mogul' }
+	{ at: 800000, name: 'Madness mogul' }
 ];
 
 // ---------------------------------------------------------------------------------------------------------------------

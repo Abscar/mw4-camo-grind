@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { levelForPrice } from '#lib/mayhem/rank.ts';
+	import { RANK_TEXT as RK } from '#lib/i18n/rank.ts';
 	import MadIcon from './MadIcon.svelte';
 	/**
 	 * Abscars Madness: Burgi Motors, the car dealer (2026-11-30, garage.ts). A spot-lit showroom stage with the car,
@@ -15,11 +17,14 @@
 	let {
 		garage,
 		wallet,
+		level = 50,
 		onbuy,
 		ongarage
 	}: {
 		garage: Garage;
 		wallet: number;
+		/** your highest level (xp.ts peak): dearer cars open later (rank.ts levelForPrice) */
+		level?: number;
 		/** buy a car (true = bought) */
 		onbuy: (id: string) => boolean;
 		/** open the garage */
@@ -32,6 +37,7 @@
 	const offer = $derived(CAR_OFFERS[at]);
 	const mine = $derived(owns(garage, offer.id));
 	const short = $derived(Math.max(0, offer.price - wallet));
+	const needRank = $derived(levelForPrice(offer.price) > level ? levelForPrice(offer.price) : 0);
 
 	function go(d: number) {
 		at = (at + d + CAR_OFFERS.length) % CAR_OFFERS.length;
@@ -137,6 +143,8 @@
 			<p class="cd-price num">{T.money(offer.price)}</p>
 			{#if mine}
 				<button type="button" class="mh-btn primary" onclick={ongarage}><MadIcon id="wrench" /> {T.dealer.toGarage}</button>
+			{:else if needRank}
+				<button type="button" class="mh-btn" disabled>{RK.need(needRank)}</button>
 			{:else if short > 0}
 				<button type="button" class="mh-btn" disabled>{T.dealer.short(T.money(short))}</button>
 			{:else}

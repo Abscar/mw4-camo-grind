@@ -9,7 +9,8 @@
 	import MadIcon from './MadIcon.svelte';
 	import { onMount } from 'svelte';
 	import { mayhemText as M } from '#lib/i18n/mayhem.ts';
-	import { CLICKER_ITEMS, TAP_ID, canOwnMore, costOf, countAt, owned, rateOf, rateText, shortNum, tapOf, type Clicker } from '#lib/mayhem/burgerClicker.ts';
+	import { BIG_SIZE, CLICKER_ITEMS, RUSH_SECS, TAP_ID, canOwnMore, costOf, countAt, isRush, nextOrderIn, orderPay, orderSize, owned, rateOf, rateText, shortNum, tapOf, type Clicker } from '#lib/mayhem/burgerClicker.ts';
+	import { RANK_TEXT as RK } from '#lib/i18n/rank.ts';
 	import burgerPic from '#lib/assets/mayhem/clicker/burger.webp';
 	import iconsPic from '#lib/assets/mayhem/clicker/icons.webp';
 
@@ -17,7 +18,9 @@
 		clicker,
 		away = 0,
 		ontap,
-		onbuy
+		onbuy,
+		onsell,
+		ontick
 	}: {
 		clicker: Clicker;
 		/** burgers the kitchens made while you were away (shown once at the top; 0 = nothing to tell) */
@@ -25,7 +28,27 @@
 		/** one tap on the burger: the page banks it and says what it gave */
 		ontap: () => number;
 		onbuy: (id: string) => boolean;
+		/** deliver order i (big = ten times the burgers): the page pays the cash + XP and says what it gave (null = not enough) */
+		onsell?: (i: number, big: boolean) => { cash: number; xp: number; rush: boolean } | null;
+		/** the clock moved: let the page put new orders on the counter */
+		ontick?: () => void;
 	} = $props();
+
+	/** the order counter (burgerClicker.ts ORDERS): sizes follow your kitchens, pay is shown before you deliver */
+	const sizeNow = $derived(orderSize(clicker));
+	const sizeBig = $derived(orderSize(clicker, true));
+	const cash$ = (n: number) => `$${n.toLocaleString('en-US')}`;
+	const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
+	let sold = $state('');
+	let soldTimer = 0;
+	function sell(i: number, big: boolean) {
+		const r = onsell?.(i, big);
+		if (!r) return;
+		now = Date.now();
+		sold = RK.orders.sold(cash$(r.cash), r.xp.toLocaleString('en-US'), r.rush);
+		clearTimeout(soldTimer);
+		soldTimer = window.setTimeout(() => (sold = ''), 2600);
+	}
 
 	const T = M.clicker;
 	/** the clock the count runs on: a few times a second is plenty for a number */
@@ -101,8 +124,11 @@
 	onMount(() => {
 		reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 		const iv = window.setInterval(() => (now = Date.now()), 100);
+		const ov = window.setInterval(() => ontick?.(), 5000);
 		return () => {
 			clearInterval(iv);
+			clearInterval(ov);
+			clearTimeout(soldTimer);
 			clearTimeout(boughtTimer);
 		};
 	});
@@ -152,6 +178,29 @@
 		</section>
 
 		<section class="bc-shop" aria-label={T.shopLabel}>
+			<h4 class="bc-h font-head">{RK.orders.title}</h4>
+			<p class="bc-note">{RK.orders.help}</p>
+			{#if sold}<p class="bc-away bc-sold" role="status">{sold}</p>{/if}
+			<ul class="bc-list" aria-label={RK.orders.label}>
+				{#each clicker.ord as t, i (t)}
+					{@const rush = isRush(t, now)}
+					{@const pay = orderPay(sizeNow, rush, false)}
+					{@const payBig = orderPay(sizeBig, rush, true)}
+					<li class="bc-item bc-order" class:can={count >= sizeNow} class:own={rush} data-order={i}>
+						<span class="bc-icon bc-oicon" style:background-image="url({burgerPic})" aria-hidden="true"></span>
+						<span class="bc-txt">
+							<b>{RK.orders.ask(shortNum(sizeNow))}{#if rush} <em class="num bc-rush">{RK.orders.rush(clock(RUSH_SECS - (now - t) / 1000))}</em>{/if}</b>
+							<small class="num">{RK.orders.pays(cash$(pay.cash), pay.xp.toLocaleString('en-US'))}</small>
+							<small class="bc-what num">{RK.orders.big} ({shortNum(sizeBig)}): {RK.orders.bigPays(cash$(payBig.cash), payBig.xp.toLocaleString('en-US'))}</small>
+						</span>
+						<button type="button" class="bc-buy" disabled={count < sizeNow} onclick={() => sell(i, false)}>{count < sizeNow ? RK.orders.short(shortNum(sizeNow - count)) : RK.orders.deliver}</button>
+						<button type="button" class="bc-buy" disabled={count < sizeBig} onclick={() => sell(i, true)} aria-label="{RK.orders.big}: {RK.orders.ask(shortNum(sizeBig))}">×{BIG_SIZE}</button>
+					</li>
+				{:else}
+					<li class="bc-note">{RK.orders.none}</li>
+				{/each}
+			</ul>
+			<p class="bc-note num">{nextOrderIn(clicker, now) ? RK.orders.next(clock(nextOrderIn(clicker, now))) : RK.orders.full}</p>
 			<h4 class="bc-h font-head">{T.shop}</h4>
 			<ul class="bc-list">
 				{#each CLICKER_ITEMS as it (it.id)}
@@ -585,6 +634,19 @@
 			0 0 0 1px rgb(236 228 208 / 0.14),
 			inset 0 1px 0 rgb(255 255 255 / 0.05);
 		color: rgb(236 228 208 / 0.45);
+	}
+	.bc-oicon {
+		background-size: 82% auto;
+		background-position: center;
+	}
+	/* (the name's count `em` is hidden on wide screens: the rush tag is not) */
+	.bc-txt b em.bc-rush {
+		display: inline;
+		font-style: normal;
+		color: #ffcf5a;
+	}
+	.bc-sold {
+		font-weight: 700;
 	}
 	.bc-note {
 		margin: 0;

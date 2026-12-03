@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { levelForPrice } from '#lib/mayhem/rank.ts';
+	import { RANK_TEXT as RK } from '#lib/i18n/rank.ts';
 	import MadIcon from './MadIcon.svelte';
 	/**
 	 * Abscars Madness: Abscar Customs, the garage (2026-11-30, the user: "ett garage där vi skruvar och donar på bilen och
@@ -39,12 +41,15 @@
 	let {
 		garage,
 		wallet,
+		level = 50,
 		onbuy,
 		onchange,
 		ondealer
 	}: {
 		garage: Garage;
 		wallet: number;
+		/** your highest level (xp.ts peak): dearer parts open later (rank.ts levelForPrice) */
+		level?: number;
 		/** buy a part (true = bought) */
 		onbuy: (id: string) => boolean;
 		/** save a changed garage */
@@ -241,7 +246,9 @@
 		{#if trying && tryPart}
 			<div class="gx-buy" role="status">
 				<p>{G.trying(tryPart.name, T.money(tryPart.price))}<br /><small>{G.partsNote}</small></p>
-				{#if wallet >= tryPart.price}
+				{#if levelForPrice(tryPart.price) > level}
+					<button type="button" class="mh-btn" disabled>{RK.need(levelForPrice(tryPart.price))}</button>
+				{:else if wallet >= tryPart.price}
 					<button type="button" class="mh-btn primary" onclick={buyTrying}>{G.buyPart(T.money(tryPart.price))}</button>
 				{:else}
 					<button type="button" class="mh-btn" disabled>{G.broke(T.money(tryPart.price - wallet))}</button>
