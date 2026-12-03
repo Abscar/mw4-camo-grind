@@ -21,7 +21,7 @@
 	import smokeUrl from '#lib/assets/mayhem/charselect/smoke.webp';
 
 	/** how long the scene in the cabin runs (the drive's cutscene waits this long before the camera whips out) */
-	export const CABIN_MS = 6400;
+	export const CABIN_MS = 4300;
 
 	const URLS = [stadUrl, kupeUrl, pose0Url, pose1Url, pose2Url, pose3Url, smokeUrl];
 	let loading: Promise<HTMLImageElement[]> | null = null;
@@ -64,11 +64,11 @@
 		{ x: 388, y: 150, w: 729 }
 	];
 	/** the timeline (seconds): holk in his teeth, the last drag, blowing it out, leaning in; the glass; the rev */
-	const T_DRAG = 2.3;
-	const T_BLOW = 3.35;
-	const T_GO = 4.5;
-	const T_GLASS = [4.65, 5.55];
-	const T_REV = 5.05;
+	const T_DRAG = 0.4;
+	const T_BLOW = 1.4;
+	const T_GO = 2.45;
+	const T_GLASS = [2.55, 3.4];
+	const T_REV = 2.9;
 	const FADE = 0.18;
 	/** the ember: in his teeth (pose 0) and at his lips on the last drag (pose 1); his mouth as he blows (pose 2) */
 	const EMBER0 = { x: 695, y: 233 };
@@ -291,7 +291,7 @@
 
 			// cover the window with the frame, the camera easing in from the zoom, the bass and the rev shaking it
 			const sc = Math.max(W / FW, H / FH) * dpr;
-			const arrive = 1 + 0.14 * (1 - ease(t / 0.9));
+			const arrive = 1 + 0.14 * (1 - ease(t / 0.6));
 			const pump = 1 + 0.01 * h;
 			const zoom = 1.025 * arrive * pump * (1 + 0.035 * rev);
 			const shake = (Math.sin(t * 71) + Math.sin(t * 43)) * (1.5 * h + 5 * rev * (1 - ease((t - T_REV - 0.6) / 0.8)));
