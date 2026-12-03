@@ -181,14 +181,37 @@
 		return () => setGameMode(false);
 	});
 
+	/* Hide menu (the user, 2026-12-03: "en knapp i main menyn som döljer knapparna och loggan"): the logo and the
+	   buttons fade away so only the drive shows; any click or key brings them back (that press does nothing else). */
+	let clean = $state(false);
+	function hideMenu() {
+		clean = true;
+		if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+	}
+	function showMenu() {
+		clean = false;
+		requestAnimationFrame(() => playBtn?.focus());
+	}
+	function onPointer() {
+		if (clean && !open && !picking) showMenu();
+	}
+
 	/* Enter / Space anywhere on the title = PLAY (the buttons handle their own keys) */
 	function onKey(e: KeyboardEvent) {
-		if (open || picking || e.repeat || e.altKey || e.ctrlKey || e.metaKey) return;
+		if (open || picking) return;
+		if (clean) {
+			if (e.key === 'F11') return;
+			e.preventDefault();
+			if (!e.repeat) showMenu();
+			return;
+		}
+		if (e.repeat || e.altKey || e.ctrlKey || e.metaKey) return;
 		if (e.target instanceof HTMLButtonElement) return;
 		if (e.key === 'Enter' || e.key === ' ') {
 			e.preventDefault();
 			play();
 		} else if (e.key === 'm' || e.key === 'M') toggleMusic();
+		else if (e.key === 'h' || e.key === 'H') hideMenu();
 	}
 </script>
 
@@ -196,16 +219,16 @@
 	<title>Abscars Madness</title>
 </svelte:head>
 
-<svelte:window onkeydowncapture={firstTouch} onpointerdowncapture={firstTouch} onkeydown={onKey} />
+<svelte:window onkeydowncapture={firstTouch} onpointerdowncapture={firstTouch} onkeydown={onKey} onpointerdown={onPointer} />
 
 <!-- data-fx-smooth: app.html's frame cap leaves these alone (it froze embers that left the screen); the title is the
      only thing on screen, and it's display: none (no animations at all) while the game is open -->
-<main class="ts" class:ts-raging={raging} data-fx-smooth>
+<main class="ts" class:ts-raging={raging} class:ts-clean={clean} data-fx-smooth>
 	<div class="ts-stage" aria-hidden="true"><TitleDrive running={!open && !picking} /></div>
 	<div class="ts-shade" aria-hidden="true"></div>
 	<div class="ts-grain" aria-hidden="true"></div>
 
-	<div class="ts-front">
+	<div class="ts-front" inert={clean}>
 		<!-- the logo is a GPT picture (2026-12-01, the user picked idea 1 'krom & eld' of five; orders in
 		     ritningar/till-designer/25-logo): chrome ABSCARS with the red eye, molten MADNESS. It slams in, then a light
 		     sweep runs across the letters (masked by the picture itself) -->
@@ -244,6 +267,17 @@
 				<span class="ts-btn-txt">{full ? 'Exit full screen' : 'Full screen'}</span>
 				<span class="ts-key" aria-hidden="true">F11</span>
 			</button>
+			<button type="button" class="ts-btn ts-hide" onclick={hideMenu}>
+				<span class="ts-ico" aria-hidden="true">
+					<svg viewBox="0 0 24 24">
+						<path d="M3 12s3.3-6 9-6 9 6 9 6-3.3 6-9 6-9-6-9-6z" />
+						<path d="M12 9.2a2.8 2.8 0 1 1 0 5.6 2.8 2.8 0 0 1 0-5.6z" />
+						<path d="M4 4l16 16" />
+					</svg>
+				</span>
+				<span class="ts-btn-txt">Hide menu</span>
+				<span class="ts-key" aria-hidden="true">H</span>
+			</button>
 			<button type="button" class="ts-btn ts-quit" onclick={rageQuit} disabled={raging}>
 				<span class="ts-ico" aria-hidden="true">
 					<svg viewBox="0 0 24 24"><path d="M12 3.5v7.5M7 6.3a8 8 0 1 0 10 0" /></svg>
@@ -254,6 +288,9 @@
 			{#if quitHint}<p class="ts-hint" role="status">Close the window with Alt + F4</p>{/if}
 		</nav>
 	</div>
+	{#if clean}
+		<p class="ts-back" role="status">Click or press any key to show the menu</p>
+	{/if}
 	{#if raging}
 		<div class="ts-rage" aria-hidden="true"><span>RAGE QUIT</span></div>
 	{/if}
@@ -457,6 +494,52 @@
 	}
 	.ts-menu > :global(:nth-child(4)) {
 		animation-delay: 2.05s;
+	}
+	.ts-menu > :global(:nth-child(5)) {
+		animation-delay: 2.2s;
+	}
+	/* Hide menu: the logo + buttons fade out, the left darkening eases off so the drive shows clean */
+	.ts-front,
+	.ts-shade {
+		transition:
+			opacity 0.45s ease,
+			visibility 0.45s;
+	}
+	.ts-clean .ts-front {
+		opacity: 0;
+		visibility: hidden;
+	}
+	.ts-clean .ts-shade {
+		opacity: 0.45;
+	}
+	.ts-back {
+		position: absolute;
+		left: 50%;
+		bottom: 28px;
+		translate: -50% 0;
+		margin: 0;
+		padding: 8px 16px;
+		border-radius: 3px;
+		background: rgb(0 0 0 / 0.45);
+		backdrop-filter: blur(4px);
+		font: 600 13px/1.3 Bahnschrift, 'Segoe UI', sans-serif;
+		letter-spacing: 0.12em;
+		text-transform: uppercase;
+		color: rgb(255 236 210 / 0.85);
+		pointer-events: none;
+		animation: ts-back 3.2s ease both;
+	}
+	@keyframes ts-back {
+		0% {
+			opacity: 0;
+		}
+		15%,
+		70% {
+			opacity: 1;
+		}
+		100% {
+			opacity: 0;
+		}
 	}
 	/* Music: the speaker is filled, three little bars jump while the song plays */
 	.ts-ico svg path.ts-fill {
