@@ -6,7 +6,7 @@
  * props, lamps and moving bits (screens, LEDs, rotors, bubbles, radar …). Everything that never moves is drawn once per
  * room into a cache canvas (`roomCache`), so a frame only blits those and draws the moving parts, the player and the light.
  */
-import { AREA, AREAS, CEILS, CLUB_X, FLOORS, JOINS, LADDERS, LEDGES, SECRET_LEDGE, STAIR_H, WORLD, offOf, roomAt, roomW, topOf, worldBox, zoneOf, type Area, type Hq, type Ladder, type Room, type RoomId } from './hq.ts';
+import { AREA, AREAS, CEILS, CLUB_X, FLOORS, JOINS, RIDES, SECRETS, LADDERS, LEDGES, SECRET_LEDGE, STAIR_H, WORLD, offOf, roomAt, roomW, topOf, worldBox, zoneOf, type Area, type Hq, type Ladder, type Room, type RoomId } from './hq.ts';
 import type { GunKind } from './guns.ts';
 import { CLIMB_REACH, paintFigure, LOOKS, type GunPic, type Look } from './painter.ts';
 import { decoKey, type WsDeco } from './workshop.ts';
@@ -21,6 +21,7 @@ import { filmGrade, filmGrain } from './render.ts';
 import { livePgarage, stillPgarageProps, stillPgarageWall } from './hqPrivateGarageArt.ts';
 import { HELI_K, HELI_X, deploySign, landingPad, type PadInfo } from './hqPadArt.ts';
 import { infoScreen } from './hqTvArt.ts';
+import { openPiece, pieceArea, rides as rideArt, secretDoors } from './hqPieceArt.ts';
 import { PAD as HELIPAD } from './hq.ts';
 import { CHROME_EDGE, WF, WF_FONT, baked, chromeGrad, hotEdge, litCol, memoGrad, shadeCol, sideGrad } from './warfilm.ts';
 import { hasRoomPic, onRoomPic, roomPic } from './roomPics.ts';
@@ -166,9 +167,10 @@ export function drawHq(c: Ctx, hq: Hq, o: HqDrawOpts) {
 	for (const a of shown) shell(c, a);
 	for (const a of shown) {
 		if (a.room) blitRoom(c, a.room, o);
+		else if (a.piece && a.piece !== 'stair') pieceArea(c, a);
 		else stairwell(c, a);
 	}
-	building(c, shown);
+	building(c, shown, hq);
 
 	// moving parts, the side quest's props, the squad on their bunks
 	for (const a of shown) {
@@ -188,7 +190,7 @@ export function drawHq(c: Ctx, hq: Hq, o: HqDrawOpts) {
 		() => {
 			drawPet(c, hq, hq.t, deco);
 			const p = hq.p;
-			if (p.climbing === null) {
+			if (p.climbing === null && !p.ride) {
 				// a soft contact shadow, nudged right (away from the light on the left)
 				c.fillStyle = memoGrad(c, 'hq-shadow', () => {
 					const sh = c.createRadialGradient(0, 0, 0, 0, 0, 20);
@@ -217,6 +219,9 @@ export function drawHq(c: Ctx, hq: Hq, o: HqDrawOpts) {
 					{ facing: p.facing, aim: p.facing > 0 ? -1.2 : Math.PI + 1.2, walk: p.walk, onGround: true, vx: 0, recoil: 0, gun: null, punch: 0, t: hq.t, climb: rung + CLIMB_REACH - p.y },
 					7
 				);
+			} else if (p.ride && RIDES[p.ride.i].kind === 'pole') {
+				// down the fireman's pole: both hands on it over your head
+				paintFigure(c, o.look, p.x - 7 * p.facing, p.y, 1, { facing: p.facing, aim: p.facing > 0 ? -1.2 : Math.PI + 1.2, walk: 0, onGround: true, vx: 0, recoil: 0, gun: null, punch: 0, t: hq.t, climb: CLIMB_REACH }, 7);
 			} else if (hq.lift) {
 				// training: pressing a plate overhead (gym.ts)
 				const g = o.grow ?? 0;
@@ -1624,9 +1629,11 @@ function shell(c: Ctx, a: Area) {
 	c.fillStyle = '#1d1e1a';
 	if (a.room) c.fillRect(b.x0 - 14, b.top - 18, w + 28, b.y0 - b.top + 18);
 	else {
-		// a stairwell: from its upper end's ceiling down to under its lower end's floor
-		c.fillRect(b.x0, b.y0 - STAIR_H - 18, w, b.y1 - b.y0 + STAIR_H + 18);
-		slab(b.x0, w, b.y1, b.y1 + 40, c);
+		// a stairwell / corridor: from its upper end's ceiling down to under its lower end's floor (a catwalk hangs in the open)
+		const lo = Math.max(b.y0, b.y1);
+		if (openPiece(a)) return;
+		c.fillRect(b.x0, Math.min(b.y0, b.y1) - STAIR_H - 18, w, Math.abs(b.y1 - b.y0) + STAIR_H + 18);
+		slab(b.x0, w, lo, lo + 40, c);
 		return;
 	}
 	c.fillStyle = '#34352e';
@@ -1638,10 +1645,12 @@ function shell(c: Ctx, a: Area) {
  * doors between rooms and the ladders (world space). No signs pointing to the next room any more (the user, 2026-12-02:
  * "skyltarna överallt som pekar åt vilket håll grejerna ligger, kan vi skippa helt": REMOVED, don't bring them back).
  */
-function building(c: Ctx, shown: Area[]) {
+function building(c: Ctx, shown: Area[], hq: Hq) {
 	const on = new Set(shown.map((a) => a.key));
+	rideArt(c, on, hq);
+	secretDoors(c, on, hq);
 	for (const j of JOINS) {
-		if (!j.door || (!on.has(j.a) && !on.has(j.b))) continue;
+		if (!j.door || SECRETS.includes(j) || (!on.has(j.a) && !on.has(j.b))) continue;
 		const a = AREA.get(j.a)!;
 		const b = AREA.get(j.b)!;
 		const ba = worldBox(a);
@@ -1694,7 +1703,15 @@ function stairwell(c: Ctx, a: Area) {
 	const img = hasRoomPic('stairs' as RoomId) ? roomPic('stairs' as RoomId) : null;
 	if (img) {
 		const h = (w * img.naturalHeight) / img.naturalWidth;
-		c.drawImage(img, b.x0, b.y1 - h, w, h);
+		if (!a.flip) c.drawImage(img, b.x0, b.y1 - h, w, h);
+		else {
+			// turned round (it goes up to the right): the same painting mirrored, its bottom on the lower (left) floor
+			c.save();
+			c.translate(b.x1, 0);
+			c.scale(-1, 1);
+			c.drawImage(img, 0, b.y0 - h, w, h);
+			c.restore();
+		}
 		return;
 	}
 	c.fillStyle = '#23241f';

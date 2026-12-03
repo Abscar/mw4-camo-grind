@@ -91,6 +91,8 @@
 	} = $props();
 
 	const hq = new Hq(untrack(() => startAt));
+	// checks (headless, .claude/testing/hq-pieces): the HQ you walk in
+	if (typeof window !== 'undefined') (window as unknown as { __mhHq?: Hq }).__mhHq = hq;
 	/** Operation Holk, the hidden side quest (holkQuest.ts) */
 	const holk = new HolkRun();
 	/** the rooftop easter egg (rooftop.ts): standing at the fire escape, and up on the roof */
@@ -315,6 +317,8 @@
 		}
 		const n = hq.near();
 		if (n?.station) useStation(n.station);
+		// a secret door next to you (the HQ editor's pieces) opens with E too
+		else hq.useSecret();
 	}
 	/** the gym bench starts training right here; every other station opens its panel */
 	function useStation(s: Station) {
