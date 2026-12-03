@@ -18,6 +18,7 @@
 	import BrawlSettingsBox from './BrawlSettings.svelte';
 	import MadnessWorkshop from './MadnessWorkshop.svelte';
 	import MadnessBurgerClicker from './MadnessBurgerClicker.svelte';
+	import MadnessLevelMaker from './MadnessLevelMaker.svelte';
 	import { buy as clickerBuy, cleanClicker, newClicker, settle as clickerSettle, tap as clickerTap, type Clicker } from '#lib/mayhem/burgerClicker.ts';
 	import MadnessSimLab from './MadnessSimLab.svelte';
 	import MadnessBrawlClub from './MadnessBrawlClub.svelte';
@@ -838,6 +839,16 @@
 		sfx.preload(['munchies-tugga', 'loot-pengar']);
 		setClicker(s.c, false);
 	}
+	/* The Level maker (levelMaker.ts, the War room's drawing board): a made level is test-played like a real one, but
+	   pays nothing (no cash, kills, medals or records) and comes back to the board when it ends */
+	let made = $state.raw<Level | null>(null);
+	let makerRun = $state.raw<{ id: string; time: number; won: boolean } | null>(null);
+	const isMade = (id: string | undefined) => !!made && id === made.id;
+	function playMade(l: Level) {
+		made = l;
+		makerRun = null;
+		begin(l.id);
+	}
 	let stBack: HTMLButtonElement | undefined = $state();
 	function openStation(s: Station) {
 		escMenu = false;
@@ -1149,19 +1160,21 @@
 		const inCave = id === CAVE_LEVEL.id || id === HOME_LEVEL.id;
 		const tutor = id === TUTORIAL_ID;
 		lab = labRun && (sim || id === HOME_LEVEL.id) ? labRun : null;
-		const custom = lab?.game === 'home' ? labHomeLevel(lab.s) : null;
+		const mine = made && made.id === id ? made : null;
+		const custom = mine ?? (lab?.game === 'home' ? labHomeLevel(lab.s) : null);
 		playing = tutor ? TUTORIAL_LEVEL : custom ?? LEVEL_BY_ID.get(id) ?? (id === CAVE_LEVEL.id ? CAVE_LEVEL : id === HOME_LEVEL.id ? HOME_LEVEL : LEVELS[0]);
 		homeResult = null;
 		simResult = null;
 		caveScreen = null;
 		caveResult = null;
-		if (!sim && !inCave && !tutor) levelId = id;
-		saved = { ...saved, op, gun: start, ...(sim || inCave || tutor ? {} : { level: id }) };
+		if (!sim && !inCave && !tutor && !mine) levelId = id;
+		saved = { ...saved, op, gun: start, ...(sim || inCave || tutor || mine ? {} : { level: id }) };
 		writeSaved(saved);
 		// Boot Camp: the basic moves only (no path skills changing what the keys do), on its own course
 		// speedrun levels: the same moves for everyone (levels.ts SPEED_BASE + the level's kit), never the skill tree
 		const moves = tutor ? TUTORIAL_SKILLS : playing.speedrun ? [...SPEED_BASE, ...(playing.kit ?? [])] : effects;
 		game = new Mayhem(id, start, moves, Date.now(), armory[start] ? kitStats(start, armory[start].eq) : null, tutor ? TUTORIAL_LEVEL : custom);
+		if (!mine) made = null;
 		game.lab = lab ? { ...lab.s } : null;
 		bankedKills = 0;
 		runKills0 = kills;
@@ -1211,6 +1224,22 @@
 	}
 
 	function toMenu(at: RoomId = 'heli') {
+		// a test run of a made level: back to the drawing board (a run that didn't reach the exit says so)
+		if (made && game?.level.id === made.id) {
+			makerRun ??= { id: made.id, time: 0, won: false };
+			made = null;
+			sfx.hush();
+			sfx.hold(false);
+			hqAt = 'war';
+			brawl = null;
+			screen = 'menu';
+			paused = false;
+			sfx.drift(null);
+			carMusic(false);
+			cancelAnimationFrame(raf);
+			station = 'maker';
+			return;
+		}
 		hqRooms = 0;
 		sfx.hush();
 		sfx.hold(false);
@@ -1320,7 +1349,7 @@
 	/** kills are banked as they happen (like loot), so quitting mid-level keeps them; the Simulation room doesn't count */
 	function bankKills(g: Mayhem) {
 		const k = g.stats.kills;
-		if (g.level.sim || g.level.id === TUTORIAL_ID || k <= bankedKills) return;
+		if (g.level.sim || g.level.id === TUTORIAL_ID || isMade(g.level.id) || k <= bankedKills) return;
 		setCamp({ kills: kills + (k - bankedKills) });
 		bankedKills = k;
 	}
@@ -1333,7 +1362,7 @@
 		else if (e.t === 'kill') hitmark('kill');
 		if (e.t === 'complete') setTimeout(finish, 1500);
 		if (e.t === 'simOver') setTimeout(simFinish, 1200);
-		if (e.t === 'cash' && !tut) bankCash(e.n);
+		if (e.t === 'cash' && !tut && !isMade(game?.level.id)) bankCash(e.n);
 		if (e.t === 'brawl' && game?.brawl) {
 			const en = game.brawl;
 			Object.assign(input, { left: false, right: false, jump: false, down: false, fire: false, pick: false, dash: false, sprint: false, dive: false, slide: false });
@@ -1348,6 +1377,11 @@
 		if (!game || screen !== 'play' || game.cave) return;
 		const g = game;
 		const id = g.level.id;
+		if (isMade(id)) {
+			makerRun = { id, time: Math.round(g.time * 100) / 100, won: true };
+			toMenu('war');
+			return;
+		}
 		const old = done[id] ?? {};
 		const all = g.stats.kills >= g.totalEnemies;
 		const clean = g.deaths === 0;
@@ -2682,7 +2716,9 @@
 		</div>
 	</div>
 
-	{#if screen === 'menu' && station}
+	{#if screen === 'menu' && station === 'maker'}
+		<MadnessLevelMaker {op} run={makerRun} onplay={playMade} onclose={() => ((makerRun = null), closeStation())} />
+	{:else if screen === 'menu' && station}
 		{@const stTitle = M.hq.panel[station].split(' · ')}
 		<div class="mh-station" role="dialog" aria-modal="true" aria-labelledby="mh-st-h" data-station={station}>
 			<div class="mh-st-panel">

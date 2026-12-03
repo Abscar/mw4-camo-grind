@@ -460,6 +460,9 @@ export interface View {
 	gadgetKey?: string;
 	/** false = no screen shake (Settings / reduced motion) */
 	shake?: boolean;
+	/** only the world, nothing on the screen (no grade, grain, arrows, HUD, cards): the Level maker draws the level in
+	 * windows side by side (MadnessLevelMaker.svelte) */
+	bare?: boolean;
 }
 
 /**
@@ -1051,6 +1054,7 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	if (!g.cave) drawAirDust(c, cx, cy, VW, VH, g.t, g.top < 0, FLOOR, v.shake !== false);
 
 	// screen space: colour grade, vignette (green in Holk Time), arrows to enemies off camera, banners
+	if (v.bare) return;
 	// Holk Haze: the picture sways in slow waves (strips of the canvas shifted sideways), then a green fog
 	if (g.hazeT > 0 && v.shake !== false) {
 		const k = Math.min(1, g.hazeT / 1.5, (10 - g.hazeT) / 0.8 + 0.2);
