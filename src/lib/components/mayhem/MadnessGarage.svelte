@@ -1,4 +1,5 @@
 <script lang="ts">
+	import MadIcon from './MadIcon.svelte';
 	/**
 	 * Abscars Madness: Abscar Customs, the garage (2026-11-30, the user: "ett garage där vi skruvar och donar på bilen och
 	 * stylar och lackar", old street-racing games as inspiration). Your cars in a row (pick which one the minigames use),
@@ -191,7 +192,7 @@
 		{/if}
 		{#each list as col (col)}
 			<button type="button" class="gx-sw" style:--sw={col} aria-label={col} aria-pressed={isOn(field, col)} onclick={() => choose(field, col as never)}>
-				{#if field === 'neon' && !hasPart(garage, 'neon')}<small class="num">🔒</small>{/if}
+				{#if field === 'neon' && !hasPart(garage, 'neon')}<small class="num"><MadIcon id="lock" /></small>{/if}
 			</button>
 		{/each}
 	</div>
@@ -199,14 +200,14 @@
 
 <div class="gx">
 	<div class="gx-head">
-		<p class="gx-pill"><span title={T.walletHelp}>💵 <b class="num gx-cash">{T.money(wallet)}</b></span></p>
-		<button type="button" class="mh-btn sm" onclick={ondealer}>🚗 {G.toDealer}</button>
+		<p class="gx-pill"><span title={T.walletHelp}><MadIcon id="cash" /> <b class="num gx-cash">{T.money(wallet)}</b></span></p>
+		<button type="button" class="mh-btn sm" onclick={ondealer}><MadIcon id="car" /> {G.toDealer}</button>
 	</div>
 
 	{#if !car || !model}
 		<div class="gx-empty">
 			<p>{G.empty}</p>
-			<button type="button" class="mh-btn primary" onclick={ondealer}>🚗 {G.toDealer}</button>
+			<button type="button" class="mh-btn primary" onclick={ondealer}><MadIcon id="car" /> {G.toDealer}</button>
 		</div>
 	{:else}
 		<div class="gx-cars" role="radiogroup" aria-label={G.pick}>
@@ -214,7 +215,7 @@
 				<button type="button" class="gx-car" role="radio" aria-checked={id === car} onclick={() => pickCar(id)}>
 					<canvas class="gx-thumb" use:thumb={{ id, tune: tuneOf(garage, id) }}></canvas>
 					<span class="gx-car-n">{OFFER_BY_ID.get(id)?.nick}</span>
-					{#if garage.active === id}<span class="gx-badge">🏁 {G.active}</span>{/if}
+					{#if garage.active === id}<span class="gx-badge"><MadIcon id="flag" /> {G.active}</span>{/if}
 				</button>
 			{/each}
 		</div>
@@ -229,10 +230,10 @@
 
 		<div class="gx-use">
 			{#if garage.active === car}
-				<span class="gx-on">🏁 {G.active}</span>
+				<span class="gx-on"><MadIcon id="flag" /> {G.active}</span>
 				<button type="button" class="mh-btn sm" onclick={() => onchange(setActive(garage, null))}>{G.useOff}</button>
 			{:else}
-				<button type="button" class="mh-btn primary" onclick={() => onchange(setActive(garage, car))}>🏁 {G.use}</button>
+				<button type="button" class="mh-btn primary" onclick={() => onchange(setActive(garage, car))}><MadIcon id="flag" /> {G.use}</button>
 				{#if !garage.active}<span class="gx-dim">{G.usingOwn}</span>{/if}
 			{/if}
 		</div>

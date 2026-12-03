@@ -1,4 +1,5 @@
 <script lang="ts">
+	import MadIcon from './MadIcon.svelte';
 	/*
 		The Cave's screens over the game (2026-11-29; cave.ts): the camp (rest, furnace, workbench, travel) and the map
 		(the tiles you've explored, the camps, your loot sack and the crystal). The game is paused while one is open.
@@ -92,7 +93,7 @@
 	{:else}
 		<div class="cv-box">
 			<div class="cv-top">
-				<h3 id="cv-h" class="font-head">🔥 {campName}</h3>
+				<h3 id="cv-h" class="font-head"><MadIcon id="fire" /> {campName}</h3>
 				<button type="button" class="cv-b" bind:this={first} onclick={onclose}>{C.close}</button>
 			</div>
 			<p class="cv-inv num">

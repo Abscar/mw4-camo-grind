@@ -174,6 +174,7 @@ export function gadgetIcon(c: Ctx, id: GadgetId, t = 0) {
 			c.fillRect(-8, 3, 8, 3.5);
 			break;
 		case 'boots':
+			if (drawSprite(c, 'boots', 0, 0, 24)) break;
 			// a chunky red boot with fins and a flame from the sole
 			c.fillStyle = '#ff7a2a';
 			c.beginPath();
@@ -208,6 +209,10 @@ export function gadgetIcon(c: Ctx, id: GadgetId, t = 0) {
 		case 'boomerang':
 			c.save();
 			c.rotate(t * 14);
+			if (drawSprite(c, 'boomerang', 0, 0, 23)) {
+				c.restore();
+				break;
+			}
 			c.strokeStyle = '#3a4048';
 			c.fillStyle = '#e8edf2';
 			c.lineWidth = 0.8;
@@ -250,6 +255,7 @@ export function gadgetIcon(c: Ctx, id: GadgetId, t = 0) {
 			c.fill();
 			break;
 		case 'disco':
+			if (drawSprite(c, 'disco', 0, 0, 22)) break;
 			discoBall(c, 8.5, t);
 			c.fillStyle = '#ff5cd0';
 			c.fillRect(-1, -12, 2, 4);
@@ -257,6 +263,10 @@ export function gadgetIcon(c: Ctx, id: GadgetId, t = 0) {
 		case 'hole': {
 			c.save();
 			c.rotate(t * 3);
+			if (drawSprite(c, 'hole', 0, 0, 24)) {
+				c.restore();
+				break;
+			}
 			for (let i = 0; i < 3; i++) {
 				c.strokeStyle = ['#a070ff', '#5c2dbd', '#e0c8ff'][i];
 				c.lineWidth = 1.6;
@@ -272,6 +282,7 @@ export function gadgetIcon(c: Ctx, id: GadgetId, t = 0) {
 			break;
 		}
 		case 'cloud':
+			if (drawSprite(c, 'cloud', 0, 0, 25)) break;
 			// a puff of holk haze: soft sage smoke lit from the upper left, a teal shade low right, no cartoon outline
 			c.fillStyle = memoGrad(c, 'gi-cloud', () => {
 				const g = c.createLinearGradient(-9, -8, 8, 8);
@@ -300,6 +311,7 @@ export function gadgetIcon(c: Ctx, id: GadgetId, t = 0) {
 			c.fillText('420', 0, 4);
 			break;
 		case 'burger':
+			if (drawSprite(c, 'burger', 0, 0, 21)) break;
 			burgerShape(c, 9);
 			break;
 		case 'chicken':
@@ -556,7 +568,7 @@ function shotArt(c: Ctx, s: Shot, t: number) {
 			break;
 		case 'burger':
 			c.rotate(s.vx * 0.004 * Math.sin(t * 10));
-			burgerShape(c, 8);
+			if (!drawSprite(c, 'burger', 0, 0, 19)) burgerShape(c, 8);
 			break;
 		case 'chicken': {
 			// the designer's chicken (sprites.ts), feet on the floor, facing where it runs, a small hop while it runs

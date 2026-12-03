@@ -185,7 +185,7 @@ const ART: Record<MeleeKey, Art> = {
  * The designer's pictures (2026-11-29, the user: "de alla är betydligt bättre och du kan byta ut allihopa", and the
  * katana becomes a laser sword): transparent webps in src/lib/assets/mayhem/sprites/, sized so each lies where the old
  * drawing did (same width, the grip at the same spot). They replace the SVG drawings above everywhere (MeleeIcon shows
- * them through an <image>, the canvas loads them straight). The Big Holk Club keeps its drawing. The SVGs stay as the
+ * them through an <image>, the canvas loads them straight). The Big Holk Club got its GPT picture on 2026-12-03. The SVGs stay as the
  * record of the old look; `new URL` (not an import) so the Node tests can still load this module.
  */
 const PICS: Partial<Record<MeleeKey, { url: string; w: number; h: number; gx: number; gy: number }>> = {
@@ -198,7 +198,9 @@ const PICS: Partial<Record<MeleeKey, { url: string; w: number; h: number; gx: nu
 	pitchfork: { url: new URL('../assets/mayhem/sprites/melee-pitchfork.webp', import.meta.url).href, w: 104.4, h: 24.4, gx: 12.4, gy: 12.3 },
 	scythe: { url: new URL('../assets/mayhem/sprites/melee-scythe.webp', import.meta.url).href, w: 86.2, h: 39.6, gx: 12, gy: 34.9 },
 	gloves: { url: new URL('../assets/mayhem/sprites/melee-gloves.webp', import.meta.url).href, w: 28.8, h: 21.6, gx: 4.4, gy: 10.8 },
-	plunger: { url: new URL('../assets/mayhem/sprites/melee-plunger.webp', import.meta.url).href, w: 63.3, h: 25.3, gx: 7.4, gy: 12.6 }
+	plunger: { url: new URL('../assets/mayhem/sprites/melee-plunger.webp', import.meta.url).href, w: 63.3, h: 25.3, gx: 7.4, gy: 12.6 },
+	// GPT-painted 2026-12-03 (ritningar/till-designer/41-prylar-vapen); held at the mouthpiece, smoke curls off the ember
+	holkclub: { url: new URL('../assets/mayhem/sprites/melee-holkclub.webp', import.meta.url).href, w: 84, h: 40, gx: 6, gy: 30.8 }
 };
 for (const [key, p] of Object.entries(PICS) as [MeleeKey, NonNullable<(typeof PICS)[MeleeKey]>][]) {
 	ART[key] = { w: p.w, h: p.h, gx: p.gx, gy: p.gy, pic: p.url, // (href written without quotes round a ${…}: the offline-file check reads `href="…"` in the code as a link)

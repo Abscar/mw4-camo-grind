@@ -1,4 +1,5 @@
 <script lang="ts">
+	import MadIcon from './MadIcon.svelte';
 	/**
 	 * Madness Knockout's screen (knockout.ts has the rules; 2026-12-02, the user: "bygg ett 'super smash' type spel
 	 * inuti Abscars Madness"): our own platform fight on a floating helipad. You + up to three squad mates run by
@@ -948,7 +949,7 @@
 	{/if}
 
 	{#if !result}
-		<button type="button" class="kn-pause" onclick={() => (cover ? closeCover() : openCover('pause'))} aria-label={paused ? T.resume : T.pause} title={paused ? T.resume : T.pause}>{paused ? '▶' : '❚❚'}</button>
+		<button type="button" class="kn-pause" onclick={() => (cover ? closeCover() : openCover('pause'))} aria-label={paused ? T.resume : T.pause} title={paused ? T.resume : T.pause}>{#if paused}<MadIcon id="play" />{:else}<MadIcon id="pause" />{/if}</button>
 	{/if}
 
 	{#if cover && !result}
@@ -964,7 +965,7 @@
 				<div class="kn-panel" role="tabpanel">{@render moveList(tab)}</div>
 				<div class="kn-btns">
 					<button type="button" class="kn-btn" bind:this={coverBtn} onclick={closeCover}>{cover === 'first' ? T.howGo : T.resume}</button>
-					{#if cover === 'pause'}<button type="button" class="kn-btn ghost" onclick={onclose}>✕ {T.leave}</button>{/if}
+					{#if cover === 'pause'}<button type="button" class="kn-btn ghost" onclick={onclose}><MadIcon id="close" /> {T.leave}</button>{/if}
 				</div>
 			</div>
 		</div>
@@ -994,7 +995,7 @@
 				<p class="kn-pay" class:got={result.pay > 0}>{result.pay > 0 ? T.paid(result.pay) : T.noPay}</p>
 				<div class="kn-btns">
 					<button type="button" class="kn-btn" bind:this={coverBtn} onclick={again}>{T.again}</button>
-					<button type="button" class="kn-btn ghost" onclick={onclose}>✕ {T.leave}</button>
+					<button type="button" class="kn-btn ghost" onclick={onclose}><MadIcon id="close" /> {T.leave}</button>
 				</div>
 			</div>
 		</div>
