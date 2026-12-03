@@ -42,6 +42,9 @@ export const CLIPS = {
 	'bil-forbi': { vol: 0.5, gap: 0.15, vary: 0.08 },
 	'bil-krasch': { vol: 0.9, max: 4 },
 	'bil-mal': { vol: 0.7 },
+	// inside the car in a drive's cutscene (CarCabin, 2026-12-03): the window winding up, the rev as he floors it
+	'kupe-ruta': { vol: 0.7 },
+	'kupe-gas': { vol: 0.8, max: 2.2 },
 	// the navigator's voice on a trip (trips.ts, 2026-12-02): one line at a time, a new one cuts the last
 	'polis-siren': { vol: 0.5, loop: true },
 	'gps-start': { vol: 0.85, solo: true },

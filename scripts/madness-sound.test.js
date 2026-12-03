@@ -17,7 +17,7 @@ const files = readdirSync(DIR)
 
 test('every clip has its file, every file its clip', () => {
 	assert.deepEqual(files, [...CLIP_NAMES].sort());
-	assert.equal(files.length, 106); // 93 from LJUDLISTA + the MADNESS BAR FULL jingle (2026-12-01) + 5 brawl specials / finisher + the navigator's 5 lines (2026-12-02) + the War room info screen's hiss + the police siren
+	assert.equal(files.length, 108); // 93 from LJUDLISTA + the MADNESS BAR FULL jingle (2026-12-01) + 5 brawl specials / finisher + the navigator's 5 lines (2026-12-02) + the War room info screen's hiss + the police siren + the car cabin's window and rev (2026-12-03)
 	// plain names only: they end up in addresses
 	for (const f of files) assert.match(f, /^[a-z0-9-]+$/, f);
 });

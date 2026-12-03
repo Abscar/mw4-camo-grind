@@ -10,6 +10,8 @@
 	 * till att vi ser bilen i röven och sen börjar vi köra"): the title screen's shot from the side (TitleDrive), a
 	 * whip of the camera past the car seen from its rear quarter (GPT, tripPics 'v70-34'), and it lands behind the car
 	 * on the road as the drive starts. Space / Enter / a click skips it; reduced motion has none.
+	 * 2026-12-03 (the user: "zooma in i bilen där det dunkas o han tar sista blosset på en holk innan han gasar upp o vevar
+	 * upp rutan"): between the side shot and the whip the camera dives into the driver's window and we're inside (CarCabin).
 	 * No music of its own: the HQ's song (the desktop game's title music) simply plays on while you drive.
 	 */
 	import { onDestroy, onMount, untrack } from 'svelte';
@@ -22,6 +24,7 @@
 	import { HOME, planTo, type Place } from '#lib/mayhem/trips.ts';
 	import { tripPic, tripUrl } from '#lib/mayhem/tripPics.ts';
 	import TitleDrive from './TitleDrive.svelte';
+	import CarCabin, { CABIN_MS, preloadCabin } from './CarCabin.svelte';
 	import MadnessSkeddbar from './MadnessSkeddbar.svelte';
 	import type { BarEvent } from '#lib/mayhem/barWalk.ts';
 	import type { Look } from '#lib/mayhem/painter.ts';
@@ -79,11 +82,29 @@
 	}
 
 	// ---------- the cutscene before a drive ----------
-	/** the shot from the side this long, then the camera whips round; the road is under it from CUT_MS into the whip */
-	const SIDE_MS = 2600;
+	/** the shot from the side this long, then the camera dives into the driver's window (ZOOM_MS) and we're inside
+	 *  the car (CarCabin, CABIN_MS: the holk, the bass, the window up, the rev), then it whips round behind the car;
+	 *  the road is under it from CUT_MS into the whip */
+	const SIDE_MS = 2000;
+	const ZOOM_MS = 700;
 	const CUT_MS = 430;
 	const WHIP_MS = 950;
-	let intro = $state<'side' | 'swing' | null>(null);
+	let intro = $state<'side' | 'zoom' | 'cabin' | 'swing' | null>(null);
+	/** the cabin has started (it stays under the whip once it has) */
+	let inCab = $state(false);
+	/** where the driver's window is on screen in the title's side shot (the zoom aims at it) */
+	let winAt = $state('76% 78%');
+	let introEl: HTMLDivElement | undefined = $state();
+	/** TitleDrive's stage (1920 × 1080, covered, pushed 82 % to the right) and its front side window at (1469, 840) */
+	function aimAtWindow() {
+		const w = introEl?.clientWidth ?? 0;
+		const h = introEl?.clientHeight ?? 0;
+		if (!w || !h) return;
+		const sc = Math.max(w / 1920, h / 1080);
+		const x = (w - 1920 * sc) * 0.82 + 1469 * sc;
+		const y = (h - 1080 * sc) * 0.5 + 840 * sc;
+		winAt = `${Math.round(x)}px ${Math.round(y)}px`;
+	}
 	/** the road view eases into place as the camera lands behind the car */
 	let settle = $state(false);
 	let introTo: Place = dest;
@@ -104,27 +125,40 @@
 		run = null;
 		cancelAnimationFrame(raf);
 		intro = 'side';
+		inCab = false;
 		settle = false;
 		dark = 1;
-		requestAnimationFrame(() => (dark = 0));
+		requestAnimationFrame(() => {
+			dark = 0;
+			aimAtWindow();
+		});
 		sfx.play({ t: 'car', e: 'start' });
+		preloadCabin().catch(() => {});
+		const out = SIDE_MS + ZOOM_MS + CABIN_MS;
 		introTimers = [
+			setTimeout(() => (intro = 'zoom'), SIDE_MS),
+			setTimeout(() => (inCab = true), SIDE_MS + ZOOM_MS * 0.55),
+			setTimeout(() => (intro = 'cabin'), SIDE_MS + ZOOM_MS),
 			setTimeout(() => {
 				intro = 'swing';
 				sfx.play({ t: 'car', e: 'pass' });
-			}, SIDE_MS),
+			}, out),
 			setTimeout(() => {
 				settle = true;
 				startDrive(to, true);
-			}, SIDE_MS + CUT_MS),
-			setTimeout(() => (intro = null), SIDE_MS + WHIP_MS),
-			setTimeout(() => (settle = false), SIDE_MS + CUT_MS + 1000)
+			}, out + CUT_MS),
+			setTimeout(() => {
+				intro = null;
+				inCab = false;
+			}, out + WHIP_MS),
+			setTimeout(() => (settle = false), out + CUT_MS + 1000)
 		];
 	}
 	function skipIntro() {
 		if (!intro) return;
 		clearIntro();
 		intro = null;
+		inCab = false;
 		settle = false;
 		if (!run) startDrive(introTo, true);
 	}
@@ -292,7 +326,7 @@
 
 	onMount(() => {
 		sfx.unlock();
-		sfx.preload(['bil-motor', 'bil-start', 'bil-forbi', 'bil-krasch', 'polis-siren', 'gps-start', 'gps-soon', 'gps-now', 'gps-miss', 'gps-exit']);
+		sfx.preload(['bil-motor', 'bil-start', 'bil-forbi', 'bil-krasch', 'polis-siren', 'gps-start', 'gps-soon', 'gps-now', 'gps-miss', 'gps-exit', 'kupe-ruta', 'kupe-gas', 'rok-in', 'rok-storpuff']);
 		tripPic('skylt');
 		window.addEventListener('keydown', keydown, true);
 		window.addEventListener('keyup', keyup, true);
@@ -319,8 +353,18 @@
 		<canvas bind:this={canvas} class="tr-road" class:settle aria-label={phase === 'out' ? dest.name : HOME.name}></canvas>
 		{#if intro}
 			<!-- the cutscene: the title's shot from the side, then the camera whips round behind the car -->
-			<div class="tr-intro" class:swing={intro === 'swing'} onpointerdown={skipIntro} role="presentation">
-				<div class="tr-side"><TitleDrive always /></div>
+			<div
+				class="tr-intro"
+				class:swing={intro === 'swing'}
+				class:zoom={intro === 'zoom'}
+				class:cab={inCab}
+				style:--win={winAt}
+				bind:this={introEl}
+				onpointerdown={skipIntro}
+				role="presentation"
+			>
+				{#if !inCab || intro === 'zoom'}<div class="tr-side"><TitleDrive always /></div>{/if}
+				{#if inCab}<div class="tr-cab"><CarCabin {sfx} /></div>{/if}
 				{#if quarter}<img class="tr-q" src={quarter} alt="" draggable="false" />{/if}
 				<p class="tr-to"><small>{T.headingFor}</small>{(phase === 'out' ? dest : HOME).name}</p>
 				<p class="tr-skip">{T.skipIntro}</p>
@@ -410,7 +454,8 @@
 	.tr-side {
 		position: absolute;
 		inset: 0;
-		transform-origin: 42% 62%;
+		/* the push-in (and the dive) aim at the driver's window, where Abscar sits */
+		transform-origin: var(--win, 42% 62%);
 		animation: tr-push 2.7s ease-out both;
 	}
 	@keyframes tr-push {
@@ -435,6 +480,41 @@
 			opacity: 0;
 		}
 	}
+	/* the dive: the side shot rushes into the driver's window and the cabin comes up out of it */
+	.tr-intro.zoom .tr-side {
+		animation: tr-dive 0.7s cubic-bezier(0.6, 0, 0.9, 0.5) both;
+	}
+	@keyframes tr-dive {
+		from {
+			transform: scale(1.06);
+			filter: blur(0);
+		}
+		to {
+			transform: scale(3.6);
+			filter: blur(10px) brightness(1.35);
+		}
+	}
+	.tr-cab {
+		position: absolute;
+		inset: 0;
+		animation: tr-cab-in 0.4s ease-out both;
+	}
+	@keyframes tr-cab-in {
+		from {
+			opacity: 0;
+			filter: blur(10px) brightness(1.4);
+		}
+		to {
+			opacity: 1;
+			filter: blur(0);
+		}
+	}
+	.tr-intro.cab .tr-to {
+		opacity: 0;
+		animation: none;
+		transition: opacity 0.3s;
+	}
+	.tr-intro.swing .tr-cab,
 	.tr-intro.swing .tr-side {
 		animation: tr-whip 0.6s cubic-bezier(0.55, 0, 0.9, 0.45) both;
 	}
