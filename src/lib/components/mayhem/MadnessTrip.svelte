@@ -22,6 +22,9 @@
 	import { HOME, planTo, type Place } from '#lib/mayhem/trips.ts';
 	import { tripPic, tripUrl } from '#lib/mayhem/tripPics.ts';
 	import TitleDrive from './TitleDrive.svelte';
+	import MadnessSkeddbar from './MadnessSkeddbar.svelte';
+	import type { BarEvent } from '#lib/mayhem/barWalk.ts';
+	import type { Look } from '#lib/mayhem/painter.ts';
 
 	interface Props {
 		place: Place;
@@ -36,9 +39,15 @@
 		onseen: (id: string) => void;
 		/** the police fined you: the page takes it off the wallet */
 		onfine: (n: number) => void;
+		/** the game's cash, and where Skeddbar's slot machine books what it takes and pays */
+		wallet: number;
+		onslot: (net: number) => void;
+		/** your operator (and his gym size), walking inside the place (Skeddbar, 2026-12-03) */
+		look: Look;
+		grow?: number;
 		onclose: () => void;
 	}
-	let { place, skip, ride, keys, sfx, touchy, shake, onseen, onfine, onclose }: Props = $props();
+	let { place, skip, ride, keys, sfx, touchy, shake, onseen, onfine, wallet, onslot, look, grow = 0, onclose }: Props = $props();
 
 	const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 	const dest = untrack(() => place);
@@ -206,6 +215,19 @@
 	});
 	let pauseBtn: HTMLButtonElement | undefined = $state();
 	let homeBtn: HTMLButtonElement | undefined = $state();
+	/** inside the place (Skeddbar: the bar and Abscar's Fortune) */
+	let inside = $state(false);
+	let insideEl = $state<{ back: () => void }>();
+	/** walking in the bar: the HQ's jump / land / dash sounds (footsteps stay silent, like at home) */
+	function barSound(e: BarEvent) {
+		if (e.t === 'jump') sfx.play({ t: 'jump', n: e.n });
+		else if (e.t === 'land') sfx.play({ t: 'land', hard: true });
+		else if (e.t === 'dash') sfx.play({ t: 'dash' });
+	}
+	function leaveInside() {
+		inside = false;
+		requestAnimationFrame(() => homeBtn?.focus());
+	}
 	function setPaused(p: boolean) {
 		if (phase === 'there') return;
 		paused = p;
@@ -219,6 +241,15 @@
 				e.preventDefault();
 				e.stopPropagation();
 				if (!e.repeat) skipIntro();
+			}
+			return;
+		}
+		if (inside) {
+			// inside the place its own buttons take the keys; Esc steps back out
+			if (e.code === 'Escape') {
+				e.preventDefault();
+				e.stopPropagation();
+				if (!e.repeat) insideEl?.back();
 			}
 			return;
 		}
@@ -238,6 +269,8 @@
 		held[k] = true;
 	}
 	function keyup(e: KeyboardEvent) {
+		// inside the place (walking in Skeddbar) the keys are its own: don't swallow their key-ups here
+		if (inside) return;
 		const k = keyOf.get(e.code);
 		if (!k) return;
 		e.stopPropagation();
@@ -324,12 +357,14 @@
 				{#if dest.soon}<p class="tr-soon">{T.soonHere}</p>{/if}
 				{#if stats}<p class="tr-stats num">{stats}</p>{/if}
 				<div class="tr-btns">
-					<button type="button" class="mh-btn primary" bind:this={homeBtn} onclick={() => goHome(false)}>{T.home}</button>
+					{#if dest.inside}<button type="button" class="mh-btn primary" onclick={() => (inside = true)}>{T.goInside}</button>{/if}
+					<button type="button" class="mh-btn" class:primary={!dest.inside} bind:this={homeBtn} onclick={() => goHome(false)}>{T.home}</button>
 					<button type="button" class="mh-btn" onclick={() => goHome(true)}>{T.skipHome}</button>
 				</div>
 			</div>
 		</div>
 	{/if}
+	{#if inside && phase === 'there'}<MadnessSkeddbar bind:this={insideEl} {wallet} {look} {grow} {keys} {touchy} onbook={onslot} onleave={leaveInside} onsound={barSound} />{/if}
 	<div class="tr-dark" style:opacity={dark} aria-hidden="true"></div>
 </div>
 

@@ -103,7 +103,7 @@
 
 	const KEY = 'mw4-camo-grind:mayhem';
 	/** `cash` = every dollar ever looted on this device, `spent` = dollars spent on Armory attachments (wallet = cash − spent); `parts` = the old Gun Parts (no longer used) */
-	type Camp = { done?: Record<string, LevelRecord>; skills?: SkillId[]; tree?: number; armory?: unknown; parts?: number; cash?: number; spent?: number; found?: string[]; simBest?: number; kills?: number; ws?: unknown; cave?: CaveSave; homeBest?: number; gym?: unknown; barber?: unknown; garage?: unknown; respec?: number; fines?: number; brawl?: unknown; knock?: unknown; boot?: number; clicker?: unknown };
+	type Camp = { done?: Record<string, LevelRecord>; skills?: SkillId[]; tree?: number; armory?: unknown; parts?: number; cash?: number; spent?: number; found?: string[]; simBest?: number; kills?: number; ws?: unknown; cave?: CaveSave; homeBest?: number; gym?: unknown; barber?: unknown; garage?: unknown; respec?: number; fines?: number; slotIn?: number; slotOut?: number; brawl?: unknown; knock?: unknown; boot?: number; clicker?: unknown };
 	type Saved = { op?: SquadOp; gun?: string; mute?: boolean; level?: string; camp?: Camp; settings?: unknown; hq?: { seen?: string[]; secret?: boolean }; reset?: number; czIntro?: number };
 	function readSaved(): Saved {
 		try {
@@ -399,7 +399,16 @@
 	const respecPaid = $derived(cleanCash(camp.respec));
 	// fines from the police on a drive (carRun.ts "THE POLICE"): never more than you have
 	const finesPaid = $derived(cleanCash(camp.fines));
-	const wallet = $derived(Math.max(0, looted - spent - ws.spent - barber.spent - garage.spent - respecPaid - finesPaid));
+	// Abscar's Fortune in Skeddbar (MadnessSkeddbar; 2026-12-03, the user: "de e spelets currency"): what the machine
+	// took (bets, buys, lost gambles) and what it paid, booked the moment each spin is decided
+	const slotIn = $derived(cleanCash(camp.slotIn));
+	const slotOut = $derived(cleanCash(camp.slotOut));
+	const wallet = $derived(Math.max(0, looted - spent - ws.spent - barber.spent - garage.spent - respecPaid - finesPaid - slotIn + slotOut));
+	function slotBook(net: number) {
+		const n = Math.round(net);
+		if (n < 0) setCamp({ slotIn: slotIn + Math.min(-n, wallet) });
+		else if (n > 0) setCamp({ slotOut: slotOut + n });
+	}
 	function tripFine(n: number) {
 		const pay = Math.min(wallet, Math.max(0, Math.round(n)));
 		if (pay > 0) setCamp({ fines: finesPaid + pay });
@@ -3067,7 +3076,7 @@
 		{#key trip.n}
 			<div class="mh-practice">
 				<div class="mh-practice-box">
-					<MadnessTrip place={trip.place} skip={trip.skip} ride={tripRide} keys={settings.keys} {sfx} {touchy} shake={settings.shake} onseen={tripSeen} onfine={tripFine} onclose={endTrip} />
+					<MadnessTrip place={trip.place} skip={trip.skip} ride={tripRide} keys={settings.keys} {sfx} {touchy} shake={settings.shake} onseen={tripSeen} onfine={tripFine} {wallet} onslot={slotBook} look={playerLook} grow={gymP.grow} onclose={endTrip} />
 				</div>
 			</div>
 		{/key}

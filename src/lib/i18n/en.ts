@@ -2003,6 +2003,7 @@ export const en = {
 			slots: (net: number, tier: string) => `${tier === 'jackpot' ? 'hit the BURGER JACKPOT' : tier === 'mega' ? 'hit a MEGA WIN' : tier === 'big' ? 'hit a BIG WIN' : 'won'} on Abscar’s Fortune: +${net.toLocaleString('en-US')} 🍔 🎰`,
 			fortune2: (net: number, tier: string) => `${tier === 'epic' ? 'got an EPIC MUNCH' : tier === 'mega' ? 'hit a MEGA WIN' : 'hit a BIG WIN'} on Mybots 5: +${net.toLocaleString('en-US')} 🍔 🍟`,
 			book: (net: number, tier: string) => `hit ${tier === 'epic' ? 'an EPIC WIN' : tier === 'mega' ? 'a MEGA WIN' : 'a BIG WIN'} on Book Of Skedd: +${net.toLocaleString('en-US')} 🍔 📖`,
+			slotsGamble: (n: number, steps: number) => `gambled ${steps} time${steps === 1 ? '' : 's'} on Abscar’s Fortune in Skeddbar and collected ${n.toLocaleString('en-US')} 🍔 🃏`,
 			bookGamble: (n: number, steps: number) => `gambled ${steps} time${steps === 1 ? '' : 's'} on Book Of Skedd and collected ${n.toLocaleString('en-US')} 🍔 🃏`,
 			kushburst: (net: number, tier: string) => `${tier === 'kushburst' ? 'hit a KUSHBURST' : tier === 'mega' ? 'hit a MEGA WIN' : 'hit a BIG WIN'} on Kushburst: +${net.toLocaleString('en-US')} 🍔 🍃`,
 			stash: (net: number, tier: string) => `${tier === 'epic' ? 'got SKY HIGH' : tier === 'mega' ? 'hit a MEGA WIN' : 'hit a BIG WIN'} on Abscar’s Stash: +${net.toLocaleString('en-US')} 🍔 💨`,

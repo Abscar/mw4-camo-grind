@@ -26,6 +26,8 @@ export interface Place {
 	hello: string;
 	/** nothing to do there yet: the arrival card says so plainly */
 	soon?: boolean;
+	/** you can step inside (Skeddbar: the bar with Abscar's Fortune, MadnessSkeddbar.svelte) */
+	inside?: boolean;
 }
 
 /** home: where every trip starts and the way back ends (never listed on the navigator while you are there) */
@@ -37,8 +39,8 @@ export const PLACES: readonly Place[] = [
 		name: 'Skeddbar',
 		blurb: 'The squad’s bar. Green neon, cold ones, bad decisions.',
 		km: 4.2,
-		hello: 'The neon is on. The doors open soon.',
-		soon: true
+		hello: 'The neon is on and Abscar’s Fortune is warm.',
+		inside: true
 	}
 ];
 
