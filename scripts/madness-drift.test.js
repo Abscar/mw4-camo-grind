@@ -28,12 +28,16 @@ function drive(d, opts = {}) {
 		const vOk = kAhead ? Math.sqrt(380 / kAhead) : 999;
 		const brake = d.speed > vOk && (d.speed ** 2 - vOk ** 2) / 900 > kDist - 20;
 		let desired = Math.max(-1, Math.min(1, want * 3));
-		if (d.slide && d.angle > 0.7) desired = Math.sign(d.beta) * Math.min(1, (d.angle - 0.6) * 4);
+		// 2026-12-02 a real drift car: the spinning rear steps out on the gas, so the driver catches it (counter-steer)
+		// and feathers the throttle: off the gas while the tail is out or the wheel is turned hard
+		const catchAt = opts.handbrake ? 0.7 : 0.22;
+		if (d.angle > catchAt) desired = Math.sign(d.beta) * Math.min(1, (d.angle - catchAt + 0.2) * 4);
 		let left = desired < d.steer - 0.08, right = desired > d.steer + 0.08, hand = false;
 		if (opts.handbrake && kAhead > 1 / 135 && kDist < 50 && !d.slide && hb <= -0.6) hb = 0.16;
 		if (hb > 0) (hand = true), (left = kSign < 0), (right = kSign > 0);
 		hb -= 1 / 60;
-		d.step(1 / 60, { left, right, hand, gas: !brake || !!opts.handbrake, brake: brake && !opts.handbrake });
+		const feather = opts.handbrake ? d.angle < 1 : d.angle < 0.12 && Math.abs(desired) < 0.35;
+		d.step(1 / 60, { left, right, hand, gas: !brake && feather, brake: brake && !opts.handbrake });
 		for (const e of d.events) evs[e.t] = (evs[e.t] ?? 0) + 1;
 	}
 	return { maxOff, evs };
@@ -94,6 +98,50 @@ test('the gas pedal: nothing without it, the car rolls downhill and slows off th
 		slid ||= c.slide;
 	}
 	assert.ok(slid, 'power over');
+});
+
+test('a real drift car (2026-12-02): wheelspin from a standstill, the tail wanders on the gas, quick steering, a big angle, the handbrake makes the rear ice', () => {
+	const N = { left: false, right: false, hand: false };
+	const wait = (d) => { for (let i = 0; i < 60 * 3.1; i++) d.step(1 / 60, N); };
+	// floor it from a standstill: the rear wheels spin at once (smoke + squeal) and the car does not go straight on its own
+	const a = new Drift(3);
+	wait(a);
+	let spinAt = -1, most = 0, puffs = 0;
+	for (let i = 0; i < 60 * 2.5; i++) {
+		a.step(1 / 60, { ...N, gas: true });
+		if (spinAt < 0 && a.spin > 0.5 && a.skid > 0.3) spinAt = i;
+		most = Math.max(most, a.angle);
+		puffs = Math.max(puffs, a.puffs.length);
+	}
+	assert.ok(spinAt >= 0 && spinAt < 12, `wheelspin after ${spinAt} frames`);
+	assert.ok(puffs > 5, 'burnout smoke');
+	assert.ok(most > 0.3, `the tail steps out by itself (${most.toFixed(2)})`);
+	// steering: full lock in a few frames; gas + steer at speed = sliding almost at once, past 65° of angle
+	const b = new Drift(6);
+	wait(b);
+	while (b.speed < 220) b.step(1 / 60, { ...N, gas: true, left: b.beta < -0.1, right: b.beta > 0.1 });
+	let f = 0;
+	while (!b.slide && f < 60) (b.step(1 / 60, { ...N, gas: true, right: true }), f++);
+	assert.ok(f <= 6, `power over in ${f} frames`);
+	most = 0;
+	for (let i = 0; i < 40; i++) (b.step(1 / 60, { ...N, gas: true, right: true }), (most = Math.max(most, b.angle)));
+	assert.ok(most > 1.13, `angle ${(most * 57.3).toFixed(0)}°`);
+	// counter-steer off the gas catches it quickly
+	f = 0;
+	while (b.angle > 0.15 && f < 120) (b.step(1 / 60, { ...N, left: b.beta < 0, right: b.beta > 0 }), f++);
+	assert.ok(f < 40, `caught in ${f} frames`);
+	// the handbrake: rear locked, the side speed hardly dies (ice), so the car keeps sliding sideways
+	const side = (hand) => {
+		const c = new Drift(7);
+		wait(c);
+		while (c.speed < 260) c.step(1 / 60, { ...N, gas: true, left: c.beta < -0.1, right: c.beta > 0.1 });
+		for (let i = 0; i < 8; i++) c.step(1 / 60, { ...N, right: true, hand: true });
+		let m = 0;
+		for (let i = 0; i < 20; i++) (c.step(1 / 60, { ...N, hand }), (m = Math.max(m, c.angle)));
+		return m;
+	};
+	assert.ok(side(true) > side(false) + 0.15, 'held, the handbrake keeps it sideways');
+	assert.ok(side(true) > 0.8, `handbrake angle ${side(true).toFixed(2)}`);
 });
 
 test('the clock: no gas before GO, time runs out, nitro burns and drifting refills it', () => {

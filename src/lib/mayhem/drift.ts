@@ -32,25 +32,42 @@ export const CAR_HALF_W = 16;
 
 const STEP = 6;
 const SUBSTEPS = 2;
+/**
+ * 2026-12-02 a real drift car (the user: "bilen känns för klen, svänger för långsamt … börjar man gasa stillastående ska
+ * bilen börja spinna däck direkt, det ska nästan inte gå att köra bilen rakt … mycket hästkrafter, bra vinkel på styrningen,
+ * SNABB styrning/countersteering och en handbroms som verkligen låser bakdäcken"): much more engine, the rear wheels SPIN
+ * on the gas (from a standstill fully, at speed still some) and a spinning rear has little side grip and wanders, the
+ * steering wheel turns about twice as fast, a bigger angle, and the handbrake locks the rear so it is nearly ice.
+ */
 /** steering: yaw rate gripping (rad/s, lower at speed), in a slide, how much a slide turns by itself, how fast the yaw follows */
-const TURN = 3.1;
-const TURN_D = 1.8;
-const BIAS = 0.5;
-const YAW_EASE = 10;
-const YAW_EASE_D = 6;
-const HB_KICK = 1.2;
+const TURN = 4.4;
+const TURN_D = 3.3;
+const BIAS = 0.62;
+const YAW_EASE = 18;
+const YAW_EASE_D = 13;
+/** how fast the steering wheel turns (full lock per second) */
+const STEER_RATE = 16;
+const HB_KICK = 3;
 /** sideways grip: how fast small slips die (1/s), and the most sideways force (gripping, sliding, on the handbrake) */
 const G_GRIP = 12;
-const G_DRIFT = 5;
+const G_DRIFT = 4;
 const F_GRIP = 440;
-const F_SLIDE = 330;
-const F_HAND = 200;
-/** the most the car goes sideways (rad) */
-const ANGLE_MAX = 1.05;
+const F_SLIDE = 300;
+const F_HAND = 55;
+/** the most the car goes sideways (rad, ~75°) */
+const ANGLE_MAX = 1.3;
 /** engine: push at standstill, falls to 0 at VTOP */
-const ENG = 460;
-const VTOP = 410;
+const ENG = 820;
+const VTOP = 450;
 const ENGINE_BRAKE = 45;
+/**
+ * wheelspin on the gas: full from a standstill, fading toward SPIN_MIN at SPIN_V; a spinning rear keeps only part of
+ * its side grip (SPIN_GRIP), wanders by itself (SPIN_WOB rad/s, the tail steps out left/right) and the grip is gone.
+ */
+const SPIN_V = 360;
+const SPIN_MIN = 0.4;
+const SPIN_GRIP = 0.7;
+const SPIN_WOB = 1.1;
 const ROLL = 20;
 const DRAG = 0.0006;
 const SCRUB = 0.12;
@@ -341,6 +358,8 @@ export class Drift {
 	handOn = false;
 	/** in a slide (low grip, rotates with the slide) */
 	slide = false;
+	/** how much the rear wheels spin on the gas (0 … 1): smoke, marks, squeal and a loose tail */
+	spin = 0;
 	braking = false;
 	events: DriftEvent[] = [];
 	#leadX = 0;
@@ -350,6 +369,9 @@ export class Drift {
 	#tapCool = 0;
 	#lockT = 0;
 	#stuckT = 0;
+	/** phases of the wheelspin wander (seeded) */
+	#wobA = 0;
+	#wobB = 0;
 	#rng: number;
 
 	/** your car and the rival's (TOUGE_CARS ids) */
@@ -363,6 +385,8 @@ export class Drift {
 		this.car = mine ? mine.id : TOUGE_CARS[Math.floor(this.#r() * TOUGE_CARS.length)].id;
 		const others = TOUGE_CARS.filter((c) => c.id !== this.car);
 		this.rivalCar = others[Math.floor(this.#r() * others.length)].id;
+		this.#wobA = this.#r() * 6.28;
+		this.#wobB = this.#r() * 6.28;
 		this.rival.step(0, 0, 0, false);
 	}
 
@@ -467,44 +491,61 @@ export class Drift {
 		const brake = !!inp.brake && !hand;
 		this.beta = sp > 20 ? Math.atan2(vl, Math.max(1, Math.abs(vf))) : 0;
 		const ab = Math.abs(this.beta);
-		// into a slide: the handbrake at speed, or full lock held at speed (the tail lets go)
-		if (sp > 110 && hand && Math.abs(this.steer) > 0.25) this.slide = true;
-		// (2026-12-01 more power: full lock + gas at speed kicks the tail out twice as fast: power over)
-		if (gas && sp > 150 && Math.abs(this.steer) > 0.85) this.#lockT += dt * 2;
-		else if (sp > 240 && Math.abs(this.steer) > 0.9) this.#lockT += dt;
+		// wheelspin (2026-12-02): on the gas the rear wheels spin, fully from a standstill, still some at speed;
+		// in a slide on the gas they keep spinning. It eases up fast and dies quickly off the gas.
+		const spinT = gas && !hand && !brake ? (this.slide ? 1 : Math.max(SPIN_MIN, Math.min(1, 1.15 - Math.max(0, vf) / SPIN_V))) : 0;
+		this.spin += (spinT - this.spin) * (1 - Math.exp(-(spinT > this.spin ? 14 : 6) * dt));
+		const spin = this.spin;
+		// into a slide: the handbrake (locked rear) at any real speed; a spinning rear lets go the moment you steer
+		// (power over), and a little slip on the gas grows by itself
+		if (sp > 50 && hand) this.slide = true;
+		if (gas && sp > 45 && Math.abs(this.steer) > 0.25 && spin > 0.3) this.#lockT += dt * (1 + spin * 3);
+		else if (sp > 220 && Math.abs(this.steer) > 0.9) this.#lockT += dt;
 		else this.#lockT = 0;
-		if (this.#lockT > 0.35) this.slide = true;
-		if (ab > 0.42 && sp > 90) this.slide = true;
-		if (this.slide && ((ab < 0.09 && !hand) || sp < 70)) this.slide = false;
+		if (this.#lockT > 0.08) this.slide = true;
+		if (ab > (gas ? 0.2 : 0.42) && sp > 60) this.slide = true;
+		if (this.slide && ((ab < 0.07 && !hand && !(gas && Math.abs(this.steer) > 0.25)) || sp < (gas ? 30 : 60))) this.slide = false;
 		// the yaw rate you ask for
 		// (it can still turn slowly when nearly stopped, so you can always get off the rail)
-		const turn = (TURN * Math.max(go ? 0.5 : 0, Math.min(1, sp / 110))) / (1 + sp / 650);
+		const turn = (TURN * Math.max(go ? 0.5 : 0, Math.min(1, sp / 90))) / (1 + sp / 700);
 		let wT: number;
-		if (this.slide && ab > 0.05) {
+		if (this.slide && ab > 0.04) {
 			// rotating with the slide: the drift's own direction (tail out left = turning right)
 			const dir = -Math.sign(this.beta);
-			// throttle steers the angle: on the gas the rear keeps spinning and the slide grows, lift and it settles
-			wT = TURN_D * (this.steer + BIAS * (gas ? 1.3 : 0.6) * dir) * Math.min(1, sp / 140);
+			// throttle steers the angle: on the gas the rear keeps spinning and the slide grows, lift and it settles;
+			// a locked rear (handbrake) keeps rotating too
+			const push = hand ? 1.1 : gas ? 1.4 : 0.5;
+			wT = TURN_D * (this.steer + BIAS * push * dir) * Math.min(1, 0.35 + sp / 160);
 			// past the limit it can't rotate further that way (no spins)
 			if (ab > ANGLE_MAX && Math.sign(wT) === dir) wT = 0;
+		} else if (spin > 0.5 && sp < 160 && go) {
+			// spinning the rear at low speed: the tail swings round with the steering (donuts, a launch sideways)
+			wT = this.steer * (turn + TURN_D * spin * 0.8) * (vf < 0 ? -1 : 1);
 		} else wT = this.steer * turn * (vf < 0 ? -1 : 1);
-		if (hand && sp > 80) wT += this.steer * HB_KICK;
-		const ease = this.slide ? YAW_EASE_D : YAW_EASE;
+		// the spinning rear wanders: the tail steps out by itself and you have to catch it
+		if (spin > 0.05 && go) {
+			const t = this.t;
+			wT += SPIN_WOB * spin * (Math.sin(t * 5.3 + this.#wobA) * 0.6 + Math.sin(t * 9.7 + this.#wobB) * 0.4) * Math.min(1, sp / 60);
+		}
+		if (hand && sp > 50) wT += this.steer * HB_KICK;
+		// a locked rear holds its spin (little to slow the rotation), a gripping car follows the wheel at once
+		const ease = hand ? 5 : this.slide ? YAW_EASE_D : YAW_EASE;
 		this.w += (wT - this.w) * (1 - Math.exp(-ease * dt));
 		// the grip: how fast the sideways speed dies
 		// (small slips die in proportion, big ones against a capped sideways force: sliding friction, which turns the car
 		// as much as it slows it down)
-		let fm = this.slide ? (hand ? F_HAND : F_SLIDE * (gas ? 0.85 : 1.15)) : F_GRIP;
+		let fm = this.slide ? (hand ? F_HAND : F_SLIDE * (gas ? 0.75 : 1.2)) : F_GRIP * (1 - SPIN_GRIP * spin * 0.7);
 		if (gravel) fm *= 0.55;
-		// counter-steering a slide bites harder (it comes back faster)
-		if (this.slide && Math.sign(this.steer) === Math.sign(this.beta) && Math.abs(this.steer) > 0.3) fm *= 1.3;
-		const lin = this.slide ? G_DRIFT : G_GRIP;
+		// counter-steering a slide bites hard (it comes back fast)
+		if (this.slide && !hand && Math.sign(this.steer) === Math.sign(this.beta) && Math.abs(this.steer) > 0.3) fm *= 1.6;
+		const lin = this.slide ? (hand ? 1.2 : G_DRIFT) : G_GRIP * (1 - SPIN_GRIP * spin);
 		vl -= Math.sign(vl) * Math.min(Math.abs(vl), Math.min(lin * Math.abs(vl), fm) * dt);
 		// gas on the heading, engine braking off the gas, brakes, the handbrake's locked rear
+		// (spinning tyres lose a little of the push, so a launch is all smoke for a moment)
 		const nitro = this.nitroOn;
 		if (gas && !hand && !brake) {
 			const top = nitro ? NITRO_TOP : VTOP;
-			vf += ENG * (nitro ? NITRO_ENG : 1) * Math.max(0, 1 - vf / top) * dt;
+			vf += ENG * (nitro ? NITRO_ENG : 1) * (1 - 0.5 * spin * Math.max(0, 1 - sp / 160)) * Math.max(0, 1 - vf / top) * dt;
 		}
 		else if (go && !gas && vf > 5) vf -= ENGINE_BRAKE * dt;
 		if (brake && Math.abs(vf) > 5) vf -= BRAKE * Math.sign(vf) * dt;
@@ -541,7 +582,7 @@ export class Drift {
 		this.x += this.vx * dt;
 		this.y += this.vy * dt;
 		// the front wheels for the drawing: your steering, turned against the slide
-		this.wheel = Math.max(-0.7, Math.min(0.7, this.steer * 0.45 + (this.slide ? this.beta * 0.7 : 0)));
+		this.wheel = Math.max(-0.85, Math.min(0.85, this.steer * 0.55 + (this.slide ? this.beta * 0.75 : 0)));
 	}
 
 	/** keep the car's nose and tail inside the rail / rock face; a soft kiss with the rear mid-drift is a WALL TAP */
@@ -597,7 +638,7 @@ export class Drift {
 		if (this.ended) return;
 		this.t += dt;
 		const want = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
-		this.steer += Math.max(-dt * 7, Math.min(dt * 7, want - this.steer));
+		this.steer += Math.max(-dt * STEER_RATE, Math.min(dt * STEER_RATE, want - this.steer));
 		this.handOn = inp.hand && !this.finished;
 		this.braking = !!inp.brake && !this.finished;
 		this.#tapCool -= dt;
@@ -692,10 +733,12 @@ export class Drift {
 			}
 		// marks + smoke
 		const sliding = onRoad && speed > 40 && this.angle > 0.18 && this.angle < 2.8;
-		const hardHand = this.handOn && speed > 60;
+		const hardHand = this.handOn && speed > 40;
+		// wheelspin: a burnout from a standstill leaves black lines and a cloud even going straight
+		const burn = this.spin > 0.45 && this.count <= 0;
 		const fx = Math.cos(this.h), fy = Math.sin(this.h);
-		if (sliding || hardHand) {
-			const a = Math.max(hardHand ? 0.5 : 0, Math.min(1, (this.angle - 0.12) * 1.4)) * Math.min(1, speed / 220);
+		if (sliding || hardHand || burn) {
+			const a = Math.max(hardHand ? 0.5 : 0, burn ? 0.35 + 0.5 * this.spin : 0, Math.min(1, (this.angle - 0.12) * 1.4) * Math.min(1, speed / 220));
 			for (const side of [-1, 1]) this.marks.push({ x: this.x - fx * AXLE + -fy * 12 * side, y: this.y - fy * AXLE + fx * 12 * side, a, side, gap: !this.#wasSliding });
 			if (this.marks.length > MAX_MARKS) {
 				this.marks.splice(0, this.marks.length - MAX_MARKS);
@@ -711,8 +754,9 @@ export class Drift {
 				if (this.puffs.length > 110) this.puffs.shift();
 			}
 		}
-		this.#wasSliding = sliding || hardHand;
-		this.skid = sliding ? Math.min(1, (this.angle - 0.12) * 1.4) * Math.min(1, speed / 220) : hardHand ? 0.6 : 0;
+		this.#wasSliding = sliding || hardHand || burn;
+		const slideSkid = sliding ? Math.min(1, (this.angle - 0.12) * 1.4) * Math.min(1, speed / 220) : 0;
+		this.skid = Math.max(slideSkid, hardHand ? 0.6 : 0, burn ? 0.3 + 0.6 * this.spin * Math.max(0.4, 1 - speed / 300) : 0);
 		if (this.nitroOn)
 			for (let i = 0; i < 2; i++) {
 				const side = i ? 1 : -1;
