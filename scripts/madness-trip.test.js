@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BUST_HOLD, CHASE_T, CarRun, FINE, HIT, RIVAL_LEN, SAFE_T, WRECK_HOLD, EXIT_GAP, guideX, makeTraffic, NAV_SOON, RAMP_IN, RAMP_X, rampWidth, rampX, ROAD_EDGE, TRIP_EXIT, TRIP_VMAX, tripSteer } from '../src/lib/mayhem/carRun.ts';
-import { canSkip, cleanTrips, HOME, markSeen, PLACES, placeOf, planTo } from '../src/lib/mayhem/trips.ts';
+import { canSkip, cleanTrips, CRUISE, HOME, listed, markSeen, PLACES, placeOf, planTo } from '../src/lib/mayhem/trips.ts';
+import { COP_VMAX, FREE_FIRST, FREE_SPOTS, LOSE_GAP, RAMP_IN as IN, REVERSE_V, TRIP_BOOST } from '../src/lib/mayhem/carRun.ts';
 
 const PLAN = { place: 'skeddbar', name: 'Skeddbar', police: 'never' };
 const CHASE = { place: 'skeddbar', name: 'Skeddbar', police: 'always' };
@@ -284,6 +285,7 @@ test('the police on an empty road: hold your lane and they have you within secon
 	for (let seed = 1; seed <= 20; seed++) {
 		const run = new CarRun(seed, CHASE);
 		run.traffic = [];
+		run.stream = false;
 		for (let i = 0; i < 60 * 60 && !run.cop; i++) run.step(1 / 60, false, false);
 		assert.ok(run.cop, 'they turn up');
 		for (let i = 0; i < 7 * 60 && !run.busted; i++) run.step(1 / 60, false, false);
@@ -293,6 +295,7 @@ test('the police on an empty road: hold your lane and they have you within secon
 	// the swerve is committed: step a lane away as it turns in and it misses
 	const run = new CarRun(2, CHASE);
 	run.traffic = [];
+		run.stream = false;
 	for (let i = 0; i < 60 * 60 && !(run.cop && run.cop.ramX !== null); i++) run.step(1 / 60, false, false);
 	const c = run.cop;
 	assert.ok(c && c.ramX !== null && !run.busted);
@@ -305,6 +308,7 @@ test('on a trip a drift lasts as long as you hold the handbrake, and flicks acro
 	const { slideDeg } = await import('../src/lib/mayhem/carSpin.ts');
 	const run = new CarRun(11, { place: 'skeddbar', name: 'Skeddbar', police: 'never' });
 	run.traffic = [];
+		run.stream = false;
 	for (let i = 0; i < 4 * 60; i++) run.step(1 / 60, false, false);
 	// five seconds held (far longer than one pull in the car special): still sliding, the tail well out to the left (away from the exit lane)
 	for (let i = 0; i < 5 * 60; i++) run.step(1 / 60, i < 30, false, true);
@@ -320,4 +324,125 @@ test('on a trip a drift lasts as long as you hold the handbrake, and flicks acro
 	for (let i = 0; i < 90; i++) run.step(1 / 60, false, false, false);
 	assert.ok(!run.hand && Math.abs(run.yaw) < 0.05);
 	assert.ok(run.v > v, 'a kick of speed');
+});
+
+// ---------- 2026-12-04: the night drive (gas / brake / back up, "Just go for a drive", hidden spots, ways to lose the police) ----------
+const FREE = { place: 'cruise', name: 'Just driving', free: true, police: 'never' };
+
+test('gas, brake and backing up: the gas goes past the cruise, the brake stops, held at a stop it backs up', () => {
+	const run = new CarRun(4, PLAN);
+	run.traffic = [];
+	run.stream = false;
+	for (let i = 0; i < 20 * 60; i++) run.step(1 / 60, false, false);
+	assert.ok(Math.abs(run.v - TRIP_VMAX) < 0.01, `cruises at the trip speed (${run.v})`);
+	for (let i = 0; i < 6 * 60; i++) run.step(1 / 60, false, false, false, true);
+	assert.ok(run.v > TRIP_VMAX + 20 && run.v <= TRIP_BOOST, `gas: ${run.v.toFixed(1)}`);
+	for (let i = 0; i < 4 * 60; i++) run.step(1 / 60, false, false);
+	assert.ok(run.v < TRIP_BOOST - 20, 'let go and it rolls back down');
+	for (let i = 0; i < 2 * 60; i++) run.step(1 / 60, false, false, false, false, true);
+	assert.ok(run.v <= 0, 'stopped');
+	const d = run.dist;
+	for (let i = 0; i < 3 * 60; i++) run.step(1 / 60, false, false, false, false, true);
+	assert.ok(run.v < -5 && run.v >= REVERSE_V && run.dist < d - 5, 'backing up');
+	for (let i = 0; i < 3 * 60; i++) run.step(1 / 60, false, false);
+	assert.ok(run.v > 30, 'let go and it drives off again');
+	// (the car special has no gas or brake)
+	const race = new CarRun(4);
+	for (let i = 0; i < 60; i++) race.step(1 / 60, false, false, false, false, true);
+	assert.ok(race.v > 40);
+});
+
+test('the traffic never drives through you: standing on the brake for half a minute it queues and goes round', () => {
+	for (let seed = 1; seed <= 12; seed++) {
+		const run = new CarRun(seed, FREE);
+		for (let i = 0; i < 3 * 60; i++) run.step(1 / 60, false, false);
+		const w = run.wrecks;
+		for (let i = 0; i < 30 * 60; i++) run.step(1 / 60, false, false, false, false, i < 40 * 60 && run.v > 0);
+		assert.equal(run.wrecks, w, `seed ${seed}: hit while standing still`);
+		// nothing stands inside you
+		const front = run.dist + 5.2;
+		for (const c of run.traffic) assert.ok(!(c.z < front && c.z + c.len > front - 2.6 && Math.abs(c.x - run.x) < 0.4), `seed ${seed}: a car inside you`);
+		// some of it came up from behind and went round you
+		assert.ok(run.traffic.some((c) => c.z > front + 10 && c.passed === false), `seed ${seed}`);
+	}
+});
+
+test('just go for a drive: no navigator, no end, exits to hidden spots now and then; keep right and you get there', () => {
+	for (let seed = 1; seed <= 20; seed++) {
+		const run = new CarRun(seed, FREE);
+		assert.ok(run.exitAt >= FREE_FIRST && FREE_SPOTS.some((s) => s.id === run.exitTo));
+		// stay in the left lanes for a minute: no words from the navigator, never ends, the exits keep coming
+		const spots = new Set();
+		for (let i = 0; i < 60 * 60; i++) {
+			run.step(1 / 60, run.x > -1, false);
+			spots.add(run.exitTo);
+			for (const e of run.events) assert.notEqual(e.t, 'nav');
+			assert.ok(!run.ended);
+		}
+		assert.ok(run.exitAt > FREE_FIRST + 900, `seed ${seed}: the next exit moved on (${run.exitAt})`);
+		assert.equal(spots.size, 2, 'both spots come up');
+	}
+	// a careful driver who keeps right near an exit takes it and arrives at that spot
+	let got = 0;
+	for (let seed = 1; seed <= 30; seed++) {
+		const run = new CarRun(seed, FREE);
+		for (let i = 0; i < 90 * 60 && !run.ended; i++) {
+			const near = run.exitAt - run.at < 300;
+			const s = near ? { left: false, right: run.x < IN + 0.4 } : tripSteer(run);
+			run.step(1 / 60, s.left, s.right);
+		}
+		if (run.won) {
+			got++;
+			assert.ok(placeOf(run.exitTo)?.hidden, `seed ${seed}: ${run.exitTo}`);
+		}
+	}
+	assert.ok(got >= 20, `only ${got} of 30 took a free drive's exit`);
+});
+
+test('the hidden spots: on the navigator only once found; "Just go for a drive" is never stored', () => {
+	const fresh = cleanTrips(null);
+	assert.ok(!listed(fresh).some((p) => p.hidden));
+	assert.ok(listed(fresh).some((p) => p.id === 'skeddbar'));
+	for (const s of FREE_SPOTS) assert.ok(placeOf(s.id)?.hidden, s.id);
+	const found = markSeen(fresh, 'stash');
+	assert.ok(listed(found).some((p) => p.id === 'stash'));
+	assert.ok(!listed(found).some((p) => p.id === 'smokespot'));
+	assert.equal(markSeen(fresh, CRUISE.id), fresh);
+	assert.equal(planTo(CRUISE).free, true);
+	assert.ok(!planTo(PLACES[0]).free);
+});
+
+test('losing the police: floor it and they fall behind; lure their swerve into a car and they crash', () => {
+	let lost = 0;
+	for (let seed = 1; seed <= 20; seed++) {
+		const run = new CarRun(seed, CHASE);
+		run.traffic = [];
+		run.stream = false;
+		for (let i = 0; i < 60 * 60 && !run.cop; i++) run.step(1 / 60, false, false);
+		assert.ok(run.cop);
+		// full gas and weave away from their side: they can't keep up
+		for (let i = 0; i < 12 * 60 && run.cop && !run.cop.gone && !run.busted; i++) {
+			const away = run.cop.x > run.x ? -1 : 1;
+			run.step(1 / 60, away < 0 && run.x > -2.2, away > 0 && run.x < 2.2, false, true);
+			assert.ok(!run.cop || run.cop.v <= COP_VMAX + 0.01);
+		}
+		if (!run.fines && run.copK === 'lost' && run.chaseT < 11) lost++;
+	}
+	assert.ok(lost >= 14, `only ${lost} of 20 outran them`);
+	void LOSE_GAP;
+	// the swerve into a car beside them: out of the chase, never a fine
+	const run = new CarRun(2, CHASE);
+	run.traffic = [];
+	run.stream = false;
+	for (let i = 0; i < 60 * 60 && !(run.cop && run.cop.ramX !== null); i++) run.step(1 / 60, false, false);
+	const c = run.cop;
+	assert.ok(c && c.ramX !== null);
+	run.traffic.push({ z: c.z + 2, len: 3, x: c.x + (run.x - c.x) * 0.3, lane: 0, kind: 'car', tone: 0, to: null, chg: -1, passed: true, gap: 9 });
+	const said = [];
+	for (let i = 0; i < 60; i++) {
+		run.step(1 / 60, false, false);
+		for (const e of run.events) if (e.t === 'cop') said.push(e.k);
+	}
+	assert.ok(said.includes('wreck'), `said ${said}`);
+	assert.ok(!run.busted && run.fines === 0);
 });

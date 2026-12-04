@@ -28,6 +28,8 @@ export interface Place {
 	soon?: boolean;
 	/** you can step inside (Skeddbar: the bar with Abscar's Fortune, MadnessSkeddbar.svelte) */
 	inside?: boolean;
+	/** a hidden spot: only found by taking its exit on a free drive (carRun FREE_SPOTS); on the navigator once found */
+	hidden?: boolean;
 }
 
 /** home: where every trip starts and the way back ends (never listed on the navigator while you are there) */
@@ -41,13 +43,38 @@ export const PLACES: readonly Place[] = [
 		km: 4.2,
 		hello: 'The neon is on and Abscar’s Fortune is warm.',
 		inside: true
+	},
+	// (2026-12-04, the user: "då kommer man till ett "smokespot" eller "stash" sålänge tills vi har fler destinationer")
+	{
+		id: 'smokespot',
+		name: 'Smokespot',
+		blurb: 'A gravel turn-out above the city. A bench, a view, a holk.',
+		km: 6.8,
+		hello: 'The whole city glitters below. Nobody comes up here.',
+		soon: true,
+		hidden: true
+	},
+	{
+		id: 'stash',
+		name: 'Stash',
+		blurb: 'A garage at the far end of the industrial yard. Don’t ask.',
+		km: 5.1,
+		hello: 'The door is half open. The crates are where you left them.',
+		soon: true,
+		hidden: true
 	}
 ];
+
+/** "Just go for a drive" (2026-12-04): no destination, never stored; the exits it finds lead to the hidden spots */
+export const CRUISE: Place = { id: 'cruise', name: 'Just driving', blurb: 'No route. Just you, the night and the highway.', km: 0, hello: '' };
+export const cruisePlan = (): TripPlan => ({ place: CRUISE.id, name: CRUISE.name, free: true });
+/** the places the navigator lists: every open one, and the hidden spots you have found */
+export const listed = (s: TripSave) => PLACES.filter((p) => !p.hidden || s.seen.includes(p.id));
 
 export const placeOf = (id: string): Place | null => (id === HOME.id ? HOME : (PLACES.find((p) => p.id === id) ?? null));
 
 /** the highway's plan for a drive to a place */
-export const planTo = (p: Place): TripPlan => ({ place: p.id, name: p.name });
+export const planTo = (p: Place): TripPlan => (p.id === CRUISE.id ? cruisePlan() : { place: p.id, name: p.name });
 
 /** the places you have driven to (this device): only known ids, each once */
 export const TRIPS_KEY = 'mw4-camo-grind:madness-trips';

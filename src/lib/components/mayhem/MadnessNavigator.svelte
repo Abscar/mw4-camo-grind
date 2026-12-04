@@ -7,7 +7,7 @@
 	 * Drive there = the highway (MadnessTrip); a place you have driven to once can be reached at once.
 	 */
 	import { TRIP_TEXT as T } from '#lib/i18n/mayhem.ts';
-	import { canSkip, PLACES, type Place, type TripSave } from '#lib/mayhem/trips.ts';
+	import { canSkip, CRUISE, listed, type Place, type TripSave } from '#lib/mayhem/trips.ts';
 	import { tripUrl } from '#lib/mayhem/tripPics.ts';
 
 	interface Props {
@@ -20,7 +20,9 @@
 	let { car, trips, ondrive, onskip }: Props = $props();
 
 	let at = $state(0);
-	const place = $derived(PLACES[at]);
+	/** the open places and the hidden spots you have found on a free drive */
+	const list = $derived(listed(trips));
+	const place = $derived(list[Math.min(at, list.length - 1)]);
 	const known = $derived(canSkip(trips, place.id));
 	const nav = tripUrl('nav');
 </script>
@@ -45,7 +47,7 @@
 
 	<div class="nv-side">
 		<div class="nv-list" role="listbox" aria-label={T.pick}>
-			{#each PLACES as p, i (p.id)}
+			{#each list as p, i (p.id)}
 				<button type="button" class="nv-card" role="option" aria-selected={i === at} onclick={() => (at = i)}>
 					<span class="nv-card-n font-head">{p.name}</span>
 					<span class="nv-card-b">{p.blurb}</span>
@@ -61,12 +63,28 @@
 			{/if}
 		</div>
 		<p class="mh-note">{known ? T.skipHelp : T.firstHelp}</p>
+		<div class="nv-cruise">
+			<button type="button" class="mh-btn" onclick={() => ondrive(CRUISE)}>{T.cruise}</button>
+			<p class="mh-note">{T.cruiseHelp}</p>
+		</div>
 		<p class="mh-note">{T.how}</p>
 		<p class="mh-note nv-soon">{T.soon}</p>
 	</div>
 </div>
 
 <style>
+	/* "Just go for a drive": a wide second button under the destination's own */
+	.nv-cruise {
+		display: grid;
+		gap: 6px;
+		justify-items: start;
+		margin-top: 12px;
+		padding-top: 12px;
+		border-top: 1px solid rgb(255 255 255 / 0.08);
+	}
+	.nv-cruise .mh-note {
+		margin: 0;
+	}
 	.nv {
 		display: grid;
 		grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);

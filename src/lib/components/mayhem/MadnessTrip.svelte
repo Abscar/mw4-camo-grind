@@ -21,7 +21,7 @@
 	import type { Keys } from '#lib/mayhem/controls.ts';
 	import type { RideDraw } from '#lib/mayhem/garage.ts';
 	import type { MayhemSound } from '#lib/mayhem/sound.ts';
-	import { HOME, planTo, type Place } from '#lib/mayhem/trips.ts';
+	import { HOME, placeOf, planTo, type Place } from '#lib/mayhem/trips.ts';
 	import { tripPic, tripUrl } from '#lib/mayhem/tripPics.ts';
 	import TitleDrive from './TitleDrive.svelte';
 	import CarCabin, { CABIN_MS, preloadCabin } from './CarCabin.svelte';
@@ -65,13 +65,15 @@
 	/** the black between the scenes: 1 = black */
 	let dark = $state(1);
 	let stats = $state('');
-	const pic = tripUrl(dest.id);
+	/** where you got to: the place you set off for, or (a free drive) the hidden spot whose exit you took */
+	let there = $state<Place>(untrack(() => place));
+	const pic = $derived(tripUrl(there.id));
 
 	let canvas: HTMLCanvasElement | undefined = $state();
 	let run: CarRun | null = null;
 	let raf = 0;
 	let last = 0;
-	const held = { left: false, right: false, hand: false };
+	const held = { left: false, right: false, hand: false, gas: false, brake: false };
 	const seedNow = () => (Math.floor(Math.random() * 2 ** 31) ^ Date.now()) >>> 0;
 
 	/** the drive came out of the cutscene: no fade from black, the engine has already started */
@@ -177,7 +179,10 @@
 			return;
 		}
 		if (r) stats = T.stats(Math.round(r.t), r.wrecks, r.missed) + (r.fines ? ` · ${T.fined(r.fines * FINE)}` : '');
-		onseen(dest.id);
+		// (a free drive ends where its exit led)
+		const spot = r?.trip?.free ? placeOf(r.exitTo) : null;
+		if (spot) there = spot;
+		onseen(there.id);
 		phase = 'there';
 		requestAnimationFrame(() => (dark = 0));
 	}
@@ -202,11 +207,12 @@
 		const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60;
 		last = now;
 		if (!paused && !document.hidden) {
-			r.step(dt, held.left, held.right, held.hand);
+			r.step(dt, held.left, held.right, held.hand, held.gas, held.brake);
 			for (const e of r.events) {
 				if (e.t === 'crash') sfx.play({ t: 'car', e: 'crash' });
 				else if (e.t === 'respawn') sfx.play({ t: 'car', e: 'start' });
 				else if (e.t === 'fine') onfine(e.n);
+				else if (e.t === 'cop' && e.k === 'wreck') sfx.play({ t: 'car', e: 'crash' });
 				else if (e.t === 'near' || e.t === 'pass') sfx.play({ t: 'car', e: 'pass' });
 				else if (e.t === 'nav') sfx.clip(`gps-${e.k}`, false);
 			}
@@ -249,7 +255,10 @@
 		const m = new Map<string, keyof typeof held>();
 		for (const k of [...keys.left, 'ArrowLeft']) if (k) m.set(k, 'left');
 		for (const k of [...keys.right, 'ArrowRight']) if (k) m.set(k, 'right');
-		for (const k of [...keys.jump, 'Space']) if (k) m.set(k, 'hand');
+		// (2026-12-04: up = gas, down = brake / back up; W is the gas here, so the handbrake keeps Space)
+		for (const k of [...keys.jump, 'Space']) if (k && k !== 'KeyW') m.set(k, 'hand');
+		for (const k of ['ArrowUp', 'KeyW']) m.set(k, 'gas');
+		for (const k of [...keys.down, 'ArrowDown']) if (k) m.set(k, 'brake');
 		return m;
 	});
 	let pauseBtn: HTMLButtonElement | undefined = $state();
@@ -270,7 +279,7 @@
 	function setPaused(p: boolean) {
 		if (phase === 'there') return;
 		paused = p;
-		held.left = held.right = held.hand = false;
+		held.left = held.right = held.hand = held.gas = held.brake = false;
 		if (p) requestAnimationFrame(() => pauseBtn?.focus());
 	}
 	function keydown(e: KeyboardEvent) {
@@ -335,7 +344,7 @@
 		tripPic('skylt');
 		window.addEventListener('keydown', keydown, true);
 		window.addEventListener('keyup', keyup, true);
-		const blur = () => (held.left = held.right = held.hand = false);
+		const blur = () => (held.left = held.right = held.hand = held.gas = held.brake = false);
 		window.addEventListener('blur', blur);
 		if (phase === 'out') leave(dest);
 		else requestAnimationFrame(() => (dark = 0));
@@ -380,6 +389,10 @@
 				<button type="button" class="tr-pad" aria-label={T.left} {...hold('left')}>◀</button>
 				<button type="button" class="tr-pad hand" aria-label={T.hand} {...hold('hand')}>{T.hand}</button>
 				<button type="button" class="tr-pad" aria-label={T.right} {...hold('right')}>▶</button>
+				<span class="tr-pedals">
+					<button type="button" class="tr-pad" aria-label={T.brake} {...hold('brake')}>{T.brake}</button>
+					<button type="button" class="tr-pad hand" aria-label={T.gas} {...hold('gas')}>{T.gas}</button>
+				</span>
 			</div>
 		{/if}
 		{#if !paused && !intro}
@@ -401,13 +414,13 @@
 		<div class="tr-place" class:painted={!!pic} style:background-image={pic ? `url(${pic})` : null}>
 			<div class="tr-plate">
 				<p class="tr-k">{T.arrived}</p>
-				<h2 class="font-head">{dest.name}</h2>
-				<p class="tr-hello">{dest.hello}</p>
-				{#if dest.soon}<p class="tr-soon">{T.soonHere}</p>{/if}
+				<h2 class="font-head">{there.name}</h2>
+				<p class="tr-hello">{there.hello}</p>
+				{#if there.soon}<p class="tr-soon">{T.soonHere}</p>{/if}
 				{#if stats}<p class="tr-stats num">{stats}</p>{/if}
 				<div class="tr-btns">
-					{#if dest.inside}<button type="button" class="mh-btn primary" onclick={() => (inside = true)}>{T.goInside}</button>{/if}
-					<button type="button" class="mh-btn" class:primary={!dest.inside} bind:this={homeBtn} onclick={() => goHome(false)}>{T.home}</button>
+					{#if there.inside}<button type="button" class="mh-btn primary" onclick={() => (inside = true)}>{T.goInside}</button>{/if}
+					<button type="button" class="mh-btn" class:primary={!there.inside} bind:this={homeBtn} onclick={() => goHome(false)}>{T.home}</button>
 					<button type="button" class="mh-btn" onclick={() => goHome(true)}>{T.skipHome}</button>
 				</div>
 			</div>
@@ -673,6 +686,15 @@
 		justify-content: space-between;
 		align-items: end;
 		padding: 0 3%;
+		pointer-events: none;
+	}
+	/* gas and brake: a pair above the right-hand arrow */
+	.tr-pedals {
+		position: absolute;
+		right: 3%;
+		bottom: calc(clamp(64px, 12vw, 96px) + 12px);
+		display: flex;
+		gap: 10px;
 		pointer-events: none;
 	}
 	.tr-pad {

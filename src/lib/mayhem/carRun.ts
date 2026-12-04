@@ -57,7 +57,7 @@ export const STEER = 5.6;
 const STEER_ACC = 60;
 /** wider lanes (the user, 2026-12-03: "gör filerna lite bredare"): the cars are this much narrower than a lane than
  *  they were, both drawn (carRunArt.ts) and when they touch; the lanes themselves stay 1 lateral unit apart */
-export const LANE_WIDE = 1.2;
+export const LANE_WIDE = 1.32;
 /** the room the drivers (rivals, the police, the bot) keep from a car, in lanes: unchanged by LANE_WIDE */
 export const HIT = 0.68;
 /** how close (lateral) you must be to touch a car straight from behind */
@@ -108,7 +108,28 @@ export interface TripPlan {
 	name: string;
 	/** the tests' switch: the police never / always turn up (default: by chance) */
 	police?: 'never' | 'always';
+	/** "Just go for a drive" (2026-12-04): no navigator, no end; now and then an exit to a hidden spot (FREE_SPOTS) */
+	free?: boolean;
 }
+/** where a free drive's exits lead (stored place ids in trips.ts PLACES, found by driving) */
+export const FREE_SPOTS = [
+	{ id: 'smokespot', name: 'Smokespot' },
+	{ id: 'stash', name: 'Stash' }
+] as const;
+/** a free drive: the first exit, then the next one this far on (plus up to FREE_GAP_RND) */
+export const FREE_FIRST = 620;
+export const FREE_GAP = 650;
+const FREE_GAP_RND = 450;
+/** gas and brake on a trip (2026-12-04, the user: "gör så man kan åka fram o bak på motorvägen"): the gas takes you
+ *  up to TRIP_BOOST, the brake slows you BRAKE_DECEL a second, held at a stop the car backs up to REVERSE_V; let go of
+ *  both and it rolls back to TRIP_VMAX */
+export const TRIP_BOOST = 128;
+const GAS_ACC = 24;
+const BRAKE_DECEL = 75;
+export const REVERSE_V = -16;
+/** the police's top speed (you can outrun them with the gas), and how far behind they must fall to lose you */
+export const COP_VMAX = 116;
+export const LOSE_GAP = 70;
 /** the police: the chance of a chase when you set off and after a crash, how long they keep at it, how long they
  *  sit beside you before they swerve in, how long you stand pulled over, and what it costs */
 export const COP_CHANCE = 0.25;
@@ -129,6 +150,8 @@ export interface Cop {
 	/** where it is swerving to (it commits to where you were when it turned in), null = not swerving */
 	ramX: number | null;
 	gone: boolean;
+	/** it swerved into a traffic car (2026-12-04, a way to get rid of them): it stands in the wreck */
+	wreck?: boolean;
 }
 /** a trip: how far the first exit is, how much further the next one is after a miss, the top speed */
 export const TRIP_EXIT = 1050;
@@ -202,6 +225,11 @@ export interface Traffic {
 	close?: boolean;
 	/** a trip: you crashed into it (no near miss for that one) */
 	dented?: boolean;
+	/** a trip: its own speed when it is held up behind you or another car (undefined = TRAFFIC_V), how long it has
+	 *  been held up, and a lane change it made itself to get round (finished when it is over) */
+	v?: number;
+	wait?: number;
+	self?: boolean;
 }
 /** a rival racer: weaves through the traffic on its own at about your speed */
 export interface Rival {
@@ -235,7 +263,7 @@ export type RunEvent =
 	| { t: 'drift'; n: number }
 	| { t: 'bump' }
 	| { t: 'respawn' }
-	| { t: 'cop'; k: 'on' | 'lost' | 'busted' | 'free' }
+	| { t: 'cop'; k: 'on' | 'lost' | 'busted' | 'free' | 'wreck' }
 	| { t: 'fine'; n: number }
 	| { t: 'nav'; k: 'start' | 'soon' | 'now' | 'miss' | 'exit' };
 
@@ -419,15 +447,24 @@ export class CarRun {
 	chaseT = 0;
 	busted = false;
 	fines = 0;
-	copK: 'on' | 'lost' | 'busted' | 'free' | '' = '';
+	copK: 'on' | 'lost' | 'busted' | 'free' | 'wreck' | '' = '';
 	copMsgT = 99;
 	/** when the chase starts (run time; -1 = no chase planned), and whether this trip has had its chase */
 	#copAt = -1;
 	#copDone = false;
 	navK: 'start' | 'soon' | 'now' | 'miss' | 'exit' | '' = '';
 	navT = 99;
+	/** a free drive: the spot the next exit leads to (FREE_SPOTS id + name), and the gas / brake held this step */
+	exitTo = '';
+	exitName = '';
+	gas = false;
+	brake = false;
 	#said = 0;
 	#r: () => number;
+	/** the trip's own dice for the traffic that keeps coming (so the police's dice stay the same) */
+	#tr: () => number = () => 0.5;
+	/** the traffic keeps coming on a trip (the tests switch it off for an empty road) */
+	stream = true;
 
 	constructor(seed: number, trip: TripPlan | null = null) {
 		this.traffic = makeTraffic(seed);
@@ -438,6 +475,11 @@ export class CarRun {
 			this.exitAt = TRIP_EXIT;
 			const thin = seeded(seed ^ 0x2c1b3c6d);
 			this.traffic = this.traffic.filter(() => thin() < 0.64);
+			this.#tr = seeded(seed ^ 0x1b873593);
+			if (trip.free) {
+				this.exitAt = FREE_FIRST + this.#tr() * 250;
+				this.#pickSpot();
+			}
 			const roll = this.#r(), when = 3.5 + this.#r() * 5;
 			if (trip.police === 'always' || (trip.police !== 'never' && roll < COP_CHANCE)) this.#copAt = when;
 			return;
@@ -458,6 +500,13 @@ export class CarRun {
 	get won() {
 		return this.finished && !this.crashed;
 	}
+	/** a free drive: where the next exit leads (never the same spot twice in a row) */
+	#pickSpot() {
+		const opts = FREE_SPOTS.filter((s) => s.id !== this.exitTo);
+		const s = opts[Math.floor(this.#tr() * opts.length)] ?? FREE_SPOTS[0];
+		this.exitTo = s.id;
+		this.exitName = s.name;
+	}
 	/** where the car is on the road (its middle), for the exit and the navigator */
 	get at() {
 		return this.dist + CAR_FRONT - PLAYER_LEN / 2;
@@ -474,8 +523,9 @@ export class CarRun {
 	}
 
 	/** a trip: a crash stops you in the wreck (the traffic drives on); #respawn puts you back on the road */
-	#wreck(c: Traffic, rearEnd: boolean) {
+	#wreck(c: Traffic, rearEnd: boolean, backInto = false) {
 		if (rearEnd) this.dist = c.z - CAR_FRONT - 0.3;
+		else if (backInto) this.dist = c.z + c.len + PLAYER_LEN - CAR_FRONT + 0.3;
 		this.spinDir = spinWay(this.x, c.x, this.vx);
 		this.crashed = true;
 		this.hold = 0;
@@ -488,7 +538,7 @@ export class CarRun {
 		this.events.push({ t: 'crash' });
 	}
 
-	#copSay(k: 'on' | 'lost' | 'busted' | 'free') {
+	#copSay(k: 'on' | 'lost' | 'busted' | 'free' | 'wreck') {
 		this.copK = k;
 		this.copMsgT = 0;
 		this.events.push({ t: 'cop', k });
@@ -546,9 +596,15 @@ export class CarRun {
 			return;
 		}
 		const r = this.cop;
+		if (r.wreck) {
+			// crashed into the traffic: it stands there until it is far behind (or you are far behind it)
+			if (rear - r.z > 70 || r.z - rear > 160) this.cop = null;
+			return;
+		}
 		if (!r.gone) {
 			this.chaseT += dt;
-			if (this.chaseT >= CHASE_T || this.exiting) {
+			// (outrun with the gas: far enough behind and they give up too)
+			if (this.chaseT >= CHASE_T || this.exiting || (this.chaseT > 1 && rear - (r.z + RIVAL_LEN) > LOSE_GAP)) {
 				r.gone = true;
 				this.#copDone = true;
 				this.#copSay('lost');
@@ -557,7 +613,7 @@ export class CarRun {
 		const behind = rear - (r.z + RIVAL_LEN);
 		const beside = r.z < front - 0.3 && r.z + RIVAL_LEN > rear + 0.3;
 		// its speed: gone = it drops back; else faster the further behind, your speed when level, slower if it overshot
-		const want = r.gone ? Math.max(20, this.v - 30) : beside ? this.v : behind > 0 ? this.v + Math.min(24, 5 + behind * 1.3) : this.v - 10;
+		const want = Math.min(COP_VMAX, r.gone ? Math.max(20, this.v - 30) : beside ? this.v : behind > 0 ? this.v + Math.min(24, 5 + behind * 1.3) : this.v - 10);
 		// (it is slow on the brakes: pull the handbrake and it shoots past)
 		r.v += Math.max(-12 * dt, Math.min(28 * dt, want - r.v));
 		// its lane: the one beside you (the side it is on), then into you once it has sat there for RAM_WAIT
@@ -579,7 +635,7 @@ export class CarRun {
 			if (ok.length) tx = ok[0];
 		}
 		const ahead = this.traffic.find((c) => c.z > r.z + RIVAL_LEN - 0.4 && c.z < r.z + RIVAL_LEN + 5 && Math.abs(c.x - r.x) < HIT + 0.1);
-		if (ahead) r.v = Math.min(r.v, TRAFFIC_V - 1);
+		if (ahead) r.v = Math.min(r.v, (ahead.v ?? TRAFFIC_V) - 1);
 		r.z += r.v * dt;
 		const steer = Math.max(-1, Math.min(1, (tx - r.x) * 3)) * COP_STEER;
 		r.vx += Math.max(-34 * dt, Math.min(34 * dt, steer - r.vx));
@@ -588,6 +644,20 @@ export class CarRun {
 		if (!beside && behind < 0.2 && behind > -1.2 && Math.abs(r.x - this.x) < HIT) {
 			r.z = rear - RIVAL_LEN - 0.2;
 			r.v = Math.min(r.v, this.v);
+		}
+		// its swerve took it into a traffic car: it is out of the chase (bait it next to the traffic)
+		if (r.ramX !== null) {
+			const into = this.traffic.find((c) => r.z < c.z + c.len && r.z + RIVAL_LEN > c.z && Math.abs(r.x - c.x) < SIDE_HIT);
+			if (into) {
+				r.wreck = true;
+				r.gone = true;
+				r.v = 0;
+				r.vx = 0;
+				r.ramX = null;
+				this.#copDone = true;
+				this.#copSay('wreck');
+				return;
+			}
 		}
 		this.#copUnstick(r);
 		if (r.gone) {
@@ -618,10 +688,103 @@ export class CarRun {
 		if (this.trip && this.trip.police !== 'never' && !this.cop && !this.#copDone && this.#copAt < 0 && this.#r() < COP_CRASH_CHANCE) this.#copAt = this.t + 1.2;
 	}
 
-	#drive(dt: number) {
+	/** a trip: the traffic is held up by whatever is right in front of it in its lane (you when you brake, stop or
+	 *  back up; a car that is held up), and after a while it blinks and goes round in a free lane next to it */
+	#follow(dt: number) {
+		const pRear = this.dist + CAR_FRONT - PLAYER_LEN;
+		const pv = this.crashed || this.busted ? 0 : this.v;
+		const span = (c: Traffic) => [Math.min(c.x, c.to ?? c.x), Math.max(c.x, c.to ?? c.x)];
 		for (const c of this.traffic) {
 			if (c === this.hit) continue;
-			c.z += TRAFFIC_V * dt;
+			const [a, b] = span(c);
+			const front = c.z + c.len;
+			let gap = 99, lead = TRAFFIC_V;
+			// you, ahead of it in its lane
+			if (pRear > front - 0.5 && this.x > a - 0.95 && this.x < b + 0.95) {
+				gap = pRear - front;
+				lead = pv;
+			}
+			for (const o of this.traffic) {
+				if (o === c || o.z < front - 0.5 || o.z - front > gap) continue;
+				const [oa, ob] = span(o);
+				if (ob < a - 0.9 || oa > b + 0.9) continue;
+				gap = o.z - front;
+				lead = o === this.hit ? 0 : (o.v ?? TRAFFIC_V);
+			}
+			// (it keeps a gap that grows with its speed, and never rolls backwards)
+			const want = gap > 30 || lead >= TRAFFIC_V ? TRAFFIC_V : Math.max(0, Math.min(TRAFFIC_V, lead + (gap - 2.5) * 2.2));
+			const v = c.v ?? TRAFFIC_V;
+			const nv = want < v ? Math.max(want, v - 60 * dt) : Math.min(want, v + 14 * dt);
+			c.v = nv >= TRAFFIC_V - 0.01 ? undefined : nv;
+			if (gap < 0.25 && lead < v) c.v = Math.max(0, Math.min(lead, c.v ?? TRAFFIC_V));
+			c.wait = c.v !== undefined && c.v < TRAFFIC_V - 6 ? (c.wait ?? 0) + dt : 0;
+			// held up long enough: round it, into a lane next to it with nothing beside it
+			if (c.wait > 1.1 && c.to === null) {
+				const free = (l: number) =>
+					Math.abs(l) <= 2 &&
+					!(pRear < c.z + c.len + 6 && pRear + PLAYER_LEN > c.z - 6 && Math.abs(this.x - l) < 1) &&
+					this.traffic.every((o) => o === c || o.z > c.z + c.len + 8 || o.z + o.len < c.z - 8 || (Math.abs(o.x - l) > 0.95 && Math.abs((o.to ?? o.x) - l) > 0.95));
+				const opts = [c.lane - 1, c.lane + 1].filter(free);
+				if (opts.length) {
+					c.to = opts[Math.floor(this.#tr() * opts.length)];
+					c.chg = 0;
+					c.self = true;
+					c.wait = 0;
+				}
+			}
+		}
+	}
+
+	/** a trip: the traffic keeps coming (rows of one to three cars ahead, and from behind while you are slower than
+	 *  it), and what is far behind or far ahead is let go */
+	#refill() {
+		const at = this.dist + CAR_FRONT;
+		this.traffic = this.traffic.filter((c) => c === this.hit || (c.z > at - 140 && c.z < at + 1400));
+		let far = -1e9, back = 1e9;
+		for (const c of this.traffic) {
+			far = Math.max(far, c.z);
+			back = Math.min(back, c.z);
+		}
+		const row = (z: number) => {
+			const n = 1 + Math.floor(this.#tr() * (this.#tr() < 0.3 ? 3 : 2));
+			const pool = [...LANES] as number[];
+			for (let i = 0; i < n; i++) {
+				const lane = pool.splice(Math.floor(this.#tr() * pool.length), 1)[0];
+				const roll = this.#tr();
+				const kind: TrafficKind = roll < 0.14 ? 'truck' : roll < 0.32 ? 'van' : 'car';
+				const len = kind === 'truck' ? 6 : kind === 'van' ? 3.6 : 3;
+				this.traffic.push({ z: z + (this.#tr() - 0.5) * 4, len, x: lane, lane, kind, tone: Math.floor(this.#tr() * 6), to: null, chg: -1, passed: z < at, gap: 9 });
+			}
+		};
+		// ahead: once the last car is inside the view, a new row out in the haze
+		for (let n = 0; n < 3 && far < at + 175; n++) {
+			far = Math.max(far + 18 + this.#tr() * 22, at + 175);
+			row(far);
+		}
+		// behind: only while you are slower than the traffic (it comes up from behind you)
+		if (this.v < TRAFFIC_V - 4 && back > at - 70) row(Math.min(back - 20 - this.#tr() * 18, at - 70));
+	}
+
+	#drive(dt: number) {
+		if (this.trip) {
+			this.#follow(dt);
+			if (this.stream) this.#refill();
+		}
+		for (const c of this.traffic) {
+			if (c === this.hit) continue;
+			c.z += (c.v ?? TRAFFIC_V) * dt;
+			if (c.self) {
+				// its own lane change to get round something: blink, slide over, done
+				c.chg += dt;
+				c.x = c.lane + ((c.to ?? c.lane) - c.lane) * smooth((c.chg - CHANGE_BLINK * 0.6) / CHANGE_SLIDE);
+				if (c.chg > CHANGE_BLINK * 0.6 + CHANGE_SLIDE) {
+					c.lane = c.x = c.to ?? c.lane;
+					c.to = null;
+					c.chg = -1;
+					c.self = false;
+				}
+				continue;
+			}
 			if (c.to === null) continue;
 			if (c.chg < 0 && c.z - (this.dist + CAR_FRONT) < CHANGE_AHEAD) c.chg = 0;
 			if (c.chg < 0) continue;
@@ -706,8 +869,11 @@ export class CarRun {
 		}
 	}
 
-	step(dt: number, left: boolean, right: boolean, hand = false) {
+	/** one step. gas / brake only count on a trip (the special keeps its own speed) */
+	step(dt: number, left: boolean, right: boolean, hand = false, gas = false, brake = false) {
 		this.events = [];
+		this.gas = !!this.trip && gas && !brake;
+		this.brake = !!this.trip && brake;
 		if (this.ended) return;
 		this.real += dt;
 		this.t += dt;
@@ -799,7 +965,7 @@ export class CarRun {
 		const vmax = this.trip ? TRIP_VMAX : VMAX;
 		// the handbrake: one pull lasts HB_MAX (then the wheels roll again until you let go and pull again).
 		// On a trip you drift for as long as you hold it (2026-12-02, the user: "vill kunna sladda på t.ex. motorvägen")
-		const pulled = hand && (this.trip !== null || this.handT < HB_MAX);
+		const pulled = hand && this.v > 8 && (this.trip !== null || this.handT < HB_MAX);
 		if (hand) this.handT += dt;
 		else this.handT = 0;
 		if (pulled) {
@@ -822,8 +988,16 @@ export class CarRun {
 				if (n) this.events.push({ t: 'cash', n });
 			}
 			this.driftT = 0;
-			this.v = Math.min(vmax, this.v + (this.v < V0 ? LAUNCH : ACCEL) * dt);
-			this.vx += Math.max(-STEER_ACC * dt, Math.min(STEER_ACC * dt, want * STEER - this.vx));
+			if (this.brake) {
+				// the brake: down to a stop, then (still held) it backs up slowly
+				this.v = this.v > 0.5 ? Math.max(0, this.v - BRAKE_DECEL * dt) : Math.max(REVERSE_V, this.v - 14 * dt);
+			} else if (this.v < 0) this.v = Math.min(0, this.v + 30 * dt) + (this.v > -0.5 ? LAUNCH * dt : 0);
+			else if (this.gas) this.v = Math.min(TRIP_BOOST, this.v + (this.v < V0 ? LAUNCH : GAS_ACC) * dt);
+			else if (this.v > vmax) this.v = Math.max(vmax, this.v - 16 * dt);
+			else this.v = Math.min(vmax, this.v + (this.v < V0 ? LAUNCH : ACCEL) * dt);
+			// (slow or standing still the wheel turns the car less)
+			const grip = Math.min(1, Math.abs(this.v) / 30);
+			this.vx += Math.max(-STEER_ACC * dt, Math.min(STEER_ACC * dt, want * STEER * grip - this.vx));
 		}
 		this.hand = pulled;
 		if (!pulled) this.slideSide = 0;
@@ -850,7 +1024,23 @@ export class CarRun {
 		this.dist += this.v * dt;
 		const front = this.dist + CAR_FRONT, rear = front - PLAYER_LEN;
 		for (const c of this.traffic) {
-			if (c.passed) continue;
+			if (c.passed) {
+				// (a trip: what you passed can still be hit: you brake, back into it, or it comes past you again)
+				if (!this.trip) continue;
+				if (c.z >= front) {
+					c.passed = false;
+					c.gap = 9;
+					c.close = false;
+					continue;
+				}
+				if (!(front > c.z && rear < c.z + c.len) || this.safeT > 0) continue;
+				const backInto = fromFront - PLAYER_LEN >= c.z + c.len - 0.6;
+				if (Math.abs(this.x - c.x) < hitWidth(c, front - c.z, backInto)) {
+					this.#wreck(c, false, backInto);
+					return;
+				}
+				continue;
+			}
 			const side = front > c.z && rear < c.z + c.len;
 			const dx = Math.abs(this.x - c.x);
 			const rearEnd = fromFront <= c.z + 0.6;
@@ -936,8 +1126,21 @@ export class CarRun {
 		if (this.trip) {
 			this.#copStep(dt);
 			if (this.busted) return;
-			// the navigator: the route, "in 300 metres", "now"; at the exit you are in its lane or you have missed it
 			const left = this.exitAt - this.at;
+			if (this.trip.free) {
+				// a free drive: no navigator; an exit to a hidden spot now and then (take it or drive on)
+				if (left <= 0) {
+					if (this.x >= RAMP_IN) {
+						this.exiting = true;
+						this.hold = 0;
+					} else {
+						this.exitAt += FREE_GAP + this.#tr() * FREE_GAP_RND;
+						this.#pickSpot();
+					}
+				}
+				return;
+			}
+			// the navigator: the route, "in 300 metres", "now"; at the exit you are in its lane or you have missed it
 			if (this.#said === 0 && this.t > 1.1) {
 				this.#said = 1;
 				if (!this.missed) this.#nav('start');
