@@ -402,10 +402,7 @@
 			<h1 class="font-head text-lg leading-tight font-bold tracking-wide text-fg sm:text-xl">DMZ item lookup</h1>
 			<p class="text-xs text-muted">Type a few letters of what you just found.</p>
 		</div>
-		<a class="chip flex-none" href={resolve('/')} title="Back to the camo tracker">
-			<svg viewBox="0 0 16 16" class="size-3.5" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
-			Tracker
-		</a>
+		<!-- the "Tracker" back button is REMOVED (2026-12-04, the user: "ta bort knappen till tracker") -->
 	</header>
 
 	<nav class="dmz-views grid grid-cols-4 gap-1 rounded-full p-1" aria-label="Parts of the DMZ page">
