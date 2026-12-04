@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'casino-slot-squeeze-fix',
+		date: '2026-12-04',
+		kind: 'fix',
+		title: 'Slot machines full size again',
+		text: 'Alone in the casino on a wide screen, the slot machines were squeezed into a thin strip. They are full size again.',
+		tab: 'casino'
+	},
+	{
 		id: 'casino-lobby-painted',
 		date: '2026-12-04',
 		kind: 'update',

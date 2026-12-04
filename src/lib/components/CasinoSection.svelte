@@ -333,8 +333,16 @@
 		.stage.flank > :global(.sn-side) {
 			display: grid;
 		}
-		.stage.flank:not(:has(> :global(.sn-right))) > .stage-mid {
+		/* fixed columns, and only while the three-column grid is on: alone in the casino (no .sn-side) a
+		   `grid-column: 2` made an extra auto column and squeezed the machine into a thin strip (2026-12-04) */
+		.stage.flank:has(> :global(.sn-side)) > :global(.sn-left) {
+			grid-column: 1;
+		}
+		.stage.flank:has(> :global(.sn-side)) > .stage-mid {
 			grid-column: 2;
+		}
+		.stage.flank:has(> :global(.sn-side)) > :global(.sn-right) {
+			grid-column: 3;
 		}
 		:global(.sn-row) {
 			display: none !important;
