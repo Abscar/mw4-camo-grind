@@ -31,7 +31,7 @@ import { drawSedanBack, SEDAN_BACK_H } from './sedanArt.ts';
 import type { RideDraw } from './garage.ts';
 import { drawRideBack } from './rideArt.ts';
 import { canSpin } from './carViewsArt.ts';
-import { chromeGrad, fireGlow, flame, groundShadow, hotEdge, memoGrad, mix, baked, sideGrad, smokeBall, sparks, topGrad, WF, WF_FONT } from './warfilm.ts';
+import { chromeGrad, fireGlow, flame, groundShadow, hotEdge, memoGrad, mix, baked, sideGrad, smokeBall, topGrad, WF, WF_FONT } from './warfilm.ts';
 import { dustPuff, gradeScreen, letterbox, slantBar, wfPanel, wfText } from './specialFilm.ts';
 
 type Ctx = CanvasRenderingContext2D;
@@ -270,8 +270,9 @@ const hash = (n: number) => {
 /** the night sky (GPT, the title menu's): 1920 × 640, its city line at FAR_LINE of its height */
 const FAR_URL = new URL('../assets/mayhem/menu/far.webp', import.meta.url).href;
 const FAR_LINE = 0.69;
-/** the night-drive city (GPT, 2026-12-04, trip/natt.webp): where its buildings stand, as a share of its height */
-const NIGHT_LINE = 0.645;
+/** the evening behind the highway (GPT, trip/natt.webp; 2026-12-04 the user: "gråa kalla småland … en liten håla med
+ *  några sketna höghus o en skylt "Henja""): where its houses stand, as a share of its height */
+const NIGHT_LINE = 0.67;
 let farImg: HTMLImageElement | null = null;
 function farPic(): HTMLImageElement | null {
 	if (typeof Image === 'undefined') return null;
@@ -322,14 +323,21 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 		const k = (hor + 4 * u) / (line * far.naturalHeight);
 		const w = far.naturalWidth * k, h = far.naturalHeight * k;
 		const top = hor + oy + 4 * u - line * h;
-		const off = ((((drift * 0.5) % (2 * w)) + 2 * w) % (2 * w)) - 2 * w + ox;
-		for (let x = off; x < pw; x += 2 * w) {
-			c.drawImage(far, x, top, w + 1, h);
-			c.save();
-			c.translate(x + 2 * w, top);
-			c.scale(-1, 1);
-			c.drawImage(far, 0, 0, w + 1, h);
-			c.restore();
+		if (city) {
+			// (the Småland evening has the HENJA sign on it: repeated side by side, never mirrored; Henja starts in
+			// the middle of the screen)
+			const off = ((((drift * 0.5 + pw / 2 - w / 2) % w) + w) % w) - w + ox;
+			for (let x = off; x < pw; x += w) c.drawImage(far, x, top, w + 1, h);
+		} else {
+			const off = ((((drift * 0.5) % (2 * w)) + 2 * w) % (2 * w)) - 2 * w + ox;
+			for (let x = off; x < pw; x += 2 * w) {
+				c.drawImage(far, x, top, w + 1, h);
+				c.save();
+				c.translate(x + 2 * w, top);
+				c.scale(-1, 1);
+				c.drawImage(far, 0, 0, w + 1, h);
+				c.restore();
+			}
 		}
 	}
 
@@ -603,7 +611,10 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 		}
 	}
 	// a few embers drifting over the road from the fires
-	sparks(c, 0, hor - 30 * u, pw, ph * 0.5, t, 10, 5, shake);
+	// (2026-12-04 a cold wet Småland evening: drizzle and sleet instead of the fires' embers, and a cold grey wash)
+	drizzle(c, pw, ph, hor, t, Math.max(0, run.v), u, shake);
+	c.fillStyle = 'rgba(40,52,62,0.12)';
+	c.fillRect(0, 0, pw, ph);
 
 	// the film look over the picture, then the HUD in the letterbox bars on top
 	gradeScreen(c, pw, ph, shake);
@@ -1193,6 +1204,38 @@ function lamp(c: Ctx, x: number, y: number, lane: number, side: number, out: boo
 	g.addColorStop(1, 'rgba(255,140,60,0)');
 	c.fillStyle = g;
 	c.fillRect(hx - lane * 0.32, y - h - lane * 0.32, lane * 0.64, lane * 0.64);
+	c.restore();
+}
+
+/** drizzle and the odd wet flake of sleet over the picture: thin slanted streaks falling faster the faster you
+ *  drive (light and movement only; still when moving effects are off) */
+function drizzle(c: Ctx, pw: number, ph: number, hor: number, t: number, v: number, u: number, moving: boolean) {
+	const n = 90;
+	const tt = moving ? t : 0;
+	const lean = 0.22 + Math.min(0.35, v * 0.003);
+	c.save();
+	c.lineCap = 'round';
+	c.strokeStyle = 'rgba(196,210,222,0.16)';
+	c.lineWidth = Math.max(1, 0.55 * u);
+	c.beginPath();
+	for (let i = 0; i < n; i++) {
+		const fall = ph * (1.5 + hash(i + 3) * 0.9) * (1 + v / 160);
+		const y = ((hash(i + 7) * ph * 1.2 + tt * fall) % (ph * 1.2)) - ph * 0.1;
+		const x = ((((hash(i) * pw * 1.3 - y * lean - tt * v * 0.6 * u) % (pw * 1.3)) + pw * 1.3) % (pw * 1.3)) - pw * 0.15;
+		const len = (7 + hash(i + 5) * 12) * u * (1 + v / 120);
+		c.moveTo(x, y);
+		c.lineTo(x - len * lean, y + len);
+	}
+	c.stroke();
+	// a few wet flakes (sleet), drifting slower
+	c.fillStyle = 'rgba(225,232,238,0.28)';
+	for (let i = 0; i < 14; i++) {
+		const y = ((hash(i * 3.3) * ph + tt * ph * 0.35) % ph) * 0.95 + hor * 0.05;
+		const x = ((((hash(i * 9.1) * pw + Math.sin(tt * 1.3 + i) * 6 * u - tt * v * 0.3 * u) % pw) + pw) % pw);
+		c.beginPath();
+		c.arc(x, y, (0.8 + hash(i + 2)) * u, 0, Math.PI * 2);
+		c.fill();
+	}
 	c.restore();
 }
 
