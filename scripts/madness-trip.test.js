@@ -148,7 +148,7 @@ test('places: ids are unique, home is not a destination, fast travel only after 
 	for (const p of PLACES) {
 		assert.ok(p.name.length <= 16, `${p.id}: the name must fit the road sign`);
 		assert.ok(p.blurb && p.hello);
-		assert.deepEqual(planTo(p), { place: p.id, name: p.name });
+		assert.deepEqual(planTo(p), { place: p.id, name: p.name, ...(p.left ? { left: true } : {}) });
 		assert.equal(placeOf(p.id), p);
 	}
 	assert.equal(placeOf('hq'), HOME);
@@ -388,7 +388,7 @@ test('just go for a drive: no navigator, no end, exits to hidden spots now and t
 		const run = new CarRun(seed, FREE);
 		for (let i = 0; i < 90 * 60 && !run.ended; i++) {
 			const near = run.exitAt - run.at < 300;
-			const s = near ? { left: false, right: run.x < IN + 0.4 } : tripSteer(run);
+			const s = near ? { left: run.exitSide < 0 && run.x > -(IN + 0.4), right: run.exitSide > 0 && run.x < IN + 0.4 } : tripSteer(run);
 			run.step(1 / 60, s.left, s.right);
 		}
 		if (run.won) {
@@ -410,6 +410,31 @@ test('the hidden spots: on the navigator only once found; "Just go for a drive" 
 	assert.equal(markSeen(fresh, CRUISE.id), fresh);
 	assert.equal(planTo(CRUISE).free, true);
 	assert.ok(!planTo(PLACES[0]).free);
+});
+
+test('the stash: its exit is on the LEFT; the line, the ramp and the arrival all go left, keeping right misses it', () => {
+	const stash = placeOf('stash');
+	assert.ok(stash?.left);
+	assert.equal(planTo(stash).left, true);
+	assert.ok(!planTo(placeOf('smokespot')).left);
+	assert.ok(FREE_SPOTS.find((s) => s.id === 'stash')?.left);
+	for (let seed = 1; seed <= 30; seed++) {
+		const run = new CarRun(seed, planTo(stash));
+		run.trip.police = 'never';
+		assert.equal(run.exitSide, -1);
+		const { said } = drive(run, tripSteer);
+		assert.ok(run.ended && run.won && run.missed === 0, `seed ${seed}: never took the left exit`);
+		assert.deepEqual(said, ['start', 'soon', 'now', 'exit'], `seed ${seed}`);
+		assert.ok(run.x < -RAMP_X, `seed ${seed}: rolled off to the left (x ${run.x})`);
+	}
+	// over on the right at the exit: missed
+	const run = new CarRun(3, { ...planTo(stash), police: 'never' });
+	run.traffic = [];
+	run.stream = false;
+	for (let i = 0; i < 30 * 60 && run.missed === 0; i++) run.step(1 / 60, false, run.x < 2);
+	assert.equal(run.missed, 1);
+	// the right-hand exits are still on the right
+	assert.equal(new CarRun(3, PLAN).exitSide, 1);
 });
 
 test('losing the police: floor it and they fall behind; lure their swerve into a car and they crash', () => {

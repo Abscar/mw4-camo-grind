@@ -110,11 +110,13 @@ export interface TripPlan {
 	police?: 'never' | 'always';
 	/** "Just go for a drive" (2026-12-04): no navigator, no end; now and then an exit to a hidden spot (FREE_SPOTS) */
 	free?: boolean;
+	/** the exit is on the left (trips.ts Place.left) */
+	left?: boolean;
 }
 /** where a free drive's exits lead (stored place ids in trips.ts PLACES, found by driving) */
 export const FREE_SPOTS = [
 	{ id: 'smokespot', name: 'Smokespot' },
-	{ id: 'stash', name: 'Stash' }
+	{ id: 'stash', name: 'Stash', left: true }
 ] as const;
 /** a free drive: the first exit, then the next one this far on (plus up to FREE_GAP_RND) */
 export const FREE_FIRST = 620;
@@ -457,6 +459,8 @@ export class CarRun {
 	/** a free drive: the spot the next exit leads to (FREE_SPOTS id + name), and the gas / brake held this step */
 	exitTo = '';
 	exitName = '';
+	/** which side the exit is on: 1 = right, -1 = left (the ramp, the line, the signs and RAMP_IN all mirror) */
+	exitSide: 1 | -1 = 1;
 	gas = false;
 	brake = false;
 	#said = 0;
@@ -473,6 +477,7 @@ export class CarRun {
 			// a trip: about two cars in three stay (a drive, not a race), nobody races you
 			this.trip = trip;
 			this.exitAt = TRIP_EXIT;
+			if (trip.left) this.exitSide = -1;
 			const thin = seeded(seed ^ 0x2c1b3c6d);
 			this.traffic = this.traffic.filter(() => thin() < 0.64);
 			this.#tr = seeded(seed ^ 0x1b873593);
@@ -506,6 +511,7 @@ export class CarRun {
 		const s = opts[Math.floor(this.#tr() * opts.length)] ?? FREE_SPOTS[0];
 		this.exitTo = s.id;
 		this.exitName = s.name;
+		this.exitSide = 'left' in s && s.left ? -1 : 1;
 	}
 	/** where the car is on the road (its middle), for the exit and the navigator */
 	get at() {
@@ -897,7 +903,7 @@ export class CarRun {
 			}
 			this.v += (46 - this.v) * Math.min(1, dt * 1.4);
 			this.dist += this.v * dt;
-			this.x += (rampX(this.at, this.exitAt) - this.x) * Math.min(1, dt * 5);
+			this.x += (this.exitSide * rampX(this.at, this.exitAt) - this.x) * Math.min(1, dt * 5);
 			this.vx = 0;
 			this.hand = false;
 			this.skid = Math.max(0, this.skid - dt * 4);
@@ -1011,13 +1017,15 @@ export class CarRun {
 		this.yaw += (tail - this.yaw) * Math.min(1, dt * (pulled ? 7 : 9));
 		this.skid += ((pulled && this.v > 30 ? Math.min(1, 0.45 + Math.abs(this.vx) / 9) : 0) - this.skid) * Math.min(1, dt * 10);
 		this.x += this.vx * dt;
-		// (a trip: the exit lane widens the road on the right for a while)
-		const edgeR = this.trip ? ROAD_EDGE + rampWidth(this.at, this.exitAt) * (RAMP_X + 0.3 - ROAD_EDGE) : ROAD_EDGE;
+		// (a trip: the exit lane widens the road on its side for a while)
+		const wider = this.trip ? rampWidth(this.at, this.exitAt) * (RAMP_X + 0.3 - ROAD_EDGE) : 0;
+		const edgeR = ROAD_EDGE + (this.exitSide > 0 ? wider : 0);
+		const edgeL = ROAD_EDGE + (this.exitSide < 0 ? wider : 0);
 		if (this.x > edgeR) {
 			this.x = edgeR;
 			this.vx = Math.min(0, this.vx);
-		} else if (this.x < -ROAD_EDGE) {
-			this.x = -ROAD_EDGE;
+		} else if (this.x < -edgeL) {
+			this.x = -edgeL;
 			this.vx = 0;
 		}
 		const fromFront = this.dist + CAR_FRONT;
@@ -1130,7 +1138,7 @@ export class CarRun {
 			if (this.trip.free) {
 				// a free drive: no navigator; an exit to a hidden spot now and then (take it or drive on)
 				if (left <= 0) {
-					if (this.x >= RAMP_IN) {
+					if (this.x * this.exitSide >= RAMP_IN) {
 						this.exiting = true;
 						this.hold = 0;
 					} else {
@@ -1154,7 +1162,7 @@ export class CarRun {
 				this.#nav('now');
 			}
 			if (left <= 0) {
-				if (this.x >= RAMP_IN) {
+				if (this.x * this.exitSide >= RAMP_IN) {
 					this.exiting = true;
 					this.hold = 0;
 					this.#nav('exit');
@@ -1177,7 +1185,7 @@ export class CarRun {
 /** a driver that follows the navigator's line (for the tests): careful in the traffic, then over to the exit */
 export function tripSteer(run: CarRun): { left: boolean; right: boolean } {
 	if (run.exitAt - run.at > NAV_SOON - 40) return carefulSteer(run);
-	const target = guideX(run.at + 6, run.exitAt);
+	const target = run.exitSide * guideX(run.at + 6, run.exitAt);
 	const d = target - run.x;
 	return { left: d < -0.08, right: d > 0.08 };
 }

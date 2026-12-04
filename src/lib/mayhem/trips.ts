@@ -30,6 +30,8 @@ export interface Place {
 	inside?: boolean;
 	/** a hidden spot: only found by taking its exit on a free drive (carRun FREE_SPOTS); on the navigator once found */
 	hidden?: boolean;
+	/** its exit leaves the motorway on the LEFT (2026-12-04, the stash: "att man kanske svänger vänster av istället för höger") */
+	left?: boolean;
 }
 
 /** home: where every trip starts and the way back ends (never listed on the navigator while you are there) */
@@ -57,11 +59,13 @@ export const PLACES: readonly Place[] = [
 	{
 		id: 'stash',
 		name: 'Stash',
-		blurb: 'A garage at the far end of the industrial yard. Don’t ask.',
+		// (2026-12-04 moved: the red cottage by the lake, the user's own pictures; its exit is on the left)
+		blurb: 'A red cottage above the lake. The lamp is on. Don’t ask.',
 		km: 5.1,
-		hello: 'The door is half open. The crates are where you left them.',
+		hello: 'The sun sinks into the lake. The smoke hangs over the car.',
 		soon: true,
-		hidden: true
+		hidden: true,
+		left: true
 	}
 ];
 
@@ -74,7 +78,7 @@ export const listed = (s: TripSave) => PLACES.filter((p) => !p.hidden || s.seen.
 export const placeOf = (id: string): Place | null => (id === HOME.id ? HOME : (PLACES.find((p) => p.id === id) ?? null));
 
 /** the highway's plan for a drive to a place */
-export const planTo = (p: Place): TripPlan => (p.id === CRUISE.id ? cruisePlan() : { place: p.id, name: p.name });
+export const planTo = (p: Place): TripPlan => (p.id === CRUISE.id ? cruisePlan() : { place: p.id, name: p.name, ...(p.left ? { left: true } : {}) });
 
 /** the places you have driven to (this device): only known ids, each once */
 export const TRIPS_KEY = 'mw4-camo-grind:madness-trips';

@@ -25,7 +25,7 @@
  * lights flash (light only: glows on the bar, on the road and in the corner of the screen it is coming from), a
  * warning mark on your side when it turns in, the chase's time as a bar, POLICE / PULLED OVER / YOU LOST THEM.
  */
-import { bendAt, CAR_FRONT, CarRun, LANE_WIDE, CHASE_T, COMBO_T, FINE, guideX, PLAYER_LEN, rampWidth, rampX, RIVAL_LEN, RUN_LENGTH, TRIP_BOOST, TRIP_EXIT, TRIP_VMAX, UNIT_M, VMAX, type Cop, type Rival, type Traffic } from './carRun.ts';
+import { bendAt, RAMP_LEN, CAR_FRONT, CarRun, LANE_WIDE, CHASE_T, COMBO_T, FINE, guideX, PLAYER_LEN, rampWidth, rampX, RIVAL_LEN, RUN_LENGTH, TRIP_BOOST, TRIP_EXIT, TRIP_VMAX, UNIT_M, VMAX, type Cop, type Rival, type Traffic } from './carRun.ts';
 import { tripPic } from './tripPics.ts';
 import { drawSedanBack, SEDAN_BACK_H } from './sedanArt.ts';
 import type { RideDraw } from './garage.ts';
@@ -237,6 +237,14 @@ const HALF = 2.75;
 const SHOULDER = 3.45;
 const OTHER_L = 3.9;
 const OTHER_R = 8.6;
+/** a left exit: how far the barrier and the other carriageway have swung away from the road at a distance (they part
+ *  before the exit lane opens and come back once its ramp has gone) */
+function splitAt(d: number, exitAt: number) {
+	const a = exitAt - RAMP_LEN - 70, b = exitAt + 300;
+	if (d <= a || d >= b + 90) return 0;
+	const k = d < a + 70 ? (d - a) / 70 : d > b ? 1 - (d - b) / 90 : 1;
+	return 20 * k * k * (3 - 2 * k);
+}
 /** how many texture rows one road unit takes (the painted asphalt repeats every texture height / this units) */
 const TEX_PER_UNIT = 90;
 
@@ -362,10 +370,13 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 		// (2026-12-04 wider: a paved hard shoulder on both sides, a concrete barrier along it, the other carriageway
 		// beyond the barrier on the left)
 		const wide = SHOULDER * scale;
+		// (a left exit: the barrier and the other carriageway swing away to make room for its ramp)
+		const away = run.trip && run.exitSide < 0 ? splitAt(d, run.exitAt) : 0;
 		c.fillStyle = fogged(ROAD.other[band], fog);
-		c.fillRect(sx(-OTHER_R, z), y - step, (OTHER_R - OTHER_L) * scale, step);
+		c.fillRect(sx(-OTHER_R - away, z), y - step, (OTHER_R - OTHER_L) * scale, step);
 		c.fillStyle = fogged(ROAD.kerb[band], fog);
-		c.fillRect(cx - wide - kerb * 1.6, y - step, kerb * 1.6, step);
+		if (away > 0) c.fillRect(sx(-SHOULDER - away, z) - kerb * 1.6, y - step, kerb * 1.6, step);
+		else c.fillRect(cx - wide - kerb * 1.6, y - step, kerb * 1.6, step);
 		c.fillRect(cx + wide, y - step, kerb, step);
 		c.fillStyle = fogged(ROAD.asphalt[band], fog);
 		c.fillRect(cx - wide, y - step, wide * 2, step);
@@ -400,28 +411,34 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 		if (Math.floor(d / 3.5) % 2) for (const lx of [-1.5, -0.5, 0.5, 1.5]) c.fillRect(sx(lx, z) - dw / 2, y - step, dw, step);
 		if (!run.trip) continue;
 		// a trip: the exit lane beside the road, then its ramp swinging away (asphalt, a kerb, its own lines)
+		// (drawn for the right side; a left exit (exitSide -1) mirrors every lateral: a strip from a to b)
 		const rw = rampWidth(d, run.exitAt);
 		if (rw > 0) {
+			const s = run.exitSide;
+			const strip = (a: number, b: number) => {
+				const p = sx(s * a, z), q = sx(s * b, z);
+				c.fillRect(Math.min(p, q), y - step, Math.max(1, Math.abs(q - p)), step);
+			};
 			const past = d > run.exitAt;
 			const rc = rampX(d, run.exitAt);
 			const l = past ? Math.max(HALF, rc - 0.55) : HALF;
 			const r = past ? rc + 0.6 : 2.5 + rw * 1.15;
-			const xl = sx(l, z), xr = sx(r, z);
+			const kl = kerb / scale, dl = dw / scale;
 			c.fillStyle = fogged(ROAD.asphalt[band], fog);
-			c.fillRect(xl - 1, y - step, xr - xl + 1, step);
+			strip(l - 0.02, r);
 			c.fillStyle = fogged(ROAD.kerb[band], fog);
-			c.fillRect(xr, y - step, kerb, step);
-			if (past && rc - 0.55 > HALF) c.fillRect(xl - kerb, y - step, kerb, step);
+			strip(r, r + kl);
+			if (past && rc - 0.55 > HALF) strip(l - kl, l);
 			c.fillStyle = fogged(ROAD.dash, fog);
-			c.fillRect(xr - dw * 1.5, y - step, dw, step);
-			// short thick dashes where the lane leaves the road; a solid line along the ramp's left side after that
-			if (past) c.fillRect(sx(rc - 0.5, z), y - step, dw, step);
-			else if (Math.floor(d / 1.6) % 2) c.fillRect(sx(2.5, z) - dw, y - step, dw * 2, step);
+			strip(r - dl * 1.5, r - dl * 0.5);
+			// short thick dashes where the lane leaves the road; a solid line along the ramp's inner side after that
+			if (past) strip(rc - 0.5, rc - 0.5 + dl);
+			else if (Math.floor(d / 1.6) % 2) strip(2.5 - dl, 2.5 + dl);
 		}
 		// the navigator's line: thin and white with a soft halo, a slow pulse running along it towards the exit
 		// (a free drive has no navigator: no line)
 		if (run.trip.free) continue;
-		const gx = sx(guideX(d, run.exitAt), z);
+		const gx = sx(run.exitSide * guideX(d, run.exitAt), z);
 		const fresh = Math.min(1, run.navK === 'miss' ? run.navT / 0.9 : 1);
 		const pulse = 0.78 + 0.22 * Math.sin(d / 7 - run.t * 7);
 		const a = (1 - fog) ** 1.4 * fresh * pulse;
@@ -501,7 +518,7 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 			[-14, HALF + 0.95, '']
 		] as const) {
 			const z = run.exitAt - back - run.dist;
-			if (z > Z_NEAR * 0.8 && z < Z_FAR) things.push({ z, draw: () => exitSign(c, sx(lat, z), sy(z), LW * (P / z), name, what, z) });
+			if (z > Z_NEAR * 0.8 && z < Z_FAR) things.push({ z, draw: () => exitSign(c, sx(run.exitSide * lat, z), sy(z), LW * (P / z), name, what, z, run.exitSide < 0) });
 		}
 	}
 	const cop = run.cop;
@@ -517,7 +534,7 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 		const out = Math.floor(z0 / lampStep) % 5 === 1;
 		for (const side of [-1, 1]) {
 			// (a trip: no lamp stands in the exit lane or on the ramp)
-			if (side > 0 && run.trip && rampWidth(z0, run.exitAt) > 0) continue;
+			if (run.trip && side === run.exitSide && (rampWidth(z0, run.exitAt) > 0 || (side < 0 && splitAt(z0, run.exitAt) > 0))) continue;
 			things.push({ z, draw: () => lamp(c, sx(side * (SHOULDER + 0.35), z), sy(z), LW * (P / z), side, out, z) });
 		}
 	}
@@ -529,7 +546,7 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 		if (z < Z_NEAR * 0.8) continue;
 		const side = hash(n + 0.7) < 0.5 ? -1 : 1;
 		// (never over the exit's ramp)
-		if (side > 0 && run.trip && Math.abs(z0 - run.exitAt) < 220) continue;
+		if (run.trip && side === run.exitSide && Math.abs(z0 - run.exitAt) < 260) continue;
 		const which = Math.floor(hash(n * 7.3) * BOARDS);
 		const lat = side * (side < 0 ? OTHER_R + 1.6 : SHOULDER + 3.2);
 		things.push({ z, draw: () => billboard(c, sx(lat, z), sy(z), LW * (P / z), which, z, run.t) });
@@ -539,7 +556,7 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 	for (let k = Math.ceil((run.dist + run.t * oncV + 2) / ONC); k * ONC < run.dist + run.t * oncV + Z_FAR; k++) {
 		if (hash(k * 1.7) < 0.35) continue;
 		const z = k * ONC - run.t * oncV - run.dist;
-		const lat = -(OTHER_L + 1.1 + hash(k * 5.1) * 3);
+		const lat = -(OTHER_L + 1.1 + hash(k * 5.1) * 3) - (run.trip && run.exitSide < 0 ? splitAt(run.dist + z, run.exitAt) : 0);
 		things.push({ z, draw: () => oncoming(c, sx(lat, z), sy(z), LW * (P / z), z) });
 	}
 	// the car from behind (in the same list: cars just beside you are drawn in front of it)
@@ -718,7 +735,7 @@ function tripHud(c: Ctx, run: CarRun, pw: number, ph: number, u: number, bar: nu
 	void top;
 	const m = run.exitIn;
 	const left = run.exiting ? 'ARRIVING' : m >= 1000 ? `EXIT IN ${(m / 1000).toFixed(1)} KM` : `EXIT IN ${Math.max(10, Math.round(m / 10) * 10)} M`;
-	wfText(c, run.exiting ? '' : run.t < 7 && !run.missed ? 'FOLLOW THE WHITE LINE · THE EXIT IS ON THE RIGHT' : run.exitAt - run.at < 420 ? 'KEEP RIGHT FOR THE EXIT' : 'FOLLOW THE WHITE LINE', pw / 2, by, 6.5 * u, WF.hudText, { weight: 600, shadow: false, spacing: 0.6 * u });
+	wfText(c, run.exiting ? '' : run.t < 7 && !run.missed ? (run.exitSide < 0 ? 'FOLLOW THE WHITE LINE · THE EXIT IS ON THE LEFT' : 'FOLLOW THE WHITE LINE · THE EXIT IS ON THE RIGHT') : run.exitAt - run.at < 420 ? (run.exitSide < 0 ? 'KEEP LEFT FOR THE EXIT' : 'KEEP RIGHT FOR THE EXIT') : 'FOLLOW THE WHITE LINE', pw / 2, by, 6.5 * u, WF.hudText, { weight: 600, shadow: false, spacing: 0.6 * u });
 	wfText(c, left, pw - 12 * u, by, 7.5 * u, WF.hudText, { align: 'right', weight: 700, shadow: false, spacing: 0.6 * u });
 	// what the navigator just said: a calm white line of text that fades by itself (never the race's fire)
 	const say = (text: string, sub: string, hold: number, size = 20) => {
@@ -731,8 +748,8 @@ function tripHud(c: Ctx, run: CarRun, pw: number, ph: number, u: number, bar: nu
 		c.restore();
 	};
 	if (run.navK === 'start') say(name, 'ROUTE SET · FOLLOW THE WHITE LINE', 2.6, 24);
-	else if (run.navK === 'soon') say('EXIT ON THE RIGHT', 'IN 300 METRES', 2.6);
-	else if (run.navK === 'now') say('TAKE THE EXIT NOW', 'ALL THE WAY TO THE RIGHT', 2.4, 24);
+	else if (run.navK === 'soon') say(run.exitSide < 0 ? 'EXIT ON THE LEFT' : 'EXIT ON THE RIGHT', 'IN 300 METRES', 2.6);
+	else if (run.navK === 'now') say('TAKE THE EXIT NOW', run.exitSide < 0 ? 'ALL THE WAY TO THE LEFT' : 'ALL THE WAY TO THE RIGHT', 2.4, 24);
 	else if (run.navK === 'miss') say('MISSED THE EXIT', 'RECALCULATING · THE NEXT ONE IS COMING UP', 3);
 	else if (run.navK === 'exit') say(name, 'YOU HAVE ARRIVED', 2.2, 26);
 	copHud(c, run, pw, ph, u, bar);
@@ -743,7 +760,7 @@ function freeHud(c: Ctx, run: CarRun, pw: number, ph: number, u: number, bar: nu
 	wfText(c, 'JUST DRIVING', pw / 2, bar * 0.52, 7 * u, WF.hudText, { weight: 700, shadow: false, spacing: 1.2 * u });
 	const left = run.exitAt - run.at;
 	const spot = run.exitName.toUpperCase();
-	const mid = run.exiting ? `TURNING OFF · ${spot}` : left < 420 && left > 0 ? `EXIT ON THE RIGHT: ${spot} · KEEP RIGHT TO TAKE IT` : run.t < 8 ? 'UP = GAS · DOWN = BRAKE / BACK UP · SPACE = HANDBRAKE' : 'EXITS TO HIDDEN SPOTS NOW AND THEN';
+	const mid = run.exiting ? `TURNING OFF · ${spot}` : left < 420 && left > 0 ? (run.exitSide < 0 ? `EXIT ON THE LEFT: ${spot} · KEEP LEFT TO TAKE IT` : `EXIT ON THE RIGHT: ${spot} · KEEP RIGHT TO TAKE IT`) : run.t < 8 ? 'UP = GAS · DOWN = BRAKE / BACK UP · SPACE = HANDBRAKE' : 'EXITS TO HIDDEN SPOTS NOW AND THEN';
 	wfText(c, mid, pw / 2, by, 6.5 * u, WF.hudText, { weight: 600, shadow: false, spacing: 0.6 * u });
 	wfText(c, `${((Math.max(0, run.dist) * UNIT_M) / 1000).toFixed(1)} KM`, pw - 12 * u, by, 7.5 * u, WF.hudText, { align: 'right', weight: 700, shadow: false, spacing: 0.6 * u });
 	void ph;
@@ -813,7 +830,7 @@ function copHud(c: Ctx, run: CarRun, pw: number, ph: number, u: number, bar: num
  * SIGN_BOARD part) with the place written on it, lit by your headlights; until it has loaded a plain dark board */
 const SIGN_BOARD = { x: 0.06, y: 0.03, w: 0.88, h: 0.32 };
 const SIGN_BAKE = 420;
-function exitSign(c: Ctx, x: number, y: number, lane: number, name: string, what: string, z: number) {
+function exitSign(c: Ctx, x: number, y: number, lane: number, name: string, what: string, z: number, left = false) {
 	const fog = fogAt(z);
 	const w = lane * 1.9;
 	const pic = tripPic('skylt');
@@ -858,7 +875,7 @@ function exitSign(c: Ctx, x: number, y: number, lane: number, name: string, what
 		c.fillText(name, bx + bw / 2, by + bh * (what ? 0.36 : 0.5));
 		if (what) {
 			c.font = `600 ${bh * 0.2}px ${WF_FONT}`;
-			c.fillText(what === 'EXIT' ? 'EXIT  \u2197' : what, bx + bw / 2, by + bh * 0.72);
+			c.fillText(what === 'EXIT' ? (left ? '\u2196  EXIT' : 'EXIT  \u2197') : what, bx + bw / 2, by + bh * 0.72);
 		}
 	}
 	c.restore();

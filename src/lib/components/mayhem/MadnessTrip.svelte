@@ -68,6 +68,11 @@
 	/** where you got to: the place you set off for, or (a free drive) the hidden spot whose exit you took */
 	let there = $state<Place>(untrack(() => place));
 	const pic = $derived(tripUrl(there.id));
+	/** more painted pictures of the place (`<id>-2` pulling in, `<id>-3` …; the stash's own three, 2026-12-04): the arrival
+	 *  fades slowly from one to the next, `-2` first, then the main picture, then the rest */
+	const slides = $derived(
+		[tripUrl(`${there.id}-2`), pic, tripUrl(`${there.id}-3`)].filter((u): u is string => !!u)
+	);
 
 	let canvas: HTMLCanvasElement | undefined = $state();
 	let run: CarRun | null = null;
@@ -214,7 +219,8 @@
 				else if (e.t === 'fine') onfine(e.n);
 				else if (e.t === 'cop' && e.k === 'wreck') sfx.play({ t: 'car', e: 'crash' });
 				else if (e.t === 'near' || e.t === 'pass') sfx.play({ t: 'car', e: 'pass' });
-				else if (e.t === 'nav') sfx.clip(`gps-${e.k}`, false);
+				// (the voice says "on the right": a left exit gets the words on screen, not that line)
+				else if (e.t === 'nav' && !(e.k === 'soon' && r.exitSide < 0)) sfx.clip(`gps-${e.k}`, false);
 			}
 			// fade in from black at the start, out to black down the exit
 			const want = r.exiting ? Math.min(1, Math.max(0, (r.hold - 1.1) / 0.8)) : cut ? 0 : Math.max(0, 1 - r.t / 0.7);
@@ -411,7 +417,12 @@
 			</div>
 		{/if}
 	{:else}
-		<div class="tr-place" class:painted={!!pic} style:background-image={pic ? `url(${pic})` : null}>
+		<div class="tr-place" class:painted={!!pic} style:background-image={slides[0] ? `url(${slides[0]})` : null}>
+			{#if slides.length > 1}
+				{#each slides.slice(1) as url, i (url)}
+					<div class="tr-slide" class:of2={slides.length === 2} class:s2={i === 1} style:background-image={`url(${url})`} aria-hidden="true"></div>
+				{/each}
+			{/if}
 			<div class="tr-plate">
 				<p class="tr-k">{T.arrived}</p>
 				<h2 class="font-head">{there.name}</h2>
@@ -780,6 +791,74 @@
 			linear-gradient(180deg, #10171a, #050708);
 		background-position: center;
 		background-size: cover;
+		overflow: hidden;
+	}
+	/* (a place with several pictures: they lie on top of the first and fade in one by one, slowly drifting closer) */
+	.tr-slide {
+		position: absolute;
+		inset: 0;
+		background-position: center;
+		background-size: cover;
+		opacity: 0;
+		animation: tr-s1 21s ease-in-out infinite;
+	}
+	.tr-slide.s2 {
+		animation-name: tr-s2;
+	}
+	.tr-slide.of2 {
+		animation-name: tr-two;
+		animation-duration: 14s;
+	}
+	@keyframes tr-s1 {
+		0%,
+		29% {
+			opacity: 0;
+			transform: scale(1);
+		}
+		35%,
+		69% {
+			opacity: 1;
+		}
+		70%,
+		100% {
+			opacity: 0;
+			transform: scale(1.05);
+		}
+	}
+	@keyframes tr-s2 {
+		0%,
+		62% {
+			opacity: 0;
+			transform: scale(1);
+		}
+		68%,
+		94% {
+			opacity: 1;
+		}
+		100% {
+			opacity: 0;
+			transform: scale(1.05);
+		}
+	}
+	@keyframes tr-two {
+		0%,
+		42% {
+			opacity: 0;
+			transform: scale(1);
+		}
+		50%,
+		92% {
+			opacity: 1;
+		}
+		100% {
+			opacity: 0;
+			transform: scale(1.05);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.tr-slide {
+			animation: none;
+		}
 	}
 	.tr-place::after {
 		content: '';
