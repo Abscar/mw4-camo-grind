@@ -11,9 +11,9 @@
  *   PUT  /v1/<code>   { baseRev, data } → 200 { rev, savedAt }
  *                     or 409 { rev, savedAt, data } when baseRev isn't the current rev
  *
- *   POST /v1/<code>/ask { question, context, history? } → 200 { answer, left }
- *                     the DMZ helper (2026-12-04): only for an existing squad code (403 otherwise), a few
- *                     questions a day per code (429), answered by Workers AI on Cloudflare's free daily allowance.
+ *   POST /v1/dmz/ask  { question, context, history? } + header X-Dmz-Key → 200 { answer, left }
+ *                     the DMZ helper (2026-12-04): only with the secret key (403 otherwise), a few questions a
+ *                     day (429), answered by Workers AI on Cloudflare's free daily allowance.
  *
  * Plain JavaScript without imports, so Node can run the same code in tests
  * (scripts/sync.test.js) and in the local test server (scripts/sync-dev-server.js).
@@ -29,7 +29,7 @@ const DOC_KEY = 'doc';
 const CORS = {
 	'Access-Control-Allow-Origin': '*',
 	'Access-Control-Allow-Methods': 'GET, PUT, POST, OPTIONS',
-	'Access-Control-Allow-Headers': 'Content-Type',
+	'Access-Control-Allow-Headers': 'Content-Type, X-Dmz-Key',
 	'Access-Control-Max-Age': '86400'
 };
 
@@ -85,8 +85,8 @@ export async function handleDoc(request, store, now = Date.now()) {
  * Can be swapped with an AI_MODEL variable in wrangler.toml.
  */
 const AI_MODEL = '@cf/meta/llama-4-scout-17b-16e-instruct';
-/** questions per squad code per day (UTC), and seconds between two questions */
-const AI_PER_DAY = 60;
+/** questions per day (UTC) for the whole squad, and the gap between two questions */
+const AI_PER_DAY = 80;
 const AI_GAP_MS = 3000;
 const AI_MAX_Q = 600;
 const AI_MAX_CONTEXT = 9000;
@@ -124,7 +124,18 @@ export async function aiTick(store, now = Date.now()) {
 	return json({ ok: true, left: AI_PER_DAY - next.n });
 }
 
-async function ask(request, env, code) {
+/** same length + same characters, without stopping at the first difference */
+function sameKey(a, b) {
+	if (typeof a !== 'string' || typeof b !== 'string' || !b || a.length !== b.length) return false;
+	let diff = 0;
+	for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+	return diff === 0;
+}
+
+async function ask(request, env) {
+	// the DMZ app is secret (2026-12-04, the user): only its link's key may ask. The key is the Worker
+	// secret DMZ_KEY (`wrangler secret put DMZ_KEY`), never in the public code; a new key = a new link.
+	if (!sameKey(request.headers.get('X-Dmz-Key'), env.DMZ_KEY)) return json({ error: 'no-key' }, 403);
 	const text = await request.text();
 	if (text.length > AI_MAX_CONTEXT + AI_MAX_Q + AI_TURNS * AI_MAX_TURN + 2000) return json({ error: 'too-big' }, 413);
 	let body;
@@ -137,13 +148,7 @@ async function ask(request, env, code) {
 	if (!question) return json({ error: 'bad-body' }, 400);
 	if (!env.AI) return json({ error: 'no-ai' }, 503);
 
-	// only a real squad's code may ask (the squad document must exist and be one)
-	const squad = await env.STORE.get(env.STORE.idFromName(code)).fetch(new Request('https://do/doc', { method: 'GET' }));
-	if (squad.status !== 200) return json({ error: 'no-squad' }, 403);
-	const doc = await squad.json().catch(() => null);
-	if (!isObject(doc?.data) || doc.data.app !== 'mw4-camo-grind' || !doc.data.squad) return json({ error: 'no-squad' }, 403);
-
-	const tick = await env.STORE.get(env.STORE.idFromName(code + '~ai')).fetch(new Request('https://do/' + AI_TICK, { method: 'POST' }));
+	const tick = await env.STORE.get(env.STORE.idFromName('dmz~ai')).fetch(new Request('https://do/' + AI_TICK, { method: 'POST' }));
 	if (tick.status !== 200) return tick;
 	const { left } = await tick.json();
 
@@ -175,11 +180,9 @@ export async function route(request, env) {
 	const url = new URL(request.url);
 	if (url.pathname === '/' || url.pathname === '') return json({ ok: true, service: 'mw4-camo-grind-sync' });
 
-	const asking = /^\/v1\/([^/]+)\/ask$/.exec(url.pathname);
-	if (asking) {
-		if (!CODE.test(asking[1])) return json({ error: 'not-found' }, 404);
+	if (url.pathname === '/v1/dmz/ask') {
 		if (request.method !== 'POST') return json({ error: 'method' }, 405);
-		return ask(request, env, asking[1]);
+		return ask(request, env);
 	}
 
 	const match = /^\/v1\/([^/]+)$/.exec(url.pathname);

@@ -34,3 +34,9 @@ test('new since: after the last seen one; first visit = the last days', () => {
 	assert.deepEqual([...newSince('gone', now, 3, list)], ['c', 'b'], 'the 1 Nov one is over two weeks old');
 	assert.deepEqual([...newSince(null, new Date(2027, 0, 1), 3, list)], [], 'nothing recent: nothing new');
 });
+
+test('retired ids are never used again (entries taken out on purpose)', () => {
+	// 2026-12-04: the entries about a page that is no longer listed
+	const RETIRED = new Set(["dmz-helper-ai","dmz-keys-tab","dmz-short-sell","dmz-stash-look","dmz-honest-uses","dmz-search-typos","dmz-logo","dmz-upgrade-plan","dmz-manual-checklist","dmz-key-worth","dmz-more-items","dmz-keep-list","dmz-keep-or-sell","dmz-keys-where","dmz-item-lookup"]);
+	for (const e of WHATS_NEW) assert.ok(!RETIRED.has(e.id), e.id);
+});

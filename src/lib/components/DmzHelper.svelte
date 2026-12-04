@@ -2,30 +2,25 @@
 	The DMZ helper (2026-12-04, the user: "our own AI in the app that has read up on everything, tucked in on the
 	right, it only knows DMZ"). A button in the bottom right opens a chat that slides in from the right (full width
 	on a phone). Questions go to the sync Worker's Workers AI route with the matching pieces of our own DMZ data
-	(dmzBrain.ts, loaded only when the chat first opens). Squad codes only: the code comes from the squad this
-	device joined, or is asked for once. Chat saved on this device (dmzAi.ts).
+	(dmzBrain.ts, loaded only when the chat first opens). The DMZ app is secret: the page passes the link's key,
+	and the Worker only answers with it (dmzGate.ts). Chat saved on this device (dmzAi.ts).
 -->
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { SYNC_URL } from '#lib/site.ts';
-	import { DMZ_AI_KEY, SQUAD_KEY, addMsg, cleanAnswer, codeFromText, errorText, parseAi, serializeAi, squadCodeOf, type AiState } from '#lib/dmzAi.ts';
+	import { DMZ_AI_KEY, addMsg, cleanAnswer, errorText, parseAi, serializeAi, type AiState } from '#lib/dmzAi.ts';
 
-	let { open = $bindable(false) }: { open?: boolean } = $props();
+	let { open = $bindable(false), key }: { open?: boolean; key: string } = $props();
 
 	const ENDPOINT = (((import.meta.env.VITE_SYNC_URL as string | undefined) || SYNC_URL) ?? '').replace(/\/+$/, '');
 	const EXAMPLES = ['What do I need for Bank Upgrade III?', 'Where is the Counting Room Vault door?', 'Best budget gun right now?'];
 
 	let chat: AiState = $state(load());
-	let squadCode: string | null = $state(readSquad());
-	const code = $derived(squadCode ?? chat.code ?? null);
 	let draft = $state('');
-	let codeDraft = $state('');
-	let codeError = $state('');
 	let busy = $state(false);
 	let error = $state('');
 	let left: number | null = $state(null);
 	let askInput: HTMLInputElement | undefined = $state();
-	let codeInput: HTMLInputElement | undefined = $state();
 	let list: HTMLElement | undefined = $state();
 	let opener: HTMLButtonElement | undefined = $state();
 	let brain: Promise<typeof import('#lib/dmzBrain.ts')> | null = null;
@@ -35,13 +30,6 @@
 			return parseAi(localStorage.getItem(DMZ_AI_KEY));
 		} catch {
 			return parseAi(null);
-		}
-	}
-	function readSquad(): string | null {
-		try {
-			return squadCodeOf(localStorage.getItem(SQUAD_KEY));
-		} catch {
-			return null;
 		}
 	}
 	function save() {
@@ -54,10 +42,9 @@
 
 	async function show() {
 		open = true;
-		squadCode = readSquad();
 		brain ??= import('#lib/dmzBrain.ts');
 		await tick();
-		(code ? askInput : codeInput)?.focus();
+		askInput?.focus();
 		scrollDown();
 	}
 	async function hide() {
@@ -70,31 +57,9 @@
 		list?.scrollTo({ top: list.scrollHeight });
 	}
 
-	function saveCode(e: SubmitEvent) {
-		e.preventDefault();
-		const c = codeFromText(codeDraft);
-		if (!c) {
-			codeError = 'That is not a squad link or code. Copy it from the tracker’s Squad tab.';
-			return;
-		}
-		chat = { ...chat, code: c };
-		save();
-		codeDraft = '';
-		codeError = '';
-		error = '';
-		tick().then(() => askInput?.focus());
-	}
-	function forgetCode() {
-		const { code: _c, ...rest } = chat;
-		chat = rest;
-		save();
-		error = '';
-		tick().then(() => codeInput?.focus());
-	}
-
 	async function ask(question: string) {
 		const q = question.trim().slice(0, 600);
-		if (!q || busy || !code) return;
+		if (!q || busy || !key) return;
 		const before = [...chat.msgs].reverse().find((m) => m.role === 'user')?.content ?? '';
 		const history = chat.msgs.slice(-4);
 		chat = addMsg(chat, 'user', q);
@@ -107,9 +72,9 @@
 			const { contextFor } = await (brain ??= import('#lib/dmzBrain.ts'));
 			let res: Response;
 			try {
-				res = await fetch(`${ENDPOINT}/v1/${code}/ask`, {
+				res = await fetch(`${ENDPOINT}/v1/dmz/ask`, {
 					method: 'POST',
-					headers: { 'Content-Type': 'application/json' },
+					headers: { 'Content-Type': 'application/json', 'X-Dmz-Key': key },
 					body: JSON.stringify({ question: q, context: contextFor(q, before), history }),
 					cache: 'no-store'
 				});
@@ -167,25 +132,6 @@
 			</button>
 		</header>
 
-		{#if !code}
-			<form class="dmzh-code" onsubmit={saveCode}>
-				<p class="text-sm text-fg">The helper is for the squad only. Paste your <b>squad link</b> (Squad tab on the tracker) or its code once.</p>
-				<label for="dmzh-code" class="sr-only">Squad link or code</label>
-				<div class="flex gap-2">
-					<input
-						bind:this={codeInput}
-						bind:value={codeDraft}
-						id="dmzh-code"
-						class="dmzh-input min-w-0 flex-1"
-						autocomplete="off"
-						spellcheck="false"
-						placeholder="Squad link or code"
-					/>
-					<button type="submit" class="dmzh-send">Save</button>
-				</div>
-				{#if codeError}<p class="dmzh-err" role="alert">{codeError}</p>{/if}
-			</form>
-		{:else}
 			<div class="dmzh-list" bind:this={list} aria-live="polite">
 				{#if !chat.msgs.length}
 					<div class="dmzh-hello">
@@ -206,7 +152,6 @@
 				{#if error}
 					<p class="dmzh-err" role="alert">
 						{error}
-						{#if error === errorText('no-squad') && !squadCode}<button type="button" class="dmzh-link" onclick={forgetCode}>Change code</button>{/if}
 					</p>
 				{/if}
 			</div>
@@ -229,12 +174,10 @@
 					</button>
 				</div>
 				<p class="dmzh-meta">
-					<span class="min-w-0 flex-1">{left === null ? 'Squad only · a few questions a day' : `${left} question${left === 1 ? '' : 's'} left today`}</span>
+					<span class="min-w-0 flex-1">{left === null ? 'A few questions a day for the squad' : `${left} question${left === 1 ? '' : 's'} left today`}</span>
 					{#if chat.msgs.length}<button type="button" class="dmzh-link" onclick={clearChat}>Clear chat</button>{/if}
-					{#if !squadCode}<button type="button" class="dmzh-link" onclick={forgetCode}>Code</button>{/if}
 				</p>
 			</form>
-		{/if}
 	</div>
 {/if}
 
@@ -316,11 +259,6 @@
 	}
 	.dmzh-x:hover {
 		background: rgb(255 255 255 / 0.08);
-	}
-	.dmzh-code {
-		display: grid;
-		gap: 0.75rem;
-		padding: 1rem;
 	}
 	.dmzh-list {
 		flex: 1;

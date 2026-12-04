@@ -8,6 +8,47 @@
 <script lang="ts">
 	import { asset, resolve } from '$app/paths';
 	import DmzHelper from '#lib/components/DmzHelper.svelte';
+	import { onMount } from 'svelte';
+	import { DMZ_KEY_STORE, hashWithoutKey, isDmzKey, keyFromHash } from '#lib/dmzGate.ts';
+
+	// ── secret (2026-12-04, the user: "make the whole DMZ side app secret, behind a separate link") ──
+	// Without the link's key (saved on the device) the page is a plain "not found". See dmzGate.ts.
+	let unlocked = $state(false);
+	let dmzKey = $state('');
+	onMount(() => {
+		checkKey();
+		addEventListener('hashchange', checkKey);
+		return () => removeEventListener('hashchange', checkKey);
+	});
+	function checkKey() {
+		(async () => {
+			const fromLink = keyFromHash(location.hash);
+			if (fromLink) {
+				// out of the address bar at once, so a screenshot or a shared address does not carry it
+				history.replaceState(history.state, '', location.pathname + location.search + hashWithoutKey(location.hash));
+				if (await isDmzKey(fromLink)) {
+					try {
+						localStorage.setItem(DMZ_KEY_STORE, fromLink);
+					} catch {
+						// storage blocked: open for this visit only
+					}
+					dmzKey = fromLink;
+					unlocked = true;
+					return;
+				}
+			}
+			let saved: string | null = null;
+			try {
+				saved = localStorage.getItem(DMZ_KEY_STORE);
+			} catch {
+				saved = null;
+			}
+			if (saved && (await isDmzKey(saved))) {
+				dmzKey = saved;
+				unlocked = true;
+			}
+		})();
+	}
 	import {
 		DMZ_ITEMS,
 		DMZ_SOURCES,
@@ -231,7 +272,7 @@
 	let helperOpen = $state(false);
 
 	function onKey(e: KeyboardEvent) {
-		if (helperOpen || e.ctrlKey || e.metaKey || e.altKey) return;
+		if (!unlocked || helperOpen || e.ctrlKey || e.metaKey || e.altKey) return;
 		if (e.key === 'Escape' && view === 'keys') {
 			keyQ = '';
 			keyInput?.focus();
@@ -265,7 +306,7 @@
 	}
 
 	function onWindowFocus() {
-		if (helperOpen) return;
+		if (!unlocked || helperOpen) return;
 		// back from the game: the next letters start a new search
 		if (input && view === 'items') {
 			query = '';
@@ -279,11 +320,16 @@
 </script>
 
 <svelte:head>
-	<title>DMZ item lookup · MW4</title>
-	<!-- its own logo (2026-12-03, the user: the camo tracker skull with "DMZ" over it; painted by GPT) -->
-	<link rel="icon" type="image/png" sizes="32x32" href={asset('icons/dmz-32.png')} />
-	<link rel="icon" type="image/png" sizes="192x192" href={asset('icons/dmz-192.png')} />
-	<link rel="apple-touch-icon" href={asset('icons/dmz-180.png')} />
+	<meta name="robots" content="noindex, nofollow" />
+	{#if unlocked}
+		<title>DMZ item lookup · MW4</title>
+		<!-- its own logo (2026-12-03, the user: the camo tracker skull with "DMZ" over it; painted by GPT) -->
+		<link rel="icon" type="image/png" sizes="32x32" href={asset('icons/dmz-32.png')} />
+		<link rel="icon" type="image/png" sizes="192x192" href={asset('icons/dmz-192.png')} />
+		<link rel="apple-touch-icon" href={asset('icons/dmz-180.png')} />
+	{:else}
+		<title>Page not found</title>
+	{/if}
 </svelte:head>
 
 <svelte:window onkeydown={onKey} onfocus={onWindowFocus} />
@@ -342,6 +388,13 @@
 	</section>
 {/snippet}
 
+{#if !unlocked}
+	<main class="mx-auto grid max-w-md gap-2 px-5 pt-24 text-center">
+		<h1 class="font-head text-5xl font-bold text-fg">404</h1>
+		<p class="text-muted">This page does not exist.</p>
+		<p class="pt-2"><a class="text-fg underline decoration-dotted underline-offset-2" href={resolve('/')}>Back to the tracker</a></p>
+	</main>
+{:else}
 <div class="dmz-layout mx-auto min-[1100px]:grid min-[1100px]:max-w-[66rem] min-[1100px]:grid-cols-[minmax(0,1fr)_20rem] min-[1100px]:gap-5 min-[1100px]:px-5">
 <main class="dmz mx-auto grid w-full grid-cols-[minmax(0,1fr)] max-w-2xl gap-3 px-3 pt-3 pb-24 sm:px-5 sm:pt-5 min-[1100px]:max-w-none min-[1100px]:px-0">
 	<header class="flex items-center gap-3">
@@ -751,8 +804,9 @@
 <aside class="hidden min-[1100px]:block" aria-label="Keep list">
 	<div class="sticky top-5 mt-5">{@render keepPanel('side')}</div>
 </aside>
-<DmzHelper bind:open={helperOpen} />
+<DmzHelper key={dmzKey} bind:open={helperOpen} />
 </div>
+{/if}
 
 <style>
 	.dmz-search {
