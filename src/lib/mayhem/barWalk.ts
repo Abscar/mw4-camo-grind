@@ -9,14 +9,16 @@
  */
 
 /**
- * The painting: 3402 × 868 px at 4 px per unit (like the HQ rooms) = 850 × 217 units. The camera shows its whole height
+ * The painting: 3388 × 868 px at 4 px per unit (like the HQ rooms) = 847 × 217 units. Repainted 2026-12-04 in real-life
+ * scale against the operator (87 units = 1.80 m; the user: the machine and the jukebox were far too big): door ≈ 1.1×,
+ * jukebox + Abscar's Fortune ≈ 0.9× his height, counter waist-high. The camera shows its whole height
  * (BAR_VIEW_H), so the operator stands a little bigger on screen than in the HQ: a cosy room.
  */
-export const BAR_PIC = { w: 850, h: 217 } as const;
+export const BAR_PIC = { w: 847, h: 217 } as const;
 export const BAR_W = BAR_PIC.w;
 export const BAR_VIEW_H = BAR_PIC.h;
 /** the feet line on the plank floor, and the underside of the ceiling beams (a jump bumps its head there) */
-export const BAR_FLOOR = 198;
+export const BAR_FLOOR = 196;
 export const BAR_CEIL = 9;
 
 export type BarSpot = 'door' | 'fortune';
@@ -25,13 +27,13 @@ export type BarSpot = 'door' | 'fortune';
  * hit = how wide a tap on it counts, tagY = how high its "use" prompt floats (units from the top).
  */
 export const BAR_SPOTS: { id: BarSpot; x: number; hit: number; tagY: number }[] = [
-	{ id: 'door', x: 40, hit: 32, tagY: 64 },
-	{ id: 'fortune', x: 726, hit: 42, tagY: 50 }
+	{ id: 'door', x: 47, hit: 26, tagY: 97 },
+	{ id: 'fortune', x: 728, hit: 30, tagY: 110 }
 ];
 /** how near a spot you must stand to use it */
 export const BAR_NEAR = 40;
 /** where you come in: just inside the front door, facing the bar */
-export const BAR_START = 78;
+export const BAR_START = 82;
 
 /** one-way ledges you can jump onto and drop through: the bar counter, the five stools, the two booth tables */
 export interface BarLedge {
@@ -40,10 +42,10 @@ export interface BarLedge {
 	w: number;
 }
 export const BAR_LEDGES: BarLedge[] = [
-	{ x: 128, y: 134, w: 279 }, // the bar counter's top
-	...[164, 215, 267, 320, 371].map((x) => ({ x: x - 13, y: 150, w: 26 })), // the stools' seats
-	{ x: 461, y: 139, w: 39 }, // the booth tables
-	{ x: 554, y: 139, w: 39 }
+	{ x: 138, y: 152, w: 256 }, // the bar counter's top
+	...[169, 219, 267, 316, 363].map((x) => ({ x: x - 11, y: 164, w: 22 })), // the stools' seats
+	{ x: 474, y: 156, w: 37 }, // the booth tables
+	{ x: 567, y: 156, w: 37 }
 ];
 
 export interface BarInput {
