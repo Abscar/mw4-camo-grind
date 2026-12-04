@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BUST_HOLD, CHASE_T, CarRun, FINE, HIT, RIVAL_LEN, SAFE_T, WRECK_HOLD, EXIT_GAP, guideX, makeTraffic, NAV_SOON, RAMP_IN, RAMP_X, rampWidth, rampX, ROAD_EDGE, TRIP_EXIT, TRIP_VMAX, tripSteer } from '../src/lib/mayhem/carRun.ts';
 import { canSkip, cleanTrips, CRUISE, HOME, listed, markSeen, PLACES, placeOf, planTo } from '../src/lib/mayhem/trips.ts';
+import { SHOULDER_X, SHOULDER_IN } from '../src/lib/mayhem/carRun.ts';
 import { COP_VMAX, FREE_FIRST, FREE_SPOTS, LOSE_GAP, RAMP_IN as IN, REVERSE_V, TRIP_BOOST } from '../src/lib/mayhem/carRun.ts';
 
 const PLAN = { place: 'skeddbar', name: 'Skeddbar', police: 'never' };
@@ -134,10 +135,14 @@ test('the exit lane: only there near the exit, the line leads into it and down t
 	assert.ok(guideX(e - 1, e) >= RAMP_IN);
 	// it never jumps sideways (the same slope a car can follow)
 	for (let d = e - NAV_SOON - 20; d < e + 120; d += 1) assert.ok(Math.abs(guideX(d + 1, e) - guideX(d, e)) < 0.2, `jump at ${d - e}`);
-	// outside the exit lane's stretch you can't leave the road on the right
+	// outside the exit lane's stretch you get no further than the hard shoulder
 	const run = new CarRun(5, PLAN);
 	for (let i = 0; i < 4 * 60; i++) run.step(1 / 60, false, true);
-	assert.ok(run.x <= ROAD_EDGE + 0.001);
+	assert.ok(run.x > ROAD_EDGE && run.x <= SHOULDER_X + 0.001);
+	// (the car special keeps its narrow road)
+	const race = new CarRun(5);
+	for (let i = 0; i < 4 * 60; i++) race.step(1 / 60, false, true);
+	assert.ok(race.x <= ROAD_EDGE + 0.001);
 });
 
 test('places: ids are unique, home is not a destination, fast travel only after a real drive', () => {
@@ -435,6 +440,37 @@ test('the stash: its exit is on the LEFT; the line, the ramp and the arrival all
 	assert.equal(run.missed, 1);
 	// the right-hand exits are still on the right
 	assert.equal(new CarRun(3, PLAN).exitSide, 1);
+});
+
+test('the hard shoulder: steer out, brake to a stop, let go and it just stands there (hazards) until the gas', () => {
+	for (let seed = 1; seed <= 12; seed++) {
+		for (const side of [1, -1]) {
+			const run = new CarRun(seed, { ...PLAN, police: 'never' });
+			for (let i = 0; i < 2 * 60; i++) run.step(1 / 60, side < 0, side > 0);
+			assert.ok(Math.abs(run.x) >= SHOULDER_IN, `seed ${seed}: out on the shoulder (${run.x})`);
+			for (let i = 0; i < 3 * 60; i++) run.step(1 / 60, side < 0, side > 0, false, false, run.v > 0);
+			const w = run.wrecks, d = run.dist;
+			// a whole minute standing still: never moves, nothing hits it, the traffic drives past
+			for (let i = 0; i < 60 * 60; i++) {
+				run.step(1 / 60, false, false);
+				assert.ok(run.parked, `seed ${seed} side ${side}: rolled off at ${i}`);
+			}
+			assert.equal(run.dist, d);
+			assert.equal(run.wrecks, w, `seed ${seed} side ${side}: hit while parked`);
+			assert.ok(run.traffic.some((c) => c.z > d + 30 && !c.passed), 'the traffic goes past');
+			// the gas drives off again
+			for (let i = 0; i < 2 * 60; i++) run.step(1 / 60, false, false, false, true);
+			assert.ok(run.v > 30 && !run.parked);
+		}
+	}
+	// stopped in a lane it drives off by itself (as before)
+	const run = new CarRun(2, { ...PLAN, police: 'never' });
+	run.traffic = [];
+	run.stream = false;
+	for (let i = 0; i < 3 * 60; i++) run.step(1 / 60, false, false, false, false, run.v > 0);
+	assert.ok(!run.parked);
+	for (let i = 0; i < 3 * 60; i++) run.step(1 / 60, false, false);
+	assert.ok(run.v > 30);
 });
 
 test('losing the police: floor it and they fall behind; lure their swerve into a car and they crash', () => {

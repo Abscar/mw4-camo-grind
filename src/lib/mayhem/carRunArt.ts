@@ -589,6 +589,19 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 				}
 				c.globalCompositeOperation = 'source-over';
 			}
+			// parked on the hard shoulder: the hazard lights blink amber (light only)
+			if (run.parked && run.t % 0.9 < 0.45) {
+				c.globalCompositeOperation = 'lighter';
+				for (const s of [-1, 1]) {
+					const lx = px + s * carW * 0.4, ly = py - carW * 0.32, r = carW * 0.26;
+					const g = c.createRadialGradient(lx, ly, 0, lx, ly, r);
+					g.addColorStop(0, 'rgba(255,170,40,0.95)');
+					g.addColorStop(1, 'rgba(255,130,20,0)');
+					c.fillStyle = g;
+					c.fillRect(lx - r, ly - r, r * 2, r * 2);
+				}
+				c.globalCompositeOperation = 'source-over';
+			}
 			c.restore();
 			skidSmoke(c, run, px, py, carW, shake);
 		}
@@ -735,7 +748,7 @@ function tripHud(c: Ctx, run: CarRun, pw: number, ph: number, u: number, bar: nu
 	void top;
 	const m = run.exitIn;
 	const left = run.exiting ? 'ARRIVING' : m >= 1000 ? `EXIT IN ${(m / 1000).toFixed(1)} KM` : `EXIT IN ${Math.max(10, Math.round(m / 10) * 10)} M`;
-	wfText(c, run.exiting ? '' : run.t < 7 && !run.missed ? (run.exitSide < 0 ? 'FOLLOW THE WHITE LINE · THE EXIT IS ON THE LEFT' : 'FOLLOW THE WHITE LINE · THE EXIT IS ON THE RIGHT') : run.exitAt - run.at < 420 ? (run.exitSide < 0 ? 'KEEP LEFT FOR THE EXIT' : 'KEEP RIGHT FOR THE EXIT') : 'FOLLOW THE WHITE LINE', pw / 2, by, 6.5 * u, WF.hudText, { weight: 600, shadow: false, spacing: 0.6 * u });
+	wfText(c, run.exiting ? '' : run.parked ? 'PARKED ON THE SHOULDER · UP = DRIVE OFF' : run.t < 7 && !run.missed ? (run.exitSide < 0 ? 'FOLLOW THE WHITE LINE · THE EXIT IS ON THE LEFT' : 'FOLLOW THE WHITE LINE · THE EXIT IS ON THE RIGHT') : run.exitAt - run.at < 420 ? (run.exitSide < 0 ? 'KEEP LEFT FOR THE EXIT' : 'KEEP RIGHT FOR THE EXIT') : 'FOLLOW THE WHITE LINE', pw / 2, by, 6.5 * u, WF.hudText, { weight: 600, shadow: false, spacing: 0.6 * u });
 	wfText(c, left, pw - 12 * u, by, 7.5 * u, WF.hudText, { align: 'right', weight: 700, shadow: false, spacing: 0.6 * u });
 	// what the navigator just said: a calm white line of text that fades by itself (never the race's fire)
 	const say = (text: string, sub: string, hold: number, size = 20) => {
@@ -760,7 +773,7 @@ function freeHud(c: Ctx, run: CarRun, pw: number, ph: number, u: number, bar: nu
 	wfText(c, 'JUST DRIVING', pw / 2, bar * 0.52, 7 * u, WF.hudText, { weight: 700, shadow: false, spacing: 1.2 * u });
 	const left = run.exitAt - run.at;
 	const spot = run.exitName.toUpperCase();
-	const mid = run.exiting ? `TURNING OFF · ${spot}` : left < 420 && left > 0 ? (run.exitSide < 0 ? `EXIT ON THE LEFT: ${spot} · KEEP LEFT TO TAKE IT` : `EXIT ON THE RIGHT: ${spot} · KEEP RIGHT TO TAKE IT`) : run.t < 8 ? 'UP = GAS · DOWN = BRAKE / BACK UP · SPACE = HANDBRAKE' : 'EXITS TO HIDDEN SPOTS NOW AND THEN';
+	const mid = run.exiting ? `TURNING OFF · ${spot}` : run.parked ? 'PARKED ON THE SHOULDER · UP = DRIVE OFF' : left < 420 && left > 0 ? (run.exitSide < 0 ? `EXIT ON THE LEFT: ${spot} · KEEP LEFT TO TAKE IT` : `EXIT ON THE RIGHT: ${spot} · KEEP RIGHT TO TAKE IT`) : run.t < 8 ? 'UP = GAS · DOWN = BRAKE / BACK UP · SPACE = HANDBRAKE' : 'EXITS TO HIDDEN SPOTS NOW AND THEN';
 	wfText(c, mid, pw / 2, by, 6.5 * u, WF.hudText, { weight: 600, shadow: false, spacing: 0.6 * u });
 	wfText(c, `${((Math.max(0, run.dist) * UNIT_M) / 1000).toFixed(1)} KM`, pw - 12 * u, by, 7.5 * u, WF.hudText, { align: 'right', weight: 700, shadow: false, spacing: 0.6 * u });
 	void ph;

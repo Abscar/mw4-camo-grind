@@ -812,7 +812,7 @@ export const TRIP_TEXT = {
 	skip: 'Fast travel',
 	skipHelp: 'You know the way: fast travel skips the drive.',
 	firstHelp: 'Drive there once and fast travel opens.',
-	how: 'Steer with left and right, up is the gas, down is the brake (hold it at a stop to back up). Follow the white line to the exit (most are on the right, a few on the left). Hold the handbrake (Space) and steer to drift; steer the other way to flick it across. Crash and you are simply put back on the road. If the police turn up: floor it and leave them behind, take an exit, lure them into the traffic when they swerve, or pull the handbrake so they shoot past.',
+	how: 'Steer with left and right, up is the gas, down is the brake (hold it at a stop to back up). Steer out onto the hard shoulder and brake to a stop to park; the gas drives off again. Follow the white line to the exit (most are on the right, a few on the left). Hold the handbrake (Space) and steer to drift; steer the other way to flick it across. Crash and you are simply put back on the road. If the police turn up: floor it and leave them behind, take an exit, lure them into the traffic when they swerve, or pull the handbrake so they shoot past.',
 	gas: 'Gas',
 	brake: 'Brake',
 	soon: 'More places are on their way.',

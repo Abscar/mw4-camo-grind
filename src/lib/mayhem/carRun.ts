@@ -129,6 +129,11 @@ export const TRIP_BOOST = 128;
 const GAS_ACC = 24;
 const BRAKE_DECEL = 75;
 export const REVERSE_V = -16;
+/** the hard shoulder (2026-12-04, the user: "Gör så att man kan stanna helt på vägrenen om man vill. Och bara stå
+ *  stilla"): on a trip the car can steer out onto it (its middle up to SHOULDER_X); brake to a stop out there, let go,
+ *  and it stays `parked` (hazard lights) until you give it gas. On the road a stop still drives off by itself */
+export const SHOULDER_X = 3.0;
+export const SHOULDER_IN = 2.6;
 /** the police's top speed (you can outrun them with the gas), and how far behind they must fall to lose you */
 export const COP_VMAX = 116;
 export const LOSE_GAP = 70;
@@ -516,6 +521,10 @@ export class CarRun {
 	/** where the car is on the road (its middle), for the exit and the navigator */
 	get at() {
 		return this.dist + CAR_FRONT - PLAYER_LEN / 2;
+	}
+	/** standing still on the hard shoulder (a trip) */
+	get parked() {
+		return !!this.trip && !this.ended && !this.exiting && this.v === 0 && Math.abs(this.x) >= SHOULDER_IN;
 	}
 	/** metres left to the exit (a trip) */
 	get exitIn() {
@@ -997,6 +1006,9 @@ export class CarRun {
 			if (this.brake) {
 				// the brake: down to a stop, then (still held) it backs up slowly
 				this.v = this.v > 0.5 ? Math.max(0, this.v - BRAKE_DECEL * dt) : Math.max(REVERSE_V, this.v - 14 * dt);
+			} else if (this.trip && !this.gas && Math.abs(this.v) < 1 && Math.abs(this.x) >= SHOULDER_IN) {
+				// stopped on the hard shoulder: it just stands there
+				this.v = 0;
 			} else if (this.v < 0) this.v = Math.min(0, this.v + 30 * dt) + (this.v > -0.5 ? LAUNCH * dt : 0);
 			else if (this.gas) this.v = Math.min(TRIP_BOOST, this.v + (this.v < V0 ? LAUNCH : GAS_ACC) * dt);
 			else if (this.v > vmax) this.v = Math.max(vmax, this.v - 16 * dt);
@@ -1019,8 +1031,8 @@ export class CarRun {
 		this.x += this.vx * dt;
 		// (a trip: the exit lane widens the road on its side for a while)
 		const wider = this.trip ? rampWidth(this.at, this.exitAt) * (RAMP_X + 0.3 - ROAD_EDGE) : 0;
-		const edgeR = ROAD_EDGE + (this.exitSide > 0 ? wider : 0);
-		const edgeL = ROAD_EDGE + (this.exitSide < 0 ? wider : 0);
+		const edgeR = this.trip ? Math.max(SHOULDER_X, ROAD_EDGE + (this.exitSide > 0 ? wider : 0)) : ROAD_EDGE;
+		const edgeL = this.trip ? Math.max(SHOULDER_X, ROAD_EDGE + (this.exitSide < 0 ? wider : 0)) : ROAD_EDGE;
 		if (this.x > edgeR) {
 			this.x = edgeR;
 			this.vx = Math.min(0, this.vx);
