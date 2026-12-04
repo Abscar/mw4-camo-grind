@@ -7,6 +7,7 @@
 -->
 <script lang="ts">
 	import { asset, resolve } from '$app/paths';
+	import DmzHelper from '#lib/components/DmzHelper.svelte';
 	import {
 		DMZ_ITEMS,
 		DMZ_SOURCES,
@@ -226,8 +227,11 @@
 		input?.focus();
 	}
 
+	/** the DMZ helper chat is open: the page's type-to-search keys stay out of it */
+	let helperOpen = $state(false);
+
 	function onKey(e: KeyboardEvent) {
-		if (e.ctrlKey || e.metaKey || e.altKey) return;
+		if (helperOpen || e.ctrlKey || e.metaKey || e.altKey) return;
 		if (e.key === 'Escape' && view === 'keys') {
 			keyQ = '';
 			keyInput?.focus();
@@ -261,6 +265,7 @@
 	}
 
 	function onWindowFocus() {
+		if (helperOpen) return;
 		// back from the game: the next letters start a new search
 		if (input && view === 'items') {
 			query = '';
@@ -338,7 +343,7 @@
 {/snippet}
 
 <div class="dmz-layout mx-auto min-[1100px]:grid min-[1100px]:max-w-[66rem] min-[1100px]:grid-cols-[minmax(0,1fr)_20rem] min-[1100px]:gap-5 min-[1100px]:px-5">
-<main class="dmz mx-auto grid w-full grid-cols-[minmax(0,1fr)] max-w-2xl gap-3 px-3 pt-3 pb-8 sm:px-5 sm:pt-5 min-[1100px]:max-w-none min-[1100px]:px-0">
+<main class="dmz mx-auto grid w-full grid-cols-[minmax(0,1fr)] max-w-2xl gap-3 px-3 pt-3 pb-24 sm:px-5 sm:pt-5 min-[1100px]:max-w-none min-[1100px]:px-0">
 	<header class="flex items-center gap-3">
 		<div class="min-w-0 flex-1">
 			<h1 class="font-head text-lg leading-tight font-bold tracking-wide text-fg sm:text-xl">DMZ item lookup</h1>
@@ -746,6 +751,7 @@
 <aside class="hidden min-[1100px]:block" aria-label="Keep list">
 	<div class="sticky top-5 mt-5">{@render keepPanel('side')}</div>
 </aside>
+<DmzHelper bind:open={helperOpen} />
 </div>
 
 <style>

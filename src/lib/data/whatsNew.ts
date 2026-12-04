@@ -23,6 +23,13 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'dmz-helper-ai',
+		date: '2026-12-04',
+		kind: 'new',
+		title: 'DMZ items: ask the DMZ helper',
+		text: 'A free chat helper on the DMZ page that only knows DMZ: upgrades, keys, what to keep, which gun. Squad only, can be wrong.'
+	},
+	{
 		id: 'dmz-keys-tab',
 		date: '2026-12-04',
 		kind: 'new',

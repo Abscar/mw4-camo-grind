@@ -18,3 +18,7 @@ class_name = "SyncStore"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["SyncStore"]
+
+# Workers AI for the DMZ helper (POST /v1/<code>/ask), on the free daily allowance.
+[ai]
+binding = "AI"
