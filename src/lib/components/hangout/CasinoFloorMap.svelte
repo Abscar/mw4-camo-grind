@@ -16,11 +16,11 @@
 	import { DOORS, DOOR_Y, MAP_H, MAP_W, ZONES, doorX, spots, type Zone } from '#lib/floorMap.ts';
 	import { toast } from '#lib/toast.svelte.ts';
 	import HangOp from './HangOp.svelte';
+	import floor from '#lib/assets/casino/lobby-floor.webp';
 
 	let { games, game, onPick, onVisit }: { games: Record<string, string>; game: string; onPick: (g: string) => void; onVisit: (memberId: string) => void } = $props();
 	const h = t.hang;
 	const m = t.hang.map;
-	const uid = $props.id();
 	const meId = $derived(squad.me?.id ?? null);
 	const people = $derived(hangout.people);
 	const isAdmin = $derived(squad.entries.find((e) => e.id === meId)?.member.op === 'abscar');
@@ -81,127 +81,26 @@
 		scrolled = true;
 		scroller.scrollLeft = (me[0] / MAP_W) * scroller.scrollWidth - scroller.clientWidth / 2;
 	});
-	const CARPET = ['#4a0f3a', '#5a1446'];
 </script>
 
 <div class="fm-scroll" bind:this={scroller}>
 	<div class="fm" bind:clientWidth={width} style:--sz="{sz}px">
+		<!-- the floor itself: a GPT painting (2026-12-04, the user: "fixa till kasinolobbyn så att den är finare") -->
+		<img class="fm-floor" src={floor} alt="" width="1536" height="1024" loading="lazy" decoding="async" draggable="false" />
 		<svg class="fm-art" viewBox="0 0 {MAP_W} {MAP_H}" aria-hidden="true" focusable="false">
-			<defs>
-				<pattern id="{uid}-carpet" width="8" height="8" patternUnits="userSpaceOnUse">
-					<rect width="8" height="8" fill={CARPET[0]} />
-					<path d="M4 0 L8 4 L4 8 L0 4Z" fill={CARPET[1]} />
-					<rect x="3.5" y="3.5" width="1" height="1" fill="#ffc928" opacity="0.6" />
-				</pattern>
-				<pattern id="{uid}-marble" width="10" height="10" patternUnits="userSpaceOnUse">
-					<rect width="10" height="10" fill="#d9d2c4" />
-					<rect width="5" height="5" fill="#cfc6b6" /><rect x="5" y="5" width="5" height="5" fill="#cfc6b6" />
-				</pattern>
-				<pattern id="{uid}-brick" width="12" height="6" patternUnits="userSpaceOnUse">
-					<rect width="12" height="6" fill="#2a0c22" />
-					<path d="M0 0.5 H12 M0 3.5 H12 M3 0.5 V3.5 M9 3.5 V6.5" stroke="#16040f" stroke-width="1" />
-				</pattern>
-				<pattern id="{uid}-plank" width="16" height="6" patternUnits="userSpaceOnUse">
-					<rect width="16" height="6" fill="#6a3f1f" /><path d="M0 5.5 H16 M10 0 V5.5" stroke="#4a2a12" stroke-width="1" />
-				</pattern>
-			</defs>
-			<g shape-rendering="crispEdges">
-				<!-- floor: carpet, marble aisles, the hideout corridor's planks -->
-				<rect width={MAP_W} height={MAP_H} fill="url(#{uid}-carpet)" />
-				<rect x="168" y="16" width="14" height="152" fill="url(#{uid}-marble)" />
-				<rect x="4" y="112" width="312" height="10" fill="url(#{uid}-marble)" />
-				<rect x="4" y="122" width="164" height="46" fill="url(#{uid}-plank)" />
-				<!-- walls -->
-				<rect width={MAP_W} height="16" fill="url(#{uid}-brick)" />
-				<rect y="15" width={MAP_W} height="2" fill="#ffc928" opacity="0.8" />
-				<rect width="4" height={MAP_H} fill="#16040f" /><rect x={MAP_W - 4} width="4" height={MAP_H} fill="#16040f" />
-				<rect y="168" width={MAP_W} height="8" fill="url(#{uid}-brick)" />
-			</g>
-			<!-- the neon sign over the entrance -->
-			<rect x="118" y="2" width="84" height="12" rx="2" fill="#12040f" stroke="#ff3fd8" stroke-width="0.8" />
-			<text class="fm-neon" x="160" y="10.6" text-anchor="middle" font-size="7.5" font-weight="900" fill="#ffe6ff" font-family="ui-monospace, Consolas, monospace" letter-spacing="0.6">BURGICASINO</text>
-
+			<!-- the name in the painted neon sign -->
+			<text class="fm-neon" x="160.4" y="15.4" text-anchor="middle" font-size="8.4" font-weight="900" fill="#fff0fb" letter-spacing="0.8">BURGICASINO</text>
 			{#each zones as z (z.id)}
-				{#if z.kind === 'slot'}
-					<!-- three cabinets from above, a stool in front of each -->
-					{#each [0, 1, 2] as i (i)}
-						{@const cx = z.x + i * 16}
-						<g shape-rendering="crispEdges">
-							<rect x={cx} y={z.y} width="14" height="18" fill="#1a0a16" />
-							<rect x={cx} y={z.y} width="14" height="4" fill={z.color} class="fm-lights" style:--d="{i * 0.3}s" />
-							<rect x={cx + 2} y={z.y + 6} width="10" height="6" fill="#fff8e0" />
-							<rect x={cx + 3} y={z.y + 8} width="2" height="2" fill={z.color} /><rect x={cx + 6} y={z.y + 8} width="2" height="2" fill="#ffc928" /><rect x={cx + 9} y={z.y + 8} width="2" height="2" fill={z.color} />
-							<rect x={cx + 13} y={z.y + 7} width="2" height="6" fill="#c9c9c9" />
-						</g>
-						<circle cx={cx + 7} cy={z.y + 30} r="2.6" fill="#c0283a" stroke="#3a0a14" stroke-width="0.6" />
-					{/each}
-				{:else if z.kind === 'roulette'}
-					<ellipse cx={z.x + 26} cy={z.y + 19} rx="26" ry="16" fill="#5a2a12" />
-					<ellipse cx={z.x + 26} cy={z.y + 19} rx="23" ry="13" fill={z.color} />
-					<rect x={z.x + 8} y={z.y + 13} width="22" height="12" fill="none" stroke="#fff" stroke-width="0.5" opacity="0.6" />
-					<g class="fm-spin" style:transform-origin="{z.x + 40}px {z.y + 19}px">
-						<circle cx={z.x + 40} cy={z.y + 19} r="8" fill="#3a1a0a" />
-						{#each Array.from({ length: 8 }, (_, i) => i) as i (i)}<path d="M{z.x + 40} {z.y + 19} L{z.x + 40 + 7 * Math.cos((i * Math.PI) / 4)} {z.y + 19 + 7 * Math.sin((i * Math.PI) / 4)}" stroke={i % 2 ? '#d0142c' : '#111'} stroke-width="2.4" />{/each}
-						<circle cx={z.x + 40} cy={z.y + 19} r="2" fill="#ffc928" />
-					</g>
-					{#each [[z.x + 14, z.y + 16, '#ff3f3f'], [z.x + 20, z.y + 21, '#3f7fff'], [z.x + 25, z.y + 15, '#ffc928']] as [x, y, c] (x)}<circle cx={x} cy={y} r="1.6" fill={String(c)} stroke="#fff" stroke-width="0.4" />{/each}
-				{:else if z.kind === 'blackjack'}
-					<path d="M{z.x} {z.y + 4} H{z.x + z.w} V{z.y + 12} A{z.w / 2} 20 0 0 1 {z.x} {z.y + 12} Z" fill="#4a2410" />
-					<path d="M{z.x + 3} {z.y + 6} H{z.x + z.w - 3} V{z.y + 12} A{z.w / 2 - 3} 17 0 0 1 {z.x + 3} {z.y + 12} Z" fill={z.color} />
-					<rect x={z.x + 22} y={z.y + 6} width="10" height="4" fill="#111" opacity="0.7" />
-					{#each [0, 1, 2, 3, 4] as i (i)}<rect x={z.x + 6 + i * 9} y={z.y + 18 + (i === 2 ? 4 : i % 2 ? 3 : 0)} width="5" height="7" fill="#fff" stroke="#999" stroke-width="0.3" />{/each}
-				{:else if z.kind === 'cases'}
-					<ellipse cx={z.x + 29} cy={z.y + 16} rx="30" ry="14" fill="#ffd27a" opacity="0.14" class="fm-glow" />
-					{#each [[0, 6], [16, 2], [32, 6], [8, 14], [24, 14]] as [dx, dy], i (i)}
-						<g shape-rendering="crispEdges">
-							<rect x={z.x + 6 + dx} y={z.y + dy} width="14" height="12" fill={i % 2 ? '#c97a1a' : '#e0a03a'} stroke="#5a3008" stroke-width="0.8" />
-							<path d="M{z.x + 6 + dx} {z.y + dy + 6} H{z.x + 20 + dx} M{z.x + 13 + dx} {z.y + dy} V{z.y + dy + 12}" stroke="#5a3008" stroke-width="0.8" />
-						</g>
-					{/each}
-				{:else if z.kind === 'bank'}
-					<circle cx={z.x + 27} cy={z.y + 4} r="8" fill="#9aa6ae" stroke="#4a5058" stroke-width="1.4" />
-					<circle cx={z.x + 27} cy={z.y + 4} r="2.4" fill="#4a5058" />
-					<g shape-rendering="crispEdges"><rect x={z.x} y={z.y + 12} width={z.w} height="10" fill={z.color} /><rect x={z.x} y={z.y + 12} width={z.w} height="2" fill="#ffc928" /></g>
-					{#each [8, 22, 36] as dx (dx)}<rect x={z.x + dx} y={z.y + 16} width="8" height="3" fill="#bfe0ff" opacity="0.7" />{/each}
-				{:else if z.kind === 'donate'}
-					<rect x={z.x + 6} y={z.y + 4} width="16" height="18" rx="4" fill="#bfe8ff" fill-opacity="0.35" stroke="#e8f8ff" stroke-width="0.8" />
-					<rect x={z.x + 5} y={z.y + 2} width="18" height="3" fill="#c9c9c9" />
-					{#each [[10, 18], [16, 16], [12, 13]] as [dx, dy] (dx + '' + dy)}<circle cx={z.x + dx} cy={z.y + dy} r="2.6" fill="#e8a23a" stroke="#7a3a10" stroke-width="0.5" />{/each}
-					<path d="M{z.x + 14} {z.y + 10} l-2 -2 a1.4 1.4 0 0 1 2 -2 a1.4 1.4 0 0 1 2 2z" fill="#ff5c9a" />
-				{:else if z.kind === 'admin'}
-					<g shape-rendering="crispEdges"><rect x={z.x + 4} y={z.y + 2} width="18" height="14" fill="#5a0a10" /><rect x={z.x + 5} y={z.y + 3} width="16" height="12" fill="#8a1420" /></g>
-					<text x={z.x + 13} y={z.y + 11} text-anchor="middle" font-size="3.6" font-weight="900" fill="#ffd0d0" font-family="ui-monospace, Consolas, monospace">STAFF</text>
-				{:else if z.kind === 'lobby'}
-					<!-- the burger fountain with sofas round it -->
-					<path d="M{z.x + 36} {z.y + 8} h24 l8 8 v12 l-8 8 h-24 l-8 -8 v-12z" fill="#9aa6ae" stroke="#4a5058" stroke-width="1" />
-					<path d="M{z.x + 38} {z.y + 11} h20 l6 6 v10 l-6 6 h-20 l-6 -6 v-10z" fill="#3fb8ff" />
-					<ellipse class="fm-ripple" cx={z.x + 48} cy={z.y + 22} rx="9" ry="6" fill="none" stroke="#bfefff" stroke-width="0.8" />
-					<circle cx={z.x + 48} cy={z.y + 22} r="4" fill="#e8a23a" stroke="#7a3a10" stroke-width="0.6" /><rect x={z.x + 44} y={z.y + 21.4} width="8" height="1.4" fill="#5a2a0a" />
-					<g shape-rendering="crispEdges">
-						<rect x={z.x + 6} y={z.y + 8} width="10" height="22" fill="#7a1430" /><rect x={z.x + 6} y={z.y + 8} width="3" height="22" fill="#5a0a20" />
-						<rect x={z.x + 80} y={z.y + 8} width="10" height="22" fill="#7a1430" /><rect x={z.x + 87} y={z.y + 8} width="3" height="22" fill="#5a0a20" />
-					</g>
-					<circle cx={z.x + 4} cy={z.y + 4} r="4" fill="#2f9a3f" /><circle cx={z.x + 92} cy={z.y + 4} r="4" fill="#2f9a3f" />
-				{/if}
 				{#if z.kind !== 'lobby' && z.kind !== 'hideout' && z.kind !== 'admin'}
-					<!-- the name plate -->
-					<text class="fm-label" x={z.x + z.w / 2} y={z.y - 2.2} text-anchor="middle" font-size="5" font-weight="800" font-family="ui-monospace, Consolas, monospace">{games[z.id] ?? z.id}</text>
+					<text class="fm-label" x={z.x + z.w / 2} y={z.y - 1.6} text-anchor="middle" font-size="5" font-weight="800">{games[z.id] ?? z.id}</text>
 				{/if}
 			{/each}
-			<text class="fm-label" x="220" y="126" text-anchor="middle" font-size="5" font-weight="800" font-family="ui-monospace, Consolas, monospace">{m.lobby}</text>
-			<text class="fm-label" x="86" y="129" text-anchor="middle" font-size="5" font-weight="800" font-family="ui-monospace, Consolas, monospace">{m.hideouts}</text>
-
-			<!-- hideout doors -->
-			{#each Array.from({ length: DOORS }, (_, i) => i) as i (i)}
-				{@const d = doors[i]}
-				<g shape-rendering="crispEdges">
-					<rect x={doorX(i) - 7} y={DOOR_Y - 8} width="14" height="16" fill={d ? '#7a4a22' : '#3a2416'} stroke="#2a1408" stroke-width="0.8" />
-					<rect x={doorX(i) + 3} y={DOOR_Y - 1} width="2" height="2" fill="#ffc928" />
-				</g>
-				{#if d}
-					<rect x={doorX(i) - 11} y={DOOR_Y - 14} width="22" height="5" rx="1" fill="#12040f" stroke="#ff9a3a" stroke-width="0.5" />
-					<text x={doorX(i)} y={DOOR_Y - 10.4} text-anchor="middle" font-size="3.4" font-weight="800" fill="#ffd8a0" font-family="ui-monospace, Consolas, monospace">{d.name.slice(0, 9)}</text>
-				{/if}
+			<text class="fm-label" x="217" y="139" text-anchor="middle" font-size="5" font-weight="800">{m.lobby}</text>
+			<text class="fm-label" x="84" y="143" text-anchor="middle" font-size="5" font-weight="800">{m.hideouts}</text>
+			<!-- whose hideout each painted door is -->
+			{#each doors as d, i (d.id)}
+				<rect class="fm-plate" x={doorX(i) - 10} y={DOOR_Y - 6.4} width="20" height="5.6" rx="1.4" />
+				<text x={doorX(i)} y={DOOR_Y - 2.4} text-anchor="middle" font-size="3.4" font-weight="800" fill="#ffe2b0">{d.name.slice(0, 10)}</text>
 			{/each}
 		</svg>
 
@@ -211,14 +110,14 @@
 				<button type="button" class="fm-zone" class:here={game === z.id} style={box(z)} aria-label={m.goTo(games[z.id] ?? z.id)} title={games[z.id]} onclick={() => onPick(z.id)}></button>
 			{/if}
 		{/each}
-		<button type="button" class="fm-zone" class:here={game === 'hideout'} style={box({ x: 8, y: 124, w: 156, h: 26 })} aria-label={m.goTo(games.hideout)} onclick={() => onPick('hideout')}></button>
+		<button type="button" class="fm-zone" class:here={game === 'hideout'} style={box({ x: 8, y: 136, w: 152, h: 34 })} aria-label={m.goTo(games.hideout)} onclick={() => onPick('hideout')}></button>
 		{#each doors as d, i (d.id)}
-			<button type="button" class="fm-zone fm-door" style={box({ x: doorX(i) - 9, y: DOOR_Y - 15, w: 18, h: 25 })} aria-label={t.hang.visit(d.name)} onclick={() => onVisit(d.id)}></button>
+			<button type="button" class="fm-zone fm-door" style={box({ x: doorX(i) - 8, y: DOOR_Y - 10, w: 16, h: 28 })} aria-label={t.hang.visit(d.name)} onclick={() => onVisit(d.id)}></button>
 		{/each}
 
 		<!-- the people -->
 		{#each people as [id, p] (id)}
-			{@const at = where.get(id) ?? [220, 150]}
+			{@const at = where.get(id) ?? [219, 142]}
 			{@const ping = pingOn(p, hangout.now)}
 			{@const line = sayOn(p, hangout.now)}
 			{@const wv = waveOn(p, hangout.now)}
@@ -262,7 +161,18 @@
 		min-width: 640px;
 		max-width: 1080px;
 		margin-inline: auto;
-		aspect-ratio: 320 / 176;
+		aspect-ratio: 320 / 213;
+		background: #3a0c22;
+	}
+	.fm-floor {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		object-fit: fill;
+		display: block;
+		user-select: none;
+		-webkit-user-drag: none;
 	}
 	.fm-art {
 		position: absolute;
@@ -271,29 +181,26 @@
 		height: 100%;
 		display: block;
 	}
+	.fm-art text {
+		/* the casino keeps one look in every theme */
+		font-family: Bahnschrift, 'DIN Alternate', 'Roboto Condensed', 'Segoe UI', system-ui, sans-serif;
+	}
 	.fm-label {
 		fill: #fff3dc;
-		stroke: #12040f;
-		stroke-width: 1.4px;
+		stroke: rgb(18 4 15 / 0.9);
+		stroke-width: 1.5px;
+		stroke-linejoin: round;
 		paint-order: stroke;
+		letter-spacing: 0.2px;
 	}
 	.fm-neon {
-		filter: drop-shadow(0 0 1.5px #ff3fd8);
+		filter: drop-shadow(0 0 1.2px #ff3fd8) drop-shadow(0 0 3px rgb(255 63 216 / 0.7));
 		animation: fm-flick 5s infinite;
 	}
-	.fm-lights {
-		animation: fm-blink 1.4s steps(2) infinite var(--d);
-	}
-	.fm-spin {
-		animation: fm-spin 6s linear infinite;
-	}
-	.fm-ripple {
-		transform-box: fill-box;
-		transform-origin: center;
-		animation: fm-ripple 2.4s ease-out infinite;
-	}
-	.fm-glow {
-		animation: fm-blink 3s ease-in-out infinite;
+	.fm-plate {
+		fill: rgb(26 8 4 / 0.82);
+		stroke: #e0a84a;
+		stroke-width: 0.5;
 	}
 	@keyframes fm-flick {
 		0%,
@@ -304,26 +211,6 @@
 		}
 		92% {
 			opacity: 0.45;
-		}
-	}
-	@keyframes fm-blink {
-		50% {
-			opacity: 0.55;
-		}
-	}
-	@keyframes fm-spin {
-		to {
-			transform: rotate(360deg);
-		}
-	}
-	@keyframes fm-ripple {
-		from {
-			transform: scale(0.5);
-			opacity: 1;
-		}
-		to {
-			transform: scale(1.3);
-			opacity: 0;
 		}
 	}
 	.fm-zone {
@@ -518,10 +405,6 @@
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.fm-neon,
-		.fm-lights,
-		.fm-spin,
-		.fm-ripple,
-		.fm-glow,
 		.fm-op.walking .fm-who,
 		.fm-ping,
 		.fm-ping .ring,

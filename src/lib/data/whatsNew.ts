@@ -23,6 +23,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
 	{
+		id: 'casino-lobby-painted',
+		date: '2026-12-04',
+		kind: 'update',
+		title: 'A brand-new casino lobby map',
+		text: 'The casino lobby map is a whole new painting: gold slot machines, roulette and blackjack tables, the vault and the burger fountain.',
+		tab: 'casino'
+	},
+	{
 		id: 'meta-dmz-tab',
 		date: '2026-12-03',
 		kind: 'new',

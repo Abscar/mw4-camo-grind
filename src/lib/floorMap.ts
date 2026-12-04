@@ -6,11 +6,14 @@
  * the lobby with its fountain in the middle, and a corridor of hideout doors (one per squad member who owns one).
  * Each player stands at the place they're at (hangout.ts `w`) and walks there when it changes.
  *
+ * Since 2026-12-04 the floor is a GPT painting (assets/casino/lobby-floor.webp, 1536 × 1024 = 4.8 px a map unit);
+ * the zones, seats and doors below sit where the painting has them.
+ *
  * Map units: MAP_W × MAP_H, feet positions. Pure, tested in scripts/floor-map.test.js.
  */
 
 export const MAP_W = 320;
-export const MAP_H = 176;
+export const MAP_H = 213;
 export const SLOT_GAMES = ['slots', 'fortune2', 'book', 'kushburst', 'stash', 'skeddwood'] as const;
 export type SlotGame = (typeof SLOT_GAMES)[number];
 export const isSlot = (g: string): g is SlotGame => (SLOT_GAMES as readonly string[]).includes(g);
@@ -31,33 +34,34 @@ export interface Zone {
 	color: string;
 }
 
-/** A row of three slot cabinets: x = left edge, y = cabinet top. */
+/** A row of three slot cabinets with their stools: x = left edge, y = marquee top. */
 function island(id: SlotGame, x: number, y: number, color: string): Zone {
-	return { id, kind: 'slot', x, y, w: 46, h: 30, color, seats: [0, 1, 2].map((i) => [x + 7 + i * 16, y + 37] as [number, number]) };
+	return { id, kind: 'slot', x, y, w: 39, h: 36, color, seats: [0, 1, 2].map((i) => [x + 7 + i * 12.4, y + 39] as [number, number]) };
 }
 
 export const ZONES: readonly Zone[] = [
-	island('slots', 14, 26, '#ff4a3d'),
-	island('fortune2', 68, 26, '#43d35e'),
-	island('book', 122, 26, '#e0b83a'),
-	island('kushburst', 14, 74, '#ff4fd8'),
-	island('stash', 68, 74, '#a560ff'),
-	island('skeddwood', 122, 74, '#e08a3a'),
-	{ id: 'roulette', kind: 'roulette', x: 186, y: 24, w: 58, h: 38, color: '#1f8a4a', seats: [[190, 64], [204, 70], [218, 72], [232, 70], [246, 64]] },
-	{ id: 'blackjack', kind: 'blackjack', x: 258, y: 24, w: 54, h: 34, color: '#167a6a', seats: [[262, 62], [274, 68], [286, 70], [298, 68], [310, 62]] },
-	{ id: 'cases', kind: 'cases', x: 186, y: 86, w: 58, h: 30, color: '#e0a03a', seats: [[194, 122], [208, 124], [222, 124], [236, 122]] },
-	{ id: 'bank', kind: 'bank', x: 258, y: 86, w: 54, h: 24, color: '#3a7bd5', seats: [[266, 120], [280, 122], [294, 122], [306, 120]] },
-	{ id: 'donate', kind: 'donate', x: 284, y: 132, w: 28, h: 26, color: '#ff5c9a', seats: [[280, 162], [296, 164]] },
-	{ id: 'admin', kind: 'admin', x: 286, y: 2, w: 26, h: 18, color: '#ff3030', seats: [[299, 22]] },
-	{ id: 'lobby', kind: 'lobby', x: 172, y: 128, w: 96, h: 40, color: '#5ff0ff', seats: [[184, 146], [194, 162], [256, 146], [254, 162], [206, 134], [236, 134], [178, 132], [262, 132]] },
-	{ id: 'hideout', kind: 'hideout', x: 8, y: 120, w: 156, h: 50, color: '#ff9a3a', seats: [[40, 140], [64, 146], [88, 140], [112, 146], [136, 140]] }
+	island('slots', 19, 27, '#ff4a3d'),
+	island('fortune2', 70.5, 27, '#43d35e'),
+	island('book', 120, 27, '#e0b83a'),
+	island('kushburst', 19, 73, '#ff4fd8'),
+	island('stash', 70.5, 73, '#a560ff'),
+	island('skeddwood', 120, 73, '#e08a3a'),
+	{ id: 'roulette', kind: 'roulette', x: 177, y: 31, w: 56, h: 36, color: '#1f8a4a', seats: [[186, 72], [197, 74], [208, 75], [219, 74], [230, 72]] },
+	{ id: 'blackjack', kind: 'blackjack', x: 246, y: 31, w: 60, h: 38, color: '#167a6a', seats: [[254, 73], [265, 75], [276, 76], [287, 75], [298, 73]] },
+	{ id: 'cases', kind: 'cases', x: 173, y: 85, w: 60, h: 36, color: '#e0a03a', seats: [[184, 128], [196, 129], [208, 129], [220, 128]] },
+	{ id: 'bank', kind: 'bank', x: 238, y: 75, w: 70, h: 44, color: '#3a7bd5', seats: [[254, 128], [267, 129], [280, 129], [293, 128]] },
+	{ id: 'donate', kind: 'donate', x: 277, y: 143, w: 28, h: 40, color: '#ff5c9a', seats: [[283, 196], [298, 196]] },
+	{ id: 'admin', kind: 'admin', x: 283, y: 7, w: 14, h: 21, color: '#ff3030', seats: [[290, 31]] },
+	{ id: 'lobby', kind: 'lobby', x: 173, y: 133, w: 88, h: 67, color: '#5ff0ff', seats: [[205, 142], [234, 142], [184, 142], [256, 142], [200, 199], [239, 199], [181, 199], [259, 199]] },
+	{ id: 'hideout', kind: 'hideout', x: 8, y: 134, w: 152, h: 66, color: '#ff9a3a', seats: [[30, 154], [55, 160], [80, 154], [105, 160], [130, 154]] }
 ];
 export const ZONE_BY_ID = new Map(ZONES.map((z) => [z.id, z]));
 
 /** Hideout doors along the bottom wall: x centre of door i (up to DOORS). */
 export const DOORS = 6;
-export const doorX = (i: number) => 22 + i * 26;
-export const DOOR_Y = 166;
+export const doorX = (i: number) => 23.4 + i * 24.8;
+/** The doors' upper panel (name plates); visitors stand just above the door. */
+export const DOOR_Y = 182;
 
 /** The zone a place (`hangout.ts` `w`) belongs to; `ho:<id>` = the hideout corridor. */
 export function zoneOf(where: string): Zone {
@@ -83,7 +87,7 @@ export function spots(people: readonly { id: string; w: string }[], doors: reado
 		ids.forEach((id, i) => {
 			if (key.startsWith('door:')) {
 				const d = Number(key.slice(5));
-				out.set(id, [doorX(d) + (i % 3) * 7 - 7, DOOR_Y - 10 - Math.floor(i / 3) * 6]);
+				out.set(id, [doorX(d) + (i % 3) * 7 - 7, DOOR_Y - 11 - Math.floor(i / 3) * 6]);
 				return;
 			}
 			const z = ZONE_BY_ID.get(key)!;
