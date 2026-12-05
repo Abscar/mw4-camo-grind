@@ -28,10 +28,8 @@ import sniperWav from '#lib/assets/mayhem/sniper.wav';
 /** the hitmarker sound the user picked (2026-11-24: "använd detta ljudet", a QuickSounds.com file they downloaded;
  *  told it is most likely the game's own sound, they chose it anyway). Synth tick until it has loaded. */
 import hitmarkerMp3 from '#lib/assets/mayhem/hitmarker.mp3';
-/** death sounds the user sent (2026-11-24): the classic "oof" when an enemy dies, the "wasted" sting when the
- *  player dies. Synth sounds until they have loaded. */
-import oofMp3 from '#lib/assets/mayhem/oof.mp3';
-import wastedMp3 from '#lib/assets/mayhem/wasted.mp3';
+// (2026-12-05) the borrowed "oof" + "wasted" death sounds are gone (the user); the old synth sounds play until
+// the ElevenLabs replacements (ljud/nya-ljud-2026-12-05.txt: fiende-dor, du-dog) are wired in.
 import { CLIPS, LOOP_NAMES, SPECIAL_GROUPS, clipsFor, clipsIn, type Clip, type ClipName, type LoopWant } from './soundMap.ts';
 
 /**
@@ -176,8 +174,6 @@ export class MayhemSound {
 	#last = new Map<string, number>();
 	#rec = new Map<GunKind, AudioBuffer>();
 	#hitBuf: AudioBuffer | null = null;
-	#oofBuf: AudioBuffer | null = null;
-	#wastedBuf: AudioBuffer | null = null;
 
 	// ---------- the recorded clips (soundMap.ts) ----------
 	#clips = new Map<ClipName, { buf: AudioBuffer; off: number }>();
@@ -360,14 +356,6 @@ export class MayhemSound {
 			.then((data) => new Promise<AudioBuffer>((ok, bad) => ctx.decodeAudioData(data, ok, bad)))
 			.then((buf) => (this.#hitBuf = buf))
 			.catch(() => {});
-		const one = (url: string, set: (b: AudioBuffer) => void) =>
-			fetch(url)
-				.then((res) => (res.ok ? res.arrayBuffer() : Promise.reject(new Error(String(res.status)))))
-				.then((data) => new Promise<AudioBuffer>((ok, bad) => ctx.decodeAudioData(data, ok, bad)))
-				.then(set)
-				.catch(() => {});
-		one(oofMp3, (b) => (this.#oofBuf = b));
-		one(wastedMp3, (b) => (this.#wastedBuf = b));
 		for (const [kind, r] of Object.entries(REC) as [GunKind, NonNullable<(typeof REC)[GunKind]>][]) {
 			fetch(r.url)
 				.then((res) => (res.ok ? res.arrayBuffer() : Promise.reject(new Error(String(res.status)))))
@@ -976,10 +964,7 @@ export class MayhemSound {
 				break;
 			case 'kill':
 				this.#hitmark(1, 1.4);
-				// the enemy's "oof" (the user's file); the old low thump until it has loaded
-				if (this.#oofBuf) {
-					if (this.#ok('oof', 0.12)) this.#sample(this.#oofBuf, 0.75, 0.95 + Math.random() * 0.1, false);
-				} else this.#tone(380, 150, 0.12, 0.22, 'triangle', 0.005);
+				this.#tone(380, 150, 0.12, 0.22, 'triangle', 0.005);
 				break;
 			case 'hurt':
 				if (this.#ok('hurt', 0.12)) this.#tone(220, 90, 0.18, 0.25, 'sawtooth');
@@ -1357,8 +1342,7 @@ export class MayhemSound {
 				this.#tone(750, 1500, 0.3, 0.18, 'triangle', 0.14);
 				break;
 			case 'dead':
-				if (this.#wastedBuf) this.#sample(this.#wastedBuf, 0.9, 1, false);
-				else this.#tone(400, 50, 1.1, 0.35, 'sawtooth');
+				this.#tone(400, 50, 1.1, 0.35, 'sawtooth');
 				break;
 			case 'door':
 				this.#burst(300, 0.6, 0.5, 0.25);
