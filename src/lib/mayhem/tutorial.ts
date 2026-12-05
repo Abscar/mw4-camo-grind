@@ -503,6 +503,6 @@ export const TUT_TEXT = {
 	overTitle: 'Training complete',
 	overText: 'You know every move now. Level 1 is next: fight your way to the EXIT.',
 	overMore: 'In the campaign, double jump, dash and wall jump unlock as you clear the first levels. Kills give skill points for the skill tree, loot buys gear in the Armory. Settings let you change every key.',
-	toLevel1: 'Play level 1',
+	toLevel1: 'Play a speedrun',
 	again: 'Again'
 };

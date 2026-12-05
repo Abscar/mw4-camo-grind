@@ -19,6 +19,7 @@
  * Ids are stored in saves (the picked node ids): never rename or reuse one. A node's id is the first effect it grants.
  * Pure: the engine reads the effect set (`effectsOf`), the page draws the tree.
  */
+import { STORY_ON } from './story.ts';
 export type SkillId =
 	| 'double' | 'dash' | 'wall' | 'dashjump' | 'triple' | 'airdash' | 'flow' | 'stomp' | 'slidekick' | 'dashhit' | 'glide' | 'quake'
 	| 'aim' | 'quickthrow' | 'frag' | 'knives' | 'mags' | 'cluster' | 'airace' | 'scav' | 'head' | 'exec'
@@ -248,8 +249,8 @@ export function cleanPicks(list: unknown): SkillId[] {
 export const cleanSkills = cleanPicks;
 
 /** the basic movement the cleared levels have taught */
-export const basicFrom = (done: Record<string, { clear?: unknown } | undefined> | null | undefined): SkillId[] =>
-	Object.entries(BASIC_FROM).filter(([lvl]) => done?.[lvl]?.clear).map(([, id]) => id);
+export const basicFrom = (done: Record<string, { clear?: unknown } | undefined> | null | undefined, story = STORY_ON): SkillId[] =>
+	story ? Object.entries(BASIC_FROM).filter(([lvl]) => done?.[lvl]?.clear).map(([, id]) => id) : Object.values(BASIC_FROM);
 
 /** the path a set of picks leans on most (null = none yet) */
 export function mainPath(picks: SkillId[]): PathId | null {
@@ -262,8 +263,8 @@ export function mainPath(picks: SkillId[]): PathId | null {
 }
 
 /** everything the engine should be able to do: the taught basics + every effect the picks grant + path traits */
-export function effectsOf(picks: SkillId[], done?: Record<string, { clear?: unknown } | undefined> | null): SkillId[] {
-	const out = new Set<SkillId>(basicFrom(done));
+export function effectsOf(picks: SkillId[], done?: Record<string, { clear?: unknown } | undefined> | null, story = STORY_ON): SkillId[] {
+	const out = new Set<SkillId>(basicFrom(done, story));
 	for (const id of cleanPicks(picks)) for (const g of NODE_BY_ID.get(id)!.grants) out.add(g);
 	if (cleanPicks(picks).some((id) => NODE_BY_ID.get(id)?.branch === 'demon')) out.add('demon');
 	return [...out];

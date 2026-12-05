@@ -8,6 +8,8 @@
  *    .claude/testing/hq-art/slice4.mjs).
  * A missing file just means the card shows its plain colour instead.
  */
+import { STORY_ON } from './story.ts';
+
 let FILES: Record<string, string> = {};
 try {
 	// (Vite fills this in; plain Node — the tests — has no import.meta.glob and gets no pictures)
@@ -19,7 +21,8 @@ const URLS = new Map<string, string>(Object.entries(FILES).map(([path, url]) => 
 
 /** the chapter cards on the first screen, in order */
 export type ChapterCard = 1 | 2 | 3 | 'speed' | 'home' | 'bonus' | 'boot';
-export const CHAPTER_CARDS: ChapterCard[] = ['boot', 1, 2, 3, 'speed', 'bonus', 'home'];
+// the story chapters + their secret levels are put away while STORY_ON is false (story.ts)
+export const CHAPTER_CARDS: ChapterCard[] = STORY_ON ? ['boot', 1, 2, 3, 'speed', 'bonus', 'home'] : ['boot', 'speed', 'home'];
 
 export const coverPic = (c: ChapterCard): string | null => URLS.get(`ch-${c}`) ?? null;
 export const levelPic = (id: string): string | null => URLS.get(id) ?? null;

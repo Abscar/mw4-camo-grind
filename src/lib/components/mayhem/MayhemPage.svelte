@@ -74,6 +74,7 @@
 	import speedBanner from '#lib/assets/mayhem/speedrun-banner.webp';
 	import { ICON, FRAME } from '#lib/mayhem/uiIcons.ts';
 	import { CHAPTER_CARDS, coverPic, levelPic, type ChapterCard } from '#lib/mayhem/missionPics.ts';
+	import { STORY_ON } from '#lib/mayhem/story.ts';
 	import { playerGunPic } from '#lib/mayhem/playerGuns.ts';
 	import medalGold from '#lib/assets/mayhem/medal-gold.webp';
 	import medalSilver from '#lib/assets/mayhem/medal-silver.webp';
@@ -475,8 +476,10 @@
 		const id = window.setInterval(() => (wsNow = Date.now()), 5000);
 		return () => clearInterval(id);
 	});
-	let levelId = $state(LEVELS[0].id);
-	const level = $derived(LEVEL_BY_ID.get(levelId) ?? LEVELS[0]);
+	/** where you start: level 1-1, or the first speedrun level while the story levels are put away (story.ts) */
+	const START_LEVEL = STORY_ON ? LEVELS[0] : SPEEDRUN[0];
+	let levelId = $state(START_LEVEL.id);
+	const level = $derived(LEVEL_BY_ID.get(levelId) ?? START_LEVEL);
 	const chapterLevels = $derived(LEVELS.filter((l) => chapterOf(l) === chapterOf(level)));
 	const levelNo = $derived(chapterLevels.indexOf(level) + 1);
 	/** a level's number inside its chapter (chapter 2 shows "2-3") */
@@ -620,7 +623,7 @@
 	function pickLevel(id: string) {
 		const i = LEVELS.findIndex((l) => l.id === id);
 		// speedrun levels are always open (everyone races them with the same moves)
-		if (i < 0 ? !found.includes(id) && !SPEEDRUN.some((l) => l.id === id) : !isOpen(i)) return;
+		if (i < 0 ? !found.includes(id) && !SPEEDRUN.some((l) => l.id === id) : !STORY_ON || !isOpen(i)) return;
 		levelId = id;
 		saved = { ...saved, level: id };
 		writeSaved(saved);
@@ -708,7 +711,7 @@
 		const i = LEVELS.findIndex((l) => l.id === saved.level);
 		const have = new Set<SkillId>(effectsOf(saved.camp?.tree === TREE_VERSION ? cleanPicks(saved.camp?.skills) : [], rec));
 		const firstNew = LEVELS.findIndex((l, j) => isOpen(j, rec, have) && !rec[l.id]?.clear);
-		levelId = i >= 0 && isOpen(i, rec, have) ? LEVELS[i].id : LEVELS[Math.max(0, firstNew)].id;
+		levelId = !STORY_ON ? (SPEEDRUN.some((l) => l.id === saved.level) ? saved.level! : START_LEVEL.id) : i >= 0 && isOpen(i, rec, have) ? LEVELS[i].id : LEVELS[Math.max(0, firstNew)].id;
 		squad.syncMadness(rec);
 		squad.syncMadTimes(rec);
 	});
@@ -2511,7 +2514,7 @@
 						<p class="mh-cover-s">{TUT_TEXT.overText}</p>
 						<p class="mh-cover-s">{TUT_TEXT.overMore}</p>
 						<div class="mh-row">
-							<button type="button" class="mh-btn primary" onclick={() => begin(LEVELS[0].id)}>{TUT_TEXT.toLevel1} ▶</button>
+							<button type="button" class="mh-btn primary" onclick={() => begin(START_LEVEL.id)}>{TUT_TEXT.toLevel1} ▶</button>
 							<button type="button" class="mh-btn" onclick={() => begin(TUTORIAL_ID)}>↻ {TUT_TEXT.again}</button>
 							<button type="button" class="mh-btn" onclick={() => toMenu('war')}>{M.menu}</button>
 						</div>
@@ -2805,7 +2808,7 @@
 				</div>
 			{/if}
 			{#if station === 'levels' && speedBoard}
-				{@const ids = [...SPEEDRUN, ...LEVELS, ...BONUS.filter((b) => found.includes(b.id))].map((l) => l.id)}
+				{@const ids = (STORY_ON ? [...SPEEDRUN, ...LEVELS, ...BONUS.filter((b) => found.includes(b.id))] : SPEEDRUN).map((l) => l.id)}
 				{@const kings = recordCount(ids, runners)}
 				{#if !squad.me}<p class="mh-note">{M.speed.noSquad}</p>{/if}
 				{#if kings.length}

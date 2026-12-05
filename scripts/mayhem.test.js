@@ -516,15 +516,15 @@ test('the skill tree: three paths, pick one of two, a cap, the basics from chapt
 	assert.deepEqual(cleanPicks(['triple', 'airdash', 'flow']), ['triple', 'flow']);
 	assert.equal(cleanPicks(null).length, 0);
 	// what the engine gets: the basics chapter 1 taught + the grants + the Rebirth Demon trait
-	assert.deepEqual(effectsOf([], {}), []);
-	assert.deepEqual(effectsOf([], { o1: { clear: true }, o2: { clear: true } }).sort(), ['dash', 'double']);
-	const eff = effectsOf(['triple', 'aim', 'knives'], { o4: { clear: true } });
+	assert.deepEqual(effectsOf([], {}, true), []);
+	assert.deepEqual(effectsOf([], { o1: { clear: true }, o2: { clear: true } }, true).sort(), ['dash', 'double']);
+	const eff = effectsOf(['triple', 'aim', 'knives'], { o4: { clear: true } }, true);
 	for (const id of ['wall', 'triple', 'demon', 'aim', 'knives', 'quickthrow']) assert.ok(eff.includes(id), id);
 	// the biggest build: done in chapter 2 (5 kills a point), not after a few levels
 	assert.ok(MAX_BUILD_COST >= 18 && MAX_BUILD_COST <= 30, `max build ${MAX_BUILD_COST} points`);
 	// chapter 2 opens with Double Jump, Dash and Wall Jump, which chapter 1 teaches; chapter 1 needs nothing
 	assert.deepEqual(chapterMissing(2, new Set()), CHAPTER_NEEDS[2]);
-	assert.deepEqual(chapterMissing(2, new Set(effectsOf([], { o1: { clear: true }, o2: { clear: true }, o3: { clear: true }, o4: { clear: true } }))), []);
+	assert.deepEqual(chapterMissing(2, new Set(effectsOf([], { o1: { clear: true }, o2: { clear: true }, o3: { clear: true }, o4: { clear: true } }, true))), []);
 	assert.deepEqual(chapterMissing(1, new Set()), []);
 	for (const id of CHAPTER_NEEDS[2]) assert.ok(MOVE_TECH.includes(id));
 });

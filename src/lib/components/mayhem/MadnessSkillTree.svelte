@@ -7,6 +7,7 @@
 <script lang="ts">
 	import { BASIC_FROM, canPick, KILLS_PER_POINT, killsToNext, mainPath, MAX_PICKS, MAX_SPEED, MOVE_TECH, NODE_BY_ID, NODES, PATHS, pick, respecFee, RESPEC_EACH, RESPEC_MAX, SKILL_BY_ID, SPEEDRUNNER, unpick, type PickState, type SkillId, type SkillNode } from '#lib/mayhem/skills.ts';
 	import { LEVELS } from '#lib/mayhem/levels.ts';
+	import { STORY_ON } from '#lib/mayhem/story.ts';
 	import { mayhemText as M } from '#lib/i18n/mayhem.ts';
 
 	let {
@@ -39,7 +40,7 @@
 		MOVE_TECH.map((id) => {
 			const lvl = Object.keys(BASIC_FROM).find((k) => BASIC_FROM[k] === id) ?? '';
 			const i = LEVELS.findIndex((l) => l.id === lvl);
-			return { id, name: SKILL_BY_ID.get(id)?.name ?? id, at: i >= 0 ? `1-${i + 1}` : '', i, have: !!done[lvl]?.clear };
+			return { id, name: SKILL_BY_ID.get(id)?.name ?? id, at: STORY_ON && i >= 0 ? `1-${i + 1}` : '', i, have: !STORY_ON || !!done[lvl]?.clear };
 		}).sort((a, b) => a.i - b.i)
 	);
 	const tiersOf = (branch: string) => [1, 2, 3].map((t) => NODES.filter((n) => n.branch === branch && n.tier === t));
