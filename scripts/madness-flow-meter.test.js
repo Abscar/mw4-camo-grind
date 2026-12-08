@@ -95,3 +95,24 @@ test('an enemy\'s empty gun flying at you: E catches it and sends it back, and i
 	assert.ok(g.bullets.some((b) => b.mine && b.kind === 'thrown'), 'thrown back');
 	assert.ok(g.sativa > before + 15, `meter ${before} → ${g.sativa}`);
 });
+
+test('low HP: a squad mate calls over the radio once, and again only after healing up', () => {
+	const g = empty();
+	put(g, 200);
+	g.player.hp = g.player.maxHp * 0.15;
+	run(g, 0.1);
+	const calls = () => g.popups.filter((p) => p.tone === 'alert').length;
+	assert.equal(calls(), 1);
+	run(g, 0.5);
+	assert.equal(calls(), 1, 'only once');
+});
+
+test('a perfect dash → slide leaves a speed streak', () => {
+	const g = empty();
+	put(g, 200);
+	run(g, 0.3, right);
+	g.step(1 / 60, { ...right, dash: true });
+	run(g, 0.1, right);
+	g.step(1 / 60, { ...right, slide: true });
+	assert.ok(g.player.streakT > 0 || g.parts.some((q) => q.kind === 'ghost'), 'afterimages');
+});

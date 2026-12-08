@@ -1367,6 +1367,13 @@
 		// low HP (2026-12-08): red pulsing edges, greyer colours, a duller mix (+ the heartbeat in wantedLoops)
 		const lk = !paused && !brawl && screen === 'play' ? lowHp(game) : 0;
 		if (Math.abs(lk - lowK) > 0.03 || (lk === 0) !== (lowK === 0)) {
+			// healed out of the danger zone: the colours come flooding back for a moment
+			if (lk === 0 && lowK > 0 && game.player.hp > 0) {
+				healed = false;
+				requestAnimationFrame(() => (healed = true));
+				clearTimeout(healedTimer);
+				healedTimer = setTimeout(() => (healed = false), 1100);
+			}
 			lowK = lk;
 			sfx.muffle(lk);
 		}
@@ -1386,6 +1393,9 @@
 	}
 	/** how close to dying (0 = fine … 1 = one hit left): drives the low-HP edges, the grey and the muffle */
 	let lowK = $state(0);
+	/** just healed out of low HP: the canvas gets a short burst of colour */
+	let healed = $state(false);
+	let healedTimer: ReturnType<typeof setTimeout> | undefined;
 	/** the game was drawn once under the free spins and is held still (see frame()) */
 	let frozenDrawn = false;
 
@@ -2313,7 +2323,7 @@
 			onpointermove={move}
 			oncontextmenu={(e) => screen === 'play' && e.preventDefault()}
 		>
-			<canvas bind:this={canvas} class="mh-canvas" aria-hidden="true" style:filter={lowK > 0 ? `saturate(${(1 - 0.65 * lowK).toFixed(2)})` : null}></canvas>
+			<canvas bind:this={canvas} class="mh-canvas" class:healed aria-hidden="true" style:filter={lowK > 0 ? `saturate(${(1 - 0.65 * lowK).toFixed(2)})` : null}></canvas>
 			{#if lowK > 0}<div class="mh-lowhp" style:--low={lowK.toFixed(2)} aria-hidden="true"></div>{/if}
 
 			<!-- the SVG layer: world units, scaled to the stage and moved with the camera -->
@@ -3329,6 +3339,17 @@
 		box-shadow: inset 0 0 calc(30px + 90px * var(--low)) calc(4px + 26px * var(--low)) rgb(170 0 10 / calc(0.3 + 0.45 * var(--low)));
 		animation: mh-lowhp-beat calc(1.1s - 0.35s * var(--low)) ease-in-out infinite;
 	}
+	.mh-canvas.healed {
+		animation: mh-healed 1s ease-out;
+	}
+	@keyframes mh-healed {
+		from {
+			filter: saturate(1.6) brightness(1.08);
+		}
+		to {
+			filter: none;
+		}
+	}
 	@keyframes mh-lowhp-beat {
 		0%,
 		100% {
@@ -3345,7 +3366,8 @@
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
-		.mh-lowhp {
+		.mh-lowhp,
+		.mh-canvas.healed {
 			animation: none;
 		}
 	}

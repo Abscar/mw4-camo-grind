@@ -104,9 +104,12 @@ export const SATIVA = {
 	/** how long the drag pose lasts */
 	toke: 0.65
 } as const;
+/** the radio call when you're close to dying (a recorded voice clip comes later, ElevenLabs) */
+const BLEED_CALLS = ['PHILLESTAR: ABSCAR, DU BLÖDER!', 'DA JEEVEN: BROLLAN, DU BLÖDER!', 'INGMAN: HÅLL UT ABSCAR!', 'AW: TA EN MEDKIT FÖR FAN!'] as const;
 /** enemy guns run dry (2026-12-08): shots per clip, then a reload, or (close enough, by chance) the empty gun thrown at you */
 const ENEMY_CLIP = { min: 8, max: 14, reload: 2.2, throwRange: 460, throwChance: 0.55, dmg: 22, reach: 110 } as const;
 const DASH_TAIL = 0.2;
+const STREAK_T = 0.3;
 /** camera: how far it leads a fast run, and the margins you never get closer to the frame's edge than */
 const CAM_LEAD = 110;
 const CAM_MX = 130;
@@ -425,6 +428,8 @@ export interface Fighter {
 	dashT: number;
 	/** seconds left after a dash ended in which a slide still picks up the dash's speed */
 	dashTail?: number;
+	/** a perfect dash → slide: seconds left of the speed streak behind you */
+	streakT?: number;
 	dashCool: number;
 	dashDir: 1 | -1;
 	/** dashes used since leaving the ground */
@@ -804,6 +809,7 @@ export type GameEvent =
 	| { t: 'slide' }
 	| { t: 'smooth' }
 	| { t: 'sativa' }
+	| { t: 'bleed' }
 	| { t: 'dive' }
 	| { t: 'tackle' }
 	| { t: 'grab' }
@@ -2233,6 +2239,7 @@ export class Mayhem {
 		p.dashCool -= dt;
 		if (p.dashTail) p.dashTail = Math.max(0, p.dashTail - dt);
 		this.#sativaStep(p, dt);
+		this.#bleedCall(p);
 		p.safeT -= dt;
 		p.quiet += dt;
 		p.coyote -= dt;
@@ -2386,6 +2393,8 @@ export class Mayhem {
 				p.dashTail = 0;
 				p.vx = dir * Math.max(speed * SPRINT * 1.08, (perfect ? DASH_SLIDE_PERFECT_V : DASH_SLIDE_V) * flow);
 				if (perfect) {
+					p.streakT = STREAK_T;
+					for (let i = 1; i <= 3; i++) this.parts.push({ x: p.x - dir * 14 * i, y: p.y, vx: 0, vy: 0, life: 0.12 + i * 0.04, max: 0.12 + i * 0.04, kind: 'ghost', r: dir });
 					this.#flowAdd(p, 'dashslide');
 					this.popups.push({ x: p.x, y: p.y - 96, text: 'SMOOTH', t: 0, tone: 'combo' });
 					this.events.push({ t: 'smooth' });
@@ -2403,6 +2412,13 @@ export class Mayhem {
 		this.#charge(p);
 		if (p.slideT > 0) {
 			p.vx = p.slideDir * Math.max(speed * CROUCH, Math.abs(p.vx) - 560 * dt);
+			// the perfect dash → slide's speed streak: a few sharp afterimages trailing behind
+			if (p.streakT && p.streakT > 0) {
+				const before = p.streakT;
+				p.streakT -= dt;
+				if (Math.floor(before / DASH_GHOST_STEP) !== Math.floor(Math.max(0, p.streakT) / DASH_GHOST_STEP))
+					this.parts.push({ x: p.x, y: p.y, vx: 0, vy: 0, life: 0.14, max: 0.14, kind: 'ghost', r: p.slideDir });
+			}
 			if (this.r() < 0.5) this.parts.push({ x: p.x - p.slideDir * 6, y: p.y - 1, vx: -p.slideDir * this.r() * 80, vy: -this.r() * 40, life: 0.35, max: 0.35, kind: 'smoke', r: 2 + this.r() * 1.5 });
 		}
 		const pace = p.sprint ? SPRINT : p.stance === 'crouch' ? CROUCH : 1;
@@ -2959,6 +2975,19 @@ export class Mayhem {
 		this.#sativaIdle += dt;
 		if (this.#sativaIdle > SATIVA.idleAfter) this.sativa = Math.max(0, this.sativa - SATIVA.idleDrain * dt);
 	}
+	/** low HP (2026-12-08, the user): a squad mate calls over the radio once when you're close to dying; again only after
+	 * you've healed back up */
+	#bleedCall(p: Fighter) {
+		const share = p.maxHp ? p.hp / p.maxHp : 1;
+		if (share > 0.35) this.#bled = false;
+		if (this.#bled || p.hp <= 0 || share > 0.2 || this.over || this.complete) return;
+		this.#bled = true;
+		const who = BLEED_CALLS[Math.floor(this.r() * BLEED_CALLS.length)];
+		this.popups.push({ x: p.x, y: p.y - 140, text: who, t: 0, tone: 'alert' });
+		this.events.push({ t: 'bleed' });
+	}
+	#bled = false;
+
 	/** the bonus's run speed (1 = none) */
 	get sativaMult() {
 		return this.sativaT > 0 ? SATIVA.speed : 1;
