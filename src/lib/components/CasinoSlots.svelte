@@ -943,8 +943,8 @@
 	.in-cab .lines {
 		min-height: 0;
 	}
-	/* the cabinet's painting has its own frame: the panel shows only the readouts (the deck's buttons step the bet) */
-	.in-cab .stepper,
+	/* the cabinet's painting has its own frame: no spin button in the panel (lever + green button), but the bet keeps its
+	   − / + (2026-12-08, the user: "man kan inte välja insats på slotten"; the red / amber deck buttons step it too) */
 	.in-cab .panel .spin {
 		display: none;
 	}

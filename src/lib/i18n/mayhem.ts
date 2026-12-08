@@ -801,7 +801,7 @@ export const SKEDDBAR_TEXT = {
 	outside: 'Back outside',
 	away: 'Step away',
 	pull: 'Pull the lever',
-	how: 'Plays with your cash, at normal slot odds. Pull the cigar or press the green button (red / amber = bet down / up). After a win you can gamble it on a card: the right colour doubles it, the right suit gives 4 times it.'
+	how: 'Plays with your cash, at normal slot odds. Pull the cigar or press the green button. Set your bet with − / + by BET (or the red / amber buttons). After a win you can gamble it on a card: the right colour doubles it, the right suit gives 4 times it.'
 };
 
 export const TRIP_TEXT = {
