@@ -286,7 +286,8 @@ function holkCannon(c: Ctx, f: Fighter, t: number) {
 }
 
 
-function drawPlayer(c: Ctx, f: Fighter, op: string, t: number, pic: GunPic | null, wind = 0, grow = 0, swing?: number, over?: Partial<Pose>) {
+function drawPlayer(c: Ctx, f: Fighter, op: string, t: number, pic: GunPic | null, wind = 0, grow = 0, swing?: number, over?: Partial<Pose>, back: GunPic | null = null) {
+	if (back) drawOnBack(c, f, back);
 	// the player's own scale (Munchies makes you bigger); your own look (myLook); the HQ gym (gym.ts) builds you up: bulkier and a bit taller, drawn only
 	const pose = over ? { ...poseOf(f, t, wind, swing), ...over } : poseOf(f, t, wind, swing);
 	const look = myLook(op);
@@ -305,6 +306,17 @@ function drawPlayer(c: Ctx, f: Fighter, op: string, t: number, pic: GunPic | nul
 	}
 	paintBuilt(c, look, f.x, f.y, f.scale, pose, 7, gun, grow);
 	spinWhirl(c, f, ph, true);
+}
+
+/** the primary on your back (weapon slots, 2026-12-08): its own picture, slung diagonally behind you, muzzle up and back */
+function drawOnBack(c: Ctx, f: Fighter, pic: GunPic) {
+	const s = f.scale;
+	c.save();
+	c.translate(f.x - f.facing * 3 * s, f.y - 54 * s);
+	c.scale(-f.facing * s, s);
+	c.rotate(-0.95);
+	c.drawImage(pic.img, -pic.w * 0.5, -pic.h * 0.5, pic.w, pic.h);
+	c.restore();
 }
 
 /** the 360's whirl: two tilted rings of streaks round the waist and the chest, drawn as trails behind the turning edge;
@@ -456,6 +468,8 @@ export interface View {
 	ph: number;
 	/** the player's gun picture (their camo), drawn in their hands */
 	gun?: GunPic | null;
+	/** the gun slung on your back (weapon slots), if one shows there */
+	back?: GunPic | null;
 	/** the key label for the body hints ("E: GRAB", "HOLD E … THROW"); touch shows the button name */
 	grabKey?: string;
 	/** the gadget key's label for the gadget readout (T, or GADGET on touch) */
@@ -792,7 +806,7 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 		}
 		if (g.intro) introPlayer(c, g, pv, v.op);
 		else if (g.sativaToke > 0) sativaDrag(c, g, pv, v.op);
-		else drawPlayer(c, pv, v.op, g.t, v.gun ?? null, g.windup >= 0 ? Math.max(0.05, g.windK()) : 0, g.gymGrow, g.windup >= 0 && !g.autoSwing ? g.swingA : undefined);
+		else drawPlayer(c, pv, v.op, g.t, v.gun ?? null, g.windup >= 0 ? Math.max(0.05, g.windK()) : 0, g.gymGrow, g.windup >= 0 && !g.autoSwing ? g.swingA : undefined, undefined, v.back ?? null);
 		if (g.pee > 0) peeStream(c, g);
 		if (g.munchT > 0 && pv.hp > 0) holkCannon(c, pv, g.t);
 		if (g.home?.bag) drawBag(c, pv.x - pv.facing * 10, pv.y - 34 + Math.sin(pv.walk * 3) * 2);

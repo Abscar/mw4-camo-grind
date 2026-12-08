@@ -53,7 +53,7 @@ export type GuideId =
 	| 'trip'
 	| 'hack';
 
-const MOVE: readonly Action[] = ['left', 'right', 'jump', 'down', 'slide', 'sprint', 'dive', 'dash', 'pick', 'knife', 'nade', 'gadget', 'holk', 'call'];
+const MOVE: readonly Action[] = ['left', 'right', 'jump', 'down', 'slide', 'sprint', 'dive', 'dash', 'pick', 'knife', 'nade', 'gadget', 'holk', 'call', 'slot1', 'slot2', 'slot3'];
 const LEVEL_OPTS: readonly GuideOpt[] = ['speed', 'shortHop', 'shake', 'hints'];
 const SIDE_STEER: readonly Action[] = ['left', 'right'];
 
@@ -64,13 +64,13 @@ export const GUIDES: Record<GuideId, Guide> = {
 		steps: [
 			{ keys: ['left', 'right'], text: 'run · double-tap and hold to sprint' },
 			{ keys: ['jump'], text: 'jump (hold = higher, again in the air with Double Jump)' },
-			{ keys: ['down'], text: 'crouch and sneak · while running: slide · in the air: ground slam' },
+			{ keys: ['down'], text: 'crouch and sneak · while running: slide · tap in the air with speed: land in a slide · hold high up: ground slam' },
 			{ keys: ['mouse', 'click'], text: 'aim and shoot · behind an unaware enemy: silent takedown' },
 			{ keys: ['dive'], text: 'dive in slow motion, shooting as you fly' },
-			{ keys: ['pick'], text: 'pick up a gun · grab a body as a shield · hold to throw' },
+			{ keys: ['pick'], text: 'pick up what the mouse points at · tap = hold a melee weapon, hold + let go = throw it · grab a body as a shield' },
+			{ keys: ['slot1', 'slot2', 'slot3'], text: 'primary · pistol · knife (guns on your back, you run faster)' },
 			{ keys: ['knife'], text: 'throwing knife (silent)' },
-			{ keys: ['holk'], text: 'Holk Time: slow motion' },
-			{ keys: ['call'], text: 'call a squad mate to fight with you for 10 s' }
+			{ keys: ['holk', 'call'], text: 'Holk Time: slow motion · call a squad mate to fight with you for 10 s' }
 		],
 		win: 'Medals: ★★ clear it · ☠ kill everyone · ♥ no deaths. Burgers the first time.',
 		binds: MOVE,
@@ -84,10 +84,11 @@ export const GUIDES: Record<GuideId, Guide> = {
 			{ keys: ['jump'], text: 'jump · off walls with Wall Jump' },
 			{ keys: ['dash'], text: 'dash (once in the air too)' },
 			{ keys: ['slide'], text: 'slide under things, jump out of it for a hop · press it (or ▼) just before landing for a faster slide' },
-			{ keys: ['dive'], text: 'dive' }
+			{ keys: ['dive'], text: 'dive' },
+			{ keys: ['slot3'], text: 'knife out, guns on your back: you run a little faster (1 / 2 = guns again)' }
 		],
 		win: 'Gold, silver or bronze by time. The clock stops while you are down. Backspace restarts at once.',
-		binds: ['left', 'right', 'jump', 'down', 'slide', 'sprint', 'dive', 'dash'],
+		binds: ['left', 'right', 'jump', 'down', 'slide', 'sprint', 'dive', 'dash', 'slot3'],
 		opts: ['speed', 'shortHop', 'shake']
 	},
 	cave: {

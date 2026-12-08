@@ -30,7 +30,7 @@
 import type { Bullet, Fighter, Input, Mayhem, Pickup } from './engine.ts';
 import { FLOOR } from './levels.ts';
 
-export type MeleeKey = 'katana' | 'banhammer' | 'chainsaw' | 'bat' | 'pan' | 'whip' | 'pitchfork' | 'scythe' | 'gloves' | 'holkclub' | 'plunger';
+export type MeleeKey = 'katana' | 'banhammer' | 'chainsaw' | 'bat' | 'pan' | 'whip' | 'pitchfork' | 'scythe' | 'gloves' | 'holkclub' | 'plunger' | 'knife';
 
 export interface MeleeInfo {
 	/** the weapon id (stored in the Armory and saves: never change one) */
@@ -72,9 +72,15 @@ export const MELEE: readonly MeleeInfo[] = [
 	{ id: 'm-holkclub', key: 'holkclub', name: 'Big Holk Club', blurb: 'every hit gets them baked', dmg: 50, rate: 0.5, weight: 1, reach: 64, arc: 60, knock: 300, swing: 0.26, enemy: 18, col: '#6dff8a' },
 	{ id: 'm-plunger', key: 'plunger', name: 'Plunger', blurb: 'blinds them, they shoot their friends', dmg: 15, rate: 0.48, weight: 1.06, reach: 62, arc: 52, knock: 120, swing: 0.22, enemy: 8, col: '#ff5a5a' }
 ];
+/**
+ * The combat knife (2026-12-08, the user: "tre platser … primary på 1, secondary på 2 och kniv på 3. Med vapnet på ryggen
+ * springer man lite snabbare och slåss med kniven"): what slot 3 puts in your hand while your guns are on your back. Not
+ * one of the floor weapons above (never lies in a level, never goes to the Armory, randoms don't carry it).
+ */
+export const KNIFE: MeleeInfo = { id: 'm-knife', key: 'knife', name: 'Combat Knife', blurb: 'quick stabs, you run faster', dmg: 70, rate: 0.26, weight: 1.12, reach: 50, arc: 50, knock: 160, swing: 0.15, enemy: 18, col: '#e8eef4' };
 export const MELEE_IDS = MELEE.map((m) => m.id);
-export const MELEE_BY_ID = new Map(MELEE.map((m) => [m.id, m] as const));
-export const MELEE_BY_KEY = new Map(MELEE.map((m) => [m.key, m] as const));
+export const MELEE_BY_ID = new Map([...MELEE, KNIFE].map((m) => [m.id, m] as const));
+export const MELEE_BY_KEY = new Map([...MELEE, KNIFE].map((m) => [m.key, m] as const));
 export const meleeOf = (id: string | null | undefined) => (id ? MELEE_BY_ID.get(id) : undefined);
 export const isMelee = (id: string | null | undefined) => !!meleeOf(id);
 
@@ -399,6 +405,13 @@ export class MeleeKit {
 		const sw = this.#sweep;
 		const arc = (a0: number, a1: number, r: number, max = 0.2) => this.trails.push({ x: s.x, y: s.y, a0: sw ? sw.a0 : local(a0), a1: sw ? sw.a0 + wrapA(sw.a1 - sw.a0) : local(a1), r, t: 0, max, col: info.col, kind: 'arc' });
 		switch (info.key) {
+			case 'knife': {
+				// the combat knife (slot 3): a short quick stab, a little stun
+				arc(-0.7, 0.5, info.reach * 0.9, 0.12);
+				const hits = m.strike(p, info.reach, info.arc, info.dmg, info.knock, -140, { stun: 0.25, flair: 'STABBED' });
+				this.#ev(hits.length ? 'stab' : 'swing');
+				break;
+			}
 			case 'katana': {
 				arc(-1.6, 0.9, info.reach * 0.9, 0.16);
 				const hits = m.strike(p, info.reach, info.arc, info.dmg, info.knock, -260, { stun: 0.4, flair: 'SLICED' });

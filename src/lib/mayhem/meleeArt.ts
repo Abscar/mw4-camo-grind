@@ -29,6 +29,8 @@ const lin = (id: string, stops: [number, string][], x2 = 0, y2 = 1) =>
 	`<linearGradient id="${id}" x1="0" y1="0" x2="${x2}" y2="${y2}">${stops.map(([o, c]) => `<stop offset="${o}" stop-color="${c}"/>`).join('')}</linearGradient>`;
 
 const ART: Record<MeleeKey, Art> = {
+	// the combat knife (slot 3, 2026-12-08): only the GPT picture in PICS below, no drawing of our own
+	knife: { w: 30, h: 8, gx: 6, gy: 4, svg: () => '' },
 	katana: {
 		w: 86,
 		h: 14,
@@ -200,7 +202,9 @@ const PICS: Partial<Record<MeleeKey, { url: string; w: number; h: number; gx: nu
 	gloves: { url: new URL('../assets/mayhem/sprites/melee-gloves.webp', import.meta.url).href, w: 28.8, h: 21.6, gx: 4.4, gy: 10.8 },
 	plunger: { url: new URL('../assets/mayhem/sprites/melee-plunger.webp', import.meta.url).href, w: 63.3, h: 25.3, gx: 7.4, gy: 12.6 },
 	// GPT-painted 2026-12-03 (ritningar/till-designer/41-prylar-vapen); held at the mouthpiece, smoke curls off the ember
-	holkclub: { url: new URL('../assets/mayhem/sprites/melee-holkclub.webp', import.meta.url).href, w: 84, h: 40, gx: 6, gy: 30.8 }
+	holkclub: { url: new URL('../assets/mayhem/sprites/melee-holkclub.webp', import.meta.url).href, w: 84, h: 40, gx: 6, gy: 30.8 },
+	// GPT-painted 2026-12-08 (ritningar/till-designer/52-kniv): the combat knife of slot 3, held round the middle of the grip
+	knife: { url: new URL('../assets/mayhem/sprites/melee-knife.webp', import.meta.url).href, w: 28, h: 6.8, gx: 5.9, gy: 3.4 }
 };
 for (const [key, p] of Object.entries(PICS) as [MeleeKey, NonNullable<(typeof PICS)[MeleeKey]>][]) {
 	ART[key] = { w: p.w, h: p.h, gx: p.gx, gy: p.gy, pic: p.url, // (href written without quotes round a ${…}: the offline-file check reads `href="…"` in the code as a link)
@@ -224,7 +228,8 @@ const HOLD: Record<MeleeKey, { rest: number; two?: [number, number]; glove?: boo
 	scythe: { rest: 1.0, two: [10.7, -3.6] },
 	gloves: { rest: 0.25, glove: true },
 	holkclub: { rest: 0.8 },
-	plunger: { rest: 0.7 }
+	plunger: { rest: 0.7 },
+	knife: { rest: 0.35 }
 };
 
 /** the drawing's size and grip in its own units (MeleeIcon sizes itself by it) */

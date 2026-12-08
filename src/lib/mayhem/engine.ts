@@ -44,7 +44,7 @@ import { Drift } from './drift.ts';
 import { HOME_JUMP, HOME_LEVEL, HomeRun } from './homeRun.ts';
 import { CAVE_LEVEL } from './caveMap.ts';
 import { CarRun } from './carRun.ts';
-import { MeleeKit, meleeOf, type MeleeSound } from './melee.ts';
+import { KNIFE, MeleeKit, meleeOf, type MeleeSound } from './melee.ts';
 import { BreachRoom, LootRush } from './breach.ts';
 import { withRooms, type PlacedRoom } from './rooms.ts';
 import { SmokeOff } from './smokeOff.ts';
@@ -136,6 +136,9 @@ const SLIDE_FROM = 0.7;
  * held = the ground pound as before. A slide started up to LAND_SLIDE_WIN s after landing gets the boost too.
  */
 const SLIDE_BUF = 0.3;
+/** E reaches this far for what the mouse points at; taking a weapon out of a slot takes this long */
+const PICK_REACH = 96;
+const SWAP_T = 0.22;
 const LAND_SLIDE_WIN = 0.14;
 export const LAND_SLIDE_BOOST = 1.2;
 export const SPRINT = 1.45;
@@ -864,6 +867,10 @@ export interface Input {
 	sprint: boolean;
 	slide: boolean;
 	dive: boolean;
+	/** weapon slots (2026-12-08): 1 = primary, 2 = pistol, 3 = the knife with both guns on your back */
+	slot1?: boolean;
+	slot2?: boolean;
+	slot3?: boolean;
 	/** call the squad (one mate fights with you for a while) */
 	call?: boolean;
 	/** the drift run's raw pedals, whatever the bindings: W / ↑ (touch ▲) = gas, Space = handbrake */
@@ -958,9 +965,19 @@ export class Mayhem {
 	windup = -1;
 	windFor: 'gun' | 'body' | null = null;
 	#windKey: 'pick' | 'fire' = 'pick';
-	/** 2026-12-01: a melee weapon picked up off the floor is held only while E is held; the gun it put away comes back after */
+	/** a melee weapon picked up off the floor (2026-12-08: one tap of E takes it, hold E + let go throws it); your gun
+	 * waits on your back and comes back when it's gone (#meleeFrom = the slot you had out) */
 	meleeOnE: Held | null = null;
-	#stowed: Held | null = null;
+	#meleeFrom: 1 | 2 | 3 = 1;
+	/**
+	 * Weapon slots (2026-12-08, the user: "kunna stowa vapnet … lägga det på ryggen. Plus tre platser att byta mellan:
+	 * primary på 1, secondary på 2 och kniv på 3"). `backs` = the guns that are NOT in your hand: [primary, pistol].
+	 * Your hand (player.held) is one of them, the knife (3), a melee weapon off the floor, or nothing. A gun's place is
+	 * its kind: a pistol is a secondary, everything else a primary.
+	 */
+	backs: [Held | null, Held | null] = [null, null];
+	/** where the mouse is (world), for E: it picks up what you point at */
+	#aimAt = { x: 0, y: 0 };
 	/** the hand's best speed of the last moment (px/s, fades fast): what the throw gets, so you needn't let go at the exact frame */
 	#swingRecent = 0;
 	/** the swing throw: the throwing hand's angle round the shoulder (world radians), its angular speed, the facing kept while swinging */
@@ -1222,6 +1239,8 @@ export class Mayhem {
 		this.#kit = kit && kit.id === start ? kit : null;
 		const sy = L.startY ?? FLOOR;
 		this.player = this.#fighter(true, 'player', L.start, sy, this.#playerGun());
+		// a primary to start with: the starter pistol rides on your back as the secondary (2)
+		if (this.slotOf(this.player.held!) === 1) this.backs[1] = { id: STARTER, ammo: gunOf(STARTER).mag };
 		this.player.hp = this.player.maxHp = this.skills.has('skin') ? 140 : 100;
 		this.respawnX = L.start;
 		this.respawnY = sy;
@@ -2104,7 +2123,13 @@ export class Mayhem {
 
 	#respawn() {
 		const p = this.player;
-		const fresh = this.#fighter(true, 'player', this.respawnX, this.respawnY - 1, p.held ?? this.#playerGun());
+		let hand = p.held;
+		if (!hand && (this.backs[0] || this.backs[1])) {
+			const i = this.backs[0] ? 0 : 1;
+			hand = this.backs[i];
+			this.backs[i] = null;
+		}
+		const fresh = this.#fighter(true, 'player', this.respawnX, this.respawnY - 1, hand ?? this.#playerGun());
 		if (this.flood < Infinity) {
 			this.flood = Math.max(this.flood, this.respawnY + 260);
 			this.floodWait = 2.5;
@@ -2605,6 +2630,12 @@ export class Mayhem {
 
 		if (press('knife') && this.knives > 0 && p.cool <= 0.1 && armed) this.#throwKnife(p);
 
+		// weapon slots: 1 / 2 / 3 (the knife, both guns on your back); not with your hands full, nor in Run Home (no guns).
+		// Speedruns too: the start gun already sets your pace there (melee weapons run faster), the knife is the same for all
+		this.#aimAt = { x: inp.aimX, y: inp.aimY };
+		const slotKey = press('slot1') ? 1 : press('slot2') ? 2 : press('slot3') ? 3 : 0;
+		if (slotKey && this.slotsOpen() && slotKey !== this.handSlot()) this.#toSlot(p, slotKey);
+
 		// gadgets: boots, crates, the gadget key (a crate swap uses up the pick key)
 		const ate = this.kit.step(dt, inp, press, armed);
 		// E pressed a moment early still catches (the gun flies fast)
@@ -2624,25 +2655,23 @@ export class Mayhem {
 			// Holding a body: E winds up (a tap just drops it). Otherwise E does what's here; with nothing to do and a gun in
 			// hand it winds up the gun.
 			if (this.carry) this.#startWind('body', 'pick');
+			else if (this.meleeOnE && p.held === this.meleeOnE) this.#startWind('gun', 'pick');
 			else if (!this.#usePortal() && !this.#useSwitch()) {
 				const gt = this.#grabTarget();
 				if (gt && gt.d < this.#nearGun(p, 54)) {
 					this.#grab(gt.c, gt.i);
 					this.#startWind('body', 'pick', true);
-				} else if (!this.#pickUp(p, true) && p.held && armed) this.#startWind('gun', 'pick');
+				} else if (!this.#pickUp(p, true) && p.held && p.held.id !== KNIFE.id && armed) this.#startWind('gun', 'pick');
 			}
 		} else if (!p.held) this.#pickUp(p, false);
 
 		// 2026-12-01, the user: "allting som man plockar upp ska vara att man håller in E. När du släpper E så tappar du den".
 		// A body is carried only while E is held: holding it is the swing (the hand follows the mouse), letting go throws it
 		// after a swing or just drops it. A sprint / dive pauses the swing; it picks up again once that's over.
-		if (this.meleeOnE && (!inp.pick || p.held !== this.meleeOnE)) {
-			// let go of E (or lost it): the melee weapon drops, your own gun comes back
-			if (p.held === this.meleeOnE) this.#dropGun(p, p.held, 0);
-			p.held = this.#stowed ?? (p.held === this.meleeOnE ? null : p.held);
-			if (this.#stowed) p.cool = Math.max(p.cool, 0.15);
-			this.#stowed = null;
+		if (this.meleeOnE && p.held !== this.meleeOnE && this.munchT <= 0) {
+			// the melee weapon is gone (thrown, knocked away): what you had out comes back off your back
 			this.meleeOnE = null;
+			if (!p.held) this.#toSlot(p, this.#meleeFrom, true) || this.#toSlot(p, 1, true) || this.#toSlot(p, 2, true) || this.#toSlot(p, 3, true);
 		}
 		if (this.carry && !inp.pick && !(this.windup >= 0 && this.#windKey === 'pick')) {
 			this.#cancelWind();
@@ -3359,22 +3388,38 @@ export class Mayhem {
 
 	#pickUp(f: Fighter, swap: boolean) {
 		let best: Pickup | null = null;
-		let bd = swap ? 54 : 34;
+		// E (the player) reaches a little further and takes the one the mouse points at, not just the nearest (2026-12-08)
+		const aimed = f.player && swap;
+		const reach = aimed ? PICK_REACH : swap ? 54 : 34;
+		let bd = Infinity;
 		for (const k of this.pickups) {
 			if (!k.gun || k.heal < 0) continue;
-			// the player takes a melee weapon only with E (it's held on E), never by walking over it
+			// the player takes a melee weapon only with E, never by walking over it
 			if (f.player && !swap && this.statsOf(k.gun).kind === 'melee') continue;
 			const d = Math.hypot(k.x - f.x, k.y - (f.y - 10));
-			if (d < bd) {
-				bd = d;
+			if (d >= reach) continue;
+			const score = aimed ? Math.hypot(k.x - this.#aimAt.x, k.y - this.#aimAt.y) : d;
+			if (score < bd) {
+				bd = score;
 				best = k;
 			}
 		}
 		if (!best?.gun) return false;
 		if (f.player && this.statsOf(best.gun).kind === 'melee') {
-			// held on E: your gun goes on your back meanwhile
-			if (f.held) this.#stowed = f.held;
+			// one tap of E: you hold it; what you had out goes on your back meanwhile
+			this.#meleeFrom = this.handSlot() || (this.backs[0] ? 1 : this.backs[1] ? 2 : 3);
+			this.#stash(f);
 			this.meleeOnE = best.gun;
+		} else if (f.player) {
+			// a gun goes to its place: the one already there (in your hand or on your back) drops
+			const i = this.slotOf(best.gun) - 1;
+			if (!swap && !f.held && this.backs[i]) return false; // walking over one: you already carry that kind
+			if (f.held && this.handSlot() === i + 1) this.#dropGun(f, f.held, 0);
+			else this.#stash(f);
+			const old = this.backs[i];
+			if (old) this.#dropGun(f, old, 0);
+			this.backs[i] = null;
+			f.held = null;
 		} else if (f.held) this.#dropGun(f, f.held, 0);
 		f.held = best.gun;
 		f.cool = 0.15;
@@ -3385,6 +3430,68 @@ export class Mayhem {
 			this.melee.picked(best.gun.id);
 		}
 		return true;
+	}
+
+	/** which slot a gun belongs in: a pistol is 2, the knife 3, everything else 1 */
+	slotOf(h: Held): 1 | 2 | 3 {
+		if (h.id === KNIFE.id) return 3;
+		return this.statsOf(h).kind === 'pistol' ? 2 : 1;
+	}
+
+	/** the slot in your hand right now; 0 = empty hands or a melee weapon off the floor */
+	handSlot(): 0 | 1 | 2 | 3 {
+		const h = this.player.held;
+		return !h || h === this.meleeOnE ? 0 : this.slotOf(h);
+	}
+
+	/** can 1 / 2 / 3 change weapons now */
+	slotsOpen() {
+		const p = this.player;
+		return p.hp > 0 && !this.carry && this.windup < 0 && this.munchT <= 0 && !this.home && !this.brawl && p.stance !== 'dive' && p.stance !== 'prone';
+	}
+
+	/** put away what's in your hand: a gun to its place on your back, the knife just goes, a melee weapon drops */
+	#stash(p: Fighter) {
+		const h = p.held;
+		if (!h) return;
+		if (h === this.meleeOnE) {
+			this.#dropGun(p, h, 0);
+			this.meleeOnE = null;
+		} else if (h.id !== KNIFE.id) {
+			const i = this.slotOf(h) - 1;
+			const there = this.backs[i];
+			if (there) this.#dropGun(p, there, 0);
+			this.backs[i] = h;
+		}
+		p.held = null;
+	}
+
+	/** take slot `n` out (1 primary, 2 pistol, 3 knife); false = nothing in that slot */
+	#toSlot(p: Fighter, n: 1 | 2 | 3, quiet = false): boolean {
+		if (n !== 3 && !this.backs[n - 1]) {
+			if (!quiet) this.popups.push({ x: p.x, y: p.y - 110, text: n === 1 ? 'NO PRIMARY' : 'NO PISTOL', t: 0, tone: 'info' });
+			return false;
+		}
+		this.#stash(p);
+		if (n === 3) p.held = { id: KNIFE.id, ammo: 0 };
+		else {
+			p.held = this.backs[n - 1];
+			this.backs[n - 1] = null;
+		}
+		p.cool = Math.max(p.cool, SWAP_T);
+		if (!quiet && p.held) {
+			this.events.push({ t: 'pickup', id: p.held.id });
+			this.popups.push({ x: p.x, y: p.y - 110, text: gunOf(p.held.id).name, t: 0, tone: 'gun' });
+		}
+		return true;
+	}
+
+	/** the weapon that counts as yours (the Armory at the end of a level): the one in your hand, else the one on your back */
+	mainGun(): Held | null {
+		const h = this.player.held;
+		// a melee weapon off the floor in your hand counts (it goes to the Armory like before)
+		if (h && h.id !== KNIFE.id) return h;
+		return this.backs[0] ?? this.backs[1];
 	}
 
 	#dropGun(f: Fighter, gun: Held, vx: number) {

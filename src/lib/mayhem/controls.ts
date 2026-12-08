@@ -8,7 +8,7 @@ import type { Input } from './engine.ts';
 import { BRAWL_DIFFS, ROUND_TIMES, type BrawlDiff, type RoundTime } from './fight.ts';
 import { STYLE_PICKS, type StylePick } from './fightStyles.ts';
 
-export type Action = 'left' | 'right' | 'jump' | 'down' | 'slide' | 'sprint' | 'dive' | 'pick' | 'knife' | 'gadget' | 'dash' | 'nade' | 'holk' | 'call' | 'emote' | 'pause';
+export type Action = 'left' | 'right' | 'jump' | 'down' | 'slide' | 'sprint' | 'dive' | 'pick' | 'knife' | 'gadget' | 'dash' | 'nade' | 'holk' | 'call' | 'slot1' | 'slot2' | 'slot3' | 'emote' | 'pause';
 export const ACTIONS: { a: Action; name: string }[] = [
 	{ a: 'left', name: 'Run left' },
 	{ a: 'right', name: 'Run right' },
@@ -24,6 +24,9 @@ export const ACTIONS: { a: Action; name: string }[] = [
 	{ a: 'gadget', name: 'Gadget (the crazy stuff in the glowing crates)' },
 	{ a: 'holk', name: 'Holk Time' },
 	{ a: 'call', name: 'Call the squad (a mate fights with you for 10 s)' },
+	{ a: 'slot1', name: 'Primary weapon' },
+	{ a: 'slot2', name: 'Pistol' },
+	{ a: 'slot3', name: 'Knife (guns on your back, you run faster)' },
 	{ a: 'emote', name: 'Pose in the HQ (stand straight, gun down)' },
 	{ a: 'pause', name: 'Pause' }
 ];
@@ -43,6 +46,10 @@ export const DEFAULT_KEYS: Keys = {
 	gadget: ['KeyT', ''],
 	holk: ['KeyV', 'KeyX'],
 	call: ['KeyB', ''],
+	/** weapon slots (2026-12-08) */
+	slot1: ['Digit1', ''],
+	slot2: ['Digit2', ''],
+	slot3: ['Digit3', ''],
 	/** 2026-11-30, the user: a button in the HQ that makes you stand straight with the gun down (an emote wheel may come later) */
 	emote: ['KeyY', ''],
 	pause: ['KeyP', '']

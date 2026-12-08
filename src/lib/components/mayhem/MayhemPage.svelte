@@ -1476,7 +1476,8 @@
 				return;
 			}
 		}
-		const heldId = g.player.held?.id ?? null;
+		// the knife in your hand doesn't count: the gun on your back does (weapon slots, 2026-12-08)
+		const heldId = g.mainGun()?.id ?? null;
 		const before = heldId ? armory[heldId] : undefined;
 		const nextArmory = heldId ? addClear(armory, heldId) : armory;
 		const gun = heldId
@@ -1605,7 +1606,7 @@
 		if (!game || !ctx || !canvas) return;
 		const g = game;
 		if (reduce || !settings.shake) g.shake = 0;
-		render(ctx, g, { op, scale: (cssW * dpr) / VW, pw: canvas.width, ph: canvas.height, gun: g.player.held ? gunPic(g.player.held.id) : null, grabKey: touchy ? 'PICK' : keyLabel(settings.keys.pick[0] || settings.keys.pick[1]), gadgetKey: touchy ? 'GADGET' : keyLabel(settings.keys.gadget[0] || settings.keys.gadget[1]), shake: !(reduce || !settings.shake) });
+		render(ctx, g, { op, scale: (cssW * dpr) / VW, pw: canvas.width, ph: canvas.height, gun: g.player.held ? gunPic(g.player.held.id) : null, back: g.backs[0] && g.handSlot() !== 1 ? gunPic(g.backs[0].id) : null, grabKey: touchy ? 'PICK' : keyLabel(settings.keys.pick[0] || settings.keys.pick[1]), gadgetKey: touchy ? 'GADGET' : keyLabel(settings.keys.gadget[0] || settings.keys.gadget[1]), shake: !(reduce || !settings.shake) });
 		if (layerEl) {
 			layerEl.style.transform = `scale(${layerScale}) translate(${-g.cam.x}px, ${-g.cam.y}px)`;
 			// a full-screen special (car run, breach, loot rush): no guns on the floor over it

@@ -22,7 +22,8 @@ const run = (g, secs, inp) => {
 };
 const bat = (g, p) => g.pickups.push({ uid: 9999, x: p.x + 6, y: FLOOR - 10, vx: 0, vy: 0, gun: { id: 'm-bat', ammo: 0 }, heal: 0, life: 99, spin: 0, onGround: true });
 
-test('melee weapons: not picked up by walking over them, held while E is held, dropped on letting go, gun back', () => {
+test('melee weapons: not picked up by walking over them; one tap of E takes it, it stays after letting go; 2 brings your gun back', () => {
+	// 2026-12-08, the user: "tryck E en gång för att plocka upp och hålla det (i dag måste man hålla inne E …)"
 	const { g, p } = setup();
 	const aim = { ...NO_INPUT, aimX: p.x + 300, aimY: FLOOR - 60 };
 	run(g, 0.5, aim);
@@ -31,15 +32,32 @@ test('melee weapons: not picked up by walking over them, held while E is held, d
 	bat(g, p);
 	run(g, 0.3, aim);
 	assert.equal(p.held, gun, 'walking over it does not take it');
-	run(g, 0.3, { ...aim, pick: true });
-	assert.equal(p.held?.id, 'm-bat', 'holding E: the bat is in your hand');
+	run(g, 0.05, { ...aim, pick: true });
+	run(g, 0.6, { ...aim, right: true });
+	assert.equal(p.held?.id, 'm-bat', 'one tap: the bat stays in your hand');
 	assert.equal(g.meleeOnE, p.held);
-	run(g, 0.6, { ...aim, pick: true, right: true });
-	assert.equal(p.held?.id, 'm-bat', 'still yours while E stays down');
+	assert.equal(g.backs[1], gun, 'your pistol waits on your back');
+	run(g, 0.05, { ...aim, slot2: true });
 	run(g, 0.05, aim);
-	assert.equal(p.held, gun, 'let go of E: your own gun is back');
+	assert.equal(p.held, gun, '2: your own gun is back');
 	assert.ok(g.pickups.some((k) => k.gun?.id === 'm-bat'), 'the bat is on the floor again');
 	assert.equal(g.meleeOnE, null);
+});
+
+test('a melee weapon in hand: hold E and let go = it is thrown, and your gun comes back', () => {
+	const { g, p } = setup();
+	const aim = { ...NO_INPUT, aimX: p.x + 300, aimY: FLOOR - 60 };
+	run(g, 0.5, aim);
+	const gun = p.held;
+	bat(g, p);
+	run(g, 0.05, { ...aim, pick: true });
+	run(g, 0.2, aim);
+	assert.equal(p.held?.id, 'm-bat');
+	// wind up with a swing of the mouse, then let go
+	for (let i = 0; i < 30; i++) g.step(DT, { ...aim, pick: true, aimX: p.x + 300 * Math.cos(i / 4), aimY: p.y - 60 - 300 * Math.sin(i / 4) });
+	run(g, 0.1, aim);
+	assert.ok(g.bullets.some((b) => b.kind === 'thrown' && b.gun?.id === 'm-bat') || g.pickups.some((k) => k.gun?.id === 'm-bat'), 'the bat left your hand');
+	assert.equal(p.held, gun, 'your gun is back');
 });
 
 test('guns stay in your hand without E; a quick E tap keeps it', () => {
