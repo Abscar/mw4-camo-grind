@@ -26,7 +26,8 @@
 	import MadnessKnockout from './MadnessKnockout.svelte';
 	import MadnessNavigator from './MadnessNavigator.svelte';
 	import MadnessTrip from './MadnessTrip.svelte';
-	import { cleanTrips, markSeen, TRIPS_KEY, type Place, type TripSave } from '#lib/mayhem/trips.ts';
+	import { cleanTrips, markSeen, setSoppa, TRIPS_KEY, type Place, type TripSave } from '#lib/mayhem/trips.ts';
+	import type { SoppaStage } from '#lib/mayhem/soppa.ts';
 	import { cleanKnock, recordKnock, type KnockSettings } from '#lib/mayhem/knockout.ts';
 	import { STORY, cleanBrawl, hasBelt, recordFight } from '#lib/mayhem/brawlStory.ts';
 	import { labDefaults, labHomeLevel, type LabGame, type LabSettings } from '#lib/mayhem/simLab.ts';
@@ -107,7 +108,7 @@
 
 	const KEY = 'mw4-camo-grind:mayhem';
 	/** `cash` = every dollar ever looted on this device, `spent` = dollars spent on Armory attachments (wallet = cash − spent); `parts` = the old Gun Parts (no longer used) */
-	type Camp = { done?: Record<string, LevelRecord>; skills?: SkillId[]; tree?: number; armory?: unknown; parts?: number; cash?: number; spent?: number; found?: string[]; simBest?: number; kills?: number; ws?: unknown; cave?: CaveSave; homeBest?: number; gym?: unknown; barber?: unknown; garage?: unknown; respec?: number; fines?: number; slotIn?: number; slotOut?: number; brawl?: unknown; knock?: unknown; boot?: number; clicker?: unknown };
+	type Camp = { done?: Record<string, LevelRecord>; skills?: SkillId[]; tree?: number; armory?: unknown; parts?: number; cash?: number; spent?: number; found?: string[]; simBest?: number; kills?: number; ws?: unknown; cave?: CaveSave; homeBest?: number; gym?: unknown; barber?: unknown; garage?: unknown; respec?: number; fines?: number; slotIn?: number; slotOut?: number; tripPay?: number; brawl?: unknown; knock?: unknown; boot?: number; clicker?: unknown };
 	type Saved = { op?: SquadOp; gun?: string; mute?: boolean; level?: string; camp?: Camp; settings?: unknown; hq?: { seen?: string[]; secret?: boolean }; reset?: number; czIntro?: number };
 	function readSaved(): Saved {
 		try {
@@ -354,6 +355,17 @@
 		station = null;
 		trip = { n: ++tripN, place, skip };
 	}
+	/** Soppatorsk (soppa.ts): the quest's next stage, saved with the drives */
+	function tripSoppa(stage: SoppaStage) {
+		const next = setSoppa(trips, stage);
+		if (next === trips) return;
+		trips = next;
+		try {
+			localStorage.setItem(TRIPS_KEY, JSON.stringify(next));
+		} catch {
+			// (storage off: the quest just starts over next time)
+		}
+	}
 	function tripSeen(id: string) {
 		const next = markSeen(trips, id);
 		if (next === trips) return;
@@ -410,7 +422,13 @@
 	// took (bets, buys, lost gambles) and what it paid, booked the moment each spin is decided
 	const slotIn = $derived(cleanCash(camp.slotIn));
 	const slotOut = $derived(cleanCash(camp.slotOut));
-	const wallet = $derived(Math.max(0, looted - spent - ws.spent - barber.spent - garage.spent - respecPaid - finesPaid - slotIn + slotOut));
+	// rewards paid on a drive (Soppatorsk's diesel, soppa.ts)
+	const tripPaid = $derived(cleanCash(camp.tripPay));
+	const wallet = $derived(Math.max(0, looted - spent - ws.spent - barber.spent - garage.spent - respecPaid - finesPaid - slotIn + slotOut + tripPaid));
+	function tripPay(n: number) {
+		const add = Math.max(0, Math.round(n));
+		if (add > 0) setCamp({ tripPay: tripPaid + add });
+	}
 	function slotBook(net: number) {
 		const n = Math.round(net);
 		if (n < 0) setCamp({ slotIn: slotIn + Math.min(-n, wallet) });
@@ -3186,7 +3204,7 @@
 		{#key trip.n}
 			<div class="mh-practice">
 				<div class="mh-practice-box">
-					<MadnessTrip place={trip.place} skip={trip.skip} ride={tripRide} keys={settings.keys} {sfx} {touchy} shake={settings.shake} onseen={tripSeen} onfine={tripFine} {wallet} onslot={slotBook} look={playerLook} grow={gymP.grow} onclose={endTrip} onroad={(on) => (tripRoad = on)} />
+					<MadnessTrip place={trip.place} skip={trip.skip} ride={tripRide} keys={settings.keys} {sfx} {touchy} shake={settings.shake} onseen={tripSeen} onfine={tripFine} {wallet} onslot={slotBook} look={playerLook} grow={gymP.grow} onclose={endTrip} onroad={(on) => (tripRoad = on)} soppa={trips.soppa} onsoppa={tripSoppa} onpay={tripPay} />
 				</div>
 			</div>
 		{/key}

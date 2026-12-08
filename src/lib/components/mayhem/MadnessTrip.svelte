@@ -21,7 +21,8 @@
 	import type { Keys } from '#lib/mayhem/controls.ts';
 	import type { RideDraw } from '#lib/mayhem/garage.ts';
 	import type { MayhemSound } from '#lib/mayhem/sound.ts';
-	import { HOME, placeOf, planTo, type Place } from '#lib/mayhem/trips.ts';
+	import { HOME, placeOf, planTo, POLAREN, type Place } from '#lib/mayhem/trips.ts';
+	import { SOPPA_PAY, SOPPA_TEXT as S, type SoppaStage } from '#lib/mayhem/soppa.ts';
 	import { tripPic, tripUrl } from '#lib/mayhem/tripPics.ts';
 	import TitleDrive from './TitleDrive.svelte';
 	import CarCabin, { CABIN_MS, preloadCabin } from './CarCabin.svelte';
@@ -51,8 +52,12 @@
 		onclose: () => void;
 		/** on the road (true) or at the place (false): the page plays the highway song only while you drive (music.ts) */
 		onroad?: (on: boolean) => void;
+		/** Soppatorsk (soppa.ts): how far the quest has come, the page saving the next stage, and paying the reward */
+		soppa?: SoppaStage;
+		onsoppa?: (s: SoppaStage) => void;
+		onpay?: (n: number) => void;
 	}
-	let { place, skip, ride, keys, sfx, touchy, shake, onseen, onfine, wallet, onslot, look, grow = 0, onclose, onroad }: Props = $props();
+	let { place, skip, ride, keys, sfx, touchy, shake, onseen, onfine, wallet, onslot, look, grow = 0, onclose, onroad, soppa, onsoppa, onpay }: Props = $props();
 
 	const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 	const dest = untrack(() => place);
@@ -84,7 +89,9 @@
 	/** the drive came out of the cutscene: no fade from black, the engine has already started */
 	let cut = false;
 	function startDrive(to: Place, fromIntro = false) {
-		run = new CarRun(seedNow(), planTo(to));
+		run = new CarRun(seedNow(), planTo(to, { soppa }));
+		// for the check scripts (read only; like the page's window.__mayhem)
+		(window as unknown as { __mhTrip: CarRun | null }).__mhTrip = run;
 		last = 0;
 		cut = fromIntro;
 		dark = fromIntro ? 0 : 1;
@@ -119,7 +126,7 @@
 	}
 	/** the road view eases into place as the camera lands behind the car */
 	let settle = $state(false);
-	let introTo: Place = dest;
+	let introTo = $state<Place>(dest);
 	let introTimers: ReturnType<typeof setTimeout>[] = [];
 	const quarter = tripUrl('v70-34');
 	function clearIntro() {
@@ -183,6 +190,22 @@
 			onclose();
 			return;
 		}
+		// the drive to Polaren: delivered or too late, over the last frame of the road
+		if (r?.trip?.mate?.rescue) {
+			rescueEnd = r.rescued ? 'saved' : 'late';
+			try {
+				lastFrame = canvas?.toDataURL('image/jpeg', 0.86) ?? null;
+			} catch {
+				lastFrame = null;
+			}
+			onsoppa?.(rescueEnd);
+			if (rescueEnd === 'saved') onpay?.(SOPPA_PAY);
+			there = POLAREN;
+			stats = '';
+			phase = 'there';
+			requestAnimationFrame(() => (dark = 0));
+			return;
+		}
 		if (r) stats = T.stats(Math.round(r.t), r.wrecks, r.missed) + (r.fines ? ` · ${T.fined(r.fines * FINE)}` : '');
 		// (a free drive ends where its exit led)
 		const spot = r?.trip?.free ? placeOf(r.exitTo) : null;
@@ -190,6 +213,22 @@
 		onseen(there.id);
 		phase = 'there';
 		requestAnimationFrame(() => (dark = 0));
+	}
+	/** how the drive to Polaren ended, and the road's last frame behind his plate */
+	let rescueEnd = $state<'saved' | 'late' | null>(null);
+	let lastFrame = $state<string | null>(null);
+	/** Macken: grab the can, then set off for Polaren from here */
+	function grabCan() {
+		onsoppa?.('can');
+		sfx.play({ t: 'car', e: 'start' });
+		requestAnimationFrame(() => toHimBtn?.focus());
+	}
+	let toHimBtn: HTMLButtonElement | undefined = $state();
+	function driveToHim() {
+		inside = false;
+		stats = '';
+		phase = 'out';
+		leave(POLAREN);
 	}
 	function quiet() {
 		sfx.ambience(null);
@@ -219,6 +258,10 @@
 				else if (e.t === 'fine') onfine(e.n);
 				else if (e.t === 'cop' && e.k === 'wreck') sfx.play({ t: 'car', e: 'crash' });
 				else if (e.t === 'near' || e.t === 'pass') sfx.play({ t: 'car', e: 'pass' });
+				else if (e.t === 'soppa') {
+					if (e.k === 'late') sfx.play({ t: 'car', e: 'crash' });
+					else sfx.clip('gps-exit', false);
+				}
 				// (the voice says "on the right": a left exit gets the words on screen, not that line)
 				else if (e.t === 'nav' && !(e.k === 'soon' && r.exitSide < 0)) sfx.clip(`gps-${e.k}`, false);
 			}
@@ -370,7 +413,7 @@
 
 <div class="tr" data-phase={phase}>
 	{#if phase !== 'there'}
-		<canvas bind:this={canvas} class="tr-road" class:settle aria-label={phase === 'out' ? dest.name : HOME.name}></canvas>
+		<canvas bind:this={canvas} class="tr-road" class:settle aria-label={phase === 'out' ? introTo.name : HOME.name}></canvas>
 		{#if intro}
 			<!-- the cutscene: the title's shot from the side, then the camera whips round behind the car -->
 			<div
@@ -386,7 +429,7 @@
 				{#if !inCab || intro === 'zoom'}<div class="tr-side"><TitleDrive always /></div>{/if}
 				{#if inCab}<div class="tr-cab"><CarCabin {sfx} /></div>{/if}
 				{#if quarter}<img class="tr-q" src={quarter} alt="" draggable="false" />{/if}
-				<p class="tr-to"><small>{T.headingFor}</small>{(phase === 'out' ? dest : HOME).name}</p>
+				<p class="tr-to"><small>{T.headingFor}</small>{(phase === 'out' ? introTo : HOME).name}</p>
 				<p class="tr-skip">{T.skipIntro}</p>
 			</div>
 		{/if}
@@ -417,21 +460,27 @@
 			</div>
 		{/if}
 	{:else}
-		<div class="tr-place" class:painted={!!pic} style:background-image={slides[0] ? `url(${slides[0]})` : null}>
+		<div class="tr-place" class:painted={!!pic || !!(rescueEnd && lastFrame)} style:background-image={rescueEnd && lastFrame ? `url(${lastFrame})` : slides[0] ? `url(${slides[0]})` : null}>
 			{#if slides.length > 1}
 				{#each slides.slice(1) as url, i (url)}
 					<div class="tr-slide" class:of2={slides.length === 2} class:s2={i === 1} style:background-image={`url(${url})`} aria-hidden="true"></div>
 				{/each}
 			{/if}
 			<div class="tr-plate">
-				<p class="tr-k">{T.arrived}</p>
-				<h2 class="font-head">{there.name}</h2>
-				<p class="tr-hello">{there.hello}</p>
+				<p class="tr-k">{rescueEnd ? S.title : T.arrived}</p>
+				<h2 class="font-head">{rescueEnd === 'saved' ? S.savedTitle : rescueEnd === 'late' ? S.lateTitle : there.name}</h2>
+				<p class="tr-hello">{rescueEnd === 'saved' ? S.saved(SOPPA_PAY) : rescueEnd === 'late' ? S.late : there.hello}</p>
+				{#if rescueEnd === 'late'}<p class="tr-soon">{S.wreckNote}</p>{/if}
+				{#if there.id === 'macken' && !rescueEnd && (soppa === undefined || soppa === 'can')}
+					<p class="tr-quest">{soppa === 'can' ? S.bought : S.call}</p>
+				{/if}
 				{#if there.soon}<p class="tr-soon">{T.soonHere}</p>{/if}
 				{#if stats}<p class="tr-stats num">{stats}</p>{/if}
 				<div class="tr-btns">
+					{#if there.id === 'macken' && !rescueEnd && soppa === undefined}<button type="button" class="mh-btn primary" onclick={grabCan}>{S.buy}</button>{/if}
+					{#if there.id === 'macken' && !rescueEnd && soppa === 'can'}<button type="button" class="mh-btn primary" bind:this={toHimBtn} onclick={driveToHim}>{S.toHim}</button>{/if}
 					{#if there.inside}<button type="button" class="mh-btn primary" onclick={() => (inside = true)}>{T.goInside}</button>{/if}
-					<button type="button" class="mh-btn" class:primary={!there.inside} bind:this={homeBtn} onclick={() => goHome(false)}>{T.home}</button>
+					<button type="button" class="mh-btn" class:primary={!there.inside && !(there.id === 'macken' && !rescueEnd && (soppa === undefined || soppa === 'can'))} bind:this={homeBtn} onclick={() => goHome(false)}>{T.home}</button>
 					<button type="button" class="mh-btn" onclick={() => goHome(true)}>{T.skipHome}</button>
 				</div>
 			</div>
@@ -881,6 +930,14 @@
 	.tr-plate h2 {
 		font-size: clamp(30px, 5cqw, 52px);
 		line-height: 1;
+	}
+	.tr-quest {
+		margin: 10px 0 0;
+		padding: 8px 10px;
+		border-left: 3px solid rgb(255 170 60 / 0.85);
+		background: rgb(255 170 60 / 0.08);
+		font-size: 14px;
+		color: rgb(250 236 214 / 0.95);
 	}
 	.tr-hello {
 		margin: 10px 0 0;

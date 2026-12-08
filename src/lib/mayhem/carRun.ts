@@ -112,7 +112,34 @@ export interface TripPlan {
 	free?: boolean;
 	/** the exit is on the left (trips.ts Place.left) */
 	left?: boolean;
+	/** Soppatorsk (soppa.ts): the mate's car on the right hard shoulder */
+	mate?: MatePlan;
 }
+/**
+ * THE MATE (soppa.ts, 2026-12-08): a car parked on the right hard shoulder `at` road units down the road, hazards on (or
+ * a wreck). `rescue` = the drive to him with the diesel: no exit, no navigator; stop on the hard shoulder just behind his
+ * car (at most RESCUE_ZONE behind) within RESCUE_T s of road time = `rescued`; later, someone ploughs into it = `late`
+ * (the car rolls on for LATE_HOLD s, then the trip is over). Running into his car is a crash like any other.
+ */
+export interface MatePlan {
+	at: number;
+	wreck?: boolean;
+	rescue?: boolean;
+}
+export interface Mate {
+	z: number;
+	x: number;
+	len: number;
+	wreck: boolean;
+	/** seconds since it was hit (a wreck from an earlier day: long ago) */
+	hitT: number;
+	dented?: boolean;
+}
+export const MATE_X = 3.0;
+export const RESCUE_ZONE = 26;
+export const RESCUE_T = 45;
+const LATE_HOLD = 2.8;
+const SAVED_HOLD = 2.8;
 /** where a free drive's exits lead (stored place ids in trips.ts PLACES, found by driving) */
 export const FREE_SPOTS = [
 	{ id: 'smokespot', name: 'Smokespot' },
@@ -272,7 +299,8 @@ export type RunEvent =
 	| { t: 'respawn' }
 	| { t: 'cop'; k: 'on' | 'lost' | 'busted' | 'free' | 'wreck' }
 	| { t: 'fine'; n: number }
-	| { t: 'nav'; k: 'start' | 'soon' | 'now' | 'miss' | 'exit' };
+	| { t: 'nav'; k: 'start' | 'soon' | 'now' | 'miss' | 'exit' }
+	| { t: 'soppa'; k: 'saved' | 'late' };
 
 function seeded(seed: number) {
 	let a = seed >>> 0;
@@ -474,6 +502,11 @@ export class CarRun {
 	#tr: () => number = () => 0.5;
 	/** the traffic keeps coming on a trip (the tests switch it off for an empty road) */
 	stream = true;
+	/** Soppatorsk: the mate's car on the hard shoulder, and how the drive to him went */
+	mate: Mate | null = null;
+	rescued = false;
+	late = false;
+	#lateT = 0;
 
 	constructor(seed: number, trip: TripPlan | null = null) {
 		this.traffic = makeTraffic(seed);
@@ -483,6 +516,11 @@ export class CarRun {
 			this.trip = trip;
 			this.exitAt = TRIP_EXIT;
 			if (trip.left) this.exitSide = -1;
+			if (trip.mate) {
+				this.mate = { z: trip.mate.at, x: MATE_X, len: PLAYER_LEN, wreck: !!trip.mate.wreck, hitT: trip.mate.wreck ? 999 : 0 };
+				// (the drive to him has no exit)
+				if (trip.mate.rescue) this.exitAt = Number.POSITIVE_INFINITY;
+			}
 			const thin = seeded(seed ^ 0x2c1b3c6d);
 			this.traffic = this.traffic.filter(() => thin() < 0.64);
 			this.#tr = seeded(seed ^ 0x1b873593);
@@ -537,8 +575,44 @@ export class CarRun {
 		this.events.push({ t: 'nav', k });
 	}
 
+	/** the mate's car: run into it = a crash; the drive to him: delivered in time, or too late (true = this step is over) */
+	#mateStep(dt: number, fromFront: number, front: number, rear: number): boolean {
+		const m = this.mate!;
+		m.hitT += dt;
+		if (this.safeT <= 0 && front > m.z && rear < m.z + m.len && Math.abs(this.x - m.x) < REAR_HIT * 1.3) {
+			const backInto = fromFront - PLAYER_LEN >= m.z + m.len - 0.6;
+			this.#wreck(m, !backInto && fromFront <= m.z + 0.6, backInto);
+			return true;
+		}
+		if (!this.trip?.mate?.rescue || this.rescued) return false;
+		if (!this.late && this.t >= RESCUE_T) {
+			this.late = true;
+			m.wreck = true;
+			m.hitT = 0;
+			this.events.push({ t: 'soppa', k: 'late' });
+		}
+		if (this.late) {
+			this.#lateT += dt;
+			if (this.#lateT >= LATE_HOLD) {
+				this.finished = true;
+				this.hold = 0;
+			}
+			return false;
+		}
+		// (stopped or crawling: down backs you up once you stand still, so "exactly 0" would be a fiddly target)
+		if (!this.crashed && Math.abs(this.v) < 4 && this.x >= SHOULDER_IN && front <= m.z + 0.5 && m.z - front <= RESCUE_ZONE) {
+			this.v = 0;
+			this.rescued = true;
+			this.finished = true;
+			this.hold = 0;
+			this.events.push({ t: 'soppa', k: 'saved' });
+			return true;
+		}
+		return false;
+	}
+
 	/** a trip: a crash stops you in the wreck (the traffic drives on); #respawn puts you back on the road */
-	#wreck(c: Traffic, rearEnd: boolean, backInto = false) {
+	#wreck(c: Pick<Traffic, 'z' | 'x' | 'len' | 'dented'>, rearEnd: boolean, backInto = false) {
 		if (rearEnd) this.dist = c.z - CAR_FRONT - 0.3;
 		else if (backInto) this.dist = c.z + c.len + PLAYER_LEN - CAR_FRONT + 0.3;
 		this.spinDir = spinWay(this.x, c.x, this.vx);
@@ -967,13 +1041,17 @@ export class CarRun {
 		this.safeT = Math.max(0, this.safeT - dt);
 		if (this.crashed || this.finished) {
 			// after a crash the car stands in the wreck (the traffic drives off); after the finish it keeps rolling
-			this.v = this.crashed ? 0 : Math.max(V0, this.v - 20 * dt);
+			// (the diesel delivered: you stay parked behind him)
+			this.v = this.crashed || this.rescued ? 0 : Math.max(V0, this.v - 20 * dt);
 			this.dist += this.v * dt;
+			// (delivered: you roll slowly up to stand right behind his car, where you can see it)
+			if (this.rescued && this.mate) this.dist += (this.mate.z - CAR_FRONT - 2.5 - this.dist) * Math.min(1, dt * 1.6);
 			this.hold += dt;
 			this.hand = false;
 			this.skid = Math.max(0, this.skid - dt * 4);
 			this.yaw *= Math.max(0, 1 - dt * 6);
-			if (this.hold >= (this.crashed ? CRASH_HOLD : FINISH_HOLD)) this.ended = true;
+			if (this.mate) this.mate.hitT += dt;
+			if (this.hold >= (this.crashed ? CRASH_HOLD : this.rescued ? SAVED_HOLD : FINISH_HOLD)) this.ended = true;
 			return;
 		}
 		const want = (right ? 1 : 0) - (left ? 1 : 0);
@@ -1146,6 +1224,8 @@ export class CarRun {
 		if (this.trip) {
 			this.#copStep(dt);
 			if (this.busted) return;
+			if (this.mate && this.#mateStep(dt, fromFront, front, rear)) return;
+			if (this.trip.mate?.rescue) return;
 			const left = this.exitAt - this.at;
 			if (this.trip.free) {
 				// a free drive: no navigator; an exit to a hidden spot now and then (take it or drive on)

@@ -7,7 +7,8 @@
 	 * Drive there = the highway (MadnessTrip); a place you have driven to once can be reached at once.
 	 */
 	import { TRIP_TEXT as T } from '#lib/i18n/mayhem.ts';
-	import { canSkip, CRUISE, listed, type Place, type TripSave } from '#lib/mayhem/trips.ts';
+	import { canSkip, CRUISE, listed, PLACES, POLAREN, type Place, type TripSave } from '#lib/mayhem/trips.ts';
+	import { soppaOpen, SOPPA_TEXT as S } from '#lib/mayhem/soppa.ts';
 	import { tripUrl } from '#lib/mayhem/tripPics.ts';
 
 	interface Props {
@@ -25,6 +26,9 @@
 	const place = $derived(list[Math.min(at, list.length - 1)]);
 	const known = $derived(canSkip(trips, place.id));
 	const nav = tripUrl('nav');
+	/** Soppatorsk: Polaren's missed call while the quest is going (to Macken for the diesel, then to him) */
+	const quest = $derived(soppaOpen(trips.soppa));
+	const macken = PLACES.find((p) => p.id === 'macken');
 </script>
 
 <div class="nv">
@@ -46,6 +50,17 @@
 	</div>
 
 	<div class="nv-side">
+		{#if quest}
+			<div class="nv-quest" role="note">
+				<p class="nv-quest-k font-head"><span class="nv-quest-dot" aria-hidden="true"></span>{S.title}</p>
+				<p class="nv-quest-t">{trips.soppa === 'can' ? S.canCall : S.call}</p>
+				{#if trips.soppa === 'can'}
+					<button type="button" class="mh-btn primary" onclick={() => ondrive(POLAREN)}>{S.toHim}</button>
+				{:else if macken}
+					<button type="button" class="mh-btn" onclick={() => ondrive(macken)}>{S.toMacken}</button>
+				{/if}
+			</div>
+		{/if}
 		<div class="nv-list" role="listbox" aria-label={T.pick}>
 			{#each list as p, i (p.id)}
 				<button type="button" class="nv-card" role="option" aria-selected={i === at} onclick={() => (at = i)}>
@@ -73,6 +88,51 @@
 </div>
 
 <style>
+	/* Polaren's missed call: an amber note like his hazard lights, above the places */
+	.nv-quest {
+		display: grid;
+		gap: 8px;
+		justify-items: start;
+		margin-bottom: 12px;
+		padding: 12px 14px;
+		border-radius: var(--mx-r-md, 10px);
+		border: 1px solid rgb(255 170 60 / 0.45);
+		background: linear-gradient(180deg, rgb(255 170 60 / 0.14), rgb(255 170 60 / 0.04));
+		box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
+	}
+	.nv-quest-k {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		margin: 0;
+		font-size: 17px;
+		letter-spacing: 0.04em;
+		color: #ffd79a;
+	}
+	.nv-quest-dot {
+		width: 9px;
+		height: 9px;
+		border-radius: 50%;
+		background: #ffae3c;
+		box-shadow: 0 0 10px #ffae3c;
+		animation: nv-blink 0.9s steps(1) infinite;
+	}
+	@keyframes nv-blink {
+		50% {
+			opacity: 0.15;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.nv-quest-dot {
+			animation: none;
+		}
+	}
+	.nv-quest-t {
+		margin: 0;
+		font-size: 14px;
+		line-height: 1.4;
+		color: rgb(250 238 220 / 0.92);
+	}
 	/* "Just go for a drive": a wide second button under the destination's own */
 	.nv-cruise {
 		display: grid;

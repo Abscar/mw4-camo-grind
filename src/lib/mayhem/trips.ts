@@ -12,6 +12,7 @@
  * A new place = a row in PLACES + its arrival picture `assets/mayhem/trip/<id>.webp` (GPT) + what you do there.
  */
 import type { TripPlan } from './carRun.ts';
+import { cleanStage, mateFor, POLAREN_ID, rescuePlan, soppaOpen, type SoppaStage } from './soppa.ts';
 
 export interface Place {
 	/** stored: never rename */
@@ -66,33 +67,58 @@ export const PLACES: readonly Place[] = [
 		soon: true,
 		hidden: true,
 		left: true
+	},
+	// (2026-12-08, Soppatorsk (soppa.ts): the petrol station where you grab the diesel; on the navigator while the quest
+	// is going)
+	{
+		id: 'macken',
+		name: 'Macken',
+		blurb: 'The petrol station by the motorway. Diesel, snus and a sad hot dog.',
+		km: 2.6,
+		hello: 'The pumps hum under the flickering canopy. One hot dog has been turning since noon.'
 	}
 ];
+/** the drive to the mate with the diesel (soppa.ts): not a place you can pick, never stored */
+export const POLAREN: Place = { id: POLAREN_ID, name: 'Polaren', blurb: 'On the hard shoulder with his hazards on.', km: 3.4, hello: '' };
 
 /** "Just go for a drive" (2026-12-04): no destination, never stored; the exits it finds lead to the hidden spots */
 export const CRUISE: Place = { id: 'cruise', name: 'Just driving', blurb: 'No route. Just you, the night and the highway.', km: 0, hello: '' };
 export const cruisePlan = (): TripPlan => ({ place: CRUISE.id, name: CRUISE.name, free: true });
 /** the places the navigator lists: every open one, and the hidden spots you have found */
-export const listed = (s: TripSave) => PLACES.filter((p) => !p.hidden || s.seen.includes(p.id));
+export const listed = (s: TripSave) => PLACES.filter((p) => (p.id === 'macken' ? soppaOpen(s.soppa) : !p.hidden || s.seen.includes(p.id)));
 
 export const placeOf = (id: string): Place | null => (id === HOME.id ? HOME : (PLACES.find((p) => p.id === id) ?? null));
 
-/** the highway's plan for a drive to a place */
-export const planTo = (p: Place): TripPlan => (p.id === CRUISE.id ? cruisePlan() : { place: p.id, name: p.name, ...(p.left ? { left: true } : {}) });
+/** the highway's plan for a drive to a place (`save`: your trips save, whose Soppatorsk stage puts the mate's car on
+ *  the road; left out = no mate) */
+export function planTo(p: Place, save?: Pick<TripSave, 'soppa'>): TripPlan {
+	if (p.id === POLAREN_ID) return rescuePlan();
+	const mate = save ? mateFor(save.soppa) : undefined;
+	const plan = p.id === CRUISE.id ? cruisePlan() : { place: p.id, name: p.name, ...(p.left ? { left: true } : {}) };
+	return mate ? { ...plan, mate } : plan;
+}
 
 /** the places you have driven to (this device): only known ids, each once */
 export const TRIPS_KEY = 'mw4-camo-grind:madness-trips';
 export interface TripSave {
 	v: 1;
 	seen: string[];
+	/** the Soppatorsk quest (soppa.ts; absent = the call is waiting) */
+	soppa?: SoppaStage;
 }
 export function cleanTrips(raw: unknown): TripSave {
 	const seen = raw && typeof raw === 'object' && Array.isArray((raw as { seen?: unknown }).seen) ? (raw as { seen: unknown[] }).seen : [];
 	const known = new Set(PLACES.map((p) => p.id));
-	return { v: 1, seen: [...new Set(seen.filter((x): x is string => typeof x === 'string' && known.has(x)))] };
+	const soppa = cleanStage(raw && typeof raw === 'object' ? (raw as { soppa?: unknown }).soppa : undefined);
+	return { v: 1, seen: [...new Set(seen.filter((x): x is string => typeof x === 'string' && known.has(x)))], ...(soppa ? { soppa } : {}) };
 }
 export function markSeen(s: TripSave, id: string): TripSave {
-	return s.seen.includes(id) || !PLACES.some((p) => p.id === id) ? s : { v: 1, seen: [...s.seen, id] };
+	return s.seen.includes(id) || !PLACES.some((p) => p.id === id) ? s : { ...s, seen: [...s.seen, id] };
+}
+/** the quest moves on: only forward (call → can → saved / late), never back, never past an ending */
+export function setSoppa(s: TripSave, next: SoppaStage): TripSave {
+	if (s.soppa === next || !soppaOpen(s.soppa) || (next === 'can' && s.soppa === 'can')) return s;
+	return { ...s, soppa: next };
 }
 /** fast travel is offered once you have driven there yourself */
 export const canSkip = (s: TripSave, id: string) => s.seen.includes(id);

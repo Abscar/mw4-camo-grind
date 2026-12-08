@@ -25,7 +25,7 @@
  * lights flash (light only: glows on the bar, on the road and in the corner of the screen it is coming from), a
  * warning mark on your side when it turns in, the chase's time as a bar, POLICE / PULLED OVER / YOU LOST THEM.
  */
-import { bendAt, RAMP_LEN, CAR_FRONT, CarRun, LANE_WIDE, CHASE_T, COMBO_T, FINE, guideX, PLAYER_LEN, rampWidth, rampX, RIVAL_LEN, RUN_LENGTH, TRIP_BOOST, TRIP_EXIT, TRIP_VMAX, UNIT_M, VMAX, type Cop, type Rival, type Traffic } from './carRun.ts';
+import { bendAt, RAMP_LEN, CAR_FRONT, CarRun, LANE_WIDE, CHASE_T, COMBO_T, FINE, guideX, PLAYER_LEN, rampWidth, rampX, RIVAL_LEN, RUN_LENGTH, TRIP_BOOST, TRIP_EXIT, TRIP_VMAX, UNIT_M, VMAX, type Cop, type Mate, type Rival, type Traffic, RESCUE_T, RESCUE_ZONE } from './carRun.ts';
 import { tripPic } from './tripPics.ts';
 import { drawSedanBack, SEDAN_BACK_H } from './sedanArt.ts';
 import type { RideDraw } from './garage.ts';
@@ -437,7 +437,7 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 		}
 		// the navigator's line: thin and white with a soft halo, a slow pulse running along it towards the exit
 		// (a free drive has no navigator: no line)
-		if (run.trip.free) continue;
+		if (run.trip.free || run.trip.mate?.rescue) continue;
 		const gx = sx(run.exitSide * guideX(d, run.exitAt), z);
 		const fresh = Math.min(1, run.navK === 'miss' ? run.navT / 0.9 : 1);
 		const pulse = 0.78 + 0.22 * Math.sin(d / 7 - run.t * 7);
@@ -520,6 +520,12 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 			const z = run.exitAt - back - run.dist;
 			if (z > Z_NEAR * 0.8 && z < Z_FAR) things.push({ z, draw: () => exitSign(c, sx(run.exitSide * lat, z), sy(z), LW * (P / z), name, what, z, run.exitSide < 0) });
 		}
+	}
+	// the mate's car on the hard shoulder (Soppatorsk): hazards blinking, or a smoking wreck once someone hit it
+	const mate = run.mate;
+	if (mate) {
+		const z = mate.z - run.dist;
+		if (z > 2.4 && z < Z_FAR) things.push({ z, draw: () => mateCar(c, mate, sx(mate.x, z), sy(z), LW * CW * (P / z), z, run.t) });
 	}
 	const cop = run.cop;
 	if (cop) {
@@ -742,6 +748,10 @@ function tripHud(c: Ctx, run: CarRun, pw: number, ph: number, u: number, bar: nu
 		copHud(c, run, pw, ph, u, bar);
 		return;
 	}
+	if (run.trip!.mate?.rescue) {
+		rescueHud(c, run, pw, ph, u, bar, bx, bw, by);
+		return;
+	}
 	slantBar(c, bx, bar * 0.3, bw, bar * 0.4, prog, '#8fa4b0', '#eef6fb', false);
 	wfText(c, 'GPS', bx - 8 * u, bar * 0.52, 7 * u, WF.hudText, { align: 'right', weight: 600, shadow: false, spacing: 1 * u });
 	wfText(c, name, bx + bw + 8 * u, bar * 0.52, 7 * u, WF.hudText, { align: 'left', weight: 700, shadow: false, spacing: 0.8 * u });
@@ -766,6 +776,89 @@ function tripHud(c: Ctx, run: CarRun, pw: number, ph: number, u: number, bar: nu
 	else if (run.navK === 'miss') say('MISSED THE EXIT', 'RECALCULATING · THE NEXT ONE IS COMING UP', 3);
 	else if (run.navK === 'exit') say(name, 'YOU HAVE ARRIVED', 2.2, 26);
 	copHud(c, run, pw, ph, u, bar);
+}
+
+/** the drive to the mate (Soppatorsk): his clock running out, how far to his car, and how it ended */
+function rescueHud(c: Ctx, run: CarRun, pw: number, ph: number, u: number, bar: number, bx: number, bw: number, by: number) {
+	const m = run.mate;
+	const left = Math.max(0, RESCUE_T - run.t);
+	const urgent = left < 8 && !run.rescued && !run.late;
+	slantBar(c, bx, bar * 0.3, bw, bar * 0.4, left / RESCUE_T, urgent ? '#c0584a' : '#8fa4b0', urgent ? '#ffd2c4' : '#eef6fb', false);
+	wfText(c, 'POLAREN', bx - 8 * u, bar * 0.52, 7 * u, WF.hudText, { align: 'right', weight: 700, shadow: false, spacing: 0.8 * u });
+	const clock = `0:${String(Math.ceil(left)).padStart(2, '0')}`;
+	wfText(c, clock, bx + bw + 8 * u, bar * 0.52, 7.5 * u, urgent && run.t % 0.6 < 0.3 ? '#ffb4a0' : WF.hudText, { align: 'left', weight: 800, shadow: false, spacing: 0.8 * u });
+	const gap = m ? m.z - run.dist - CAR_FRONT : 0;
+	const metres = Math.max(0, Math.round((gap * UNIT_M) / 10) * 10);
+	const near = gap < 120;
+	wfText(c, run.rescued || run.late ? '' : near ? (gap <= RESCUE_ZONE && run.x > 2 ? 'STOP HERE · BRAKE' : run.parked ? 'CLOSER · STOP RIGHT BEHIND HIS CAR' : 'ONTO THE HARD SHOULDER · STOP BEHIND HIM') : 'HE IS ON THE HARD SHOULDER · FLOOR IT', pw / 2, by, 6.5 * u, WF.hudText, { weight: 600, shadow: false, spacing: 0.6 * u });
+	wfText(c, run.rescued || run.late ? '' : metres >= 1000 ? `${(metres / 1000).toFixed(1)} KM` : `${metres} M`, pw - 12 * u, by, 7.5 * u, WF.hudText, { align: 'right', weight: 700, shadow: false, spacing: 0.6 * u });
+	const big = (text: string, sub: string, col: string) => {
+		wfText(c, text, pw / 2, ph * 0.25, 24 * u, col, { weight: 800, spacing: 1.2 * u });
+		wfText(c, sub, pw / 2, ph * 0.25 + 23 * u, 9 * u, WF.hudText, { weight: 600, spacing: 0.8 * u });
+	};
+	if (run.rescued) big('DIESEL DELIVERED!', 'SÄG TILL DOM, BROLLAN', '#f6e7b8');
+	else if (run.late) big('TOO LATE', 'SOMEONE PLOUGHED INTO HIS CAR', '#ffb4a0');
+	else if (run.t < 2.6) big('SOPPATORSK!', 'GET THE DIESEL TO POLAREN BEFORE SOMETHING HAPPENS', '#f2f7fa');
+	copHud(c, run, pw, ph, u, bar);
+}
+
+/** the mate's car on the hard shoulder: the painted estate from behind, its hazard lights blinking amber (light only);
+ * a wreck stands askew, darker, with fire for a few seconds and then smoke */
+function mateCar(c: Ctx, m: Mate, x: number, y: number, lane: number, z: number, t: number) {
+	const n = 1;
+	const pic = tripPic(`trafik-${n}`);
+	const w = lane * (pic ? PIC_W[n] : 0.8);
+	const h = pic ? (w * pic.naturalHeight) / pic.naturalWidth : w * 0.52;
+	const fog = fogAt(z);
+	c.save();
+	c.translate(x, y);
+	if (m.wreck) c.rotate(0.28);
+	groundShadow(c, 0, 0, w * 0.6, 0.5);
+	c.globalAlpha = 1 - fog * 0.9;
+	if (pic) {
+		const bh = Math.round((TRAFFIC_BAKE * pic.naturalHeight) / pic.naturalWidth);
+		const night = baked(m.wreck ? `mate:wreck` : `mate:${n}`, TRAFFIC_BAKE, bh, 1, (d) => {
+			d.drawImage(pic, 0, 0, TRAFFIC_BAKE, bh);
+			d.globalCompositeOperation = 'source-atop';
+			d.fillStyle = m.wreck ? 'rgba(14,10,8,0.62)' : 'rgba(8,14,28,0.3)';
+			d.fillRect(0, 0, TRAFFIC_BAKE, bh);
+		});
+		c.drawImage(night ?? pic, -w / 2, -h, w, h);
+	} else nightCar(c, w, m.wreck ? 3 : 1, 1);
+	c.globalAlpha = 1;
+	const tail = pic ? tailOf(n, pic) : { x: 0.36, y: 0.45 };
+	const ly = -h * tail.y;
+	if (!m.wreck) {
+		if (t % 0.9 < 0.45) {
+			c.globalCompositeOperation = 'lighter';
+			for (const s of [-1, 1]) {
+				const r = w * 0.3;
+				const g = c.createRadialGradient(s * w * 0.46, ly, 0, s * w * 0.46, ly, r);
+				g.addColorStop(0, `rgba(255,180,50,${0.95 * (1 - fog * 0.4)})`);
+				g.addColorStop(0.3, 'rgba(255,150,30,0.45)');
+				g.addColorStop(1, 'rgba(255,130,20,0)');
+				c.fillStyle = g;
+				c.fillRect(s * w * 0.46 - r, ly - r, r * 2, r * 2);
+			}
+			// amber on the wet asphalt under it
+			const g = c.createRadialGradient(0, 0, 0, 0, 0, w * 1.1);
+			g.addColorStop(0, `rgba(255,150,40,${0.18 * (1 - fog * 0.6)})`);
+			g.addColorStop(1, 'rgba(255,150,40,0)');
+			c.fillStyle = g;
+			c.beginPath();
+			c.ellipse(0, -w * 0.02, w * 1.1, w * 0.26, 0, 0, Math.PI * 2);
+			c.fill();
+			c.globalCompositeOperation = 'source-over';
+		}
+	} else {
+		const hot = Math.max(0, 1 - m.hitT / 9);
+		if (hot > 0) {
+			fireGlow(c, 0, -h * 0.6, w * 0.55, 0.5 * hot);
+			flame(c, -w * 0.1, -h * 0.5, w * 0.36 * (0.5 + hot * 0.5), h * 0.55, t, 2);
+		}
+		for (let i = 0; i < 3; i++) smokeBall(c, Math.sin(i * 2.1 + t * 0.8) * w * 0.12, -h * (1 + i * 0.45) - ((t * 0.3 + i * 0.3) % 1) * h * 0.3, w * (0.3 + i * 0.1), (0.42 - i * 0.1) * (1 - fog), [110, 112, 118]);
+	}
+	c.restore();
 }
 
 /** a free drive (no navigator): how far you have driven, and the next exit's spot when it is close */
