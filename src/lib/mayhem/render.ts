@@ -43,7 +43,7 @@ import { contactShadow, gunPaint, LOOKS, paintFigure, paintRagdoll, RIG, type Gu
 import { myLook } from './myLook.ts';
 import { meleePose, type MeleeKit } from './melee.ts';
 import { drawMeleeFx, meleePic } from './meleeArt.ts';
-import { alpha, smokeBall, WF } from './warfilm.ts';
+import { alpha, mix, smokeBall, WF } from './warfilm.ts';
 import { introPhase, introPose, INTRO_LEN, INTRO_DRAG_T } from './intro.ts';
 import { hintPlate, hudText } from './roomFx.ts';
 import { drawFreeze, drawGear } from './gearArt.ts';
@@ -320,6 +320,44 @@ function drawOnBack(c: Ctx, f: Fighter, pic: GunPic) {
 	c.restore();
 }
 
+/**
+ * the speedrun ghost (ghost.ts, 2026-12-08): your own figure painted on a side canvas first, so the limbs don't show
+ * through each other, washed in a pale teal from the war-film palette and laid over the world see-through
+ */
+let ghostCv: HTMLCanvasElement | OffscreenCanvas | null = null;
+const GHOST_TINT = mix(WF.cool, '#ffffff', 0.72);
+function drawGhost(c: Ctx, f: Fighter, op: string, t: number, a: number) {
+	if (a <= 0.01) return;
+	const m = c.getTransform();
+	// the figure's box on the screen (device px), a bit roomy for the head, a dive and the gun
+	const sx = m.a * f.x + m.c * f.y + m.e, sy = m.b * f.x + m.d * f.y + m.f;
+	const k = Math.hypot(m.a, m.b) * f.scale;
+	const w = Math.ceil(150 * k), h = Math.ceil(150 * k);
+	const x0 = Math.floor(sx - w / 2), y0 = Math.floor(sy - h * 0.8);
+	if (x0 > c.canvas.width || y0 > c.canvas.height || x0 + w < 0 || y0 + h < 0) return;
+	if (!ghostCv || ghostCv.width < w || ghostCv.height < h) {
+		ghostCv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h });
+	}
+	const g = ghostCv.getContext('2d') as Ctx | null;
+	if (!g) return;
+	g.setTransform(1, 0, 0, 1, 0, 0);
+	g.globalCompositeOperation = 'source-over';
+	g.globalAlpha = 1;
+	g.clearRect(0, 0, w, h);
+	g.setTransform(m.a, m.b, m.c, m.d, m.e - x0, m.f - y0);
+	drawPlayer(g, f, op, t, null);
+	g.setTransform(1, 0, 0, 1, 0, 0);
+	g.globalCompositeOperation = 'source-atop';
+	g.globalAlpha = 0.55;
+	g.fillStyle = GHOST_TINT;
+	g.fillRect(0, 0, w, h);
+	c.save();
+	c.setTransform(1, 0, 0, 1, 0, 0);
+	c.globalAlpha = 0.52 * a;
+	c.drawImage(ghostCv, 0, 0, w, h, x0, y0, w, h);
+	c.restore();
+}
+
 /** the 360's whirl: two tilted rings of streaks round the waist and the chest, drawn as trails behind the turning edge;
  *  `front` = only the near half (in front of the body), else only the far half (behind it, dimmer) */
 function spinWhirl(c: Ctx, f: Fighter, ph: number, front: boolean) {
@@ -480,6 +518,9 @@ export interface View {
 	/** only the world, nothing on the screen (no grade, grain, arrows, HUD, cards): the Level maker draws the level in
 	 * windows side by side (MadnessLevelMaker.svelte) */
 	bare?: boolean;
+	/** speedruns: your best run's ghost (ghost.ts), painted see-through behind you, and how visible (0 … 1) */
+	ghost?: Fighter | null;
+	ghostA?: number;
 }
 
 /**
@@ -795,6 +836,7 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 		drawRideArriving(c, g.ride ?? DRIFT_RIDE, g.special.carX, g.player.y, g.special.t, g.special.t < CAR_ARRIVE, g.carSize);
 	if (g.special?.kind === 'breach' && g.special.phase === 'arrive') drawBreachDoor(c, g.special.carX, g.player.y, g.special.t, BREACH_ARRIVE);
 	for (const m of g.mates) drawMate(c, m, v.op, g.t, g.chutes.has(m.uid));
+	if (v.ghost && !g.intro) drawGhost(c, v.ghost, v.op, g.t, v.ghostA ?? 1);
 	// the Showdown is seen in first person (2026-11-29, the user): no figure of you, a gun at the bottom of the screen instead
 	if (g.player.hp > 0 && !g.inCar && g.special?.kind !== 'showdown') {
 		// Run Home: a flip spins you round your middle; the bag swings in your other hand

@@ -67,6 +67,8 @@ export interface Settings {
 	shortHop: boolean;
 	/** game speed: everything (you, enemies, bullets, timers) runs at this pace; jumps reach just as far */
 	speed: Speed;
+	/** speedruns: a see-through copy of your best run on the level runs beside you (ghost.ts) */
+	ghost: boolean;
 	/** Madness Brawl (fight.ts): on / off, difficulty, round clock (0 = none), the key strip at the bottom */
 	brawl: BrawlSettings;
 }
@@ -129,7 +131,7 @@ export type Speed = 'slow' | 'calm' | 'fast';
 export const SPEEDS: readonly Speed[] = ['slow', 'calm', 'fast'];
 /** 'fast' = the speed before 2026-11-24's second "too fast" (1 ×) */
 export const PACE: Record<Speed, number> = { slow: 0.55, calm: 0.7, fast: 1 };
-export const DEFAULT_SETTINGS: Settings = { keys: DEFAULT_KEYS, volume: 0.8, shake: true, hints: true, shortHop: true, speed: 'calm', brawl: DEFAULT_BRAWL };
+export const DEFAULT_SETTINGS: Settings = { keys: DEFAULT_KEYS, volume: 0.8, shake: true, hints: true, shortHop: true, speed: 'calm', ghost: true, brawl: DEFAULT_BRAWL };
 
 const CODE = /^[A-Za-z0-9]{1,24}$/;
 /** a saved copy, checked: unknown bits fall back to the defaults, a key used twice keeps its first place */
@@ -153,9 +155,9 @@ export function cleanSettings(v: unknown): Settings {
 		keys[a] = [two[0], two[1]];
 	}
 	const vol = typeof o.volume === 'number' && Number.isFinite(o.volume) ? Math.min(1, Math.max(0, o.volume)) : DEFAULT_SETTINGS.volume;
-	const flag = (k: 'shake' | 'hints' | 'shortHop') => (typeof o[k] === 'boolean' ? (o[k] as boolean) : DEFAULT_SETTINGS[k]);
+	const flag = (k: 'shake' | 'hints' | 'shortHop' | 'ghost') => (typeof o[k] === 'boolean' ? (o[k] as boolean) : DEFAULT_SETTINGS[k]);
 	const speed = SPEEDS.includes(o.speed as Speed) ? (o.speed as Speed) : DEFAULT_SETTINGS.speed;
-	return { keys, volume: vol, shake: flag('shake'), hints: flag('hints'), shortHop: flag('shortHop'), speed, brawl: cleanBrawl(o.brawl) };
+	return { keys, volume: vol, shake: flag('shake'), hints: flag('hints'), shortHop: flag('shortHop'), speed, ghost: flag('ghost'), brawl: cleanBrawl(o.brawl) };
 }
 
 /** put `code` on an action's slot; the key leaves any other place it had */

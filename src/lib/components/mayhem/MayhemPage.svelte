@@ -46,7 +46,7 @@
 	import type { IconCamo } from '#lib/data/camos.ts';
 	import { FIGHT_TEXT, mayhemText as M } from '#lib/i18n/mayhem.ts';
 	import { t } from '#lib/i18n/en.ts';
-	import { H, MADNESS_COOLDOWN, MADNESS_MAX, Mayhem, NO_INPUT, VH, VW, W, type GameEvent, type Input } from '#lib/mayhem/engine.ts';
+	import { H, MADNESS_COOLDOWN, MADNESS_MAX, Mayhem, NO_INPUT, VH, VW, W, type Fighter, type GameEvent, type Input } from '#lib/mayhem/engine.ts';
 	import { gunOf, OUT_WEAPONS, STARTER } from '#lib/mayhem/guns.ts';
 	import { perkOf } from '#lib/mayhem/perks.ts';
 	import { isMelee, MELEE, meleeOf } from '#lib/mayhem/melee.ts';
@@ -60,6 +60,7 @@
 	import { BASIC_FROM, chapterMissing, cleanPicks, effectsOf, KILLS_PER_POINT, killsToNext, MADNESS_RESET, pointsFromKills, SKILL_BY_ID, skillCost, TREE_VERSION, type SkillId } from '#lib/mayhem/skills.ts';
 	import MadnessSkillTree from './MadnessSkillTree.svelte';
 	import { render } from '#lib/mayhem/render.ts';
+	import { beatsGhost, cleanGhosts, decodeGhost, encodeGhost, GhostRecorder, sampleGhost, type GhostRun } from '#lib/mayhem/ghost.ts';
 	import { drawRadar } from '#lib/mayhem/radar.ts';
 	import { ACTIONS, bind, cleanSettings, DEFAULT_KEYS, DEFAULT_SETTINGS, inputOf, keyLabel, keyMap, PACE, SPEEDS, unbind, type Action, type Settings } from '#lib/mayhem/controls.ts';
 	import { LOOKS, type GunPic } from '#lib/mayhem/painter.ts';
@@ -109,7 +110,7 @@
 
 	const KEY = 'mw4-camo-grind:mayhem';
 	/** `cash` = every dollar ever looted on this device, `spent` = dollars spent on Armory attachments (wallet = cash − spent); `parts` = the old Gun Parts (no longer used) */
-	type Camp = { done?: Record<string, LevelRecord>; skills?: SkillId[]; tree?: number; armory?: unknown; parts?: number; cash?: number; spent?: number; found?: string[]; simBest?: number; kills?: number; ws?: unknown; cave?: CaveSave; homeBest?: number; gym?: unknown; barber?: unknown; garage?: unknown; respec?: number; fines?: number; slotIn?: number; slotOut?: number; tripPay?: number; brawl?: unknown; knock?: unknown; boot?: number; clicker?: unknown };
+	type Camp = { done?: Record<string, LevelRecord>; skills?: SkillId[]; tree?: number; armory?: unknown; parts?: number; cash?: number; spent?: number; found?: string[]; simBest?: number; kills?: number; ws?: unknown; cave?: CaveSave; homeBest?: number; gym?: unknown; barber?: unknown; garage?: unknown; respec?: number; fines?: number; slotIn?: number; slotOut?: number; tripPay?: number; brawl?: unknown; knock?: unknown; boot?: number; clicker?: unknown; ghosts?: unknown };
 	type Saved = { op?: SquadOp; gun?: string; mute?: boolean; level?: string; camp?: Camp; settings?: unknown; hq?: { seen?: string[]; secret?: boolean }; reset?: number; czIntro?: number };
 	function readSaved(): Saved {
 		try {
@@ -1231,6 +1232,9 @@
 		game.cave?.load(camp.cave);
 		game.me = op;
 		game.tipOf = gunTip;
+		// speedruns: record this run, play back the best one kept for the level (ghost.ts)
+		ghostRec = playing.speedrun && !mine ? new GhostRecorder() : null;
+		ghostRun = ghostRec ? decodeGhost(cleanGhosts(camp.ghosts)[id]) : null;
 		pauseSettings = false;
 		station = null;
 		// for the check scripts (read only; like the frame cap's window.__mw4fx)
@@ -1362,6 +1366,7 @@
 			input.autoSwing = touchy;
 			extraApi.tick?.(game, dt);
 			game.step(dt, input);
+			if (ghostRec && !game.complete) ghostRec.tick(game.time, game.player);
 			if (tut) {
 				tut.tick(game, dt);
 				const done = tut.doneT > 0 || tut.finished;
@@ -1484,6 +1489,13 @@
 		bankKills(g);
 		const paid = paidBits(id);
 		const bestTime = !old.best || time < old.best;
+		// the speedrun ghost: a run faster than the one kept takes its place
+		if (ghostRec && g.level.speedrun && !ghostRec.full) {
+			const ghosts = cleanGhosts(camp.ghosts);
+			const keep = beatsGhost(ghosts[id], cs) ? encodeGhost(ghostRec.frames, cs) : null;
+			if (keep) setCamp({ ghosts: { ...ghosts, [id]: keep } });
+		}
+		ghostRec = null;
 		if (bestTime) rec.best = time;
 		const i = LEVELS.findIndex((l) => l.id === id);
 		// stepped into a secret entrance: the bonus level opens (this level isn't cleared that way)
@@ -1628,11 +1640,27 @@
 		screen = 'done';
 	}
 
+	/** the speedrun ghost (ghost.ts): this run's recorder, the best run kept for the level, the figure it is painted as */
+	let ghostRec: GhostRecorder | null = null;
+	let ghostRun: GhostRun | null = null;
+	let ghostFig: Fighter | null = null;
+	function ghostNow(g: Mayhem): { f: Fighter; a: number } | null {
+		if (!ghostRun || !settings.ghost || !g.level.speedrun) return null;
+		const s = sampleGhost(ghostRun, g.time);
+		if (!s) return null;
+		// at the finish it lingers a moment, then fades
+		const a = s.done ? Math.max(0, 1 - (g.time - ghostRun.cs / 100) / 0.8) : 1;
+		if (a <= 0) return null;
+		const f = (ghostFig ??= { ...g.player, held: null });
+		Object.assign(f, { x: s.x, y: s.y, vx: s.vx, vy: 0, facing: s.facing, aim: s.facing > 0 ? 0 : Math.PI, onGround: s.onGround, walk: s.walk, stance: s.stance, sprint: s.sprint, diveDir: s.facing, scale: g.player.scale, held: null, recoil: 0, punch: 0, kick: 0, spinT: 0 });
+		return { f, a };
+	}
 	function draw() {
 		if (!game || !ctx || !canvas) return;
 		const g = game;
+		const ghost = ghostNow(g);
 		if (reduce || !settings.shake) g.shake = 0;
-		render(ctx, g, { op, scale: (cssW * dpr) / VW, pw: canvas.width, ph: canvas.height, gun: g.player.held ? gunPic(g.player.held.id) : null, back: g.backs[0] && g.handSlot() !== 1 ? gunPic(g.backs[0].id) : null, grabKey: touchy ? 'PICK' : keyLabel(settings.keys.pick[0] || settings.keys.pick[1]), gadgetKey: touchy ? 'GADGET' : keyLabel(settings.keys.gadget[0] || settings.keys.gadget[1]), shake: !(reduce || !settings.shake) });
+		render(ctx, g, { op, scale: (cssW * dpr) / VW, pw: canvas.width, ph: canvas.height, gun: g.player.held ? gunPic(g.player.held.id) : null, back: g.backs[0] && g.handSlot() !== 1 ? gunPic(g.backs[0].id) : null, grabKey: touchy ? 'PICK' : keyLabel(settings.keys.pick[0] || settings.keys.pick[1]), gadgetKey: touchy ? 'GADGET' : keyLabel(settings.keys.gadget[0] || settings.keys.gadget[1]), shake: !(reduce || !settings.shake), ghost: ghost?.f, ghostA: ghost?.a });
 		if (layerEl) {
 			layerEl.style.transform = `scale(${layerScale}) translate(${-g.cam.x}px, ${-g.cam.y}px)`;
 			// a full-screen special (car run, breach, loot rush): no guns on the floor over it
@@ -2174,6 +2202,11 @@
 		<label class="mh-check">
 			<input type="checkbox" checked={settings.shake} onchange={(e) => saveSettings({ ...settings, shake: e.currentTarget.checked })} />
 			<span>{M.set.shake}</span>
+		</label>
+	{:else if o === 'ghost'}
+		<label class="mh-check">
+			<input type="checkbox" checked={settings.ghost} onchange={(e) => saveSettings({ ...settings, ghost: e.currentTarget.checked })} />
+			<span>{M.set.ghost}<small>{M.set.ghostHelp}</small></span>
 		</label>
 	{:else if o === 'hints'}
 		<label class="mh-check">

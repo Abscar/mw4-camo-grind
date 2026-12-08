@@ -59,6 +59,8 @@ export const mayhemText = {
 		shortHop: 'Short hops',
 		shortHopHelp: 'Let go of jump early for a lower jump. Off: every jump is a full jump.',
 		hints: 'Show the level tip at the start',
+		ghost: 'Ghost of your best run',
+		ghostHelp: 'Speedruns: a see-through you runs your best time beside you.',
 		saved: 'Saved on this device.',
 		back: 'Back'
 	},

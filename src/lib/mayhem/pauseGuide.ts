@@ -15,7 +15,7 @@ export interface GuideStep {
 	text: string;
 }
 /** the options in the pause settings that matter for a guide */
-export type GuideOpt = 'speed' | 'shortHop' | 'shake' | 'hints' | 'car';
+export type GuideOpt = 'speed' | 'shortHop' | 'shake' | 'hints' | 'car' | 'ghost';
 export interface Guide {
 	/** the card's heading */
 	title: string;
@@ -87,9 +87,9 @@ export const GUIDES: Record<GuideId, Guide> = {
 			{ keys: ['dive'], text: 'dive' },
 			{ keys: ['slot3'], text: 'knife out, guns on your back: you run a little faster (1 / 2 = guns again)' }
 		],
-		win: 'Gold, silver or bronze by time. The clock stops while you are down. Backspace restarts at once.',
+		win: 'Gold, silver or bronze by time. The clock stops while you are down. Backspace restarts at once. The see-through runner is your best run.',
 		binds: ['left', 'right', 'jump', 'down', 'slide', 'sprint', 'dive', 'dash', 'slot3'],
-		opts: ['speed', 'shortHop', 'shake']
+		opts: ['ghost', 'speed', 'shortHop', 'shake']
 	},
 	cave: {
 		title: 'The cave',
