@@ -5,16 +5,17 @@
 	Part of a drive's cutscene (MadnessTrip): the title's side shot zooms into the driver's window, then this.
 	All pictures are GPT's (order in ritningar/till-designer/42-bil-insida), cut from magenta (assets/mayhem/kupe):
 	- `stad.webp`: the rainy city smeared by speed, rolling past behind the windows (mirrored so it never shows a seam);
-	- `kupe.webp`: the V70's cabin from the passenger seat, its windows cut out (so the city shows through);
-	- `abscar-0..3.webp`: Abscar in four poses (holk in his teeth, the last drag, blowing it out, leaning in to go),
-	  laid into the seat; a second copy of the cabin's console and the steering wheel's lower rim goes over his legs.
+	- `kupe.webp`: the V70's cabin from the passenger seat: the USER'S OWN picture (2026-12-08, STILKIT 6-fasen-inredning),
+	  graded to night and its glass cut out by hand (.claude/testing/bil-insida/egen-glas.js + natt-prov.js), never repainted;
+	- `abscar-1..3.webp`: Abscar in three poses (the drag, also used as the opening; blowing it out; leaning in to go),
+	  laid into the seat; a second copy of the cabin's foreground (passenger seat edge, armrest, cup holders, console,
+	  the centre stack) goes over him so he sits IN the seat; his hands are painted gripping the wheel.
 	The code only adds light, smoke movement and timing: the bass (the title song's kicks, as TitleDrive), the
-	subwoofer's glow, the ember, the smoke from GPT's smoke picture, the driver's window glass rising, and the rev.
+	radio's glow, the ember, the smoke from GPT's smoke picture, the driver's window glass rising, and the rev.
 -->
 <script module lang="ts">
 	import stadUrl from '#lib/assets/mayhem/kupe/stad.webp';
 	import kupeUrl from '#lib/assets/mayhem/kupe/kupe.webp';
-	import pose0Url from '#lib/assets/mayhem/kupe/abscar-0.webp';
 	import pose1Url from '#lib/assets/mayhem/kupe/abscar-1.webp';
 	import pose2Url from '#lib/assets/mayhem/kupe/abscar-2.webp';
 	import pose3Url from '#lib/assets/mayhem/kupe/abscar-3.webp';
@@ -23,7 +24,8 @@
 	/** how long the scene in the cabin runs (the drive's cutscene waits this long before the camera whips out) */
 	export const CABIN_MS = 4300;
 
-	const URLS = [stadUrl, kupeUrl, pose0Url, pose1Url, pose2Url, pose3Url, smokeUrl];
+	// pose 0 uses the drag picture too (2026-12-08: GPT's own pose 0 had a holk in his teeth AND one in his hand)
+	const URLS = [stadUrl, kupeUrl, pose1Url, pose1Url, pose2Url, pose3Url, smokeUrl];
 	let loading: Promise<HTMLImageElement[]> | null = null;
 	/** start loading the pictures (the trip calls this as it opens, so they're there when the cutscene gets here) */
 	export function preloadCabin(): Promise<HTMLImageElement[]> {
@@ -56,12 +58,13 @@
 	/* ---------- the frame: GPT's pictures are 1672 × 941, everything below is in their pixels ---------- */
 	const FW = 1672;
 	const FH = 941;
-	/** where each pose sits in the frame (left, top, drawn width): the poses came out a little apart, lined up by eye */
+	/** where each pose sits in the frame (left, top, drawn width): GPT painted them in the cabin's own frame
+	 *  (2026-12-08 repaint: his game parts, the new interior), so these are the boxes cut.mjs printed */
 	const POSES = [
-		{ x: 355, y: 111, w: 905 },
-		{ x: 371, y: 105, w: 887 },
-		{ x: 330, y: 115, w: 928 },
-		{ x: 388, y: 150, w: 729 }
+		{ x: 353, y: 100, w: 890 },
+		{ x: 353, y: 100, w: 890 },
+		{ x: 320, y: 91, w: 926 },
+		{ x: 489, y: 90, w: 775 }
 	];
 	/** the timeline (seconds): holk in his teeth, the last drag, blowing it out, leaning in; the glass; the rev */
 	const T_DRAG = 0.4;
@@ -71,43 +74,87 @@
 	const T_REV = 2.9;
 	const FADE = 0.18;
 	/** the ember: in his teeth (pose 0) and at his lips on the last drag (pose 1); his mouth as he blows (pose 2) */
-	const EMBER0 = { x: 695, y: 233 };
-	const EMBER1 = { x: 686, y: 318 };
-	const MOUTH2 = { x: 600, y: 192 };
-	/** the subwoofer's ring on the back seat and the radio screen */
-	const SUB = { x: 278, y: 412 };
-	const RADIO = { x: 1365, y: 540 };
+	const EMBER0 = { x: 668, y: 287 };
+	const EMBER1 = { x: 668, y: 287 };
+	const MOUTH2 = { x: 575, y: 222 };
+	/** the radio screen (2026-12-08: no subwoofer any more, the new interior has none) */
+	const RADIO = { x: 1427, y: 565 };
 	/** the driver's door window opening (the glass rises into it) */
 	const WIN: [number, number][] = [
-		[527, 52],
-		[640, 50],
-		[800, 68],
-		[930, 110],
-		[1040, 175],
-		[1120, 245],
-		[1178, 318],
-		[1178, 334],
-		[615, 334]
+		[524, 55],
+		[543, 51],
+		[657, 55],
+		[713, 62],
+		[770, 70],
+		[827, 80],
+		[884, 96],
+		[912, 104],
+		[1013, 136],
+		[1161, 222],
+		[1200, 243],
+		[1234, 258],
+		[1279, 282],
+		[1279, 300],
+		[1261, 336],
+		[1115, 334],
+		[618, 321],
+		[598, 272],
+		[576, 216],
+		[555, 160],
+		[533, 104]
 	];
-	/** the parts of the cabin in front of his legs: the console with the gear lever, and the wheel's lower rim */
+	/** the parts of the cabin in front of him: the armrest, the cup holders, the console with the gear lever, the centre stack
+	 *  so his hips sit down in the seat behind the armrest, not on it */
 	const CONSOLE: [number, number][] = [
-		[870, 760],
-		[1000, 770],
-		[1130, 772],
-		[1137, 690],
-		[1150, 662],
-		[1190, 656],
-		[1212, 680],
-		[1196, 725],
-		[1183, 772],
-		[1238, 772],
-		[1250, 640],
-		[1262, 600],
-		[1300, 600],
-		[1300, 941],
-		[870, 941]
+		[0, 941],
+		[0, 430],
+		[228, 432],
+		[262, 468],
+		[300, 518],
+		[338, 562],
+		[372, 602],
+		[410, 640],
+		[437, 652],
+		[470, 636],
+		[560, 628],
+		[650, 632],
+		[708, 644],
+		[730, 662],
+		[738, 697],
+		[800, 712],
+		[880, 734],
+		[960, 760],
+		[1000, 768],
+		[1112, 766],
+		[1118, 760],
+		[1119, 740],
+		[1112, 708],
+		[1106, 692],
+		[1100, 676],
+		[1097, 656],
+		[1100, 640],
+		[1112, 630],
+		[1130, 624],
+		[1146, 627],
+		[1158, 638],
+		[1164, 652],
+		[1161, 670],
+		[1158, 686],
+		[1156, 700],
+		[1152, 738],
+		[1160, 760],
+		[1166, 767],
+		[1186, 768],
+		[1240, 768],
+		[1262, 742],
+		[1290, 700],
+		[1312, 650],
+		[1335, 600],
+		[1360, 555],
+		[1385, 520],
+		[1672, 520],
+		[1672, 941]
 	];
-	const RIM = { cx: 1128, cy: 412, rx: 68, ry: 172, rot: (26 * Math.PI) / 180, w: 22, below: 470 };
 
 	type Puff = { x: number; y: number; vx: number; vy: number; s: number; grow: number; life: number; max: number; a: number; rot: number };
 
@@ -116,6 +163,7 @@
 		const ctx = cv.getContext('2d')!;
 		let imgs: HTMLImageElement[] | null = null;
 		let fg: HTMLCanvasElement | null = null;
+		let night: HTMLCanvasElement[] | null = null;
 		let smoke: HTMLCanvasElement | null = null;
 		let raf = 0;
 		let start = 0;
@@ -154,6 +202,33 @@
 				if (!alive) return;
 				imgs = list;
 				const kupe = list[1];
+				// Abscar in the night cabin light (2026-12-08, the user: "mörka ner operatorn också"): each pose baked once
+				// in the frame, multiplied down like the cabin picture (a touch lighter, so his steel still reads)
+				night = POSES.map((p, i) => {
+					const img = list[2 + i];
+					const ph = (p.w / img.naturalWidth) * img.naturalHeight;
+					const nc = document.createElement('canvas');
+					nc.width = FW;
+					nc.height = FH;
+					const n = nc.getContext('2d')!;
+					n.drawImage(img, p.x, p.y, p.w, ph);
+					n.globalCompositeOperation = 'multiply';
+					const lg = n.createLinearGradient(0, 0, FW, 0);
+					lg.addColorStop(0, 'rgb(170,140,126)');
+					lg.addColorStop(0.45, 'rgb(124,120,128)');
+					lg.addColorStop(1, 'rgb(90,106,122)');
+					n.fillStyle = lg;
+					n.fillRect(0, 0, FW, FH);
+					const vg = n.createLinearGradient(0, 0, 0, FH);
+					vg.addColorStop(0, 'rgb(170,178,190)');
+					vg.addColorStop(0.5, 'rgb(255,255,255)');
+					vg.addColorStop(1, 'rgb(200,200,210)');
+					n.fillStyle = vg;
+					n.fillRect(0, 0, FW, FH);
+					n.globalCompositeOperation = 'destination-in';
+					n.drawImage(img, p.x, p.y, p.w, ph);
+					return nc;
+				});
 				// the cabin parts that go over his legs, baked once
 				fg = document.createElement('canvas');
 				fg.width = FW;
@@ -162,16 +237,6 @@
 				f.fillStyle = '#fff';
 				poly(f, CONSOLE);
 				f.fill();
-				f.save();
-				f.beginPath();
-				f.rect(0, RIM.below, FW, FH - RIM.below);
-				f.clip();
-				f.strokeStyle = '#fff';
-				f.lineWidth = RIM.w;
-				f.beginPath();
-				f.ellipse(RIM.cx, RIM.cy, RIM.rx, RIM.ry, RIM.rot, 0, Math.PI * 2);
-				f.stroke();
-				f.restore();
 				f.globalCompositeOperation = 'source-in';
 				f.drawImage(kupe, 0, 0, FW, FH);
 				// the smoke picture was cut from magenta: greyed so no pink stays in the wisps
@@ -335,17 +400,12 @@
 			const dip = h * 3;
 			c.drawImage(kupe, 0, dip, FW, FH);
 
-			// the subwoofer and the radio glow on the kicks
+			// the radio screen glows a little on the kicks
 			c.save();
 			c.globalCompositeOperation = 'lighter';
-			const sub = c.createRadialGradient(SUB.x, SUB.y + dip, 4, SUB.x, SUB.y + dip, 120 + 50 * h);
-			sub.addColorStop(0, `rgba(70,120,255,${0.25 + 0.55 * h})`);
-			sub.addColorStop(1, 'rgba(40,80,255,0)');
-			c.fillStyle = sub;
-			c.fillRect(SUB.x - 200, SUB.y - 200 + dip, 400, 400);
 			const rad = c.createRadialGradient(RADIO.x, RADIO.y + dip, 2, RADIO.x, RADIO.y + dip, 90);
-			rad.addColorStop(0, `rgba(80,150,255,${0.12 + 0.3 * h})`);
-			rad.addColorStop(1, 'rgba(80,150,255,0)');
+			rad.addColorStop(0, `rgba(255,190,120,${0.08 + 0.2 * h})`);
+			rad.addColorStop(1, 'rgba(255,170,100,0)');
 			c.fillStyle = rad;
 			c.fillRect(RADIO.x - 100, RADIO.y - 100 + dip, 200, 200);
 			c.restore();
@@ -364,7 +424,8 @@
 				c.translate(600, 780 + dip);
 				c.rotate(nod * 0.012);
 				c.translate(-600, -780 + nod * 3);
-				c.drawImage(img, p.x, p.y, p.w, ph);
+				if (night) c.drawImage(night[i], 0, 0);
+				else c.drawImage(img, p.x, p.y, p.w, ph);
 				c.restore();
 			};
 			if (at > 0 && since < FADE) drawPose(at - 1, 1);
@@ -385,7 +446,7 @@
 			}
 			c.restore();
 
-			// the console and the wheel's lower rim, in front of his legs
+			// the armrest, console and centre stack, in front of him
 			c.drawImage(fg, 0, dip, FW, FH);
 
 			// smoke
@@ -414,17 +475,17 @@
 				poly(c, WIN.map(([x, y]) => [x, y + dip] as [number, number]));
 				c.clip();
 				c.fillStyle = 'rgba(12,26,32,0.32)';
-				c.fillRect(500, top + dip, 720, 340);
+				c.fillRect(500, top + dip, 790, 340);
 				const rg = c.createLinearGradient(560, top + dip, 820, top + 300 + dip);
 				rg.addColorStop(0, 'rgba(190,220,230,0)');
 				rg.addColorStop(0.45, 'rgba(190,220,230,0.16)');
 				rg.addColorStop(0.55, 'rgba(190,220,230,0.03)');
 				rg.addColorStop(1, 'rgba(190,220,230,0)');
 				c.fillStyle = rg;
-				c.fillRect(500, top + dip, 720, 340);
+				c.fillRect(500, top + dip, 790, 340);
 				// the glass's top edge catching the light
 				c.fillStyle = 'rgba(230,240,245,0.35)';
-				c.fillRect(500, top + dip, 720, 2.5);
+				c.fillRect(500, top + dip, 790, 2.5);
 				c.restore();
 			}
 
