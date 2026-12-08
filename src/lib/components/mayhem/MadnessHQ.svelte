@@ -29,6 +29,11 @@
 	import { countAt, rateOf, type Clicker } from '#lib/mayhem/burgerClicker.ts';
 	import { PAD_SCREEN } from '#lib/mayhem/hqPadArt.ts';
 	import { TV_X } from '#lib/mayhem/hqTvArt.ts';
+	import { QUEST_NEAR, QUEST_TEXT, dailyQuests, dayKey, type DailyQuest } from '#lib/mayhem/dailyQuests.ts';
+	import { drawQuestMates } from '#lib/mayhem/dailyQuestArt.ts';
+	import { PadReader, type PadMap } from '#lib/mayhem/gamepad.ts';
+	import type { SquadOp } from '#lib/squad-codec.ts';
+	import DailyQuestCard from './DailyQuestCard.svelte';
 
 	let {
 		active = true,
@@ -50,6 +55,9 @@
 		gym = null,
 		grow = 0,
 		clicker = null,
+		quests = null,
+		me = 'abscar',
+		onclaim,
 		onrep,
 		onuse,
 		onseen,
@@ -82,6 +90,10 @@
 		grow?: number;
 		/** the Burger Clicker (burgerClicker.ts): the big screen under the Helipad's platform shows its count */
 		clicker?: Clicker | null;
+		/** the daily squad quests (dailyQuests.ts): the saved `camp.quests`, the operator you play, take a quest's cash (returns the pay) */
+		quests?: unknown;
+		me?: SquadOp;
+		onclaim?: (id: string) => number;
 		onrep?: () => { gained: number; capped: boolean; levelUp: number | null };
 		onuse: (s: Station) => void;
 		onseen?: (seen: RoomId[], secret: boolean) => void;
@@ -101,7 +113,55 @@
 	const roofUnder = (c: CanvasRenderingContext2D, t: number, h: Hq) => {
 		drawFireEscape(c, t);
 		holk.under(c, t, h);
+		if (qList.length) drawQuestMates(c, qList, t, h.p);
 	};
+	/** the daily squad quests (dailyQuests.ts): today's mates, the one you stand at (-1 = none), his card */
+	let qDay = $state(dayKey(Date.now()));
+	const qList = $derived<DailyQuest[]>(dailyQuests(quests, qDay, me));
+	let qNear = $state(-1);
+	let qOpen = $state(-1);
+	let qTick = 0;
+	const qCard = $derived(qOpen >= 0 ? (qList[qOpen] ?? null) : null);
+	function qAt(): number {
+		const p = hq.p;
+		const r = hq.at.room;
+		if (!r || p.climbing !== null || p.ride || !p.onGround) return -1;
+		return qList.findIndex((q) => q.q.room === r.id && Math.abs(p.y - q.y) < 3 && Math.abs(p.x - q.x) < QUEST_NEAR);
+	}
+	function qClaim() {
+		const q = qCard;
+		if (!q || !q.done || q.got) return;
+		const pay = onclaim?.(q.q.id) ?? 0;
+		if (pay > 0) pop(`+$${pay}`, 'gain');
+	}
+	/**
+	 * A PlayStation pad in the HQ (gamepad.ts, 2026-12-08 with the daily quests): stick / d-pad walks, ✕ or up jumps
+	 * (and climbs), down drops, R1 dashes, □ is E (talk / use). On a quest card: ✕ takes the cash (or closes), ○ closes.
+	 */
+	const HQ_PAD: PadMap<'left' | 'right' | 'jump' | 'down' | 'dash'> = { left: ['left'], right: ['right'], up: ['jump'], cross: ['jump'], down: ['down'], r1: ['dash'] };
+	const pad = new PadReader(HQ_PAD);
+	let padSeen = $state(false);
+	function padTick() {
+		const r = pad.poll();
+		if (!r) return;
+		if (r.hit.length && !padSeen) padSeen = true;
+		if (qOpen >= 0) {
+			if (r.hit.includes('circle')) qOpen = -1;
+			else if (r.hit.includes('cross') || r.hit.includes('square')) {
+				if (qCard?.done && !qCard.got) qClaim();
+				else qOpen = -1;
+			}
+			pad.forget(['left', 'right', 'jump', 'down', 'dash']);
+			return;
+		}
+		if (!active || onRoof) return;
+		if (holk.frozen) {
+			if (r.hit.includes('cross') || r.hit.includes('square')) holk.use();
+			return;
+		}
+		for (const [k, on] of r.changes) input[k] = on;
+		if (r.hit.includes('square')) use();
+	}
 	hq.repT = REP_T;
 	let lifting = $state(false);
 	/** standing to attention (hq.ts togglePose) */
@@ -183,7 +243,17 @@
 	function frame(now: number) {
 		const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60;
 		last = now;
-		hq.step(dt, active && !holk.frozen && !onRoof ? input : HQ_NO_INPUT);
+		padTick();
+		// a panel opened over the card: it goes; a new day: new quests (checked about once a second)
+		if (qOpen >= 0 && !active) qOpen = -1;
+		if (++qTick % 60 === 0) {
+			const d = dayKey(Date.now());
+			if (d !== qDay) {
+				qDay = d;
+				qOpen = -1;
+			}
+		}
+		hq.step(dt, active && !holk.frozen && !onRoof && qOpen < 0 ? input : HQ_NO_INPUT);
 		holk.tick(hq, dt);
 		const rn = !onRoof && !holk.frozen && !holk.near && nearRoof(hq.p);
 		if (rn !== roofNear) roofNear = rn;
@@ -195,6 +265,8 @@
 		const n = hq.near();
 		const ns = n?.station ?? null;
 		if (ns !== near) near = ns;
+		const qn = holk.near || holk.frozen || roofNear ? -1 : qAt();
+		if (qn !== qNear) qNear = qn;
 		camX = cam.x;
 		camY = cam.y;
 		draw();
@@ -311,6 +383,10 @@
 	}
 	function use() {
 		if (holk.use()) return;
+		if (qNear >= 0 && qList[qNear]) {
+			qOpen = qNear;
+			return;
+		}
 		if (roofNear) {
 			onRoof = true;
 			return;
@@ -333,6 +409,16 @@
 	function keydown(e: KeyboardEvent) {
 		if (!active || onRoof || typing(e) || e.ctrlKey || e.metaKey || e.altKey) return;
 		const a = keys.get(e.code);
+		// a quest card is open: E / Enter takes the cash (or closes), Esc closes (the card holds the page's keys meanwhile)
+		if (qOpen >= 0) {
+			if (e.code === 'Escape' || e.code === 'Enter' || e.code === 'Space' || a === 'pick') {
+				e.preventDefault();
+				if (e.repeat) return;
+				if (e.code !== 'Escape' && qCard?.done && !qCard.got) qClaim();
+				else qOpen = -1;
+			}
+			return;
+		}
 		// the side quest's cutscene / finale takes the keys: use, Enter or Space = the next line
 		if (holk.frozen) {
 			if (e.code === 'Enter' || e.code === 'Space' || a === 'pick') {
@@ -392,6 +478,13 @@
 			else hq.walkTo(area.key, qs.x);
 			return;
 		}
+		// a daily quest mate: walk to him, or talk when you're there
+		const qi = qList.findIndex((q) => q.q.room === area.key && Math.abs(q.x - ax) < 30 && ay > q.y - 110 && ay < q.y + 6);
+		if (qi >= 0) {
+			if (qNear === qi) qOpen = qi;
+			else hq.walkTo(area.key, qList[qi].x);
+			return;
+		}
 		// a tap on the Burger Clicker's big screen means its button
 		const onScreen = area.key === 'heli' && ax > PAD_SCREEN.x0 && ax < PAD_SCREEN.x1 && ay > PAD_SCREEN.y0 && ay < PAD_SCREEN.y1;
 		const st = onScreen ? SPOTS.find((x) => x.station === 'clicker') : SPOTS.filter((x) => x.id === area.key && Math.abs(x.sx - ax) < 64).sort((a, b) => Math.abs(a.sx - ax) - Math.abs(b.sx - ax))[0];
@@ -431,6 +524,13 @@
 		// (deploy: a little higher, clear of the Workshop door's sign behind the stairs)
 		const off = offOf(r.id);
 		return { left: ((r.sx + off.dx - camX) / viewW) * 100, top: ((FLOORS[r.floor] + off.dy - (near === 'deploy' ? 176 : 150) - camY) / VIEW_H) * 100 };
+	});
+	/** the "talk to …" prompt over a daily quest mate (above his arrow) */
+	const qPromptAt = $derived.by(() => {
+		const q = qNear >= 0 ? qList[qNear] : null;
+		if (!q) return null;
+		const off = offOf(q.q.room);
+		return { left: ((q.x + off.dx - camX) / viewW) * 100, top: ((q.y + off.dy - 150 - camY) / VIEW_H) * 100 };
 	});
 </script>
 
@@ -472,6 +572,17 @@
 		<button type="button" class="hq-use" style:left="{promptAt.left}%" style:top="{promptAt.top}%" onclick={use}>
 			{#if !touchy}<kbd>{pickLabel}</kbd>{/if}{STATION_NAME[near]}
 		</button>
+	{/if}
+	{#if qPromptAt && qOpen < 0 && !lifting && !onRoof}
+		<button type="button" class="hq-use" style:left="{qPromptAt.left}%" style:top="{qPromptAt.top}%" onclick={() => (qOpen = qNear)}>
+			{#if padSeen}<kbd>□</kbd>{:else if !touchy}<kbd>{pickLabel}</kbd>{/if}{QUEST_TEXT.talk(qList[qNear]?.name ?? '')}
+		</button>
+	{/if}
+	{#if qCard}
+		<!-- data-bind-wait: while the card is open the page leaves the keys to it (MayhemPage keydown), so Esc closes only the card -->
+		<div data-bind-wait>
+			<DailyQuestCard quest={qCard} {touchy} pad={padSeen} onclaim={qClaim} onclose={() => (qOpen = -1)} />
+		</div>
 	{/if}
 
 	<nav class="hq-map" class:open={mapOpen} aria-label={M.hq.mapLabel}>

@@ -19,6 +19,7 @@
 	import MadnessWorkshop from './MadnessWorkshop.svelte';
 	import MadnessBurgerClicker from './MadnessBurgerClicker.svelte';
 	import MadnessLevelMaker from './MadnessLevelMaker.svelte';
+	import { claimQuest, dayKey, tickQuests, type QuestRun } from '#lib/mayhem/dailyQuests.ts';
 	import { buy as clickerBuy, cleanClicker, newClicker, settle as clickerSettle, tap as clickerTap, type Clicker } from '#lib/mayhem/burgerClicker.ts';
 	import MadnessSimLab from './MadnessSimLab.svelte';
 	import MadnessBrawlClub from './MadnessBrawlClub.svelte';
@@ -110,7 +111,7 @@
 
 	const KEY = 'mw4-camo-grind:mayhem';
 	/** `cash` = every dollar ever looted on this device, `spent` = dollars spent on Armory attachments (wallet = cash − spent); `parts` = the old Gun Parts (no longer used) */
-	type Camp = { done?: Record<string, LevelRecord>; skills?: SkillId[]; tree?: number; armory?: unknown; parts?: number; cash?: number; spent?: number; found?: string[]; simBest?: number; kills?: number; ws?: unknown; cave?: CaveSave; homeBest?: number; gym?: unknown; barber?: unknown; garage?: unknown; respec?: number; fines?: number; slotIn?: number; slotOut?: number; tripPay?: number; brawl?: unknown; knock?: unknown; boot?: number; clicker?: unknown; ghosts?: unknown };
+	type Camp = { done?: Record<string, LevelRecord>; skills?: SkillId[]; tree?: number; armory?: unknown; parts?: number; cash?: number; spent?: number; found?: string[]; simBest?: number; kills?: number; ws?: unknown; cave?: CaveSave; homeBest?: number; gym?: unknown; barber?: unknown; garage?: unknown; respec?: number; fines?: number; slotIn?: number; slotOut?: number; tripPay?: number; brawl?: unknown; knock?: unknown; boot?: number; clicker?: unknown; ghosts?: unknown; quests?: unknown };
 	type Saved = { op?: SquadOp; gun?: string; mute?: boolean; level?: string; camp?: Camp; settings?: unknown; hq?: { seen?: string[]; secret?: boolean }; reset?: number; czIntro?: number };
 	function readSaved(): Saved {
 		try {
@@ -393,6 +394,15 @@
 		if (r.pay) sfx.play({ t: 'switch' });
 		return { pay: r.pay };
 	}
+	/** a daily squad quest's cash, taken from the mate in the HQ (dailyQuests.ts) */
+	function claimDaily(id: string) {
+		const r = claimQuest(camp.quests, id, dayKey(Date.now()));
+		if (r.pay) {
+			setCamp({ quests: r.state, cash: looted + r.pay });
+			sfx.play({ t: 'switch' });
+		}
+		return r.pay;
+	}
 	function storyResult(id: string, won: boolean, perfect: boolean) {
 		const r = recordFight(brawlSave, id, won, perfect);
 		setCamp({ brawl: r.state, ...(r.pay ? { cash: looted + r.pay } : {}) });
@@ -628,8 +638,14 @@
 			.slice(0, wsPerks.mates)
 			.map((o, i) => ({ look: LOOKS[o] ?? LOOKS.abscar, name: OP_NAMES[o], line: WS_TEXT.mateLines[i % WS_TEXT.mateLines.length] }))
 	);
-	function setCamp(c: Camp) {
-		saved = { ...saved, camp: { ...camp, ...c } };
+	function setCamp(c: Camp, run?: QuestRun) {
+		const next: Camp = { ...camp, ...c };
+		// the daily squad quests move on by what this write changed (dailyQuests.ts); a payout sets them itself
+		if (!('quests' in c)) {
+			const q = tickQuests(camp.quests, dayKey(Date.now()), camp, next, run);
+			if (q) next.quests = q;
+		}
+		saved = { ...saved, camp: next };
 		writeSaved(saved);
 	}
 	/** open = the one before it cleared AND (for a new chapter) the movement it's built around unlocked */
@@ -1550,7 +1566,7 @@
 			kebab: kb
 		};
 		// the War room's bounty board: a little extra for every level cleared
-		setCamp({ done: { ...done, [id]: rec }, armory: nextArmory, ...(wsPerks.warBonus || tip ? { cash: looted + wsPerks.warBonus + tip } : {}) });
+		setCamp({ done: { ...done, [id]: rec }, armory: nextArmory, ...(wsPerks.warBonus || tip ? { cash: looted + wsPerks.warBonus + tip } : {}) }, { id, time });
 		squad.syncMadness({ ...done, [id]: rec });
 		squad.syncMadTimes({ ...done, [id]: rec });
 		screen = 'done';
@@ -2817,6 +2833,9 @@
 					carsOwned={garage.own}
 					club={clubDraw}
 					{clicker}
+					quests={camp.quests}
+					me={op}
+					onclaim={claimDaily}
 					seen={saved.hq?.seen ?? []}
 					secret={!!saved.hq?.secret}
 					onuse={openStation}

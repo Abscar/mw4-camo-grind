@@ -158,7 +158,7 @@ function chair(c: Ctx, x: number, y: number) {
 }
 
 /** the gold arrow over the spot you're headed for */
-function arrow(c: Ctx, x: number, y: number, t: number) {
+export function arrow(c: Ctx, x: number, y: number, t: number) {
 	const b = Math.sin(t * 4) * 3;
 	c.save();
 	c.translate(x, y + b);
