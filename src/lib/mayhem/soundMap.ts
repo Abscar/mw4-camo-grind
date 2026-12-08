@@ -126,6 +126,18 @@ export const CLIPS = {
 	'grotta-eld': { vol: 0.5, loop: true },
 	// low HP (2026-12-08): a heartbeat that grows louder and quicker the closer you are to dying
 	'lagt-hp-hjarta': { vol: 0.85, loop: true },
+	// 2026-12-08 (ElevenLabs): heavy breathing under the heartbeat, the squad on the radio, a sigh when you heal back up
+	'lagt-hp-andning': { vol: 0.9, loop: true },
+	'radio-bloder': { vol: 0.55, gap: 3 },
+	'radio-bloder-2': { vol: 0.55, gap: 3 },
+	'radio-bloder-3': { vol: 0.55, gap: 3 },
+	'radio-bloder-4': { vol: 0.55, gap: 3 },
+	'hp-suck': { vol: 0.8, gap: 2 },
+	// movement + Hitta sativan + catching an empty gun (2026-12-08)
+	'smooth-pling': { vol: 0.6, gap: 0.15 },
+	'sativa-full': { vol: 0.75 },
+	'sativa-slut': { vol: 0.8 },
+	'fanga-vapen': { vol: 0.75 },
 	'grotta-ugn': { vol: 0.6, solo: true, max: 3.5 },
 	'grotta-bank': { vol: 0.65, solo: true, max: 3 },
 	'grotta-ata': { vol: 0.6, solo: true },
@@ -185,6 +197,13 @@ export const SPECIAL_GROUPS: Partial<Record<SpecialKind, string[]>> = {
 };
 /** the specials that make a sound the moment they start: fetched while the Madness bar fills */
 export const STARTERS: ClipName[] = ['madness-full', 'munchies-mage', 'showdown-klocka', 'showdown-nedrakning', 'squad-flyg', 'squad-radio', 'squad-skarm'];
+
+/** the squad radio calls when you bleed, in the order of engine BLEED_CALLS (PHILLESTAR, DA JEEVEN, INGMAN, AW) */
+export const BLEED_CLIPS: ClipName[] = ['radio-bloder', 'radio-bloder-2', 'radio-bloder-3', 'radio-bloder-4'];
+
+/** every level fetches these at the start: they are short and the first one must not be lost (a clip that
+ * isn't loaded yet is only fetched, not played) */
+export const PLAY_CLIPS: ClipName[] = ['smooth-pling', 'sativa-full', 'sativa-slut', 'fanga-vapen', 'hp-suck', 'lagt-hp-hjarta', 'lagt-hp-andning', ...BLEED_CLIPS];
 
 /** the recorded sound(s) a game event plays; null = it has none (the synth sound plays as before) */
 export function clipsFor(e: GameEvent): ClipName[] | null {
@@ -260,6 +279,13 @@ export function clipsFor(e: GameEvent): ClipName[] | null {
 			}
 		case 'portal':
 			return e.soft ? null : ['portal'];
+		case 'smooth':
+			return ['smooth-pling'];
+		case 'sativa':
+			// the start already plays the holk inhale (smoke inhale)
+			return e.e === 'full' ? ['sativa-full'] : e.e === 'end' ? ['sativa-slut'] : null;
+		case 'bleed':
+			return [BLEED_CLIPS[e.i] ?? 'radio-bloder'];
 		default:
 			return null;
 	}
@@ -308,7 +334,11 @@ export function wantedLoops(g: Mayhem): Partial<Record<ClipName, LoopWant>> {
 	// low HP: the heartbeat (LOW_HP share of your health and below), louder and a bit quicker the lower it gets
 	const p = g.player;
 	const low = lowHp(g);
-	if (low > 0 && p.hp > 0) out['lagt-hp-hjarta'] = { vol: 0.35 + 0.65 * low, rate: 1 + 0.25 * low };
+	if (low > 0 && p.hp > 0) {
+		out['lagt-hp-hjarta'] = { vol: 0.35 + 0.65 * low, rate: 1 + 0.25 * low };
+		// the breathing comes in a little after the heartbeat
+		if (low > 0.25) out['lagt-hp-andning'] = { vol: Math.min(1, (low - 0.25) / 0.6), rate: 1 };
+	}
 	return out;
 }
 

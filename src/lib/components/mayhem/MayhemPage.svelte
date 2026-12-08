@@ -85,7 +85,7 @@
 	import { baseLook, setOutfits } from '#lib/mayhem/myLook.ts';
 	import { outfitText } from '#lib/i18n/outfit.ts';
 	import { madSound } from '#lib/mayhem/sound.ts';
-	import { STARTERS, wantedLoops, lowHp } from '#lib/mayhem/soundMap.ts';
+	import { STARTERS, PLAY_CLIPS, wantedLoops, lowHp } from '#lib/mayhem/soundMap.ts';
 	import { musicOn } from '#lib/mayhem/titleMusic.ts';
 	import { trackFor } from '#lib/mayhem/music.ts';
 	import { setMusic, holdMusic, musicState } from '#lib/mayhem/musicPlayer.ts';
@@ -1235,6 +1235,7 @@
 		mfy = 0.6;
 		sfx.unlock();
 		sfx.hold(false);
+		sfx.preload(PLAY_CLIPS);
 		// this level's recorded sounds: Run Home's gardens, the Cave, portals and the rooms behind the gates
 		if (game.home) sfx.preloadGroups('hem');
 		if (game.cave) sfx.preloadGroups('grotta');
@@ -1373,6 +1374,7 @@
 				requestAnimationFrame(() => (healed = true));
 				clearTimeout(healedTimer);
 				healedTimer = setTimeout(() => (healed = false), 1100);
+				if (!muted) sfx.clip('hp-suck');
 			}
 			lowK = lk;
 			sfx.muffle(lk);

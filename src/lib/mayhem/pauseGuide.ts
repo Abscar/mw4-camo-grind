@@ -83,7 +83,7 @@ export const GUIDES: Record<GuideId, Guide> = {
 			{ keys: ['left', 'right'], text: 'run · double-tap and hold to sprint' },
 			{ keys: ['jump'], text: 'jump · off walls with Wall Jump' },
 			{ keys: ['dash'], text: 'dash (once in the air too)' },
-			{ keys: ['slide'], text: 'slide under things, jump out of it for a hop' },
+			{ keys: ['slide'], text: 'slide under things, jump out of it for a hop · press it (or ▼) just before landing for a faster slide' },
 			{ keys: ['dive'], text: 'dive' }
 		],
 		win: 'Gold, silver or bronze by time. The clock stops while you are down. Backspace restarts at once.',
@@ -122,7 +122,7 @@ export const GUIDES: Record<GuideId, Guide> = {
 		steps: [
 			{ keys: ['left', 'right'], text: 'run · double-tap and hold to sprint' },
 			{ keys: ['jump'], text: 'jump fences, hedges and shed roofs · at full speed it is a flip' },
-			{ keys: ['slide'], text: 'slide' },
+			{ keys: ['slide'], text: 'slide · press it (or ▼) just before landing for a faster slide' },
 			{ keys: [], text: 'dodge the dogs, rakes, Lego and sprinklers: a hit stuns you' }
 		],
 		win: 'Make it home in time. Flips give style points; your best time is kept.',

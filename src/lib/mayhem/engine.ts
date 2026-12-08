@@ -90,7 +90,7 @@ const DASH_GHOST_STEP = 0.032;
  * while: no stamina cost, a quicker dash. Always on (the Flow State skill's speed chain is a separate thing). */
 export const SATIVA = {
 	max: 100,
-	gain: { jump: 5, air: 7, wall: 9, dash: 6, gdash: 4, slam: 7, stomp: 10, dashslide: 12, airkill: 10, catch: 22 } as Record<string, number>,
+	gain: { jump: 5, air: 7, wall: 9, dash: 6, gdash: 4, slam: 7, stomp: 10, dashslide: 12, landslide: 9, airkill: 10, catch: 22 } as Record<string, number>,
 	/** the same move as one of the last two = spam: this much off */
 	spam: 6,
 	/** seconds without a new move before it starts to drain, and how fast */
@@ -129,6 +129,15 @@ const DASH_SLIDE_PERFECT_T = 0.68;
  */
 /** ▼ pressed at this share of the run speed or faster (on solid ground) = a slide, not a crouch */
 const SLIDE_FROM = 0.7;
+/**
+ * Landing in a slide (2026-12-08, the user: "det känns väldigt svårt att få till att jag landar i en slide … hopp till slide
+ * skulle kunna ge lite mer fart"): ▼ (or the slide key) in the air while moving fast is remembered for SLIDE_BUF s and
+ * you land straight into a slide, LAND_SLIDE_BOOST faster than a plain one. Still in the air when it runs out with ▼
+ * held = the ground pound as before. A slide started up to LAND_SLIDE_WIN s after landing gets the boost too.
+ */
+const SLIDE_BUF = 0.3;
+const LAND_SLIDE_WIN = 0.14;
+export const LAND_SLIDE_BOOST = 1.2;
 export const SPRINT = 1.45;
 /** seconds between the two taps of a double-tap sprint */
 export const TAP_SPRINT = 0.28;
@@ -808,8 +817,8 @@ export type GameEvent =
 	| { t: 'dash' }
 	| { t: 'slide' }
 	| { t: 'smooth' }
-	| { t: 'sativa' }
-	| { t: 'bleed' }
+	| { t: 'sativa'; e: 'full' | 'start' | 'end' }
+	| { t: 'bleed'; i: number }
 	| { t: 'dive' }
 	| { t: 'tackle' }
 	| { t: 'grab' }
@@ -2116,6 +2125,9 @@ export class Mayhem {
 		this.#specialWait = 0;
 		this.madnessCard = -1;
 		this.boostT = 0;
+		this.#slideBuf = 0;
+		this.#downBuf = false;
+		this.#landWin = 0;
 		this.sativa = 0;
 		this.sativaT = 0;
 		this.sativaToke = 0;
@@ -2294,13 +2306,22 @@ export class Mayhem {
 			if (p.slideT <= 0 || !p.onGround || p.stun > 0 || p.dashT > 0) this.#endSlide(p, inp, ledge);
 		}
 		const sliding = p.slideT > 0;
+		// landing: how long we were in the air, and a short window right after touching down
+		this.#landWin -= dt;
+		if (p.onGround) {
+			if (this.#airT > 0.12) this.#landWin = LAND_SLIDE_WIN;
+			this.#airT = 0;
+		} else this.#airT += dt;
+		this.#slideBuf -= dt;
+		if (!p.onGround && press('slide')) this.#slideBuf = SLIDE_BUF;
 		const wasSprint = p.sprint;
 		const wasDiving = p.stance === 'dive' || p.stance === 'prone';
 		p.sprint =
 			!wasDiving &&
 			!this.winded &&
 			this.stamina > 0 &&
-			(inp.sprint || this.#tapRun !== 0) &&
+			// the sativa high (2026-12-08, the user): you always run, also the moment you land
+			(inp.sprint || this.#tapRun !== 0 || this.sativaT > 0) &&
 			!inp.fire &&
 			want !== 0 &&
 			!sliding &&
@@ -2326,7 +2347,10 @@ export class Mayhem {
 		// the kick-off: a small forward hop, a burst of speed and a dust puff; then dust at the feet while it lasts
 		p.kick = Math.max(0, (p.kick ?? 0) - dt);
 		if (p.sprint) {
-			if (p.onGround && ((!wasSprint && this.#sinceSprint >= KICK_GAP) || this.#tapKick)) {
+			if (p.onGround && !wasSprint && this.sativaT > 0 && this.#landWin > 0) {
+				// landing on the sativa high: straight into the run, no kick-off hop
+				p.vx = want * Math.max(Math.abs(p.vx), speed * SPRINT);
+			} else if (p.onGround && ((!wasSprint && this.#sinceSprint >= KICK_GAP) || this.#tapKick)) {
 				this.#tapKick = false;
 				p.kick = KICK_T;
 				p.vx = want * Math.max(Math.abs(p.vx), speed * SPRINT * 1.12);
@@ -2378,7 +2402,7 @@ export class Mayhem {
 			// a ground dash can be cut into a slide (dash → slide cancel)
 			(p.dashT <= 0 || p.onGround) &&
 			// the slide key any time on the ground; ▼ while sprinting, or while running on solid ground (on a thin ledge ▼ drops you)
-			(press('slide') || (press('down') && (p.sprint || p.dashT > 0 || (p.dashTail ?? 0) > 0 || (!ledge && want !== 0 && p.vx * want >= speed * SLIDE_FROM)))) &&
+			(press('slide') || this.#slideBuf > 0 || (press('down') && (p.sprint || p.dashT > 0 || (p.dashTail ?? 0) > 0 || (!ledge && this.#landWin > 0) || (!ledge && want !== 0 && p.vx * want >= speed * SLIDE_FROM)))) &&
 			this.#spend(STAM.slide * (p.dashT > 0 || (p.dashTail ?? 0) > 0 ? 0.5 : 1))
 		) {
 			const fromDash = p.dashT > 0 || (p.dashTail ?? 0) > 0;
@@ -2388,6 +2412,15 @@ export class Mayhem {
 			p.slideT = perfect ? DASH_SLIDE_PERFECT_T : SLIDE_T;
 			p.slideDir = dir;
 			p.vx = dir * Math.max(Math.abs(p.vx), speed * SPRINT) * 1.08;
+			// landed into it (▼ / slide pressed just before or right after touching down): a faster slide
+			const landing = !fromDash && (this.#slideBuf > 0 || this.#landWin > 0);
+			this.#slideBuf = 0;
+			this.#landWin = 0;
+			if (landing) {
+				p.vx *= LAND_SLIDE_BOOST;
+				this.#flowAdd(p, 'landslide');
+				this.parts.push({ x: p.x, y: p.y, vx: 0, vy: 0, life: 0.3, max: 0.3, kind: 'ring', r: 14 });
+			}
 			if (fromDash) {
 				p.dashT = 0;
 				p.dashTail = 0;
@@ -2522,14 +2555,17 @@ export class Mayhem {
 			if (this.shortHop && !inp.jump && p.vy < -P_JUMP * 0.45 * jk && !p.onGround && prevJumpHeld(p) && p.boost <= 0) p.vy = -P_JUMP * 0.45 * jk;
 			if (press('down') && !sliding && p.slideT <= 0 && !this.gear.ateDown) {
 				if (ledge) p.drop = 0.25;
-				else if (!p.onGround && !p.slam) {
-					p.slam = true;
-					p.vy = 1150;
-					p.vx *= 0.25;
-					p.longT = 0;
-					this.#flowAdd(p, 'slam');
-				}
+				else if (!p.onGround && !p.slam && want !== 0 && p.vx * want >= speed * SLIDE_FROM) {
+					this.#slideBuf = SLIDE_BUF;
+					this.#downBuf = true;
+				} else if (!p.onGround && !p.slam) this.#slam(p);
 			}
+			// ▼ still held high up after the slide wish ran out = the ground pound after all
+			if (this.#downBuf && this.#slideBuf <= 0) {
+				this.#downBuf = false;
+				if (!p.onGround && !p.slam && inp.down && p.slideT <= 0) this.#slam(p);
+			}
+			if (p.onGround) this.#downBuf = false;
 			// Dash (a skill): stamina, a cooldown, one in the air (two with Air Dash)
 			if (press('dash') && this.skills.has('dash') && !this.gear.busy && p.dashCool <= 0 && (p.onGround || p.airDash < maxAir) && this.#spend(STAM.dash)) {
 				p.dashT = DASH_T;
@@ -2939,6 +2975,7 @@ export class Mayhem {
 		if (this.sativa >= SATIVA.max) {
 			this.sativaReady = true;
 			this.popups.push({ x: this.player.x, y: this.player.y - 118, text: 'HITTA SATIVAN!', t: 0, tone: 'combo' });
+			this.events.push({ t: 'sativa', e: 'full' });
 		}
 	}
 
@@ -2955,6 +2992,7 @@ export class Mayhem {
 				this.sativaT = 0;
 				this.sativa = 0;
 				this.#sativaRecent = [];
+				this.events.push({ t: 'sativa', e: 'end' });
 			}
 			return;
 		}
@@ -2966,7 +3004,7 @@ export class Mayhem {
 				this.stamina = this.staminaMax;
 				this.winded = false;
 				this.events.push({ t: 'smoke', e: 'inhale' });
-				this.events.push({ t: 'sativa' });
+				this.events.push({ t: 'sativa', e: 'start' });
 				for (let i = 0; i < 10; i++) this.parts.push({ x: p.x + p.facing * 14, y: p.y - 80, vx: p.facing * (40 + this.r() * 70) + p.vx * 0.3, vy: -20 - this.r() * 40, life: 1.3, max: 1.3, kind: 'smoke', r: 2.5 + this.r() * 3.5, c: 'holk' });
 				this.parts.push({ x: p.x, y: p.y - 50, vx: 0, vy: 0, life: 0.4, max: 0.4, kind: 'ring', r: 22 });
 			}
@@ -2982,11 +3020,25 @@ export class Mayhem {
 		if (share > 0.35) this.#bled = false;
 		if (this.#bled || p.hp <= 0 || share > 0.2 || this.over || this.complete) return;
 		this.#bled = true;
-		const who = BLEED_CALLS[Math.floor(this.r() * BLEED_CALLS.length)];
-		this.popups.push({ x: p.x, y: p.y - 140, text: who, t: 0, tone: 'alert' });
-		this.events.push({ t: 'bleed' });
+		const i = Math.floor(this.r() * BLEED_CALLS.length);
+		this.popups.push({ x: p.x, y: p.y - 140, text: BLEED_CALLS[i], t: 0, tone: 'alert' });
+		// the recorded radio line (soundMap BLEED_CLIPS) is the same line, same order
+		this.events.push({ t: 'bleed', i });
 	}
 	#bled = false;
+	/** landing in a slide: the remembered ▼ / slide press, whether it came from ▼, time in the air, the window after landing */
+	#slideBuf = 0;
+	#downBuf = false;
+	#airT = 0;
+	#landWin = 0;
+
+	#slam(p: Fighter) {
+		p.slam = true;
+		p.vy = 1150;
+		p.vx *= 0.25;
+		p.longT = 0;
+		this.#flowAdd(p, 'slam');
+	}
 
 	/** the bonus's run speed (1 = none) */
 	get sativaMult() {
@@ -3758,7 +3810,7 @@ export class Mayhem {
 		this.slowT = Math.max(this.slowT, 0.35);
 		this.shake = Math.max(this.shake, 4);
 		this.popups.push({ x: p.x, y: p.y - 112, text: 'CATCH & RETURN!', t: 0, tone: 'combo' });
-		this.events.push({ t: 'throw' });
+		this.events.push({ t: 'sfx', k: 'fanga-vapen', or: { t: 'throw' } });
 		this.#sativaAdd('catch');
 		return true;
 	}

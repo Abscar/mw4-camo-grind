@@ -116,3 +116,94 @@ test('a perfect dash → slide leaves a speed streak', () => {
 	g.step(1 / 60, { ...right, slide: true });
 	assert.ok(g.player.streakT > 0 || g.parts.some((q) => q.kind === 'ghost'), 'afterimages');
 });
+
+test('the new events reach their recorded sounds (2026-12-08)', async () => {
+	const { clipsFor, BLEED_CLIPS, CLIPS } = await import('../src/lib/mayhem/soundMap.ts');
+	assert.deepEqual(clipsFor({ t: 'smooth' }), ['smooth-pling']);
+	assert.deepEqual(clipsFor({ t: 'sativa', e: 'full' }), ['sativa-full']);
+	assert.deepEqual(clipsFor({ t: 'sativa', e: 'end' }), ['sativa-slut']);
+	assert.equal(clipsFor({ t: 'sativa', e: 'start' }), null);
+	for (let i = 0; i < 4; i++) assert.deepEqual(clipsFor({ t: 'bleed', i }), [BLEED_CLIPS[i]]);
+	for (const k of [...BLEED_CLIPS, 'hp-suck', 'fanga-vapen']) assert.ok(CLIPS[k], k);
+});
+
+// landing in a slide + the sativa run (2026-12-08, the user)
+const plainSlide = () => {
+	const a = empty();
+	put(a, 200);
+	run(a, 0.4, right);
+	a.step(1 / 60, { ...right, slide: true });
+	return Math.abs(a.player.vx);
+};
+const falling = (g, h = 200, vx = 520) => Object.assign(g.player, { x: 200, y: FLOOR - h, vx, vy: 0, onGround: false });
+const untilGround = (g, inp = right) => {
+	for (let i = 0; i < 120 && !g.player.onGround; i++) g.step(1 / 60, inp);
+};
+
+test('▼ just before landing with speed = land straight into a faster slide, no ground pound', () => {
+	const plain = plainSlide();
+	const g = empty();
+	put(g, 200);
+	falling(g, 60);
+	g.step(1 / 60, { ...right, down: true });
+	assert.ok(!g.player.slam, 'no ground pound');
+	untilGround(g);
+	g.step(1 / 60, right);
+	assert.equal(g.player.stance, 'slide');
+	assert.ok(Math.abs(g.player.vx) > plain * 1.1, `landed slide ${g.player.vx} vs plain ${plain}`);
+});
+
+test('the slide key in the air is remembered too; a slide right after landing gets the boost', () => {
+	const plain = plainSlide();
+	const g = empty();
+	put(g, 200);
+	falling(g, 60);
+	g.step(1 / 60, { ...right, slide: true });
+	untilGround(g);
+	g.step(1 / 60, right);
+	assert.equal(g.player.stance, 'slide');
+	assert.ok(Math.abs(g.player.vx) > plain * 1.1);
+
+	const h = empty();
+	put(h, 200);
+	falling(h, 200);
+	untilGround(h);
+	h.step(1 / 60, { ...right, slide: true });
+	assert.equal(h.player.stance, 'slide');
+	assert.ok(Math.abs(h.player.vx) > plain * 1.1, `slide on landing ${h.player.vx}`);
+});
+
+test('▼ in the air with no direction, or held high up, is still the ground pound', () => {
+	const g = empty();
+	put(g, 200);
+	falling(g, 300, 0);
+	g.step(1 / 60, { ...idle, down: true });
+	assert.ok(g.player.slam, 'standing still: ground pound');
+
+	const h = empty();
+	put(h, 200);
+	Object.assign(h.player, { y: FLOOR - 900, vx: 520, vy: -300, onGround: false });
+	h.step(1 / 60, { ...right, down: true });
+	assert.ok(!h.player.slam, 'first a slide wish');
+	run(h, 0.4, { ...right, down: true });
+	assert.ok(h.player.slam, 'held high up: ground pound after all');
+});
+
+test('the sativa high: holding a direction always runs, and you land straight into the run without a hop', () => {
+	const g = empty();
+	put(g, 200);
+	g.sativaT = SATIVA.t;
+	run(g, 0.2, right);
+	assert.ok(g.player.sprint, 'running without the sprint key');
+	falling(g, 120, 200);
+	g.player.sprint = false;
+	untilGround(g);
+	g.step(1 / 60, right);
+	assert.ok(g.player.sprint, 'running the moment you land');
+	assert.ok(g.player.onGround && g.player.vy >= 0, 'no kick-off hop on landing');
+
+	const n = empty();
+	put(n, 200);
+	run(n, 0.3, right);
+	assert.ok(!n.player.sprint, 'no high = no automatic run');
+});
