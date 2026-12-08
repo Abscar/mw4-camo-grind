@@ -39,6 +39,7 @@ import { drawArc } from './madArcadeArt.ts';
 import { danceAround, drawClouds, drawCrate, drawFieldsBack, drawGadgetHud, drawGadgetsFront } from './gadgetArt.ts';
 import { paintBuilt } from './gymArt.ts';
 import { drawJeeven, drawKebab } from './kebabArt.ts';
+import { drawBackdrop } from './backdropPics.ts';
 import { contactShadow, gunPaint, LOOKS, paintFigure, paintRagdoll, RIG, type GunPic, type Pose } from './painter.ts';
 import { myLook } from './myLook.ts';
 import { meleePose, type MeleeKit } from './melee.ts';
@@ -76,6 +77,14 @@ function upperTile(id: Arena['id'], scale: number): HTMLCanvasElement | null {
 	bgCache.set(key, cv);
 	if (bgCache.size > 10) bgCache.delete(bgCache.keys().next().value!);
 	return cv;
+}
+
+/** a level's painted parallax backdrop (backdropPics.ts), drawn in view units; false while it hasn't loaded */
+function paintedBack(c: Ctx, name: string, s: number, cx: number, cy: number): boolean {
+	c.setTransform(s, 0, 0, s, 0, 0);
+	const ok = drawBackdrop(c, name, cx, cy, VW, VH, H - VH);
+	c.setTransform(s, 0, 0, s, -cx * s, -cy * s);
+	return ok;
 }
 
 function background(a: Arena, scale: number): HTMLCanvasElement {
@@ -635,15 +644,17 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	c.fillStyle = '#000';
 	c.fillRect(0, 0, v.pw, v.ph);
 	c.setTransform(s, 0, 0, s, -cx * s, -cy * s);
+	let painted = false;
 	if (g.cave) drawCaveBack(c, g, cx, cy, VW, VH);
 	else if (g.home) drawHomeBack(c, g, cx, cy, VW, VH);
+	else if (g.level.backdrop && paintedBack(c, g.level.backdrop, s, cx, cy)) painted = true;
 	else {
 		const bg = background(g.arena, s);
 		const ov = 1.5 / s;
 		for (let tx = Math.floor(cx / W) * W; tx < cx + VW; tx += W) c.drawImage(bg, tx, 0, W + ov, H);
 	}
 	// tall levels: the arena's tile keeps going up to the world's top
-	const up = g.top < 0 && cy < 40 && !g.cave ? upperTile(g.arena.id, s) : null;
+	const up = g.top < 0 && cy < 40 && !g.cave && !painted ? upperTile(g.arena.id, s) : null;
 	if (up) {
 		const ov = 1.5 / s;
 		for (let ty = 40 - UH; ty + UH > Math.max(cy, g.top - UH); ty -= UH)

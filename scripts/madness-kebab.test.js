@@ -1,6 +1,7 @@
 // Abscars Madness: Kebabrundan i Henja (src/lib/mayhem/kebab.ts + speedrun level sr15): the kebab cools all the time,
 // good moves put heat back, the same move again doesn't, Da Jeeven tips a hot one. Run on the real engine too.
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { test } from 'node:test';
 import { Mayhem, NO_INPUT } from '../src/lib/mayhem/engine.ts';
 import { SPEED_BASE, SPEEDRUN, LEVEL_BY_ID } from '../src/lib/mayhem/levels.ts';
@@ -24,6 +25,9 @@ test('the level: a speedrun level with a kebab, a difficulty, par times, last in
 	assert.ok(l.par[0] < l.par[1] && l.par[1] < l.par[2]);
 	// only this level carries a kebab
 	assert.deepEqual(SPEEDRUN.filter((x) => x.kebab).map((x) => x.id), ['sr15']);
+	// the painted tower-block backdrop (assets/mayhem/backdrops/henja-1.webp, henja-2.webp)
+	assert.equal(l.backdrop, 'henja');
+	for (const n of [1, 2]) assert.ok(existsSync(new URL(`../src/lib/assets/mayhem/backdrops/henja-${n}.webp`, import.meta.url)), 'layer ' + n);
 });
 
 test('heat drains, a new move warms it, the same move again does not, never over the top', () => {

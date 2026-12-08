@@ -123,6 +123,8 @@ export interface Level {
 	zips?: { x0: number; y0: number; x1: number; y1: number }[];
 	/** Kebabrundan (kebab.ts): you carry Da Jeeven's kebab, its heat drops all the time and good moves keep it warm */
 	kebab?: true;
+	/** a GPT-painted parallax backdrop instead of the theme's arena picture (backdropPics.ts) */
+	backdrop?: string;
 }
 
 // ---------- helpers ----------
@@ -1391,6 +1393,7 @@ export const SPEEDRUN: Level[] = [
 		hint: 'Da Jeeven’s kebab, over the roofs. Keep moving: it goes cold.',
 		par: [14, 19, 28],
 		kebab: true,
+		backdrop: 'henja',
 		start: 120,
 		startY: 200,
 		exit: 3780,
