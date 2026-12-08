@@ -53,6 +53,7 @@
 	import { meleePic } from '#lib/mayhem/meleeArt.ts';
 	import MeleeIcon from './MeleeIcon.svelte';
 	import { ALL_LEVELS, BONUS, SPEEDRUN, SPEED_BASE, CHAPTERS, chapterOf, LEVEL_BY_ID, LEVELS, levelOpen, pointsOf, secretOf, SIM_LEVEL, type Level, type LevelRecord } from '#lib/mayhem/levels.ts';
+	import { KEBAB, KEBAB_TEXT, lineOf, tipOf, verdictOf } from '#lib/mayhem/kebab.ts';
 	import { addClear, ATT_BY_ID, ATTACHMENTS, buyPart, canBuyPart, cleanArmory, costOf, equipPart, kitStats, nextRankAt, rankOf, SLOTS, takesParts, type Armory, type Mods, type Slot } from '#lib/mayhem/gunsmith.ts';
 	import { bitsOf, difficultyOf, levelMax, levelPay } from '#lib/mayhem/rewards.ts';
 	import { boardFor, fmtDiff, fmtRun, medalOf, mergeTimes, recordCount, timesFrom, toCs, type Runner } from '#lib/mayhem/speedrun.ts';
@@ -1027,6 +1028,7 @@
 		sativa: 0,
 		sativaOn: false,
 		sativaReady: false,
+		kebab: -1,
 		buffs: '',
 		driving: false,
 		kills: 0,
@@ -1089,6 +1091,8 @@
 		gambled?: number;
 		/** a Lucky Coin dropped (tokens.ts, used in BurgiCasino) */
 		luck?: boolean;
+		/** Kebabrundan (kebab.ts): how hot it got there, Da Jeeven's tip and line */
+		kebab?: { heat: number; tip: number; line: string };
 	};
 	let result = $state<Result | null>(null);
 	/** the result screen's speedrun board (speedrun.ts) */
@@ -1501,6 +1505,9 @@
 		const gun = heldId
 			? { id: heldId, name: gunOf(heldId).name, fresh: !before, rank: rankOf(nextArmory[heldId].n), up: !!before && rankOf(nextArmory[heldId].n) > rankOf(before.n) }
 			: null;
+		// Kebabrundan: Da Jeeven tips a hot kebab (kebab.ts)
+		const kb = g.kebab ? { heat: Math.round(g.kebab.heat), tip: tipOf(g.kebab.heat), line: lineOf(g.kebab.heat, g.time * 7) } : undefined;
+		const tip = kb?.tip ?? 0;
 		result = {
 			id,
 			name: g.level.name,
@@ -1519,7 +1526,7 @@
 			gained: pointsFromKills(kills) - pointsFromKills(runKills0),
 			learned: !old.clear && BASIC_FROM[id] ? (SKILL_BY_ID.get(BASIC_FROM[id])?.name ?? null) : null,
 			gun,
-			cash: g.cash + wsPerks.warBonus,
+			cash: g.cash + wsPerks.warBonus + tip,
 			all,
 			clean,
 			bestTime: bestTime && !!old.best,
@@ -1527,10 +1534,11 @@
 			bonus: !!g.level.bonus || !!g.level.speedrun,
 			burgers: levelPay(id, paid | bitsOf(rec)) - levelPay(id, paid),
 			burgersLeft: levelMax(id) - levelPay(id, paid | bitsOf(rec)),
-			luck: backpack.drop(difficultyOf(id), all)
+			luck: backpack.drop(difficultyOf(id), all),
+			kebab: kb
 		};
 		// the War room's bounty board: a little extra for every level cleared
-		setCamp({ done: { ...done, [id]: rec }, armory: nextArmory, ...(wsPerks.warBonus ? { cash: looted + wsPerks.warBonus } : {}) });
+		setCamp({ done: { ...done, [id]: rec }, armory: nextArmory, ...(wsPerks.warBonus || tip ? { cash: looted + wsPerks.warBonus + tip } : {}) });
 		squad.syncMadness({ ...done, [id]: rec });
 		squad.syncMadTimes({ ...done, [id]: rec });
 		screen = 'done';
@@ -1682,6 +1690,7 @@
 			sativa: Math.round(g.sativa),
 			sativaOn: g.sativaT > 0,
 			sativaReady: g.sativaReady,
+			kebab: g.kebab ? Math.round(g.kebab.heat) : -1,
 			buffs: g.buffs.map((b) => `${b.id}:${Math.ceil(b.left)}:${Math.round((b.left / b.max) * 100)}`).join(','),
 			driving: g.takeover,
 			kills: g.stats.kills,
@@ -2434,6 +2443,12 @@
 							<div class="mh-mad sativa" class:full={hud.sativaReady || hud.sativaOn} class:near={!hud.sativaReady && !hud.sativaOn && hud.sativa >= 75} data-pct={hud.sativa}>
 								<i style:width="{hud.sativaReady ? 100 : hud.sativa}%"></i><span>{hud.sativaOn ? M.hud.sativaOn : hud.sativaReady ? M.hud.sativaReady : M.hud.sativa}</span>
 							</div>
+							{#if hud.kebab >= 0}
+								<!-- Kebabrundan (kebab.ts): the kebab's heat, the Madness bar's skin; grey when it's gone cold -->
+								<div class="mh-mad kebab" class:cool={hud.kebab < KEBAB.warmAt} data-pct={hud.kebab}>
+									<i style:width="{hud.kebab}%"></i><span>{KEBAB_TEXT.meter} {KEBAB_TEXT.short[verdictOf(hud.kebab)]}</span>
+								</div>
+							{/if}
 							{#each hud.buffs ? hud.buffs.split(',') : [] as b (b.split(':')[0])}
 								{@const [id, s, pct] = b.split(':')}
 								<div class="mh-boost" data-buff={id}><i style:width="{pct}%"></i><span>{M.hud.buff[id as 'boost']} · {id === 'hook' ? M.hud.hookKey(touchy ? 'PICK' : keyLabel(settings.keys.pick[0] || settings.keys.pick[1])) : `${s}s`}</span></div>
@@ -2656,6 +2671,10 @@
 						<p class="mh-cover-k font-head">{M.done.kicker(result.no)}</p>
 						<p class="mh-cover-t font-head lime">{M.done.title}</p>
 						<p class="mh-cover-s">{result.name}</p>
+						{#if result.kebab}
+							<p class="mh-speed-msg" class:good={result.kebab.tip > 0}><b>{KEBAB_TEXT.who}:</b> “{result.kebab.line}”</p>
+							<p class="mh-armgain" class:new={result.kebab.tip > 0}>{KEBAB_TEXT.meter} {KEBAB_TEXT[verdictOf(result.kebab.heat)]} ({result.kebab.heat}%) · {result.kebab.tip ? KEBAB_TEXT.tip(result.kebab.tip) : KEBAB_TEXT.noTip}</p>
+						{/if}
 						{#if result.gained > 0}<p class="mh-newbest font-head">{M.done.points(result.gained)}</p>{/if}
 						{#if result.burgers > 0}<p class="mh-burgers font-head">{squad.me ? M.done.burgers(fmt(result.burgers)) : M.done.burgersNoSquad(fmt(result.burgers))}</p>{/if}
 						{#if result.gambled !== undefined}
@@ -3773,6 +3792,18 @@
 		background:
 			linear-gradient(180deg, rgb(255 255 255 / 0.22), transparent 50%),
 			linear-gradient(90deg, #4a6a24, #a6cc48);
+	}
+	/* Kebabrundan: the kebab's heat, a warm orange fill (grey via .cool when it's gone cold) */
+	.mh-mad.kebab i {
+		background:
+			linear-gradient(180deg, rgb(255 255 255 / 0.22), transparent 50%),
+			linear-gradient(90deg, #8a3a12, #e8893a 60%, #ffc86a);
+	}
+	.mh-minis > .mh-mad.kebab {
+		flex-grow: 1.4;
+	}
+	.mh-mad.kebab.cool i {
+		background: rgb(200 196 186 / 0.4);
 	}
 	.mh-mad.sativa i,
 	.mh-mad.sativa.full i {

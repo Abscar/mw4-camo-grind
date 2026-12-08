@@ -42,6 +42,7 @@ import { INTRO_BLOW, INTRO_CUES, INTRO_DIST, INTRO_END, INTRO_LEN, INTRO_SPEED, 
 import { CaveRun } from './cave.ts';
 import { Drift } from './drift.ts';
 import { HOME_JUMP, HOME_LEVEL, HomeRun } from './homeRun.ts';
+import { KebabRun } from './kebab.ts';
 import { CAVE_LEVEL } from './caveMap.ts';
 import { CarRun } from './carRun.ts';
 import { KNIFE, MeleeKit, meleeOf, type MeleeSound } from './melee.ts';
@@ -1196,6 +1197,8 @@ export class Mayhem {
 	cave: CaveRun | null = null;
 	/** Run Home (homeRun.ts): the bag, the dogs and traps, the clock */
 	home: HomeRun | null = null;
+	/** Kebabrundan (kebab.ts): the kebab's heat, on the level that has one */
+	kebab: KebabRun | null = null;
 
 	constructor(levelId: string = LEVELS[0].id, start: string = STARTER, skills: Iterable<SkillId> = [], seed = Date.now(), kit: GunStats | null = null, custom: Level | null = null) {
 		this.r = rng(seed);
@@ -1268,6 +1271,7 @@ export class Mayhem {
 		this.melee.place();
 		if (L.cave) this.cave = new CaveRun(this, L.cave);
 		if (L.home) this.home = new HomeRun(this);
+		if (L.kebab) this.kebab = new KebabRun();
 		this.popups.push({ x: 0, y: 0, text: L.name.toUpperCase(), t: 0, tone: 'wave', screen: true });
 		if (L.sim) this.waveT = 2.5;
 		this.melee.picked(this.player.held?.id);
@@ -1975,6 +1979,7 @@ export class Mayhem {
 		this.#puzzles(dt);
 		this.cave?.step(dt);
 		this.home?.step(dt, inp);
+		if (this.kebab && !this.complete && !this.intro) this.kebab.step(dt);
 		this.#world(wdt, pdt);
 		this.#buttStep(wdt);
 		this.kit.world(wdt);
@@ -2982,6 +2987,7 @@ export class Mayhem {
 	/** Flow State: a move joins the chain when it differs from the one before (the same move twice doesn't count) */
 	#flowAdd(p: Fighter, move: string) {
 		this.#sativaAdd(move);
+		this.kebab?.move(move);
 		if (!this.skills.has('flow')) return;
 		if (p.flowMoves[p.flowMoves.length - 1] === move) return;
 		p.flowMoves.push(move);

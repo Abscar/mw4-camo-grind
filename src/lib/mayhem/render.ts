@@ -38,6 +38,7 @@ import { drawMini } from './madMinisArt.ts';
 import { drawArc } from './madArcadeArt.ts';
 import { danceAround, drawClouds, drawCrate, drawFieldsBack, drawGadgetHud, drawGadgetsFront } from './gadgetArt.ts';
 import { paintBuilt } from './gymArt.ts';
+import { drawJeeven, drawKebab } from './kebabArt.ts';
 import { contactShadow, gunPaint, LOOKS, paintFigure, paintRagdoll, RIG, type GunPic, type Pose } from './painter.ts';
 import { myLook } from './myLook.ts';
 import { meleePose, type MeleeKit } from './melee.ts';
@@ -631,6 +632,7 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	for (const sp of L.spikes ?? []) if (inView(sp.x, sp.x + sp.w)) spikes(c, sp.x, sp.w, sp.y ?? FLOOR);
 	for (let i = 0; i < g.cps.length; i++) if (inView(g.cps[i].x - 10, g.cps[i].x + 40)) flag(c, g.cps[i].x, g.checkpoint > i, g.t, g.cps[i].y);
 	if (inView(L.exit - 50, L.exit + 60) && !g.home) exitDoor(c, L.exit, g.t, L.exitY ?? FLOOR);
+	if (g.kebab && inView(L.exit, L.exit + 90)) drawJeeven(c, L.exit, L.exitY ?? FLOOR, g.player, g.t);
 	if (L.secret && inView(L.secret.x - 40, L.secret.x + 40)) secretVent(c, L.secret.x, L.secret.y, g.t);
 	g.rooms.forEach((r, i) => {
 		if (inView(r.x0, r.x1)) roomBack(c, r, i + 1);
@@ -809,6 +811,7 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 		else drawPlayer(c, pv, v.op, g.t, v.gun ?? null, g.windup >= 0 ? Math.max(0.05, g.windK()) : 0, g.gymGrow, g.windup >= 0 && !g.autoSwing ? g.swingA : undefined, undefined, v.back ?? null);
 		if (g.pee > 0) peeStream(c, g);
 		if (g.munchT > 0 && pv.hp > 0) holkCannon(c, pv, g.t);
+		if (g.kebab) drawKebab(c, g.kebab, pv, g.t);
 		if (g.home?.bag) drawBag(c, pv.x - pv.facing * 10, pv.y - 34 + Math.sin(pv.walk * 3) * 2);
 		if (flip) c.restore();
 	}

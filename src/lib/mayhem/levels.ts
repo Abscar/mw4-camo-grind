@@ -121,6 +121,8 @@ export interface Level {
 	rings?: { x: number; y: number }[];
 	/** ziplines (gear.ts): cables from (x0, y0) to (x1, y1); touch one with your hands and ride it downhill */
 	zips?: { x0: number; y0: number; x1: number; y1: number }[];
+	/** Kebabrundan (kebab.ts): you carry Da Jeeven's kebab, its heat drops all the time and good moves keep it warm */
+	kebab?: true;
 }
 
 // ---------- helpers ----------
@@ -1376,6 +1378,47 @@ export const SPEEDRUN: Level[] = [
 			{ kind: 'holk', x: 1600 },
 			...[810, 1420, 2120, 2820, 3350].map((x) => ({ kind: 'crystal' as const, x, y: 300 }))
 		]
+	}),
+	// 15. Kebabrundan i Henja (2026-12-08, Idébank): Da Jeeven's kebab across the tower blocks' roofs. The roofs are the
+	// fast way (gaps to jump, a pad, a cable down); fall to the street and the balconies take you back up, slowly.
+	// The kebab cools all the time (kebab.ts): moves keep it warm, Da Jeeven tips a hot one at his roof door.
+	sr({
+		id: 'sr15',
+		name: 'Kebabrundan',
+		theme: 'tower',
+		w: 4000,
+		top: -300,
+		hint: 'Da Jeeven’s kebab, over the roofs. Keep moving: it goes cold.',
+		par: [14, 19, 28],
+		kebab: true,
+		start: 120,
+		startY: 200,
+		exit: 3780,
+		exitY: 160,
+		// the tower blocks: solid from the roof down to the street
+		blocks: [
+			blk('t1', 0, 200, 640, 300),
+			blk('t2', 820, 150, 520, 350),
+			blk('t3', 1560, 260, 440, 240),
+			blk('t4', 2200, 40, 500, 460),
+			blk('t5', 2900, 260, 500, 240),
+			blk('t6', 3560, 160, 440, 340)
+		],
+		// balconies up each block's left face (the slow way back from the street)
+		platforms: [
+			{ x: 750, y: 410, w: 70 },
+			{ x: 750, y: 290, w: 70 },
+			{ x: 1490, y: 390, w: 70 },
+			{ x: 2130, y: 410, w: 70 },
+			{ x: 2130, y: 300, w: 70 },
+			{ x: 2130, y: 180, w: 70 },
+			{ x: 2830, y: 390, w: 70 },
+			{ x: 3490, y: 390, w: 70 },
+			{ x: 3490, y: 270, w: 70 }
+		],
+		// a pad on the low roof throws you up to the tall block; a washing-line cable from its roof down to the next one
+		pads: [{ x: 1900, y: 260, power: 1500 }],
+		zips: [{ x0: 2640, y0: -40, x1: 3260, y1: 200 }]
 	})
 ];
 /** every level: campaign, bonus and speedrun */
