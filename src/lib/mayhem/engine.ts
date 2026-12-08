@@ -82,6 +82,39 @@ const DASH_T = 0.13;
 const DASH_JUMP_V = 820 * 0.85;
 /** one sharp afterimage per this many seconds (was a random smear of see-through copies) */
 const DASH_GHOST_STEP = 0.032;
+/** dash → slide (2026-12-08, the user: "mer smooth och nice att dash till slidecancel"): a slide pressed during a ground
+ * dash, or just after one, keeps much of the dash's speed. Late in the dash (or right after) = a perfect one: a bit more
+ * speed, a longer slide, a SMOOTH popup and a flow step. */
+/** "Hitta sativan" (2026-12-08, the user's flow meter): varied moves fill it, the same move again (spam), standing
+ * still and taking hits drain it. Full = he takes a drag on the holk the next time he's in the air and moves faster for a
+ * while: no stamina cost, a quicker dash. Always on (the Flow State skill's speed chain is a separate thing). */
+export const SATIVA = {
+	max: 100,
+	gain: { jump: 5, air: 7, wall: 9, dash: 6, gdash: 4, slam: 7, stomp: 10, dashslide: 12, airkill: 10, catch: 22 } as Record<string, number>,
+	/** the same move as one of the last two = spam: this much off */
+	spam: 6,
+	/** seconds without a new move before it starts to drain, and how fast */
+	idleAfter: 1.6,
+	idleDrain: 14,
+	hurt: 14,
+	/** the bonus: how long, run speed, dash cooldown share */
+	t: 8,
+	speed: 1.15,
+	dashCool: 0.55,
+	/** how long the drag pose lasts */
+	toke: 0.65
+} as const;
+/** enemy guns run dry (2026-12-08): shots per clip, then a reload, or (close enough, by chance) the empty gun thrown at you */
+const ENEMY_CLIP = { min: 8, max: 14, reload: 2.2, throwRange: 460, throwChance: 0.55, dmg: 22, reach: 110 } as const;
+const DASH_TAIL = 0.2;
+/** camera: how far it leads a fast run, and the margins you never get closer to the frame's edge than */
+const CAM_LEAD = 110;
+const CAM_MX = 130;
+const CAM_MTOP = 150;
+const CAM_MBOT = 46;
+const DASH_SLIDE_V = 560;
+const DASH_SLIDE_PERFECT_V = 720;
+const DASH_SLIDE_PERFECT_T = 0.68;
 /**
  * Sprint / slide / crouch (2026-11-28, the user: "en sprint-knapp, slide-knapp … huka"):
  * sprint = hold the sprint key while running on the ground: faster, gun lowered, no shooting; letting go
@@ -390,6 +423,8 @@ export interface Fighter {
 	// player moves
 	jumps: number;
 	dashT: number;
+	/** seconds left after a dash ended in which a slide still picks up the dash's speed */
+	dashTail?: number;
 	dashCool: number;
 	dashDir: 1 | -1;
 	/** dashes used since leaving the ground */
@@ -445,6 +480,8 @@ export interface Fighter {
 	foe?: number;
 	/** hacked (the hack special's reward): seconds left fighting on your side */
 	hacked?: number;
+	/** shots left before an enemy's gun runs dry (then it reloads, or throws the empty gun at you) */
+	clip?: number;
 	/** set alight by the .50 GS: seconds left (they run around in a panic) */
 	burn?: number;
 	/** gadgets (gadgets.ts): dancing to a Disco Bomb, baked in a Holk Cloud, sucked into a Black Hole (seconds left) */
@@ -499,6 +536,8 @@ export interface Bullet {
 	gun?: Held;
 	spin?: number;
 	from: number;
+	/** an empty gun an enemy threw at you: E catches it in the air and sends it straight back */
+	foe?: true;
 	/** a secret effect riding on this bullet (perks.ts); bounces left, whether it already bounced, seconds flown, a firework colour */
 	perk?: PerkId | 'mini';
 	bounce?: number;
@@ -763,6 +802,8 @@ export type GameEvent =
 	| { t: 'checkpoint' }
 	| { t: 'dash' }
 	| { t: 'slide' }
+	| { t: 'smooth' }
+	| { t: 'sativa' }
 	| { t: 'dive' }
 	| { t: 'tackle' }
 	| { t: 'grab' }
@@ -932,6 +973,14 @@ export class Mayhem {
 	comboT = 0;
 	holk = 40;
 	holkOn = false;
+	/** "Hitta sativan": the meter (0–SATIVA.max), the bonus time left, the drag pose time left, full and waiting for a jump */
+	sativa = 0;
+	sativaT = 0;
+	sativaToke = 0;
+	sativaReady = false;
+	#sativaRecent: string[] = [];
+	#sativaIdle = 0;
+	#catchBuf = 0;
 	shake = 0;
 	grenades = 0;
 	knives = KNIVES_START;
@@ -1066,6 +1115,8 @@ export class Mayhem {
 	flood = Infinity;
 	floodWait = 0;
 	#camLook = 0;
+	/** the camera's lead the way you're moving (smoothed), so a fast run or a dash doesn't leave you at the edge */
+	#camLead = 0;
 	windUsed = false;
 	complete = false;
 	/** the bonus level whose secret entrance you stepped into (set with complete) */
@@ -2059,6 +2110,10 @@ export class Mayhem {
 		this.#specialWait = 0;
 		this.madnessCard = -1;
 		this.boostT = 0;
+		this.sativa = 0;
+		this.sativaT = 0;
+		this.sativaToke = 0;
+		this.sativaReady = false;
 		this.stamina = this.staminaMax;
 		this.winded = false;
 		this.kit.reset();
@@ -2071,7 +2126,12 @@ export class Mayhem {
 
 	#camera(dt: number, inp: Input) {
 		const p = this.player.hp > 0 ? this.player : (this.corpses.find((c) => c.f.player) ?? this.player);
-		const ahead = Math.max(-70, Math.min(70, (inp.aimX - p.x) * 0.22));
+		// better centring (2026-12-08, the user: "blir lätt rörigt och gubben blir ut ur fokus/utanför bild"):
+		// lead the way you move, aim look-ahead only a little while moving fast, and a hard margin so you never leave the frame
+		const lead = Math.max(-CAM_LEAD, Math.min(CAM_LEAD, p.vx * 0.26));
+		this.#camLead += (lead - this.#camLead) * Math.min(1, dt * (Math.abs(lead) > Math.abs(this.#camLead) ? 3 : 1.6));
+		const fast = Math.min(1, Math.abs(p.vx) / 500);
+		const ahead = Math.max(-70, Math.min(70, (inp.aimX - p.x) * 0.22)) * (1 - 0.6 * fast) + this.#camLead;
 		// the camera stays inside the room you're in (or the level itself): you never see the next room over
 		const rm = this.room;
 		const x0 = rm ? rm.x0 - ROOM_EDGE : 0, x1 = rm ? rm.x1 + ROOM_EDGE : this.mainW;
@@ -2081,10 +2141,15 @@ export class Mayhem {
 		const look = p.vy > 380 ? 90 : p.vy < -380 ? -50 : 0;
 		this.#camLook += (look - this.#camLook) * Math.min(1, dt * 3);
 		const ty = Math.max(top, Math.min(H - VH, p.y - 50 - VH * 0.55 + (top < 0 ? this.#camLook : 0)));
-		const k = this.#snap ? 1 : Math.min(1, dt * 4);
+		const k = this.#snap ? 1 : Math.min(1, dt * 4.5);
+		// falling: the camera follows down quicker, so a drop never leaves your feet below the frame
+		const ky = this.#snap ? 1 : Math.min(1, dt * (p.vy > 300 ? 7 : 4.5));
 		this.#snap = false;
 		this.cam.x += (tx - this.cam.x) * k;
-		this.cam.y += (ty - this.cam.y) * k;
+		this.cam.y += (ty - this.cam.y) * ky;
+		// the hard margin: you always stay this far inside the frame
+		this.cam.x = Math.max(p.x - VW + CAM_MX, Math.min(p.x - CAM_MX, this.cam.x));
+		this.cam.y = Math.max(p.y - VH + CAM_MBOT, Math.min(p.y - CAM_MTOP, this.cam.y));
 		// never outside the room / level you're in, not even while gliding over from somewhere else
 		this.cam.x = Math.max(x0, Math.min(x1 - VW, this.cam.x));
 		this.cam.y = Math.max(top, this.cam.y);
@@ -2166,6 +2231,8 @@ export class Mayhem {
 		if (!(this.#tapRun === 1 ? inp.right : this.#tapRun === -1 ? inp.left : false) || this.winded) this.#tapRun = 0;
 		if (!this.#tapRun) this.#tapKick = false;
 		p.dashCool -= dt;
+		if (p.dashTail) p.dashTail = Math.max(0, p.dashTail - dt);
+		this.#sativaStep(p, dt);
 		p.safeT -= dt;
 		p.quiet += dt;
 		p.coyote -= dt;
@@ -2190,7 +2257,7 @@ export class Mayhem {
 			p.flowT -= dt;
 			if (p.flowT <= 0) p.flowMoves = [];
 		}
-		const flow = this.flowMult;
+		const flow = this.flowMult * this.sativaMult;
 		const speed = RUN * (g?.weight ?? 1.05) * (this.carry ? CARRY_SPEED : 1) * (this.windup >= 0 && !this.carrySwing() ? WIND_WALK : 1) * (this.boostT > 0 ? BOOST_SPEED : 1) * flow * this.melee.speed() * this.gear.speed();
 		if (press('jump')) p.buffer = BUFFER;
 		// speedrun gear: things you run through, the grappling hook on E, ziplines (gear.ts)
@@ -2235,7 +2302,7 @@ export class Mayhem {
 			(p.onGround ? true : wasSprint && Math.sign(p.vx) === want);
 		// stamina: a sprint drains it, a rest refills it; empty = winded
 		if (p.sprint) {
-			this.stamina -= STAM.sprint * dt;
+			if (this.sativaT <= 0) this.stamina -= STAM.sprint * dt;
 			this.#stamRest = STAM.wait * (this.skills.has('breath') ? 0.5 : 1);
 			if (this.stamina <= 0) {
 				this.stamina = 0;
@@ -2301,16 +2368,29 @@ export class Mayhem {
 			!sliding &&
 			p.slideCool <= 0 &&
 			p.stun <= 0 &&
-			p.dashT <= 0 &&
+			// a ground dash can be cut into a slide (dash → slide cancel)
+			(p.dashT <= 0 || p.onGround) &&
 			// the slide key any time on the ground; ▼ while sprinting, or while running on solid ground (on a thin ledge ▼ drops you)
-			(press('slide') || (press('down') && (p.sprint || (!ledge && want !== 0 && p.vx * want >= speed * SLIDE_FROM)))) &&
-			this.#spend(STAM.slide)
+			(press('slide') || (press('down') && (p.sprint || p.dashT > 0 || (p.dashTail ?? 0) > 0 || (!ledge && want !== 0 && p.vx * want >= speed * SLIDE_FROM)))) &&
+			this.#spend(STAM.slide * (p.dashT > 0 || (p.dashTail ?? 0) > 0 ? 0.5 : 1))
 		) {
-			const dir = (want || p.facing) as 1 | -1;
+			const fromDash = p.dashT > 0 || (p.dashTail ?? 0) > 0;
+			const perfect = fromDash && (p.dashT > 0 ? p.dashT < DASH_T * 0.6 : (p.dashTail ?? 0) > DASH_TAIL - 0.08);
+			const dir = (fromDash ? p.dashDir : want || p.facing) as 1 | -1;
 			p.sprint = false;
-			p.slideT = SLIDE_T;
+			p.slideT = perfect ? DASH_SLIDE_PERFECT_T : SLIDE_T;
 			p.slideDir = dir;
 			p.vx = dir * Math.max(Math.abs(p.vx), speed * SPRINT) * 1.08;
+			if (fromDash) {
+				p.dashT = 0;
+				p.dashTail = 0;
+				p.vx = dir * Math.max(speed * SPRINT * 1.08, (perfect ? DASH_SLIDE_PERFECT_V : DASH_SLIDE_V) * flow);
+				if (perfect) {
+					this.#flowAdd(p, 'dashslide');
+					this.popups.push({ x: p.x, y: p.y - 96, text: 'SMOOTH', t: 0, tone: 'combo' });
+					this.events.push({ t: 'smooth' });
+				}
+			}
 			p.stance = 'slide';
 			p.ready = 0;
 			this.events.push({ t: 'slide' });
@@ -2365,7 +2445,10 @@ export class Mayhem {
 					this.#damage(e, 60, false, p, p.dashDir * 380, -300);
 					this.shake = Math.max(this.shake, 5);
 				}
-			if (p.dashT <= 0) p.vx = p.dashDir * speed * 1.2;
+			if (p.dashT <= 0) {
+				p.vx = p.dashDir * speed * 1.2;
+				p.dashTail = DASH_TAIL;
+			}
 		} else if (p.stun <= 0) {
 			// Run Home jumps lower (2026-11-30, the user: "man hoppar överdrivet högt")
 			const jk = this.home ? HOME_JUMP : 1;
@@ -2435,7 +2518,7 @@ export class Mayhem {
 			if (press('dash') && this.skills.has('dash') && !this.gear.busy && p.dashCool <= 0 && (p.onGround || p.airDash < maxAir) && this.#spend(STAM.dash)) {
 				p.dashT = DASH_T;
 				// 0.3 s between dashes (the user, 2026-12-01; was 0.65), Air Dash still a little quicker
-				p.dashCool = this.skills.has('airdash') ? 0.22 : 0.3;
+				p.dashCool = (this.skills.has('airdash') ? 0.22 : 0.3) * (this.sativaT > 0 ? SATIVA.dashCool : 1);
 				p.dashDir = (want || p.facing) as 1 | -1;
 				p.dashHit = [];
 				p.slam = false;
@@ -2443,7 +2526,7 @@ export class Mayhem {
 				if (!p.onGround) {
 					p.airDash++;
 					this.#flowAdd(p, 'dash');
-				}
+				} else this.#sativaAdd('gdash');
 				p.safeT = Math.max(p.safeT, DASH_T + 0.06);
 				this.events.push({ t: 'dash' });
 			}
@@ -2472,9 +2555,14 @@ export class Mayhem {
 
 		// gadgets: boots, crates, the gadget key (a crate swap uses up the pick key)
 		const ate = this.kit.step(dt, inp, press, armed);
+		// E pressed a moment early still catches (the gun flies fast)
+		if (press('pick')) this.#catchBuf = 0.2;
+		else this.#catchBuf = Math.max(0, this.#catchBuf - dt);
+		const caught = !ate && !geared && this.#catchBuf > 0 && this.#catchGun(p);
+		if (caught) this.#catchBuf = 0;
 		// pick up / swap / use a switch
-		if (ate || geared) {
-			// the pick key swapped a gadget
+		if (ate || geared || caught) {
+			// the pick key swapped a gadget, or caught a gun in the air
 		} else if (press('pick') && !this.carry && this.cave?.use()) {
 			// the cave's E: a camp, a mushroom, the pickaxe
 		} else if (press('pick') && !this.carry && this.skills.has('suplex') && this.#suplex(p)) {
@@ -2812,12 +2900,68 @@ export class Mayhem {
 
 	/** Flow State: a move joins the chain when it differs from the one before (the same move twice doesn't count) */
 	#flowAdd(p: Fighter, move: string) {
+		this.#sativaAdd(move);
 		if (!this.skills.has('flow')) return;
 		if (p.flowMoves[p.flowMoves.length - 1] === move) return;
 		p.flowMoves.push(move);
 		p.flowT = FLOW_LINGER;
 		const n = Math.min(FLOW_MAX, p.flowMoves.length - 1);
 		if (n >= 2 && p.flowMoves.length - 1 <= FLOW_MAX) this.popups.push({ x: p.x, y: p.y - 112, text: `FLOW ×${n}`, t: 0, tone: 'combo' });
+	}
+
+	/** "Hitta sativan": a move fills the meter, unless it's one of the last two again (spam drains it) */
+	#sativaAdd(move: string) {
+		if (this.player.hp <= 0 || this.sativaT > 0 || this.sativaReady) return;
+		const r = this.#sativaRecent;
+		if (r.slice(-2).includes(move)) this.sativa = Math.max(0, this.sativa - SATIVA.spam);
+		else {
+			this.sativa = Math.min(SATIVA.max, this.sativa + (SATIVA.gain[move] ?? 5));
+			this.#sativaIdle = 0;
+		}
+		r.push(move);
+		if (r.length > 4) r.shift();
+		if (this.sativa >= SATIVA.max) {
+			this.sativaReady = true;
+			this.popups.push({ x: this.player.x, y: this.player.y - 118, text: 'HITTA SATIVAN!', t: 0, tone: 'combo' });
+		}
+	}
+
+	/** the meter over time: drains when you stand around; full + in the air = the drag; the bonus runs down */
+	#sativaStep(p: Fighter, dt: number) {
+		this.sativaToke = Math.max(0, this.sativaToke - dt);
+		if (p.hp <= 0) return;
+		if (this.sativaT > 0) {
+			this.sativaT -= dt;
+			this.sativa = Math.max(0, (this.sativaT / SATIVA.t) * SATIVA.max);
+			// a thin trail of holk smoke while it lasts
+			if (this.r() < dt * 7) this.parts.push({ x: p.x - p.facing * 6, y: p.y - 78, vx: -p.vx * 0.1 + (this.r() - 0.5) * 20, vy: -20 - this.r() * 20, life: 1, max: 1, kind: 'smoke', r: 2 + this.r() * 2, c: 'holk' });
+			if (this.sativaT <= 0) {
+				this.sativaT = 0;
+				this.sativa = 0;
+				this.#sativaRecent = [];
+			}
+			return;
+		}
+		if (this.sativaReady) {
+			if (!p.onGround && p.stun <= 0) {
+				this.sativaReady = false;
+				this.sativaT = SATIVA.t;
+				this.sativaToke = SATIVA.toke;
+				this.stamina = this.staminaMax;
+				this.winded = false;
+				this.events.push({ t: 'smoke', e: 'inhale' });
+				this.events.push({ t: 'sativa' });
+				for (let i = 0; i < 10; i++) this.parts.push({ x: p.x + p.facing * 14, y: p.y - 80, vx: p.facing * (40 + this.r() * 70) + p.vx * 0.3, vy: -20 - this.r() * 40, life: 1.3, max: 1.3, kind: 'smoke', r: 2.5 + this.r() * 3.5, c: 'holk' });
+				this.parts.push({ x: p.x, y: p.y - 50, vx: 0, vy: 0, life: 0.4, max: 0.4, kind: 'ring', r: 22 });
+			}
+			return;
+		}
+		this.#sativaIdle += dt;
+		if (this.#sativaIdle > SATIVA.idleAfter) this.sativa = Math.max(0, this.sativa - SATIVA.idleDrain * dt);
+	}
+	/** the bonus's run speed (1 = none) */
+	get sativaMult() {
+		return this.sativaT > 0 ? SATIVA.speed : 1;
 	}
 
 	/** Head Stomp (landing on someone's head) and Slide Kick (sliding into their legs) */
@@ -2859,6 +3003,7 @@ export class Mayhem {
 
 	/** pay stamina for a move; not enough = the bar flashes and nothing happens */
 	#spend(n: number) {
+		if (this.sativaT > 0) return true;
 		if (this.stamina < n) {
 			this.staminaFlash = 0.5;
 			return false;
@@ -3514,6 +3659,18 @@ export class Mayhem {
 		}
 		if (e.cool <= 0) {
 			this.#shoot(e, g, spec.dmg);
+			// out of ammo (2026-12-08, the user): reload, or throw the empty gun at you (catch it with E)
+			e.clip = (e.clip ?? ENEMY_CLIP.min + Math.floor(this.r() * (ENEMY_CLIP.max - ENEMY_CLIP.min + 1))) - 1;
+			if (e.clip <= 0) {
+				e.clip = undefined;
+				e.burst = 0;
+				if (dist < ENEMY_CLIP.throwRange && this.r() < ENEMY_CLIP.throwChance && e.held) this.#enemyThrow(e, p);
+				else {
+					e.rest = ENEMY_CLIP.reload;
+					this.popups.push({ x: e.x, y: e.y - 110 * e.scale, text: 'RELOADING', t: 0, tone: 'info' });
+				}
+				return;
+			}
 			e.burst++;
 			const max = g.auto ? 3 + Math.floor(this.r() * 3) : 1 + Math.floor(this.r() * 2);
 			if (e.burst >= max) {
@@ -3521,6 +3678,60 @@ export class Mayhem {
 				e.rest = 1.2 + this.r() * 1.3;
 			}
 		}
+	}
+
+	/** an enemy out of ammo lobs the empty gun at you in an arc */
+	#enemyThrow(e: Fighter, p: Fighter) {
+		const hx = e.x + e.facing * 14 * e.scale;
+		const hy = e.y - 62 * e.scale;
+		const tx = p.x + p.vx * 0.25, ty = p.y - 60;
+		const t = Math.max(0.55, Math.min(0.95, Math.abs(tx - hx) / 520));
+		const vx = (tx - hx) / t;
+		const vy = (ty - hy) / t - 0.5 * GRAV * 0.55 * t;
+		this.bullets.push({ x: hx, y: hy, vx, vy, dmg: ENEMY_CLIP.dmg, mine: false, life: 1.8, pierce: 0, hit: [], kind: 'thrown', gun: { ...e.held!, ammo: 0 }, spin: Math.sign(vx || e.facing) * 16, from: e.uid, foe: true });
+		e.held = null;
+		e.cool = 0.7;
+		e.punch = 0.16;
+		this.popups.push({ x: e.x, y: e.y - 110 * e.scale, text: 'OUT OF AMMO', t: 0, tone: 'info' });
+		this.events.push({ t: 'throw' });
+	}
+
+	/** an enemy's empty gun close enough to grab (the HUD shows the E hint while there is one) */
+	catchable(): boolean {
+		const p = this.player;
+		return p.hp > 0 && this.bullets.some((b) => b.foe && b.life > 0 && Math.hypot(b.x - p.x, b.y - (p.y - 50 * p.scale)) < ENEMY_CLIP.reach);
+	}
+
+	/** E with an enemy's gun flying at you: caught in the air and thrown straight back at the nearest enemy */
+	#catchGun(p: Fighter): boolean {
+		if (p.hp <= 0) return false;
+		const cy = p.y - 50 * p.scale;
+		const b = this.bullets.find((x) => x.foe && x.life > 0 && Math.hypot(x.x - p.x, x.y - cy) < ENEMY_CLIP.reach);
+		if (!b) return false;
+		b.life = 0;
+		const gun = b.gun;
+		b.gun = undefined;
+		let best: Fighter | null = null, bd = Infinity;
+		for (const e of this.enemies) {
+			if (e.hp <= 0) continue;
+			const d = Math.hypot(e.x - p.x, e.y - p.y);
+			if (d < bd && d < 700) (best = e), (bd = d);
+		}
+		const tx = best ? best.x : p.x + p.facing * 300;
+		const ty = best ? best.y - 55 * best.scale : cy;
+		const dx = tx - p.x, dy = ty - cy;
+		const len = Math.hypot(dx, dy) || 1;
+		const sp = 1250;
+		if (best) p.facing = (Math.sign(dx) || p.facing) as 1 | -1;
+		this.bullets.push({ x: p.x + p.facing * 12, y: cy, vx: (dx / len) * sp, vy: (dy / len) * sp - 60, dmg: 80, mine: true, life: 1.4, pierce: 1, hit: [], kind: 'thrown', gun, spin: 22 * p.facing, from: p.uid });
+		p.punch = 0.16;
+		p.cool = Math.max(p.cool, 0.2);
+		this.slowT = Math.max(this.slowT, 0.35);
+		this.shake = Math.max(this.shake, 4);
+		this.popups.push({ x: p.x, y: p.y - 112, text: 'CATCH & RETURN!', t: 0, tone: 'combo' });
+		this.events.push({ t: 'throw' });
+		this.#sativaAdd('catch');
+		return true;
 	}
 
 	/** .50 GS: set someone alight (or keep them burning) */
@@ -4112,6 +4323,7 @@ export class Mayhem {
 			}
 			if (this.lab?.god) real = 0;
 			f.hp -= real;
+			if (real > 0 && this.sativaT <= 0 && !this.sativaReady) this.sativa = Math.max(0, this.sativa - SATIVA.hurt);
 			this.events.push({ t: 'hurt' });
 			this.shake = Math.max(this.shake, 6);
 			if (f.hp <= 0) this.#kill(f, kx, ky, head);
@@ -4136,6 +4348,7 @@ export class Mayhem {
 
 	#scoreKill(f: Fighter, head: boolean) {
 		const spec = ENEMY[f.kind as EnemyKind];
+		if (!this.player.onGround) this.#sativaAdd('airkill');
 		// Rebirth (Rebirth Demon): a kill in mid-air gives back an air jump and an air dash
 		const me = this.player;
 		if (this.skills.has('rebirth') && me.hp > 0 && !me.onGround && (me.jumps > 1 || me.airDash > 0)) {

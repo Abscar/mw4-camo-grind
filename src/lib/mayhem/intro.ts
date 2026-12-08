@@ -117,6 +117,8 @@ export function introPose(t: number): { hf: [number, number]; hb: [number, numbe
 }
 
 /** when the holk leaves the hand */
+/** a moment in the long drag (the holk at his mouth): "Hitta sativan" borrows this pose for its drag in the air */
+export const INTRO_DRAG_T = startOf('drag') + INTRO_T.drag * 0.45;
 export const INTRO_TOSS = startOf('flick') + INTRO_T.flick * 0.55;
 /** when the smoke comes out of his mouth (a few puffs over the blow) */
 export const INTRO_BLOW = { from: startOf('blow'), to: startOf('blow') + INTRO_T.blow * 0.8 } as const;

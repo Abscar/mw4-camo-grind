@@ -185,6 +185,7 @@ export class MayhemSound {
 	#loops = new Map<ClipName, { src: AudioBufferSourceNode; g: GainNode }>();
 	/** every clip goes through here: turned down while the game is paused */
 	#bus: GainNode | null = null;
+	#muff: BiquadFilterNode | null = null;
 	#held = false;
 
 	/** fetch + decode these clips now (each once); a failure leaves that sound on its synth reserve */
@@ -334,6 +335,13 @@ export class MayhemSound {
 		}
 	}
 
+	/** low HP (0 = fine … 1 = nearly dead): the whole mix gets duller, as if through a wall */
+	muffle(k: number) {
+		const ctx = this.#ctx, m = this.#muff;
+		if (!ctx || !m) return;
+		m.frequency.setTargetAtTime(k > 0 ? 20000 * Math.pow(900 / 20000, Math.min(1, k)) : 20000, ctx.currentTime, 0.15);
+	}
+
 	/** the game is paused: the recorded sounds go quiet until it goes on */
 	hold(paused: boolean) {
 		if (paused === this.#held) return;
@@ -420,7 +428,12 @@ export class MayhemSound {
 			comp.ratio.value = 6;
 			const out = ctx.createGain();
 			out.gain.value = 0.75 * this.#vol;
-			out.connect(comp).connect(ctx.destination);
+			// low HP muffles everything a little (muffle()): a lowpass between the volume and the limiter
+			const muff = ctx.createBiquadFilter();
+			muff.type = 'lowpass';
+			muff.frequency.value = 20000;
+			out.connect(muff).connect(comp).connect(ctx.destination);
+			this.#muff = muff;
 			const bus = ctx.createGain();
 			bus.connect(out);
 			this.#bus = bus;

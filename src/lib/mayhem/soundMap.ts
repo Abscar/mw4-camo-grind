@@ -124,6 +124,8 @@ export const CLIPS = {
 	'grotta-lampa': { vol: 0.7 },
 	'grotta-stamning': { vol: 0.35, loop: true },
 	'grotta-eld': { vol: 0.5, loop: true },
+	// low HP (2026-12-08): a heartbeat that grows louder and quicker the closer you are to dying
+	'lagt-hp-hjarta': { vol: 0.85, loop: true },
 	'grotta-ugn': { vol: 0.6, solo: true, max: 3.5 },
 	'grotta-bank': { vol: 0.65, solo: true, max: 3 },
 	'grotta-ata': { vol: 0.6, solo: true },
@@ -303,5 +305,18 @@ export function wantedLoops(g: Mayhem): Partial<Record<ClipName, LoopWant>> {
 		for (const c of g.cave.def.camps) if (g.cave.camps.has(c.id) || Math.abs(c.x - p.x) < 300) best = Math.max(best, near(Math.hypot(c.x - p.x, c.y - p.y), 340));
 		if (best > 0) out['grotta-eld'] = { vol: best, rate: 1 };
 	}
+	// low HP: the heartbeat (LOW_HP share of your health and below), louder and a bit quicker the lower it gets
+	const p = g.player;
+	const low = lowHp(g);
+	if (low > 0 && p.hp > 0) out['lagt-hp-hjarta'] = { vol: 0.35 + 0.65 * low, rate: 1 + 0.25 * low };
 	return out;
+}
+
+/** below this share of your health the screen and the sound start to warn you */
+export const LOW_HP = 0.35;
+/** how deep in the danger zone you are: 0 = fine (or dead, or the level is over), 1 = one hit from dying */
+export function lowHp(g: Mayhem): number {
+	const p = g.player;
+	if (p.hp <= 0 || g.over || g.complete || !p.maxHp) return 0;
+	return Math.max(0, Math.min(1, (LOW_HP - p.hp / p.maxHp) / LOW_HP));
 }

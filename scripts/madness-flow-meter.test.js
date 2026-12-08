@@ -1,0 +1,97 @@
+// Abscars Madness (2026-12-08): dash → slide cancel, the "Hitta sativan" flow meter, low HP, catching an enemy's thrown gun.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { FLOOR, Mayhem, NO_INPUT, SATIVA } from '../src/lib/mayhem/engine.ts';
+import { STARTER } from '../src/lib/mayhem/guns.ts';
+import { lowHp, LOW_HP, wantedLoops } from '../src/lib/mayhem/soundMap.ts';
+
+const idle = { ...NO_INPUT };
+const run = (g, secs, inp = idle) => {
+	for (let i = 0; i < Math.round(secs * 60); i++) g.step(1 / 60, inp);
+};
+const empty = (skills = ['dash']) => {
+	const g = new Mayhem('o1', STARTER, skills, 1);
+	g.enemies = [];
+	return g;
+};
+const put = (g, x, y = FLOOR) => Object.assign(g.player, { x, y, vx: 0, vy: 0, onGround: true });
+const right = { ...idle, right: true, aimX: 3000, aimY: FLOOR - 60 };
+
+test('dash → slide: a slide pressed during a ground dash keeps much more speed than a plain slide', () => {
+	const a = empty();
+	put(a, 200);
+	run(a, 0.4, right);
+	a.step(1 / 60, { ...right, slide: true });
+	const plain = Math.abs(a.player.vx);
+	assert.equal(a.player.stance, 'slide');
+
+	const b = empty();
+	put(b, 200);
+	run(b, 0.4, right);
+	b.step(1 / 60, { ...right, dash: true });
+	assert.ok(b.player.dashT > 0, 'dashing');
+	b.step(1 / 60, right);
+	b.step(1 / 60, { ...right, slide: true });
+	assert.equal(b.player.stance, 'slide');
+	assert.equal(b.player.dashT, 0, 'the dash is cut');
+	assert.ok(Math.abs(b.player.vx) > plain * 1.25, `dash-slide ${b.player.vx} vs plain ${plain}`);
+});
+
+test('Hitta sativan: the same move over and over never fills it; full + in the air = the drag and the bonus', () => {
+	const g = empty();
+	put(g, 200);
+	for (let i = 0; i < 12; i++) {
+		g.step(1 / 60, { ...idle, jump: true });
+		run(g, 0.9);
+	}
+	assert.ok(g.sativa < 12, `spamming jumps: ${g.sativa}`);
+
+	const h = empty();
+	put(h, 200);
+	h.sativa = SATIVA.max - 1;
+	h.step(1 / 60, { ...right, dash: true }); // a ground dash: a new move, it fills up
+	assert.ok(h.sativaReady, 'full, waiting for the air');
+	run(h, 0.3, right);
+	h.step(1 / 60, { ...right, jump: true });
+	run(h, 0.05, right);
+	assert.ok(h.sativaT > 0, 'the bonus runs');
+	assert.ok(h.sativaToke > 0, 'the drag pose');
+	const st = h.stamina;
+	run(h, 0.6, { ...right, sprint: true });
+	assert.ok(h.stamina >= st, 'no stamina cost in the bonus');
+	run(h, SATIVA.t + 0.5, right);
+	assert.equal(h.sativaT, 0);
+	assert.equal(h.sativa, 0);
+});
+
+test('Hitta sativan: standing around drains it', () => {
+	const g = empty();
+	put(g, 200);
+	g.sativa = 50;
+	run(g, SATIVA.idleAfter + 2);
+	assert.ok(g.sativa < 50, `${g.sativa}`);
+});
+
+test('low HP: 0 when fine, rises to 1 near death, and the heartbeat loop comes in', () => {
+	const g = empty();
+	assert.equal(lowHp(g), 0);
+	assert.equal(wantedLoops(g)['lagt-hp-hjarta'], undefined);
+	g.player.hp = g.player.maxHp * LOW_HP * 0.5;
+	assert.ok(Math.abs(lowHp(g) - 0.5) < 0.01);
+	assert.ok(wantedLoops(g)['lagt-hp-hjarta'].vol > 0.5);
+	g.player.hp = 1;
+	assert.ok(lowHp(g) > 0.95);
+});
+
+test('an enemy\'s empty gun flying at you: E catches it and sends it back, and it fills the meter', () => {
+	const g = empty();
+	put(g, 400);
+	const gun = { ...g.player.held, ammo: 0 };
+	g.bullets.push({ x: 480, y: FLOOR - 60, vx: -500, vy: 0, dmg: 22, mine: false, life: 1.5, pierce: 0, hit: [], kind: 'thrown', gun, spin: -16, from: 999, foe: true });
+	assert.ok(g.catchable());
+	const before = g.sativa;
+	g.step(1 / 60, { ...idle, pick: true });
+	assert.equal(g.bullets.filter((b) => b.foe && b.life > 0).length, 0, 'caught');
+	assert.ok(g.bullets.some((b) => b.mine && b.kind === 'thrown'), 'thrown back');
+	assert.ok(g.sativa > before + 15, `meter ${before} → ${g.sativa}`);
+});

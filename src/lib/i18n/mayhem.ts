@@ -164,6 +164,9 @@ export const mayhemText = {
 		madness: 'Madness',
 		squad: 'Squad calls: a mate fights with you for 10 s (one per level, again at checkpoints)',
 		madnessFull: '⚡ MADNESS FULL ⚡',
+		sativa: 'Hitta sativan',
+		sativaReady: 'HITTA SATIVAN! Jump',
+		sativaOn: 'Sativa high',
 		madnessCool: (s: number) => `Madness · cooling ${s}s`,
 		buff: { boost: 'Super speed · fire bullets', slowmo: 'Slow-mo', hack: 'Hacked allies', turbo: 'Turbo', springs: 'Springs', freeze: 'Freeze', hook: 'Hook' } as Record<'boost' | 'slowmo' | 'hack' | 'turbo' | 'springs' | 'freeze' | 'hook', string>,
 		/** the grappling hook's HUD line: which key to hold */

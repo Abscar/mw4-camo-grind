@@ -85,7 +85,7 @@
 	import { baseLook, setOutfits } from '#lib/mayhem/myLook.ts';
 	import { outfitText } from '#lib/i18n/outfit.ts';
 	import { madSound } from '#lib/mayhem/sound.ts';
-	import { STARTERS, wantedLoops } from '#lib/mayhem/soundMap.ts';
+	import { STARTERS, wantedLoops, lowHp } from '#lib/mayhem/soundMap.ts';
 	import { musicOn } from '#lib/mayhem/titleMusic.ts';
 	import { trackFor } from '#lib/mayhem/music.ts';
 	import { setMusic, holdMusic, musicState } from '#lib/mayhem/musicPlayer.ts';
@@ -1006,6 +1006,9 @@
 		stamFlash: false,
 		madness: 0,
 		madCool: 0,
+		sativa: 0,
+		sativaOn: false,
+		sativaReady: false,
 		buffs: '',
 		driving: false,
 		kills: 0,
@@ -1361,6 +1364,12 @@
 		const run = game.special?.run;
 		carMusic(!!run && !run.ended && !paused && !brawl && !muted && screen === 'play' && (carSong || musicOn()));
 		sfx.ambience(!paused && !brawl && screen === 'play' ? wantedLoops(game) : null);
+		// low HP (2026-12-08): red pulsing edges, greyer colours, a duller mix (+ the heartbeat in wantedLoops)
+		const lk = !paused && !brawl && screen === 'play' ? lowHp(game) : 0;
+		if (Math.abs(lk - lowK) > 0.03 || (lk === 0) !== (lowK === 0)) {
+			lowK = lk;
+			sfx.muffle(lk);
+		}
 		if (!startersAsked && game.madness > 50) {
 			startersAsked = true;
 			sfx.preload(STARTERS);
@@ -1375,6 +1384,8 @@
 		}
 		raf = requestAnimationFrame(frame);
 	}
+	/** how close to dying (0 = fine … 1 = one hit left): drives the low-HP edges, the grey and the muffle */
+	let lowK = $state(0);
 	/** the game was drawn once under the free spins and is held still (see frame()) */
 	let frozenDrawn = false;
 
@@ -1637,6 +1648,9 @@
 			stamFlash: g.staminaFlash > 0,
 			madness: Math.round(g.madness),
 			madCool: Math.ceil(g.madnessCool),
+			sativa: Math.round(g.sativa),
+			sativaOn: g.sativaT > 0,
+			sativaReady: g.sativaReady,
 			buffs: g.buffs.map((b) => `${b.id}:${Math.ceil(b.left)}:${Math.round((b.left / b.max) * 100)}`).join(','),
 			driving: g.takeover,
 			kills: g.stats.kills,
@@ -2299,7 +2313,8 @@
 			onpointermove={move}
 			oncontextmenu={(e) => screen === 'play' && e.preventDefault()}
 		>
-			<canvas bind:this={canvas} class="mh-canvas" aria-hidden="true"></canvas>
+			<canvas bind:this={canvas} class="mh-canvas" aria-hidden="true" style:filter={lowK > 0 ? `saturate(${(1 - 0.65 * lowK).toFixed(2)})` : null}></canvas>
+			{#if lowK > 0}<div class="mh-lowhp" style:--low={lowK.toFixed(2)} aria-hidden="true"></div>{/if}
 
 			<!-- the SVG layer: world units, scaled to the stage and moved with the camera -->
 			<div class="mh-layer" bind:this={layerEl} style:transform="scale({layerScale})" aria-hidden="true" hidden={screen === 'menu'}>
@@ -2383,6 +2398,10 @@
 							</div>
 							<div class="mh-mad" class:full={hud.madness >= MADNESS_MAX} class:near={hud.madness >= MADNESS_MAX * 0.8 && hud.madness < MADNESS_MAX} class:cool={hud.madCool > 0} data-pct={hud.madness}>
 								<i style:width="{hud.madCool > 0 ? (1 - hud.madCool / MADNESS_COOLDOWN) * 100 : (hud.madness / MADNESS_MAX) * 100}%"></i><span>{hud.madCool > 0 ? M.hud.madnessCool(hud.madCool) : hud.madness >= MADNESS_MAX ? M.hud.madnessFull : M.hud.madness}</span>
+							</div>
+							<!-- "Hitta sativan" (2026-12-08): the Madness bar's own skin, the Holk bar's green fill -->
+							<div class="mh-mad sativa" class:full={hud.sativaReady || hud.sativaOn} class:near={!hud.sativaReady && !hud.sativaOn && hud.sativa >= 75} data-pct={hud.sativa}>
+								<i style:width="{hud.sativaReady ? 100 : hud.sativa}%"></i><span>{hud.sativaOn ? M.hud.sativaOn : hud.sativaReady ? M.hud.sativaReady : M.hud.sativa}</span>
 							</div>
 							{#each hud.buffs ? hud.buffs.split(',') : [] as b (b.split(':')[0])}
 								{@const [id, s, pct] = b.split(':')}
@@ -3302,6 +3321,34 @@
 	.mh-stage:focus-visible {
 		box-shadow: 0 0 0 2px var(--mh-lime);
 	}
+	/* low HP: red edges that beat with the heart, stronger the closer you are to dying */
+	.mh-lowhp {
+		position: absolute;
+		inset: 0;
+		pointer-events: none;
+		box-shadow: inset 0 0 calc(30px + 90px * var(--low)) calc(4px + 26px * var(--low)) rgb(170 0 10 / calc(0.3 + 0.45 * var(--low)));
+		animation: mh-lowhp-beat calc(1.1s - 0.35s * var(--low)) ease-in-out infinite;
+	}
+	@keyframes mh-lowhp-beat {
+		0%,
+		100% {
+			opacity: 0.7;
+		}
+		12% {
+			opacity: 1;
+		}
+		26% {
+			opacity: 0.8;
+		}
+		38% {
+			opacity: 0.95;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.mh-lowhp {
+			animation: none;
+		}
+	}
 	.mh-canvas {
 		position: absolute;
 		inset: 0;
@@ -3683,6 +3730,13 @@
 		background:
 			linear-gradient(180deg, rgb(255 255 255 / 0.22), transparent 50%),
 			linear-gradient(90deg, #4a6a24, #a6cc48);
+	}
+	.mh-mad.sativa i,
+	.mh-mad.sativa.full i {
+		background:
+			linear-gradient(180deg, rgb(255 255 255 / 0.22), transparent 50%),
+			linear-gradient(90deg, #4a6a24, #a6cc48);
+		animation: none;
 	}
 	.mh-holk:not(.ready) i {
 		filter: saturate(0.45) brightness(0.75);

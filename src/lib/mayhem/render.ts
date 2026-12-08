@@ -43,7 +43,7 @@ import { myLook } from './myLook.ts';
 import { meleePose, type MeleeKit } from './melee.ts';
 import { drawMeleeFx, meleePic } from './meleeArt.ts';
 import { alpha, smokeBall, WF } from './warfilm.ts';
-import { introPhase, introPose, INTRO_LEN } from './intro.ts';
+import { introPhase, introPose, INTRO_LEN, INTRO_DRAG_T } from './intro.ts';
 import { hintPlate, hudText } from './roomFx.ts';
 import { drawFreeze, drawGear } from './gearArt.ts';
 import { barricade, belt, burger, cashBundle, crate, cracked, door, exitDoor, flag, glow, keyCard, laser, moverDeco, onFire, pad, pit, plank, platform, portalDoor, press, roomBack, roomExit, secretVent, sludge, spikes, switchBox, twinkle, wallBlock, wallDoor, barrel, arrowSpot, drawAirDust, drawEnemyArrow, drawPart, drawRocket, drawSplat, drawTracer, popupFont } from './levelPropsArt.ts';
@@ -791,6 +791,7 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 			c.translate(-pv.x, -(pv.y - 45));
 		}
 		if (g.intro) introPlayer(c, g, pv, v.op);
+		else if (g.sativaToke > 0) sativaDrag(c, g, pv, v.op);
 		else drawPlayer(c, pv, v.op, g.t, v.gun ?? null, g.windup >= 0 ? Math.max(0.05, g.windK()) : 0, g.gymGrow, g.windup >= 0 && !g.autoSwing ? g.swingA : undefined);
 		if (g.pee > 0) peeStream(c, g);
 		if (g.munchT > 0 && pv.hp > 0) holkCannon(c, pv, g.t);
@@ -867,6 +868,8 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	const grabKey = v.grabKey ?? 'E';
 	const grab = g.player.hp > 0 ? g.canGrab() : null;
 	if (grab) hint(`HOLD ${grabKey}: GRAB`, grab.x, grab.y - 34, 0.7 + Math.sin(g.t * 7) * 0.25);
+	// an enemy's empty gun flying at you: catch it and send it back
+	if (g.catchable()) hint(`${grabKey}: CATCH!`, g.player.x, g.player.y - 128 * g.player.scale, 0.8 + Math.sin(g.t * 14) * 0.2);
 	// winding up: the swoosh behind the swinging hand (the power meter over the head is gone, the user 2026-12-01)
 	if (g.windup >= 0 && g.player.hp > 0) {
 		const k = g.windK();
@@ -1200,6 +1203,16 @@ function introPlayer(c: Ctx, g: Mayhem, f: Fighter, op: string) {
 		c.fill();
 		c.restore();
 	}
+}
+
+/** "Hitta sativan": the drag in mid-air, the intro's own drag pose (holk at the mouth, gun away for a moment) */
+function sativaDrag(c: Ctx, g: Mayhem, f: Fighter, op: string) {
+	const ip = introPose(INTRO_DRAG_T);
+	drawPlayer(c, f, op, g.t, null, 0, g.gymGrow, undefined, { gun: null, strike: { hf: ip.hf, hb: ip.hb } });
+	const s = f.scale;
+	const hx = f.x + f.facing * (ip.hf[0] - 9) * s;
+	const hy = f.y + ip.hf[1] * s;
+	holkAt(c, hx + f.facing * 2 * s, hy - 1 * s, ip.tilt, 30 * s, 1, f.facing);
 }
 
 /** the flicked holk on the floor (or in the air): glows and blinks before it burns out */
