@@ -12,6 +12,21 @@
 	/** the move and the figure that were open when the studio closed */
 	let lastOpen = '';
 	let lastWho = '';
+	/**
+	 * STOP MOTION IN A SCENE (2026-12-09, the user: "göra scener i directorn med stop motion … som att vi bakar in pose
+	 * och director"): the Director opens the studio on one actor's move with everyone else in the scene standing where
+	 * they are at that moment, so a punch can be posed against the one who takes it.
+	 */
+	export interface SceneEdit {
+		moveId: string;
+		who: string;
+		face: 1 | -1;
+		title: string;
+		/** everyone else, `ms` into this move: places are from this actor's own spot */
+		others: (ms: number) => { look: import('#lib/mayhem/painter.ts').Look; x: number; y: number; scale: number; pose: import('#lib/mayhem/painter.ts').Pose; gun: import('#lib/mayhem/painter.ts').GunPic | null }[];
+		/** the move became another one (a copy of one of the game's own) */
+		onmove: (id: string) => void;
+	}
 </script>
 
 <script lang="ts">
@@ -37,7 +52,9 @@
 		movesFile,
 		readMoves,
 		readMovesFile,
+		rootOf,
 		toPose,
+		TURN_MID,
 		upsertMove,
 		writeMoves,
 		type Frame,
@@ -47,7 +64,10 @@
 		type P2
 	} from '#lib/mayhem/moves.ts';
 
-	let { look, onclose, nav }: { look: Look; onclose: () => void; nav?: Snippet } = $props();
+	let { look, onclose, nav, scene }: { look: Look; onclose: () => void; nav?: Snippet; scene?: SceneEdit } = $props();
+	// (the scene's actor and move are fixed for as long as the studio is open)
+	// svelte-ignore state_referenced_locally
+	const inScene = !!scene;
 
 	const store = (() => {
 		try {
@@ -59,14 +79,17 @@
 
 	// ---------- who stands on the stage ----------
 	const WHO: readonly string[] = ['you', 'phillestar', 'lars', 'jeeven', 'ingman', 'aw', 'joker', 'meili', 'random', 'sweat', 'shotty', 'camper', 'jugg', 'zombie'];
-	let who = $state(WHO.includes(lastWho) ? lastWho : 'you');
+	// svelte-ignore state_referenced_locally
+	let who = $state(scene ? scene.who : WHO.includes(lastWho) ? lastWho : 'you');
 	const L = $derived(who === 'you' ? look : (LOOKS[who] ?? look));
-	let facing = $state<1 | -1>(1);
+	// svelte-ignore state_referenced_locally
+	let facing = $state<1 | -1>(scene?.face ?? 1);
 
 	// ---------- the moves ----------
 	const save0 = readMoves(store);
 	let save = $state.raw<MovesSave>(save0);
-	let move = $state.raw<Move>(moveOf(save0, lastOpen) ?? save0.moves[0] ?? STARTER_MOVES[0]);
+	// svelte-ignore state_referenced_locally
+	let move = $state.raw<Move>(moveOf(save0, scene ? scene.moveId : lastOpen) ?? save0.moves[0] ?? STARTER_MOVES[0]);
 	let sel = $state(0);
 	const frame = $derived(move.frames[Math.min(sel, move.frames.length - 1)]);
 	const list = $derived(allMoves(save));
@@ -94,10 +117,11 @@
 		return c;
 	}
 	function keep(m: Move) {
+		if (scene && m.id !== move.id) scene.onmove(m.id);
 		move = m;
 		save = upsertMove(save, m);
 		if (writeMoves(store, save)) savedTick++;
-		lastOpen = m.id;
+		if (!inScene) lastOpen = m.id;
 	}
 	/** change the move: `f` gets a fresh copy to write on */
 	function edit(f: (m: Move) => void, undoable = true) {
@@ -112,8 +136,10 @@
 	const editFrame = (f: (fr: Frame) => void, undoable = true) => edit((m) => f(m.frames[Math.min(sel, m.frames.length - 1)]), undoable);
 	function restore(text: string) {
 		const o = JSON.parse(text) as { move: Move; sel: number };
-		if (o.move.built) move = o.move;
-		else keep(o.move);
+		if (o.move.built) {
+			if (scene && o.move.id !== move.id) scene.onmove(o.move.id);
+			move = o.move;
+		} else keep(o.move);
 		sel = Math.min(o.sel, o.move.frames.length - 1);
 	}
 	function undo() {
@@ -219,7 +245,7 @@
 	// ---------- the stage ----------
 	let canvas: HTMLCanvasElement | undefined = $state();
 	let raf = 0;
-	type Hid = 'hf' | 'hb' | 'ef' | 'eb' | 'ff' | 'fb' | 'kf' | 'kb' | 'pelvis' | 'chest' | 'head';
+	type Hid = 'hf' | 'hb' | 'ef' | 'eb' | 'ff' | 'fb' | 'kf' | 'kb' | 'pelvis' | 'chest' | 'head' | 'spin' | 'root';
 	interface Handle {
 		id: Hid;
 		/** the traced point it sits on */
@@ -243,6 +269,16 @@
 	];
 	/** what the painter last drew: the joints in the figure's frame, that frame on the canvas, the scale */
 	let seen: { m: DOMMatrix; pts: Record<string, P2>; s: number } | null = null;
+	/** the whole body's two handles (canvas px): the ring's middle and size, the knob that turns him, the knob that moves him */
+	let gizmo: { c: P2; r: number; spin: P2; root: P2 } | null = null;
+	const SPIN: Handle = { id: 'spin', pt: '', kind: 'body' };
+	const ROOT: Handle = { id: 'root', pt: '', kind: 'body' };
+	/** how far into the move the picked frame is (ms) */
+	const msAt = (i: number) => {
+		let t = 0;
+		for (let k = 1; k <= i && k < move.frames.length; k++) t += move.frames[k].ms;
+		return t;
+	};
 	const toScreen = (m: DOMMatrix, p: P2): P2 => [m.a * p[0] + m.c * p[1] + m.e, m.b * p[0] + m.d * p[1] + m.f];
 	let hot = $state<Hid | null>(null);
 	let picked = $state<Hid | null>(null);
@@ -269,8 +305,18 @@
 		}
 		c.setTransform(1, 0, 0, 1, 0, 0);
 		c.clearRect(0, 0, w, h);
-		const s = (h * 0.74) / 96;
+		// the stage shows the whole move: as far as he travels and as high as he goes (and, in a scene, the ones near him)
+		let far = 0, high = 0;
+		for (const q of move.frames) {
+			far = Math.max(far, Math.abs(q.dx ?? 0));
+			high = Math.max(high, -(q.dy ?? 0));
+		}
+		const cast = scene ? scene.others(playing ? playT : msAt(sel)) : [];
+		for (const o of cast) if (Math.abs(o.x) < 340) far = Math.max(far, Math.abs(o.x));
+		const s = Math.min((h * 0.74) / (96 + high * 0.85), (w * 0.5) / (far + 90));
 		const ox = Math.round(w * 0.5), oy = Math.round(h * 0.87);
+		const [rx, ry] = rootOf(f, facing);
+		const fx = ox + rx * s, fy = oy + ry * s;
 		// the floor: a soft pool of light and a line to stand on
 		const g = c.createRadialGradient(ox, oy, 0, ox, oy, w * 0.42);
 		g.addColorStop(0, 'rgba(255, 196, 120, 0.13)');
@@ -279,22 +325,67 @@
 		c.fillRect(0, oy - h * 0.12, w, h * 0.3);
 		c.fillStyle = 'rgba(236, 228, 208, 0.16)';
 		c.fillRect(w * 0.08, oy, w * 0.84, Math.max(1, dpr));
-		contactShadow(c, ox, oy, s, 0);
+		// the others in the scene, where they are at this moment
+		for (const o of cast) {
+			contactShadow(c, ox + o.x * s, oy, s * o.scale, -o.y * s);
+			paintFigure(c, o.look, ox + o.x * s, oy + o.y * s, s * o.scale, o.pose, 7, o.gun);
+		}
+		contactShadow(c, fx, oy, s, -ry * s);
 		// the frame before, faint (stop motion's "onion skin")
 		if (onion && !playing && sel > 0 && !drag) {
+			const [px, py] = rootOf(move.frames[sel - 1], facing);
 			c.save();
 			c.globalAlpha = 0.2;
-			paintFigure(c, L, ox, oy, s, toPose(move.frames[sel - 1], facing, 0), 7);
+			paintFigure(c, L, ox + px * s, oy + py * s, s, toPose(move.frames[sel - 1], facing, 0), 7);
 			c.restore();
 		}
 		JOINT_TRACE.on = true;
 		JOINT_TRACE.pts = {};
 		JOINT_TRACE.m = null;
-		paintFigure(c, L, ox, oy, s, toPose(f, facing, 0), 7);
+		paintFigure(c, L, fx, fy, s, toPose(f, facing, 0), 7);
 		JOINT_TRACE.on = false;
 		seen = JOINT_TRACE.m ? { m: JOINT_TRACE.m, pts: JOINT_TRACE.pts as Record<string, P2>, s } : null;
 		c.setTransform(1, 0, 0, 1, 0, 0);
-		if (playing || !seen) return;
+		if (playing || !seen) {
+			gizmo = null;
+			return;
+		}
+		// the whole body: a thin ring round him, a knob on it that turns him round (flips), a knob under it that moves him
+		{
+			const cx = fx, cy = fy - TURN_MID * s, r = 66 * s;
+			const a = (f.turn ?? 0) * facing;
+			gizmo = { c: [cx, cy], r, spin: [cx + Math.sin(a) * r, cy - Math.cos(a) * r], root: [cx - r * 0.707, cy + r * 0.707] };
+			c.lineWidth = 1.5 * dpr;
+			c.strokeStyle = 'rgba(255, 220, 160, 0.16)';
+			c.beginPath();
+			c.arc(cx, cy, r, 0, Math.PI * 2);
+			c.stroke();
+			for (const id of ['spin', 'root'] as const) {
+				const p = gizmo[id];
+				const on = hot === id || picked === id || drag?.h.id === id;
+				const rr = 9 * dpr * (on ? 1.25 : 1);
+				c.beginPath();
+				if (id === 'spin') c.arc(p[0], p[1], rr, 0, Math.PI * 2);
+				else c.roundRect(p[0] - rr, p[1] - rr, rr * 2, rr * 2, rr * 0.45);
+				c.fillStyle = `rgba(159, 224, 160, ${on ? 0.95 : 0.6})`;
+				c.fill();
+				c.lineWidth = 2 * dpr;
+				c.strokeStyle = on ? '#fff' : 'rgba(20, 16, 10, 0.9)';
+				c.stroke();
+				// a small mark: a curved arrow on the turn knob, a cross on the move knob
+				c.strokeStyle = 'rgba(20, 16, 10, 0.85)';
+				c.lineWidth = 1.6 * dpr;
+				c.beginPath();
+				if (id === 'spin') c.arc(p[0], p[1], rr * 0.45, -2.4, 1.2);
+				else {
+					c.moveTo(p[0] - rr * 0.5, p[1]);
+					c.lineTo(p[0] + rr * 0.5, p[1]);
+					c.moveTo(p[0], p[1] - rr * 0.5);
+					c.lineTo(p[0], p[1] + rr * 0.5);
+				}
+				c.stroke();
+			}
+		}
 		// bones as thin guide lines, then a handle on every joint
 		const at = (k: string) => (seen!.pts[k] ? toScreen(seen!.m, seen!.pts[k]) : null);
 		c.lineWidth = 1.5 * dpr;
@@ -333,6 +424,10 @@
 		m: DOMMatrix;
 		s: number;
 		moved: boolean;
+		/** turning the whole body: the ring's middle, the pointer's last angle round it, how far it has gone round */
+		mid?: P2;
+		ang?: number;
+		acc?: number;
 	}
 	let drag: Drag | null = null;
 	const ARM = 27.4;
@@ -346,6 +441,11 @@
 		if (!seen) return null;
 		const dpr = canvas!.width / Math.max(1, canvas!.clientWidth);
 		let best: Handle | null = null, bd = 20 * dpr;
+		// the whole body's knobs first: they sit apart from the joints
+		if (gizmo) {
+			if (Math.hypot(gizmo.spin[0] - p[0], gizmo.spin[1] - p[1]) <= 16 * dpr) return SPIN;
+			if (Math.hypot(gizmo.root[0] - p[0], gizmo.root[1] - p[1]) <= 16 * dpr) return ROOT;
+		}
 		// (the near side wins a tie: it's listed last)
 		for (const hd of HANDLES) {
 			const q = seen.pts[hd.pt];
@@ -368,6 +468,11 @@
 		e.preventDefault();
 		canvas!.setPointerCapture(e.pointerId);
 		drag = { h: hd, x: p[0], y: p[1], f0: copyFrame(frame), pts: { ...seen.pts }, m: seen.m, s: seen.s, moved: false };
+		if (hd.id === 'spin' && gizmo) {
+			drag.mid = gizmo.c;
+			drag.ang = Math.atan2(p[1] - gizmo.c[1], p[0] - gizmo.c[0]);
+			drag.acc = 0;
+		}
 	}
 	const clampTo = (root: P2, p: P2, max: number): P2 => {
 		const dx = p[0] - root[0], dy = p[1] - root[1];
@@ -393,6 +498,27 @@
 		const loc: P2 = [(d.m.d * sx - d.m.c * sy) / det, (-d.m.b * sx + d.m.a * sy) / det];
 		const f0 = d.f0;
 		const h = d.h;
+		if (h.id === 'spin' && d.mid) {
+			// round and round: every bit the pointer goes round the middle is added, so two laps = two flips
+			const a = Math.atan2(p[1] - d.mid[1], p[0] - d.mid[0]);
+			d.acc = (d.acc ?? 0) + Math.atan2(Math.sin(a - (d.ang ?? a)), Math.cos(a - (d.ang ?? a)));
+			d.ang = a;
+			let to = (f0.turn ?? 0) + d.acc * facing;
+			// (it catches on every quarter turn: upright, lying, upside down)
+			const q = Math.round(to / (Math.PI / 2)) * (Math.PI / 2);
+			if (Math.abs(to - q) < 0.07) to = q;
+			editFrame((f) => (f.turn = Math.max(-LIMITS.turn, Math.min(LIMITS.turn, to))), false);
+			return;
+		}
+		if (h.id === 'root') {
+			editFrame((f) => {
+				f.dx = (f0.dx ?? 0) + (sx / d.s) * facing;
+				f.dy = (f0.dy ?? 0) + sy / d.s;
+				// (it catches on the floor)
+				if (Math.abs(f.dy) < 3) f.dy = 0;
+			}, false);
+			return;
+		}
 		editFrame((f) => {
 			if (h.limb && (h.limb === 'hf' || h.limb === 'hb')) {
 				const k = h.limb === 'hf' ? 'f' : 'b';
@@ -454,7 +580,9 @@
 			cv.height = h;
 			const c = cv.getContext('2d');
 			if (!c) return;
-			paintFigure(c, q.L, w * 0.5, h * 0.9, (h * 0.78) / 96, toPose(q.f, q.face, 0), 7);
+			// (a body that is turned round is drawn a little smaller so it stays inside the small picture)
+			const k = q.f.turn ? 0.62 : 0.78;
+			paintFigure(c, q.L, w * 0.5, h * (q.f.turn ? 0.82 : 0.9), (h * k) / 96, toPose(q.f, q.face, 0), 7);
 		};
 		paint(p);
 		return { update: paint };
@@ -531,7 +659,7 @@
 	}
 	function close() {
 		stop();
-		lastWho = who;
+		if (!inScene) lastWho = who;
 		onclose();
 	}
 
@@ -542,7 +670,7 @@
 		const iv = setInterval(() => thumbN++, 500);
 		const end = setTimeout(() => clearInterval(iv), 6000);
 		// for the check scripts (read only)
-		(window as unknown as { __mhPose: unknown }).__mhPose = { seen: () => seen, move: () => move, sel: () => sel };
+		(window as unknown as { __mhPose: unknown }).__mhPose = { seen: () => seen, move: () => move, sel: () => sel, gizmo: () => gizmo };
 		return () => {
 			cancelAnimationFrame(raf);
 			clearInterval(iv);
@@ -558,10 +686,10 @@
 <div class="ps" bind:this={root} tabindex="-1" role="dialog" aria-modal="true" aria-label={T.title} onkeydown={key}>
 	<header class="ps-top">
 		<div class="ps-title">
-			<small>{T.kicker}</small>
-			<b class="font-head">{T.title}</b>
+			<small>{scene ? T.dir.stopKicker : T.kicker}</small>
+			<b class="font-head">{scene ? scene.title : T.title}</b>
 		</div>
-		{@render nav?.()}
+		{#if !scene}{@render nav?.()}{/if}
 		<label class="ps-field ps-name">
 			<span>{T.name}</span>
 			{#key move.id}
@@ -576,14 +704,17 @@
 			<button type="button" class="mh-btn sm" onclick={redo} disabled={!future.length} title="Ctrl+Y" aria-label={T.redo}>
 				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 7 5 5-5 5M20 12H9a5 5 0 0 0 0 10h3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
 			</button>
-			<button type="button" class="mh-btn" onclick={saveFile}>{T.saveFile}</button>
-			<button type="button" class="mh-btn" onclick={() => fileIn?.click()}>{T.loadFile}</button>
-			<input type="file" accept="application/json,.json" hidden bind:this={fileIn} onchange={loadFile} />
-			<button type="button" class="mh-btn" onclick={close}><span aria-hidden="true">←</span> {T.back}</button>
+			{#if !scene}
+				<button type="button" class="mh-btn" onclick={saveFile}>{T.saveFile}</button>
+				<button type="button" class="mh-btn" onclick={() => fileIn?.click()}>{T.loadFile}</button>
+				<input type="file" accept="application/json,.json" hidden bind:this={fileIn} onchange={loadFile} />
+			{/if}
+			<button type="button" class="mh-btn" class:primary={!!scene} onclick={close}><span aria-hidden="true">←</span> {scene ? T.dir.backScene : T.back}</button>
 		</div>
 	</header>
 
-	<div class="ps-main">
+	<div class="ps-main" class:solo={!!scene}>
+		{#if !scene}
 		<aside class="ps-side">
 			<p class="ps-g">{T.moves}</p>
 			<button type="button" class="mh-btn primary ps-new" onclick={newMove}>+ {T.newMove}</button>
@@ -606,6 +737,7 @@
 				{/each}
 			</ul>
 		</aside>
+		{/if}
 
 		<div class="ps-stage">
 			<div class="ps-view">
@@ -641,11 +773,15 @@
 		</div>
 
 		<aside class="ps-side ps-right">
-			<p class="ps-g">{T.figure}</p>
-			<div class="ps-chips">
-				{#each WHO as w (w)}<button type="button" class="ps-chip" class:on={who === w} aria-pressed={who === w} onclick={() => { who = w; thumbN++; }}>{T.who[w] ?? w}</button>{/each}
-			</div>
-			<button type="button" class="mh-btn ps-wide" onclick={() => { facing = facing > 0 ? -1 : 1; thumbN++; }}>⇄ {T.turn}</button>
+			{#if scene}
+				<p class="ps-how">{T.dir.stopHow}</p>
+			{:else}
+				<p class="ps-g">{T.figure}</p>
+				<div class="ps-chips">
+					{#each WHO as w (w)}<button type="button" class="ps-chip" class:on={who === w} aria-pressed={who === w} onclick={() => { who = w; thumbN++; }}>{T.who[w] ?? w}</button>{/each}
+				</div>
+				<button type="button" class="mh-btn ps-wide" onclick={() => { facing = facing > 0 ? -1 : 1; thumbN++; }}>⇄ {T.turn}</button>
+			{/if}
 
 			<p class="ps-g">{T.frameN(sel + 1, move.frames.length)}</p>
 			<label class="ps-range">
@@ -663,6 +799,22 @@
 			<label class="ps-range">
 				<span>{T.nod} <b class="num">{Math.round((frame.nod * 180) / Math.PI)}°</b></span>
 				<input type="range" min={-LIMITS.nod} max={LIMITS.nod} step="0.02" value={frame.nod} oninput={(e) => { const v = +e.currentTarget.value; editFrame((fr) => (fr.nod = v), false); }} onpointerdown={remember} />
+			</label>
+			<p class="ps-k">{T.whole}</p>
+			<label class="ps-range">
+				<span>{T.spin} <b class="num">{Math.round(((frame.turn ?? 0) * 180) / Math.PI)}°</b></span>
+				<input type="range" min={-Math.PI * 4} max={Math.PI * 4} step={Math.PI / 36} value={frame.turn ?? 0} oninput={(e) => { const v = +e.currentTarget.value; editFrame((fr) => (fr.turn = v), false); }} onpointerdown={remember} />
+			</label>
+			<div class="ps-chips">
+				{#each [[-Math.PI * 2, T.flipBack], [-Math.PI / 2, '−90°'], [Math.PI / 2, '+90°'], [Math.PI * 2, T.flipFwd]] as const as [d, label] (label)}<button type="button" class="ps-chip" onclick={() => editFrame((fr) => (fr.turn = (fr.turn ?? 0) + d))}>{label}</button>{/each}
+			</div>
+			<label class="ps-range">
+				<span>{T.lift} <b class="num">{Math.round(-(frame.dy ?? 0))}</b></span>
+				<input type="range" min="0" max="300" step="2" value={-(frame.dy ?? 0)} oninput={(e) => { const v = -+e.currentTarget.value; editFrame((fr) => (fr.dy = v), false); }} onpointerdown={remember} />
+			</label>
+			<label class="ps-range">
+				<span>{T.fwd} <b class="num">{Math.round(frame.dx ?? 0)}</b></span>
+				<input type="range" min="-300" max="300" step="2" value={frame.dx ?? 0} oninput={(e) => { const v = +e.currentTarget.value; editFrame((fr) => (fr.dx = v), false); }} onpointerdown={remember} />
 			</label>
 			<p class="ps-k">{T.bend}</p>
 			<div class="ps-chips">
@@ -697,6 +849,9 @@
 		--mx-acc-ink: #1a0a02;
 		font-family: var(--mx-font);
 		animation: ps-in 0.2s ease-out both;
+	}
+	.ps-main.solo {
+		grid-template-columns: minmax(0, 1fr) 260px;
 	}
 	@keyframes ps-in {
 		from {

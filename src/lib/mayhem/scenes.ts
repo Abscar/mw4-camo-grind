@@ -16,7 +16,7 @@
  * Places are in world units from the scene's anchor: +x is to the right, the floor is y 0 (in the HQ the anchor is
  * where you stood when it started). Saved under `mw4-camo-grind:madness-scenes`; scene ids (`sc-…`) are STORED.
  */
-import { REST, frameAt, moveMs, toPose, type Move } from './moves.ts';
+import { REST, frameAt, moveMs, rootOf, toPose, type Frame, type Move } from './moves.ts';
 import type { Pose } from './painter.ts';
 import { takeAt, takeEnd, takeMs, type Take, type TakeGun } from './takes.ts';
 
@@ -104,6 +104,18 @@ export function sceneMs(s: Scene, lib: Lib): number {
 	for (const l of s.lines) end = Math.max(end, l.at + l.ms);
 	return end + TAIL_MS;
 }
+/** an actor in a frame of a move: where the frame has carried the whole body from his spot */
+function posed(who: string, x: number, y: number, f: Frame, face: 1 | -1, sec: number): ActorShot {
+	const [dx, dy] = rootOf(f, face);
+	return { who, x: x + dx, y: y + dy, scale: 1, pose: toPose(f, face, sec), gun: null };
+}
+/** where `clip` (index) of an actor begins: the time, his spot and which way he faces then */
+export function clipStart(a: Actor, clip: number, lib: Lib): { ms: number; x: number; face: 1 | -1 } {
+	let ms = 0;
+	for (let i = 0; i < clip && i < a.clips.length; i++) ms += clipMs(a.clips[i], lib);
+	const at = actorAt({ ...a, clips: [...a.clips.slice(0, clip), { k: 'wait', ms: 1000 }] }, ms + 1, lib);
+	return { ms, x: at.x, face: at.pose.facing };
+}
 /** one actor at `ms`: walk through his clips, keeping where he stands and which way he faces */
 export function actorAt(a: Actor, ms: number, lib: Lib): ActorShot {
 	let x = a.x, y = 0, face = a.face;
@@ -115,7 +127,9 @@ export function actorAt(a: Actor, ms: number, lib: Lib): ActorShot {
 		const k = d > 0 ? Math.min(1, t / d) : 1;
 		if (c.k === 'move') {
 			const m = lib.move(c.id);
-			if (m && inside) return { who: a.who, x, y, scale: 1, pose: { ...toPose(frameAt(m, t), face, sec) }, gun: null };
+			if (m && inside) return posed(a.who, x, y, frameAt(m, t), face, sec);
+			// a stop motion that carried him somewhere: the next clip goes on from there (on the floor again)
+			if (m && !m.loop) x += rootOf(m.frames[m.frames.length - 1], face)[0];
 		} else if (c.k === 'take') {
 			const tk = lib.take(c.id);
 			if (tk) {
@@ -149,7 +163,10 @@ export function actorAt(a: Actor, ms: number, lib: Lib): ActorShot {
 	const last = a.clips[a.clips.length - 1];
 	if (last?.k === 'move') {
 		const m = lib.move(last.id);
-		if (m && !m.loop) return { who: a.who, x, y, scale: 1, pose: toPose(m.frames[m.frames.length - 1] ?? REST, face, sec), gun: null };
+		if (m && !m.loop) {
+			const end = m.frames[m.frames.length - 1] ?? REST;
+			return posed(a.who, x - rootOf(end, face)[0], y, end, face, sec);
+		}
 	}
 	return { who: a.who, x, y, scale: 1, pose: idle(face, sec), gun: null };
 }

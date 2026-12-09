@@ -311,6 +311,8 @@ export interface Pose {
 	 *  ff / fb = the legs) and the head's nod round the neck (radians, + = chin down) */
 	bend?: { hf?: number; hb?: number; ff?: number; fb?: number };
 	nod?: number;
+	/** the Posing studio's flips (moves.ts Frame.turn): the whole figure turned round its middle (radians, + = a forward roll) */
+	turn?: number;
 }
 
 /**
@@ -1544,6 +1546,17 @@ function poseAim(aim: number, facing: 1 | -1, k: number, down: number) {
 }
 
 export function paintFigure(c: Ctx, L: Look, x: number, y: number, s: number, p0: Pose, seed = 1, pic: GunPic | null = null) {
+	// a flip from the Posing studio: the whole figure, as it would be drawn, turned round its middle
+	if (p0.turn && !p0.limp) {
+		const my = y - 45 * s;
+		c.save();
+		c.translate(x, my);
+		c.rotate(p0.turn * p0.facing);
+		c.translate(-x, -my);
+		paintFigure(c, L, x, y, s, { ...p0, turn: 0 }, seed, pic);
+		c.restore();
+		return;
+	}
 	const climbing = p0.climb !== undefined && !p0.limp;
 	const p1 = climbing ? { ...p0, gun: null, punch: 0, vx: 0, onGround: true, strike: climbStrike(p0.climb!) } : strutPose(L, p0);
 	const pk = climbing || p1.limp ? 0 : (p1.pose ?? 0);

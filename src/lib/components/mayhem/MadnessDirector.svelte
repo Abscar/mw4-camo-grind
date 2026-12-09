@@ -19,7 +19,8 @@
 	import { STORY_ON } from '#lib/mayhem/story.ts';
 	import { LOOKS, contactShadow, paintFigure, type Look } from '#lib/mayhem/painter.ts';
 	import { playerGunPic } from '#lib/mayhem/playerGuns.ts';
-	import { allMoves, moveOf, readMoves } from '#lib/mayhem/moves.ts';
+	import { allMoves, blankMove, moveOf, readMoves, upsertMove, writeMoves, type MovesSave } from '#lib/mayhem/moves.ts';
+	import MadnessPoseStudio, { type SceneEdit } from './MadnessPoseStudio.svelte';
 	import { dropTake, readTakes, renameTake, takeMs, takeOf, writeTakes, type TakesSave } from '#lib/mayhem/takes.ts';
 	import {
 		MAX_ACTORS,
@@ -29,6 +30,7 @@
 		blankScene,
 		cleanScene,
 		clipMs,
+		clipStart,
 		dropScene,
 		readScenes,
 		sceneAt,
@@ -58,8 +60,8 @@
 	/** the levels a scene can be put in: the ones you can play right now */
 	const levels = [...(STORY_ON ? [...LEVELS, ...BONUS] : []), ...SPEEDRUN];
 
-	const moves = readMoves(store);
-	const moveList = allMoves(moves);
+	let moves = $state.raw<MovesSave>(readMoves(store));
+	const moveList = $derived(allMoves(moves));
 	let takes = $state.raw<TakesSave>(readTakes(store));
 	const lib: Lib = { move: (id) => moveOf(moves, id), take: (id) => takeOf(takes, id) };
 
@@ -134,7 +136,57 @@
 	}
 
 	// ---------- the picked actor's clips ----------
+	// svelte-ignore state_referenced_locally
 	let pickMove = $state(moveList[0]?.id ?? '');
+
+	// ---------- stop motion right in the scene: the Posing studio opens on one actor's move, the others stay in view ----------
+	let posing = $state.raw<{ a: number; clip: number } | null>(null);
+	const sceneEdit = $derived.by((): SceneEdit | null => {
+		const sc = scene, po = posing;
+		const a = sc && po ? sc.actors[po.a] : null;
+		const c = a && po ? a.clips[po.clip] : null;
+		if (!sc || !po || !a || c?.k !== 'move') return null;
+		const st = clipStart(a, po.clip, lib);
+		const rest = { ...sc, actors: sc.actors.filter((_, i) => i !== po.a), lines: [] };
+		return {
+			moveId: c.id,
+			who: a.who,
+			face: st.face,
+			title: `${sc.name} · ${whoName(a.who)}`,
+			others: (ms) =>
+				sceneAt(rest, st.ms + ms, lib).actors.map((o) => ({
+					look: o.who === 'you' ? look : (LOOKS[o.who] ?? look),
+					x: o.x - st.x,
+					y: o.y,
+					scale: o.scale,
+					pose: o.pose,
+					gun: o.gun?.id ? playerGunPic(o.gun.id, o.gun.kind, null, () => {}) : null
+				})),
+			onmove: (id) => edit((s2) => { const x = s2.actors[po.a]?.clips[po.clip]; if (x?.k === 'move') x.id = id; })
+		};
+	});
+	/** a new, empty stop motion for the picked actor, last in his row, and straight into posing it */
+	function addStop() {
+		if (!scene || !actor || actor.clips.length >= MAX_CLIPS) return;
+		stop();
+		const fresh = readMoves(store);
+		const m = blankMove(allMoves(fresh).map((x) => x.id), T.stopName(scene.name, whoName(actor.who)).slice(0, 40));
+		moves = upsertMove(fresh, m);
+		writeMoves(store, moves);
+		const at = actor.clips.length;
+		editActor((a) => a.clips.push({ k: 'move', id: m.id }));
+		posing = { a: selA, clip: at };
+	}
+	function poseClip(i: number) {
+		stop();
+		posing = { a: selA, clip: i };
+	}
+	function posed() {
+		posing = null;
+		moves = readMoves(store);
+		// the playhead goes to where that move ends, so the next thing is added in time with it
+		root?.focus();
+	}
 	let pickTake = $state('');
 	let walkBy = $state(120);
 	let waitS = $state(1);
@@ -394,6 +446,8 @@
 									<input type="number" step="10" value={c.dx} aria-label={T.px} onchange={(e) => { const v = +e.currentTarget.value || 0; editActor((a) => { const x = a.clips[i]; if (x.k === 'walk') x.dx = v; }); }} />
 								{:else if c.k === 'wait'}
 									<input type="number" step="0.1" min="0.1" value={c.ms / 1000} aria-label={T.wait} onchange={(e) => { const v = Math.round((+e.currentTarget.value || 0.5) * 1000); editActor((a) => { const x = a.clips[i]; if (x.k === 'wait') x.ms = v; }); }} />
+								{:else if c.k === 'move'}
+									<button type="button" class="dr-chip" onclick={() => poseClip(i)} title={T.addStopHelp}>✎ {T.poseIt}</button>
 								{:else if c.k === 'take'}
 									<label class="dr-mir"><input type="checkbox" checked={!!c.mirror} onchange={(e) => { const on = e.currentTarget.checked; editActor((a) => { const x = a.clips[i]; if (x.k === 'take') { if (on) x.mirror = true; else delete x.mirror; } }); }} /> {T.mirror}</label>
 								{/if}
@@ -406,6 +460,7 @@
 						{#if !actor.clips.length}<li class="dr-none">{T.noClips}</li>{/if}
 					</ol>
 					<div class="dr-add">
+						<button type="button" class="dr-chip dr-stop" onclick={addStop} title={T.addStopHelp}>+ {T.addStop}</button>
 						<span class="dr-addg">
 							<select bind:value={pickMove} aria-label={T.addMove}>{#each moveList as m (m.id)}<option value={m.id}>{m.name}</option>{/each}</select>
 							<button type="button" class="dr-chip" onclick={() => pickMove && addClip({ k: 'move', id: pickMove })}>+ {T.addMove}</button>
@@ -507,8 +562,17 @@
 		</aside>
 	</div>
 </div>
+{#if sceneEdit}
+	<MadnessPoseStudio {look} scene={sceneEdit} onclose={posed} />
+{/if}
 
 <style>
+	.dr-add .dr-chip.dr-stop {
+		color: #1a0a02;
+		background: linear-gradient(180deg, #f2b45c, #d9782a);
+		border-color: rgb(255 220 170 / 0.5);
+		font-weight: 700;
+	}
 	.dr-mini svg {
 		width: 16px;
 		height: 16px;

@@ -171,3 +171,63 @@ test('copying one of the game\'s moves gives your own with a new id; a file of m
 	assert.equal(readMovesFile('{"kind":"other"}'), null);
 	assert.equal(readMovesFile('nope'), null);
 });
+
+// ---------- the whole body: flips, in the air, sideways (2026-12-09) ----------
+import { rootOf as rootOf2, between as between2, cleanFrame as cleanFrame2, frameAt as frameAt2, toPose as toPose2, cleanMove as cleanMove2, LIMITS as LIMITS2, REST as REST2 } from '#lib/mayhem/moves.ts';
+import { actorAt as actorAt2, clipStart as clipStart2 } from '#lib/mayhem/scenes.ts';
+
+test('a frame can turn the whole body round and move it; an old frame has none of it', () => {
+	const plain = cleanFrame2(REST2);
+	assert.equal('turn' in plain, false);
+	assert.equal('dx' in plain, false);
+	assert.deepEqual(rootOf2(plain), [0, 0]);
+	assert.equal(toPose2(plain).turn, undefined);
+	const f = cleanFrame2({ ...REST2, turn: Math.PI * 2, dx: 40, dy: -80 });
+	assert.ok(Math.abs(f.turn - Math.PI * 2) < 0.001, 'a whole turn is kept, not wrapped to 0');
+	assert.deepEqual(rootOf2(f, 1), [40, -80]);
+	assert.deepEqual(rootOf2(f, -1), [-40, -80], 'forward follows the way he faces');
+	assert.ok(Math.abs(toPose2(f).turn - Math.PI * 2) < 0.001);
+	// wild numbers are clamped, never dropped
+	const wild = cleanFrame2({ ...REST2, turn: 9999, dx: -9999, dy: -9999 });
+	assert.equal(wild.turn, Math.round(LIMITS2.turn * 1000) / 1000);
+	assert.equal(wild.dx, -LIMITS2.dx);
+	assert.equal(wild.dy, LIMITS2.dyUp);
+	assert.equal(cleanFrame2({ ...REST2, dy: 9999 }).dy, LIMITS2.dyDown);
+});
+
+test('a flip: from 0 to a whole turn between two frames goes all the way round, up and down again', () => {
+	const m = cleanMove2({ id: 'mv-flip', name: 'Flip', frames: [{ ...REST2 }, { ...REST2, ms: 400, turn: Math.PI, dy: -90, dx: 30 }, { ...REST2, ms: 400, turn: Math.PI * 2, dx: 60 }] });
+	const mid = frameAt2(m, 400);
+	assert.ok(Math.abs(mid.turn - Math.PI) < 0.01);
+	assert.ok(Math.abs(mid.dy + 90) < 0.5);
+	const q = frameAt2(m, 600);
+	assert.ok(q.turn > Math.PI && q.turn < Math.PI * 2, 'still going the same way round');
+	assert.ok(q.dy < 0 && q.dy > -90);
+	const end = frameAt2(m, 5000);
+	assert.ok(Math.abs(end.turn - Math.PI * 2) < 0.001);
+	assert.equal(end.dy ?? 0, 0);
+	assert.equal(between2(m.frames[0], m.frames[0], 0.5).turn, 0);
+	// a loop goes on the short way back to its first frame: it never unwinds the flip
+	const loop = { ...m, loop: true };
+	const total = 400 + 400 + m.frames[0].ms;
+	const back = frameAt2(loop, total - m.frames[0].ms / 2);
+	assert.ok(Math.abs(back.turn - Math.PI * 2) < 0.01, `no unwinding: ${back.turn}`);
+});
+
+test('in a scene a stop motion carries the actor: the next clip goes on from where it left him', () => {
+	const m = cleanMove2({ id: 'mv-roll', name: 'Roll', frames: [{ ...REST2 }, { ...REST2, ms: 500, turn: Math.PI * 2, dx: 100, dy: -40 }, { ...REST2, ms: 500, turn: Math.PI * 2, dx: 200 }] });
+	const lib = { move: (id) => (id === 'mv-roll' ? m : null), take: () => null };
+	const a = { who: 'you', x: 50, face: -1, clips: [{ k: 'move', id: 'mv-roll' }, { k: 'wait', ms: 500 }] };
+	const half = actorAt2(a, 500, lib);
+	assert.ok(Math.abs(half.x - (50 - 100)) < 1, 'facing left, forward is left');
+	assert.ok(Math.abs(half.y + 40) < 1);
+	assert.ok(Math.abs(half.pose.turn - Math.PI * 2) < 0.01);
+	const after = actorAt2(a, 1200, lib);
+	assert.equal(after.x, 50 - 200);
+	assert.equal(after.y, 0);
+	assert.deepEqual(clipStart2(a, 1, lib), { ms: 1000, x: -150, face: -1 });
+	assert.deepEqual(clipStart2(a, 0, lib), { ms: 0, x: 50, face: -1 });
+	// the last clip holds its last frame, at the same place
+	const hold = actorAt2({ ...a, clips: [a.clips[0]] }, 9000, lib);
+	assert.equal(hold.x, 50 - 200);
+});

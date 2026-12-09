@@ -39,6 +39,15 @@ export interface Frame {
 	nod: number;
 	/** which way each elbow / knee bends */
 	bend: Record<Limb, 1 | -1>;
+	/**
+	 * THE WHOLE BODY (2026-12-09, the user: "jag vill kunna göra volter … jag kunde inte rotera gubben helt runt om"):
+	 * `turn` = the whole figure turned round its middle (radians, + = a forward roll; 2π = once round, and it is NOT
+	 * wrapped: from 0 to 2π between two frames is a whole flip), `dx` / `dy` = how far the whole figure has moved from
+	 * its spot (px; dx + = forward, dy negative = up in the air). 0 / left out = standing on the spot as before.
+	 */
+	turn?: number;
+	dx?: number;
+	dy?: number;
 }
 
 export interface Move {
@@ -67,7 +76,9 @@ export const MAX_FRAMES = 60;
 export const MAX_MOVES = 200;
 export const MS_MIN = 60;
 export const MS_MAX = 5000;
-export const LIMITS = { x: 70, up: -110, down: 30, dropMin: -30, dropMax: 44, lean: 1.6, nod: 0.9 } as const;
+export const LIMITS = { x: 70, up: -110, down: 30, dropMin: -30, dropMax: 44, lean: 1.6, nod: 0.9, turn: Math.PI * 8, dx: 600, dyUp: -400, dyDown: 40 } as const;
+/** the point the whole figure turns round: this far above its feet (painter units) */
+export const TURN_MID = 45;
 
 /** standing relaxed, arms by the sides: every new move starts here */
 export const REST: Frame = {
@@ -95,7 +106,14 @@ export function cleanFrame(v: unknown): Frame {
 	const o = isObj(v) ? v : {};
 	const b = isObj(o.bend) ? o.bend : {};
 	const side = (k: Limb): 1 | -1 => (b[k] === 1 || b[k] === -1 ? b[k] : REST.bend[k]);
+	const root: Pick<Frame, 'turn' | 'dx' | 'dy'> = {};
+	const turn = Math.round(num(o.turn, -LIMITS.turn, LIMITS.turn, 0) * 1000) / 1000;
+	const dx = r2(num(o.dx, -LIMITS.dx, LIMITS.dx, 0)), dy = r2(num(o.dy, LIMITS.dyUp, LIMITS.dyDown, 0));
+	if (turn) root.turn = turn;
+	if (dx) root.dx = dx;
+	if (dy) root.dy = dy;
 	return {
+		...root,
 		ms: Math.round(num(o.ms, MS_MIN, MS_MAX, REST.ms)),
 		hf: pt(o.hf, REST.hf),
 		hb: pt(o.hb, REST.hb),
@@ -238,7 +256,10 @@ export function between(a: Frame, b: Frame, k: number): Frame {
 		drop: mix(a.drop, b.drop, e),
 		lean: mix(a.lean, b.lean, e),
 		nod: mix(a.nod, b.nod, e),
-		bend: { ...side }
+		bend: { ...side },
+		turn: mix(a.turn ?? 0, b.turn ?? 0, e),
+		dx: mix(a.dx ?? 0, b.dx ?? 0, e),
+		dy: mix(a.dy ?? 0, b.dy ?? 0, e)
 	};
 }
 /** the pose at `ms` into the move: a loop goes round, anything else holds its last pose */
@@ -253,8 +274,11 @@ export function frameAt(m: Move, ms: number): Frame {
 		if (t < fr[i].ms) return between(fr[i - 1], fr[i], t / fr[i].ms);
 		t -= fr[i].ms;
 	}
-	// (a loop's last leg: from the last frame back to the first)
-	return between(fr[fr.length - 1], fr[0], t / fr[0].ms);
+	// (a loop's last leg: from the last frame back to the first; a body that has turned round goes on the short way, it never unwinds)
+	const lastF = fr[fr.length - 1];
+	const gap = (fr[0].turn ?? 0) - (lastF.turn ?? 0);
+	const short = Math.atan2(Math.sin(gap), Math.cos(gap));
+	return between(lastF, { ...fr[0], turn: (lastF.turn ?? 0) + short }, t / fr[0].ms);
 }
 /** has a move that doesn't loop played to its end? */
 export const moveDone = (m: Move, ms: number) => !m.loop && ms >= moveMs(m);
@@ -275,9 +299,13 @@ export function toPose(f: Frame, facing: 1 | -1 = 1, t = 0): Pose {
 		lean: f.lean,
 		nod: f.nod,
 		bend: { ...f.bend },
+		...(f.turn ? { turn: f.turn } : {}),
 		strike: { hf: [f.hf[0], f.hf[1]], hb: [f.hb[0], f.hb[1]], ff: [f.ff[0], f.ff[1]], fb: [f.fb[0], f.fb[1]] }
 	};
 }
+
+/** where the whole figure is, from its spot, for someone facing `facing` (screen x, y; y negative = up) */
+export const rootOf = (f: Frame, facing: 1 | -1 = 1): P2 => [(f.dx ?? 0) * facing, f.dy ?? 0];
 
 // ---------- the game's own moves ----------
 const fr = (ms: number, o: Partial<Omit<Frame, 'ms' | 'bend'>> & { bend?: Partial<Frame['bend']> } = {}): Frame =>
