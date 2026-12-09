@@ -636,3 +636,85 @@ test('every combo in every style still lands in full at the smallest and the big
 				assert.ok(best >= groups, `size ${size} ${id} "${row.k}": ${best} hits, wanted ${groups}`);
 			}
 });
+
+test('perfect block: back pressed just before the blow = PERFECT BLOCK (half the stun); held long before or pressed late is a normal block / a hit', async () => {
+	const { PERFECT_BLOCK_F } = await import('../src/lib/mayhem/fight.ts');
+	// played properly: you (left, back = left) defend against the enemy's front kick
+	const defend = (pressAt) => {
+		const st = newFight({ style: 'street' }, { hp: 9999, style: 'street' }, 0);
+		skipIntro(st);
+		st.f[0].x = 300;
+		st.f[1].x = 340;
+		const ev = [];
+		let stun = 0;
+		for (let i = 0; i < 40; i++) {
+			fightStep(st, { ...NO_FIN, left: pressAt !== null && i >= pressAt }, i === 0 ? { ...NO_FIN, k: true } : idle);
+			ev.push(...st.events);
+			if (st.f[0].state === 'block') stun = Math.max(stun, st.f[0].stun);
+		}
+		return { ev, stun, hp: st.f[0].hp, blocked: ev.some((e) => e.t === 'block' && e.by === 1), perfect: ev.some((e) => e.t === 'perfect' && e.kind === 'block' && e.by === 0) };
+	};
+	// find the frame the kick lands on (no defence)
+	const open = newFight({}, { style: 'street' }, 0);
+	skipIntro(open);
+	open.f[0].x = 300;
+	open.f[1].x = 340;
+	let land = -1;
+	for (let i = 0; i < 40 && land < 0; i++) {
+		fightStep(open, idle, i === 0 ? { ...NO_FIN, k: true } : idle);
+		if (open.events.some((e) => e.t === 'hit')) land = i;
+	}
+	assert.ok(land > 4, `the kick lands on step ${land}`);
+	const perfect = defend(land - 2);
+	assert.ok(perfect.blocked && perfect.perfect, 'pressed 2 frames before: perfect');
+	const edge = defend(land - PERFECT_BLOCK_F);
+	assert.ok(edge.perfect, `pressed ${PERFECT_BLOCK_F} frames before: still perfect`);
+	const early = defend(land - PERFECT_BLOCK_F - 4);
+	assert.ok(early.blocked && !early.perfect, 'held from well before: a normal block');
+	const turtle = defend(0);
+	assert.ok(turtle.blocked && !turtle.perfect, 'holding back all along never gets it');
+	assert.ok(perfect.stun < turtle.stun, `perfect = less block stun (${perfect.stun} vs ${turtle.stun})`);
+	const late = defend(land + 1);
+	assert.ok(!late.blocked && late.hp < 100, 'pressed after it landed: you get hit');
+	assert.equal(perfect.hp, 100);
+});
+
+test('perfect link: the next button pressed right as the hit lands = PERFECT!; buffered early or mashed it is a normal string', () => {
+	// P P (jab → jab2): find when the jab connects, then press P at that moment vs during its start-up
+	const play = (pressAt) => {
+		const st = newFight({ style: 'street' }, { hp: 9999 }, 0);
+		skipIntro(st);
+		close(st);
+		const ev = [];
+		for (let i = 0; i < 50; i++) {
+			fightStep(st, i === 0 || i === pressAt ? { ...NO_FIN, p: true } : idle, idle);
+			ev.push(...st.events);
+		}
+		return { hits: ev.filter((e) => e.t === 'hit' && e.by === 0).length, perfect: ev.filter((e) => e.t === 'perfect' && e.kind === 'link' && e.by === 0).length };
+	};
+	const st = newFight({ style: 'street' }, { hp: 9999 }, 0);
+	skipIntro(st);
+	close(st);
+	let land = -1;
+	for (let i = 0; i < 30 && land < 0; i++) {
+		fightStep(st, i === 0 ? { ...NO_FIN, p: true } : idle, idle);
+		if (st.events.some((e) => e.t === 'hit')) land = i;
+	}
+	const just = play(land + 1);
+	assert.equal(just.hits, 2, 'the string still lands');
+	assert.equal(just.perfect, 1, 'pressed as the jab lands: PERFECT');
+	// (pressed in the jab's start-up, once the attack has begun: the chord wait is over)
+	const early = play(land - 2);
+	assert.equal(early.hits, 2, 'buffered early still chains');
+	assert.equal(early.perfect, 0, 'buffered in the start-up: no PERFECT');
+	// mashing: an early press already queued the follow-up, so a second one on the hit frame does not count
+	const st2 = newFight({ style: 'street' }, { hp: 9999 }, 0);
+	skipIntro(st2);
+	close(st2);
+	const ev2 = [];
+	for (let i = 0; i < 50; i++) {
+		fightStep(st2, i === 0 || i === land - 2 || i === land + 1 ? { ...NO_FIN, p: true } : idle, idle);
+		ev2.push(...st2.events);
+	}
+	assert.equal(ev2.filter((e) => e.t === 'perfect').length, 0, 'mashing gets no PERFECT');
+});

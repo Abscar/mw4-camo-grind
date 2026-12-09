@@ -189,6 +189,8 @@ export interface FFighter {
 	swag?: number;
 	/** the fighting style (fightStyles.ts): buttons, strings, specials, finisher */
 	style: StyleId;
+	/** frames since back was pressed (-1 = not held): a block within PERFECT_BLOCK_F of the press is perfect */
+	backT?: number;
 	/** this move touched them (hit or blocked): a multi-hit move goes on */
 	connected?: boolean;
 }
@@ -203,6 +205,8 @@ export interface Spark {
 export type FEvent =
 	| { t: 'hit'; by: 0 | 1; heavy: boolean; counter: boolean; combo: number }
 	| { t: 'block'; by: 0 | 1 }
+	/** a perfect block (back pressed just before the blow) or a perfect link (the follow-up pressed as the hit lands) */
+	| { t: 'perfect'; by: 0 | 1; kind: 'block' | 'link' }
 	| { t: 'whiff'; by: 0 | 1 }
 	| { t: 'throw'; by: 0 | 1 }
 	| { t: 'rage'; by: 0 | 1 }
@@ -220,7 +224,7 @@ export interface Callout {
 	text: string;
 	side: 0 | 1 | -1;
 	t: number;
-	tone: 'combo' | 'counter' | 'rage' | 'info';
+	tone: 'combo' | 'counter' | 'rage' | 'info' | 'perfect';
 	/** a second, smaller line (a combo's damage) */
 	sub?: string;
 }
@@ -361,6 +365,16 @@ export interface FighterSpec {
  * reach a little (longer arms); the move frames stay the same, so every combo still links at every size.
  * You grow with the gym's strength (sizeOfGrow); the enemy kinds have their own (SKILL size, the juggernaut is big).
  */
+/**
+ * Perfect timing (2026-12-09, the user: a "pling" + a popup when you block at exactly the right moment or hit a combo
+ * input frame-perfect). PERFECT BLOCK: back pressed at most PERFECT_BLOCK_F frames (0.1 s) before the blow lands =
+ * half the block stun and they bounce off you further (a holding-back turtle never gets it: it needs a fresh press).
+ * PERFECT LINK: a string's next button pressed after the hit connected, before the move's active frames end (the
+ * hit-stop counts, ~0.1–0.2 s) and with nothing buffered earlier: feedback only, the string works the same either way.
+ */
+export const PERFECT_BLOCK_F = 6;
+export const PERFECT_STUN = 0.5;
+
 export const SIZE_MIN = 0.85;
 export const SIZE_MAX = 1.25;
 export const clampSize = (s: number | undefined) => (typeof s === 'number' && Number.isFinite(s) ? Math.min(SIZE_MAX, Math.max(SIZE_MIN, s)) : 1);
@@ -495,11 +509,18 @@ function readInput(st: FightState, idx: 0 | 1, inp: FIn) {
 	if (f.tapB > 0) f.tapB--;
 	const fwdPress = f.facing === 1 ? press('right') : press('left');
 	const backPress = f.facing === 1 ? press('left') : press('right');
+	// how long back has been held since it was pressed (the perfect block's clock)
+	if (!holdsBack(f, inp)) f.backT = -1;
+	else if (backPress || (f.backT ?? -1) < 0) f.backT = 0;
+	else f.backT = (f.backT ?? 0) + 1;
 
 	if (f.state === 'attack' && f.move) {
 		// follow-ups: buffered from the start-up on, they fire when the active frames are done
 		const nx = nextOf(f, f.move);
-		for (const b of fresh) if (nx[b]) f.queued = nx[b]!;
+		for (const b of fresh) if (nx[b]) {
+			if (!f.queued) perfectLink(st, idx);
+			f.queued = nx[b]!;
+		}
 	} else if (f.state === 'jump' && !f.move && fresh.length) {
 		startMove(st, idx, fresh.some((b) => b === 'h' || b === 'x') ? 'jumpheavy' : 'jumpkick');
 	} else if (neutral(f) && grounded(f) && inp.t && !f.prev.t && !fresh.length && !f.pend) {
@@ -569,12 +590,24 @@ function readInput(st: FightState, idx: 0 | 1, inp: FIn) {
 	f.prev = { ...inp };
 }
 
+/** a follow-up pressed right as the hit connected (PERFECT_BLOCK_F's note): the pling + PERFECT! */
+function perfectLink(st: FightState, idx: 0 | 1) {
+	const f = st.f[idx];
+	const m = f.move ? MOVES[f.move] : null;
+	if (!m || !f.connected || f.t < m.start || f.t >= m.start + m.active) return;
+	st.events.push({ t: 'perfect', by: idx, kind: 'link' });
+	st.callouts.push({ text: 'PERFECT!', side: idx, t: 0, tone: 'perfect' });
+}
+
 /** during hit-stop: follow-up presses are still taken (strings feel right), nothing else moves */
 function bufferOnly(st: FightState, idx: 0 | 1, inp: FIn) {
 	const f = st.f[idx];
 	if (f.state === 'attack' && f.move) {
 		const nx = nextOf(f, f.move);
-		for (const b of BTNS) if (inp[b] && !f.prev[b] && nx[b]) f.queued = nx[b]!;
+		for (const b of BTNS) if (inp[b] && !f.prev[b] && nx[b]) {
+			if (!f.queued) perfectLink(st, idx);
+			f.queued = nx[b]!;
+		}
 	}
 	if ((inp.p && !f.prev.p) || (inp.h && !f.prev.h)) f.brk = 10;
 	f.prev = { ...f.prev, p: inp.p, k: inp.k, h: inp.h, x: inp.x, t: inp.t };
@@ -681,13 +714,21 @@ function landHit(st: FightState, ai: 0 | 1) {
 	const blocking = guarding && grounded(d) && m.level !== 'throw' && (m.level === 'low' ? d.low : !d.low || m.level === 'high');
 	if (blocking && !airborne) {
 		a.connected = true;
+		// a perfect block: back pressed just now (PERFECT_BLOCK_F), once per press
+		const perfect = (d.backT ?? -1) >= 0 && (d.backT ?? 99) <= PERFECT_BLOCK_F;
 		setState(d, 'block');
-		d.stun = m.blockstun;
-		d.vx = -m.push * a.facing * 0.9;
-		a.vx = -m.push * 0.35 * a.facing;
+		d.stun = perfect ? Math.ceil(m.blockstun * PERFECT_STUN) : m.blockstun;
+		d.vx = -m.push * a.facing * (perfect ? 0.45 : 0.9);
+		a.vx = -m.push * (perfect ? 0.8 : 0.35) * a.facing;
 		st.sparks.push({ x: hx, y: hy, t: 0, kind: 'block' });
 		st.events.push({ t: 'block', by: ai });
 		st.stop = 4;
+		if (perfect) {
+			d.backT = PERFECT_BLOCK_F + 1;
+			st.events.push({ t: 'perfect', by: (1 - ai) as 0 | 1, kind: 'block' });
+			st.callouts.push({ text: 'PERFECT BLOCK!', side: (1 - ai) as 0 | 1, t: 0, tone: 'perfect' });
+			st.stop = 7;
+		}
 		if (ai === 0) st.stats.blocked++;
 		return;
 	}

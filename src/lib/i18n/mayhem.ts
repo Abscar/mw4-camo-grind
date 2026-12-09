@@ -656,6 +656,7 @@ export const FIGHT_TEXT = {
 		tips: [
 			'Once you start an attack it has to finish: you can’t block in the middle of it, only chain the next hit of a combo. Don’t mash.',
 			'Hit them while they wind up an attack = COUNTER (extra damage).',
+			'PERFECT BLOCK: press back just before their blow lands (a pling): you shake it off twice as fast. PERFECT!: press a combo’s next button right as the hit lands.',
 			'Two buttons at once = a special: both punches, both kicks or both heavies. Each fighting style has its own three (pick your style under ⚙).',
 			'Knocked them out? Quickly press your style’s finisher keys (shown on screen) for one last big blow and a bonus.',
 			'Light attacks are fast and safe, heavy attacks are slow and hit hard: start with lights, finish with heavies.',

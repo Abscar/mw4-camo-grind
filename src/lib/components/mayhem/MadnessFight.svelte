@@ -366,6 +366,13 @@
 			case 'block':
 				sfx.fight('block');
 				break;
+			case 'perfect':
+				// your perfect block / perfect link (fight.ts PERFECT_BLOCK_F): the pling + a short light flash; the AI's are only the popup
+				if (e.by === 0) {
+					sfx.clip('smooth-pling');
+					whiteT = Math.max(whiteT, 0.32);
+				}
+				break;
 			case 'whiff':
 				sfx.fight('whiff');
 				break;
@@ -1195,7 +1202,7 @@
 		for (const co of st.callouts) {
 			const a = co.t < 50 ? 1 : 1 - (co.t - 50) / 20;
 			const x = co.side === 0 ? 30 : co.side === 1 ? STAGE_W - 30 : STAGE_W / 2;
-			const y = 92 + (co.tone === 'combo' ? 0 : co.tone === 'counter' ? 24 : 48);
+			const y = 92 + (co.tone === 'combo' ? 0 : co.tone === 'counter' ? 24 : co.tone === 'perfect' ? 72 : 48);
 			const size = co.tone === 'combo' ? 22 : 16;
 			c.save();
 			c.globalAlpha = Math.max(0, a);
@@ -1210,6 +1217,7 @@
 				fillC = g;
 			} else if (co.tone === 'counter') fillC = WF.fire2;
 			else if (co.tone === 'rage') fillC = '#8dff4a';
+			else if (co.tone === 'perfect') fillC = '#9fd4d8';
 			inked(c, co.text, x, y, fillC, 4);
 			if (co.sub) {
 				c.font = `700 11px ${WF_FONT}`;
@@ -1296,7 +1304,7 @@
 		window.addEventListener('blur', blur);
 		document.addEventListener('visibilitychange', vis);
 		sfx.fight('start');
-		sfx.preloadGroups('brawl');
+		sfx.preloadGroups('brawl', 'smooth');
 		wrap?.focus();
 		raf = requestAnimationFrame(frame);
 		// for the check scripts (read only)
