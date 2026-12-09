@@ -861,7 +861,7 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 		}
 		if (g.intro) introPlayer(c, g, pv, v.op);
 		else if (g.sativaToke > 0) sativaDrag(c, g, pv, v.op);
-		else drawPlayer(c, pv, v.op, g.t, v.gun ?? null, g.windup >= 0 ? Math.max(0.05, g.windK()) : 0, g.gymGrow, g.windup >= 0 && !g.autoSwing ? g.swingA : undefined, undefined, v.back ?? null);
+		else drawPlayer(c, pv, v.op, g.t, v.gun ?? null, g.windup >= 0 ? Math.max(0.05, g.windK()) : 0, g.gymGrow, g.windup >= 0 && !g.autoSwing ? g.swingA : undefined, g.kebab ? { carry: true } : undefined, v.back ?? null);
 		if (g.pee > 0) peeStream(c, g);
 		if (g.munchT > 0 && pv.hp > 0) holkCannon(c, pv, g.t);
 		if (g.kebab) drawKebab(c, g.kebab, pv, g.t);

@@ -6,7 +6,7 @@
 import type { Fighter } from './engine.ts';
 import type { KebabRun } from './kebab.ts';
 import { KEBAB } from './kebab.ts';
-import { LOOKS, paintFigure } from './painter.ts';
+import { BACK_HAND, LOOKS, paintFigure } from './painter.ts';
 import { groundShadow, smokeBall } from './warfilm.ts';
 
 type Ctx = CanvasRenderingContext2D;
@@ -36,21 +36,29 @@ function pic(name: string): HTMLImageElement | null {
 /** how tall the bag is drawn (world px; the operator is 91 tall: a takeaway bag ≈ a quarter of him) */
 const BAG_H = 24;
 
-/** the bag in your back hand, swinging as you run, steaming while it's warm */
+/** the bag hangs from your back hand by its handles (2026-12-09, the user: "hur håller han påsen med sin röv?"): the
+ *  hand is where the painter last put it, so the bag swings with the arm instead of sitting on your backside */
 export function drawKebab(c: Ctx, k: KebabRun, p: Fighter, t: number) {
-	const x = p.x - p.facing * 11;
-	const y = p.y - 30 + Math.sin(p.walk * 3) * 2;
+	let x = p.x - p.facing * 6 * p.scale;
+	let y = p.y - 47 * p.scale;
+	if (BACK_HAND.ok && typeof c.getTransform === 'function') {
+		const m = c.getTransform().invertSelf();
+		x = m.a * BACK_HAND.x + m.c * BACK_HAND.y + m.e;
+		y = m.b * BACK_HAND.x + m.d * BACK_HAND.y + m.f;
+	}
 	const img = pic('kebab-bag');
 	if (img) {
 		const h = BAG_H * p.scale;
 		const w = (img.naturalWidth / img.naturalHeight) * h;
 		c.save();
 		c.translate(x, y);
-		c.rotate(Math.sin(p.walk * 3) * 0.12 - p.vx * 0.00008 * p.facing);
+		// it hangs straight down from the fist and trails a little behind as you run
+		c.rotate(Math.sin(p.walk * 3) * 0.08 + p.vx * 0.00012);
 		if (p.facing < 0) c.scale(-1, 1);
-		c.drawImage(img, -w / 2, -h * 0.25, w, h);
+		c.drawImage(img, -w / 2, -2 * p.scale, w, h);
 		c.restore();
 	}
+	y += BAG_H * p.scale * 0.35; // the steam comes out of the bag's open top
 	// the steam: more and whiter the hotter it is, none when it's cold
 	const heat = k.heat / KEBAB.max;
 	if (heat > 0.2) {

@@ -148,6 +148,10 @@ function lightDir(c: Ctx): [number, number] {
 }
 /** set once per figure (paintFigure / paintRagdoll) so every part doesn't ask the canvas again; null = ask */
 let LIGHT: [number, number] | null = null;
+
+/** where the last painted figure's back hand ended up, in canvas device pixels (render.ts hangs things in it, e.g. the
+ *  Kebabrundan bag); `ok` is false until a figure has been painted */
+export const BACK_HAND = { x: 0, y: 0, ok: false };
 function lightFrom(c: Ctx): [number, number] {
 	const m = c.getTransform();
 	const det = m.a * m.d - m.b * m.c || 1;
@@ -298,6 +302,9 @@ export interface Pose {
 	 * the HQ and the arm shouldn't be held out as if he held one)
 	 */
 	hang?: boolean;
+	/** carrying something in the back hand (Kebabrundan's bag): that arm hangs down by the side, swinging a little with
+	 *  the steps, instead of going to the gun (which is then held in the front hand alone) */
+	carry?: boolean;
 	/** a melee weapon is mid-swing / guarding / sawing (render.ts): held along the aim, not in the resting hold */
 	meleeSwing?: boolean;
 }
@@ -1639,6 +1646,16 @@ export function paintFigure(c: Ctx, L: Look, x: number, y: number, s: number, p0
 	if (L.gear) paintGear(c, L, 'back', p);
 	capeBack(c, L, p);
 	coatBack(c, L, p);
+	if (p.carry && !climbing && !p.limp) {
+		const a = Math.sin(p.walk * 3) * Math.min(1, Math.abs(p.vx) / 160);
+		handB = [shB[0] + 3 + a * 8, shB[1] + 23 - Math.abs(a) * 1.5];
+	}
+	if (typeof c.getTransform === 'function') {
+		const m = c.getTransform();
+		BACK_HAND.x = m.a * handB[0] + m.c * handB[1] + m.e;
+		BACK_HAND.y = m.b * handB[0] + m.d * handB[1] + m.f;
+		BACK_HAND.ok = true;
+	}
 	arm(c, L, aB, handB, -0.28, L.glowArm);
 	if (hold?.glove && pic) {
 		// the second glove on the back fist, a shade darker (it's the far side)
