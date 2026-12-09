@@ -294,3 +294,118 @@ test('the Director\x27s "try it in the level" plays the scene at its spot at onc
 	assert.equal(g.cut.ax, x);
 	assert.equal(g.player.x, x);
 });
+
+// ---------- recording everyone (2026-12-09) ----------
+import { CAST_NEAR, MAX_CAST } from '#lib/mayhem/takes.ts';
+import { sceneFromCast } from '#lib/mayhem/scenes.ts';
+import { saveRecording } from '#lib/mayhem/recSave.ts';
+
+const ragPts = (x, y) => Array.from({ length: 10 }, (_, i) => ({ x: x + i * 3, y: y - i * 2 }));
+/** you walk right for 2 s; an enemy 200 px ahead stands for 1 s from 0.5 s in, then lies limp for 1 s; one far away is never seen */
+function fight() {
+	const r = new TakeRecorder();
+	r.start();
+	// (someone drawn before you is not in it: the recording starts with you)
+	r.body(9, 'sweat', 10, 520, 300, 1, pose());
+	for (let i = 0; i <= 120; i++) {
+		const t = 10 + i / 60;
+		r.sample(t, 500 + (100 * i) / 60, 300, 1, pose({ vx: 100 }), 'ak');
+		r.body(77, 'zombie', t, 5000, 300, 1, pose());
+		if (i >= 30 && i < 90) r.body(5, 'jugg', t, 700, 260, 1.2, pose({ facing: -1, gun: 'ar' }));
+		if (i >= 90) r.limp(5, t, ragPts(700 + (i - 90), 260 + (i - 90) / 2), 1.2, -1);
+		// a body that was never seen alive is not recorded
+		r.limp(6, t, ragPts(600, 300), 1, 1);
+	}
+	let n = 0;
+	return r.stopAll(() => `tk-f${n++}`, 'Take 1', (w) => `Take 1 · ${w}`);
+}
+
+test('recording everyone: each body near you becomes a take, with when and where it came in and the limp part', () => {
+	const { take, cast } = fight();
+	assert.equal(take.id, 'tk-f0');
+	assert.equal(take.who, undefined);
+	assert.equal(cast.length, 1, 'the far one, the one before you and the never-alive body are not in it');
+	const c = cast[0];
+	assert.equal(c.take.who, 'jugg');
+	assert.equal(c.take.name, 'Take 1 · jugg');
+	assert.ok(Math.abs(c.at - 500) < 40, `came in at ${c.at}`);
+	assert.ok(Math.abs(c.ox - 200) < 4, `200 px ahead of where you started: ${c.ox}`);
+	assert.equal(c.oy, -40);
+	assert.ok(Math.abs(c.take.rows.length - 30) <= 1);
+	assert.ok(Math.abs(c.take.rag.rows.length - 15) <= 1);
+	assert.equal(c.take.rag.rows[0].length, 20);
+	assert.deepEqual(c.take.guns, [{ kind: 'ar' }], 'an enemy keeps the painter\'s own gun (no player gun picture)');
+	assert.ok(Math.abs(takeMs(c.take) - 1500) < 80);
+	// posed first, limp after; mirrored it falls the other way
+	assert.equal(takeAt(c.take, 300).rag, undefined);
+	const limp = takeAt(c.take, 1400);
+	assert.equal(limp.rag.pts.length, 10);
+	assert.equal(limp.rag.s, 1.2);
+	assert.equal(limp.rag.facing, -1);
+	assert.ok(limp.x + limp.rag.pts[0].x > 10, 'it slid to the right of where he stood');
+	const mir = takeAt(c.take, 1400, true);
+	assert.equal(mir.rag.facing, 1);
+	assert.ok(Math.abs(mir.x + mir.rag.pts[0].x + (limp.x + limp.rag.pts[0].x)) < 0.01);
+	// cleaned and kept; a limp part with rubbish in it is clamped, not dropped
+	const k = cleanTake(JSON.parse(JSON.stringify(c.take)));
+	assert.equal(k.who, 'jugg');
+	assert.equal(k.rag.rows.length, c.take.rag.rows.length);
+	assert.equal(cleanTake({ ...c.take, who: 'NOT OK', rag: { s: 999, facing: 5, rows: [[1, 2, 3, 4, 5, 6, 7, 'x']] } }).rag.s, 6);
+	// never more than MAX_CAST others
+	const r = new TakeRecorder();
+	r.start();
+	for (let i = 0; i < 4; i++) {
+		r.sample(i / 30, 0, 0, 1, pose());
+		for (let u = 0; u < MAX_CAST + 5; u++) r.body(u, 'sweat', i / 30, u * 10, 0, 1, pose());
+		r.body(999, 'sweat', i / 30, CAST_NEAR + 50, 0, 1, pose());
+	}
+	let n = 0;
+	assert.equal(r.stopAll(() => `tk-m${n++}`, 'x').cast.length, MAX_CAST);
+});
+
+test('a recording of everyone becomes a scene: you play yours, he waits, plays his and stays lying where he fell', () => {
+	const { take, cast } = fight();
+	const sc = cleanScene(sceneFromCast('sc-cast', 'Take 1 (everyone)', take, cast));
+	assert.deepEqual(sc.actors.map((a) => [a.who, a.x, a.y ?? 0, a.face, a.clips.map((c) => c.k).join(',')]), [['you', 0, 0, 1, 'take'], ['jugg', 200, -40, -1, 'wait,take']]);
+	const lib = { move: () => null, take: (id) => (id === take.id ? take : id === cast[0].take.id ? cast[0].take : null) };
+	const early = sceneAt(sc, 200, lib).actors[1];
+	assert.deepEqual([early.x, early.y, early.rag], [200, -40, undefined]);
+	const standing = sceneAt(sc, 1000, lib).actors[1];
+	assert.equal(standing.pose.gun, 'ar');
+	assert.equal(standing.scale, 1.2);
+	const down = sceneAt(sc, 1900, lib).actors[1];
+	assert.ok(down.rag, 'limp');
+	// long after: he has not got up, and you stand where your take ended
+	const late = sceneAt(sc, 60000, lib);
+	assert.ok(late.actors[1].rag, 'still lying there');
+	assert.deepEqual(late.actors[1].rag.pts, sceneAt(sc, 2100, lib).actors[1].rag.pts);
+	assert.ok(Math.abs(late.actors[0].x - 200) < 4);
+	assert.equal(late.actors[0].pose.vx, 0);
+});
+
+test('saving a recording: alone = one take; with others = their takes too and a scene in the Director', () => {
+	const T = { who: { jugg: 'Jugg' }, dir: { takeName: (n) => `Take ${n}`, recSaved: (n) => `saved ${n}`, recNone: 'none', recSavedAll: (n, k) => `saved ${n} + ${k}`, castScene: (n) => `${n} (everyone)` } };
+	const s = store();
+	const alone = new TakeRecorder();
+	alone.start();
+	for (let i = 0; i < 10; i++) alone.sample(i / 30, i, 0, 1, pose());
+	assert.equal(saveRecording(s, alone, T), 'saved Take 1');
+	assert.equal(readScenes(s).scenes.length, 0);
+	// the same fight again through the recorder
+	const r = new TakeRecorder();
+	r.start();
+	for (let i = 0; i <= 60; i++) {
+		r.sample(i / 60, i, 0, 1, pose());
+		if (i < 40) r.body(5, 'jugg', i / 60, 100, 0, 1, pose());
+		else r.limp(5, i / 60, ragPts(100, 0), 1, 1);
+	}
+	assert.equal(saveRecording(s, r, T), 'saved Take 2 + 1');
+	const takes = readTakes(s).takes;
+	assert.deepEqual(takes.map((t) => t.name), ['Take 1', 'Take 2', 'Take 2 · Jugg']);
+	const sc = readScenes(s).scenes;
+	assert.deepEqual(sc.map((x) => [x.name, x.when.k, x.actors.map((a) => a.who).join(',')]), [['Take 2 (everyone)', 'off', 'you,jugg']]);
+	assert.deepEqual(sc[0].actors.map((a) => a.clips[a.clips.length - 1].id), [takes[1].id, takes[2].id]);
+	const empty = new TakeRecorder();
+	empty.start();
+	assert.equal(saveRecording(s, empty, T), 'none');
+});

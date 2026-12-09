@@ -45,6 +45,7 @@ import { climbPose, drawClimbs } from './climbArt.ts';
 import { contactShadow, gunPaint, LOOKS, paintFigure, paintRagdoll, RIG, type GunPic, type Pose } from './painter.ts';
 import { RECORDER } from './takes.ts';
 import { playerGunPic } from './playerGuns.ts';
+import { paintShot } from './sceneArt.ts';
 import { myLook } from './myLook.ts';
 import { meleePose, type MeleeKit } from './melee.ts';
 import { drawMeleeFx, meleePic } from './meleeArt.ts';
@@ -181,7 +182,10 @@ function poseOf(f: Fighter, t: number, wind = 0, swing?: number): Pose {
 
 function drawEnemy(c: Ctx, f: Fighter, t: number) {
 	const L = LOOKS[f.kind] ?? LOOKS.random;
-	paintFigure(c, L, f.x, f.y, f.scale, poseOf(f, t), f.uid, meleePic(f.held?.id));
+	const pose = poseOf(f, t);
+	// the record button records everyone near you (takes.ts)
+	if (RECORDER.on) RECORDER.body(f.uid, LOOKS[f.kind] ? f.kind : 'random', t, f.x, f.y, f.scale, pose);
+	paintFigure(c, L, f.x, f.y, f.scale, pose, f.uid, meleePic(f.held?.id));
 	if (f.hurt > 0) {
 		c.save();
 		c.globalCompositeOperation = 'lighter';
@@ -236,7 +240,9 @@ function drawMate(c: Ctx, m: Fighter, op: string, t: number, chute: boolean) {
 			c.fill();
 		}
 	}
-	paintFigure(c, LOOKS[look] ?? LOOKS.random, m.x, m.y, 1, poseOf(m, t), 11 + +m.tag, null);
+	const pose = poseOf(m, t);
+	if (RECORDER.on) RECORDER.body(m.uid, LOOKS[look] ? look : 'random', t, m.x, m.y, 1, pose);
+	paintFigure(c, LOOKS[look] ?? LOOKS.random, m.x, m.y, 1, pose, 11 + +m.tag, null);
 	c.save();
 	c.font = popupFont(8);
 	c.textAlign = 'center';
@@ -461,8 +467,9 @@ function peePuddle(c: Ctx, g: Mayhem) {
 	c.restore();
 }
 
-function drawCorpse(c: Ctx, k: Corpse, op: string) {
+function drawCorpse(c: Ctx, k: Corpse, op: string, now: number) {
 	const f = k.f;
+	if (RECORDER.on) RECORDER.limp(f.player ? null : f.uid, now, k.rag.p, k.rag.s, k.rag.facing);
 	const L = f.player ? myLook(op) : (LOOKS[f.kind] ?? LOOKS.random);
 	c.save();
 	c.globalAlpha = k.t > 9 ? Math.max(0, 1 - (k.t - 9) / 2) : 1;
@@ -731,7 +738,7 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 
 	for (const sp of g.splats) drawSplat(c, sp);
 	peePuddle(c, g);
-	for (const k of g.corpses) drawCorpse(c, k, v.op);
+	for (const k of g.corpses) drawCorpse(c, k, v.op, g.t);
 	if (g.butt) drawButt(c, g.butt, g.t);
 	for (const k of g.pickups) if (k.heal > 0) burger(c, k.x, k.y, g.t);
 	for (const k of g.pickups) if (k.cash && inView(k.x - 14, k.x + 14)) cashBundle(c, k.x, k.y, g.t, k.spin, k.onGround, k.life);
@@ -1249,8 +1256,8 @@ function cutActors(c: Ctx, g: Mayhem, op: string) {
 		const x = k.ax + a.x, y = k.ay + a.y;
 		contactShadow(c, x, k.ay, a.scale, k.ay - y);
 		const pic = a.gun?.id ? playerGunPic(a.gun.id, a.gun.kind, null, () => {}) : null;
-		if (a.who === 'you') paintBuilt(c, myLook(op), x, y, a.scale, a.pose, 7, pic, g.gymGrow);
-		else paintFigure(c, LOOKS[a.who] ?? myLook(op), x, y, a.scale, a.pose, 7, pic);
+		const L = a.who === 'you' ? myLook(op) : (LOOKS[a.who] ?? myLook(op));
+		paintShot(c, L, x, y, 1, a, pic, a.who === 'you' ? (s) => paintBuilt(c, L, x, y, s, a.pose, 7, pic, g.gymGrow) : undefined);
 	}
 }
 

@@ -291,7 +291,7 @@
 			return null;
 		}
 	})();
-	type SceneDraw = { look: Look; x: number; y: number; scale: number; pose: Pose; gun: GunPic | null };
+	type SceneDraw = { look: Look; x: number; y: number; scale: number; pose: Pose; gun: GunPic | null; rag?: { pts: { x: number; y: number }[]; s: number; facing: 1 | -1 } };
 	/** the scene that is playing: its clock (ms), where it is anchored (art space of the area you are in), what it looks up */
 	let cut: { s: Scene; t: number; ax: number; ay: number; lib: Lib } | null = null;
 	/** a scene that waits for you to stand on the floor */
@@ -330,7 +330,8 @@
 			y: ay + a.y,
 			scale: a.scale,
 			pose: a.pose,
-			gun: a.gun?.id ? playerGunPic(a.gun.id, a.gun.kind, null, () => {}) : null
+			gun: a.gun?.id ? playerGunPic(a.gun.id, a.gun.kind, null, () => {}) : null,
+			rag: a.rag
 		}));
 		if (shot.lines.length !== cutLines.length || shot.lines.some((l, i) => l.text !== cutLines[i].text)) cutLines = shot.lines.map((l) => ({ who: whoName(l.who), text: l.text }));
 		if (shot.done) endScene();

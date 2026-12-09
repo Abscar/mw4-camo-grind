@@ -23,7 +23,7 @@
 		face: 1 | -1;
 		title: string;
 		/** everyone else, `ms` into this move: places are from this actor's own spot */
-		others: (ms: number) => { look: import('#lib/mayhem/painter.ts').Look; x: number; y: number; scale: number; pose: import('#lib/mayhem/painter.ts').Pose; gun: import('#lib/mayhem/painter.ts').GunPic | null }[];
+		others: (ms: number) => { look: import('#lib/mayhem/painter.ts').Look; x: number; y: number; scale: number; pose: import('#lib/mayhem/painter.ts').Pose; gun: import('#lib/mayhem/painter.ts').GunPic | null; rag?: { pts: { x: number; y: number }[]; s: number; facing: 1 | -1 } }[];
 		/** the move became another one (a copy of one of the game's own) */
 		onmove: (id: string) => void;
 	}
@@ -33,6 +33,7 @@
 	import { onMount, type Snippet } from 'svelte';
 	import { POSE_TEXT as T } from '#lib/i18n/mayhem.ts';
 	import { JOINT_TRACE, LOOKS, contactShadow, paintFigure, type Look } from '#lib/mayhem/painter.ts';
+	import { paintShot } from '#lib/mayhem/sceneArt.ts';
 	import {
 		LIMITS,
 		MAX_FRAMES,
@@ -328,7 +329,7 @@
 		// the others in the scene, where they are at this moment
 		for (const o of cast) {
 			contactShadow(c, ox + o.x * s, oy, s * o.scale, -o.y * s);
-			paintFigure(c, o.look, ox + o.x * s, oy + o.y * s, s * o.scale, o.pose, 7, o.gun);
+			paintShot(c, o.look, ox + o.x * s, oy + o.y * s, s, o, o.gun);
 		}
 		contactShadow(c, fx, oy, s, -ry * s);
 		// the frame before, faint (stop motion's "onion skin")

@@ -17,7 +17,8 @@
 	import { ROOMS } from '#lib/mayhem/hq.ts';
 	import { BONUS, FLOOR, LEVELS, LEVEL_BY_ID, SPEEDRUN } from '#lib/mayhem/levels.ts';
 	import { STORY_ON } from '#lib/mayhem/story.ts';
-	import { LOOKS, contactShadow, paintFigure, type Look } from '#lib/mayhem/painter.ts';
+	import { LOOKS, contactShadow, type Look } from '#lib/mayhem/painter.ts';
+	import { paintShot } from '#lib/mayhem/sceneArt.ts';
 	import { playerGunPic } from '#lib/mayhem/playerGuns.ts';
 	import { allMoves, blankMove, moveOf, readMoves, upsertMove, writeMoves, type MovesSave } from '#lib/mayhem/moves.ts';
 	import MadnessPoseStudio, { type SceneEdit } from './MadnessPoseStudio.svelte';
@@ -160,7 +161,8 @@
 					y: o.y,
 					scale: o.scale,
 					pose: o.pose,
-					gun: o.gun?.id ? playerGunPic(o.gun.id, o.gun.kind, null, () => {}) : null
+					gun: o.gun?.id ? playerGunPic(o.gun.id, o.gun.kind, null, () => {}) : null,
+					rag: o.rag
 				})),
 			onmove: (id) => edit((s2) => { const x = s2.actors[po.a]?.clips[po.clip]; if (x?.k === 'move') x.id = id; })
 		};
@@ -283,7 +285,7 @@
 			}
 			contactShadow(c, x, oy, s * a.scale, 0);
 			const L = a.who === 'you' ? look : (LOOKS[a.who] ?? look);
-			paintFigure(c, L, x, y, s * a.scale, a.pose, 7, a.gun?.id ? playerGunPic(a.gun.id, a.gun.kind, null, () => {}) : null);
+			paintShot(c, L, x, y, s, a, a.gun?.id ? playerGunPic(a.gun.id, a.gun.kind, null, () => {}) : null);
 		});
 		said = shot.lines.length ? shot.lines.map((l) => `${whoName(l.who)}: ${l.text}`).join('  ·  ') : '';
 	}

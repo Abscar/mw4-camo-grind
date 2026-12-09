@@ -24,7 +24,8 @@
 	import MadnessCut from './MadnessCut.svelte';
 	import { loadFeel } from '#lib/mayhem/feel.ts';
 	import { POSE_TEXT } from '#lib/i18n/mayhem.ts';
-	import { RECORDER, addTake, newTakeId, readTakes, writeTakes } from '#lib/mayhem/takes.ts';
+	import { RECORDER } from '#lib/mayhem/takes.ts';
+	import { saveRecording } from '#lib/mayhem/recSave.ts';
 	import { claimQuest, dayKey, tickQuests, type QuestRun } from '#lib/mayhem/dailyQuests.ts';
 	import { buy as clickerBuy, cleanClicker, newClicker, settle as clickerSettle, tap as clickerTap, type Clicker } from '#lib/mayhem/burgerClicker.ts';
 	import MadnessSimLab from './MadnessSimLab.svelte';
@@ -965,9 +966,8 @@
 		recOn = false;
 		let said = POSE_TEXT.dir.recNone;
 		try {
-			const all = readTakes(localStorage);
-			const take = RECORDER.stop(newTakeId(all.takes.map((t) => t.id)), POSE_TEXT.dir.takeName(all.takes.length + 1));
-			if (take && writeTakes(localStorage, addTake(all, take))) said = POSE_TEXT.dir.recSaved(take.name);
+			// (on a mission everyone near you was recorded too: that becomes a scene in the Director, recSave.ts)
+			said = saveRecording(localStorage, RECORDER, POSE_TEXT);
 		} catch {
 			RECORDER.cancel();
 		}

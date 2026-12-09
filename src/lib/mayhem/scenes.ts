@@ -18,14 +18,15 @@
  */
 import { REST, frameAt, moveMs, rootOf, toPose, type Frame, type Move } from './moves.ts';
 import type { Pose } from './painter.ts';
-import { takeAt, takeEnd, takeMs, type Take, type TakeGun } from './takes.ts';
+import { takeAt, takeEnd, takeMs, type CastTake, type Take, type TakeGun } from './takes.ts';
 
 export type Clip = { k: 'move'; id: string } | { k: 'take'; id: string; mirror?: boolean } | { k: 'walk'; dx: number } | { k: 'wait'; ms: number } | { k: 'turn' };
 export interface Actor {
 	/** 'you' = your own operator, or a look id (painter LOOKS: phillestar, lars, …, sweat, zombie) */
 	who: string;
-	/** where he starts, from the anchor */
+	/** where he starts, from the anchor (y: how far above / below the anchor's floor; left out = on it) */
 	x: number;
+	y?: number;
 	face: 1 | -1;
 	clips: Clip[];
 }
@@ -65,6 +66,8 @@ export interface ActorShot {
 	scale: number;
 	pose: Pose;
 	gun: TakeGun | null;
+	/** limp (a recorded body that fell): the ragdoll's points from (x, y); drawn with sceneArt.ts paintShot */
+	rag?: { pts: { x: number; y: number }[]; s: number; facing: 1 | -1 };
 }
 export interface SceneShot {
 	actors: ActorShot[];
@@ -118,7 +121,9 @@ export function clipStart(a: Actor, clip: number, lib: Lib): { ms: number; x: nu
 }
 /** one actor at `ms`: walk through his clips, keeping where he stands and which way he faces */
 export function actorAt(a: Actor, ms: number, lib: Lib): ActorShot {
-	let x = a.x, y = 0, face = a.face;
+	let x = a.x, y = a.y ?? 0, face = a.face;
+	/** where the last take began, and how it was turned (a take that was the last thing holds its last moment) */
+	let held: { tk: Take; mirror: boolean; x: number; y: number } | null = null;
 	let t = Math.max(0, ms);
 	const sec = ms / 1000;
 	for (const c of a.clips) {
@@ -138,8 +143,9 @@ export function actorAt(a: Actor, ms: number, lib: Lib): ActorShot {
 				const mirror = (first !== face) !== !!c.mirror;
 				if (inside) {
 					const s = takeAt(tk, t, mirror)!;
-					return { who: a.who, x: x + s.x, y: y + s.y, scale: s.scale, pose: s.pose, gun: s.gun };
+					return { who: a.who, x: x + s.x, y: y + s.y, scale: s.scale, pose: s.pose, gun: s.gun, ...(s.rag ? { rag: s.rag } : {}) };
 				}
+				held = { tk, mirror, x, y };
 				const e = takeEnd(tk, mirror);
 				x += e.x;
 				y += e.y;
@@ -161,6 +167,11 @@ export function actorAt(a: Actor, ms: number, lib: Lib): ActorShot {
 	}
 	// after the last clip: he stays as the last clip left him (a move holds its last pose, anything else stands)
 	const last = a.clips[a.clips.length - 1];
+	if (last?.k === 'take' && held) {
+		// (he stays exactly as the recording left him: lying where he fell, or standing as he stood)
+		const s = takeAt(held.tk, takeMs(held.tk), held.mirror)!;
+		return { who: a.who, x: held.x + s.x, y: held.y + s.y, scale: s.scale, pose: { ...s.pose, vx: 0, t: sec }, gun: s.gun, ...(s.rag ? { rag: s.rag } : {}) };
+	}
 	if (last?.k === 'move') {
 		const m = lib.move(last.id);
 		if (m && !m.loop) {
@@ -210,7 +221,8 @@ function cleanActor(v: unknown): Actor | null {
 	if (!isObj(v)) return null;
 	const who = typeof v.who === 'string' && WHO_OK.test(v.who) ? v.who : 'you';
 	const clips = (Array.isArray(v.clips) ? v.clips : []).map(cleanClip).filter((c): c is Clip => !!c).slice(0, MAX_CLIPS);
-	return { who, x: Math.round(num(v.x, -4000, 4000, 0)), face: v.face === -1 ? -1 : 1, clips };
+	const y = Math.round(num(v.y, -2000, 2000, 0));
+	return { who, x: Math.round(num(v.x, -4000, 4000, 0)), ...(y ? { y } : {}), face: v.face === -1 ? -1 : 1, clips };
 }
 const ID_OK = /^sc-[a-z0-9-]{1,40}$/;
 export function cleanScene(v: unknown): Scene | null {
@@ -243,6 +255,19 @@ export function newSceneId(taken: Iterable<string> = []): string {
 }
 export function blankScene(taken: Iterable<string> = [], name = 'New scene'): Scene {
 	return { id: newSceneId(taken), name, actors: [{ who: 'you', x: 0, face: 1, clips: [] }], lines: [], when: { k: 'off' } };
+}
+/**
+ * A scene out of a recording of everyone (takes.ts stopAll): you play your take, each of the others waits until he
+ * came in and then plays his, from where he was. Nothing starts it: it lies in the Director's list to be worked on.
+ */
+export function sceneFromCast(id: string, name: string, mine: Take, cast: CastTake[]): Scene {
+	const face = (t: Take): 1 | -1 => ((t.rows[0]?.[2] ?? 1) >= 0 ? 1 : -1);
+	const actors: Actor[] = [{ who: 'you', x: 0, face: face(mine), clips: [{ k: 'take', id: mine.id }] }];
+	for (const c of cast.slice(0, MAX_ACTORS - 1)) {
+		const y = Math.round(c.oy);
+		actors.push({ who: c.take.who ?? 'random', x: Math.round(c.ox), ...(y ? { y } : {}), face: face(c.take), clips: [...(c.at >= 50 ? [{ k: 'wait' as const, ms: Math.min(20000, c.at) }] : []), { k: 'take', id: c.take.id }] });
+	}
+	return { id, name: name.slice(0, 40), actors, lines: [], when: { k: 'off' } };
 }
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 export function parseScenes(text: string | null): ScenesSave {

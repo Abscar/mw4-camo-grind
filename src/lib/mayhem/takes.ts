@@ -7,6 +7,12 @@
  * started, so it can be played anywhere, by any figure on the same skeleton, at any speed (record slowly, play fast).
  * Only the body is kept: no bullets, no effects.
  *
+ * EVERYONE (2026-12-09, the user: "jag går fram och slår på en gubbe … det som hände medan jag spelade, alla sakerna
+ * kan sedan återanvändas"): on a mission the drawing also hands over every enemy and mate near you (`body`) and every
+ * body that has gone limp (`limp`: the ragdoll's points). Each becomes its own take (`who` = whose look it was, `rag` =
+ * the limp part after the posed rows), and `stopAll` says when and where each came in, so the page can make a scene of
+ * the whole thing (scenes.ts sceneFromCast).
+ *
  * Kept small: one row of numbers per sample (ROW below). Saved per device under `mw4-camo-grind:madness-takes` as
  * `{ v: 1, takes: Take[] }` (in the game's save file too). Take ids (`tk-…`) are STORED: never rename one. Numbers are
  * clamped, never dropped. Scenes (scenes.ts) play takes.
@@ -16,7 +22,10 @@ import type { Pose } from './painter.ts';
 
 export const TAKE_FPS = 30;
 export const TAKE_MAX_S = 30;
-export const MAX_TAKES = 40;
+export const MAX_TAKES = 120;
+/** a recording of everyone: at most this many besides you, and only those this near you when they are first seen */
+export const MAX_CAST = 12;
+export const CAST_NEAR = 760;
 export const TAKES_KEY = 'mw4-camo-grind:madness-takes';
 
 /** the columns of a row, in order (new ones go at the END: older takes simply don't have them) */
@@ -39,7 +48,18 @@ export interface Take {
 	/** the guns held during the take (a row's `gun` column is an index here, -1 = empty hands) */
 	guns: TakeGun[];
 	rows: number[][];
+	/** whose body it was when everyone was recorded (painter LOOKS id; left out = yours) */
+	who?: string;
+	/** the body went limp after the last row: the ragdoll's points (x0, y0, x1, y1 … from where the take started), one row per sample */
+	rag?: { s: number; facing: 1 | -1; rows: number[][] };
 	more?: Record<string, unknown>;
+}
+/** one of the others in a recording of everyone: his take, and when (ms) and where (from where you started) he came in */
+export interface CastTake {
+	take: Take;
+	at: number;
+	ox: number;
+	oy: number;
 }
 export interface TakesSave {
 	v: 1;
@@ -53,56 +73,63 @@ export interface TakeShot {
 	scale: number;
 	pose: Pose;
 	gun: TakeGun | null;
+	/** limp: the ragdoll's points, from (x, y) */
+	rag?: { pts: { x: number; y: number }[]; s: number; facing: 1 | -1 };
 }
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
 
 // ---------- recording ----------
+interface Part {
+	who: string;
+	rows: number[][];
+	guns: TakeGun[];
+	x0: number;
+	y0: number;
+	/** the clock when he came in, and the next moment a row is due */
+	t0: number;
+	next: number;
+	rag: number[][];
+	ragS: number;
+	ragFacing: 1 | -1;
+}
+const MAX_ROWS = TAKE_MAX_S * TAKE_FPS;
 export class TakeRecorder {
 	on = false;
-	#rows: number[][] = [];
-	#guns: TakeGun[] = [];
-	#x0 = 0;
-	#y0 = 0;
-	#next = 0;
+	#me: Part | null = null;
+	#cast = new Map<number, Part>();
 	/** seconds recorded so far */
 	get secs() {
-		return this.#rows.length / TAKE_FPS;
+		return this.#me ? (this.#me.rows.length + this.#me.rag.length) / TAKE_FPS : 0;
 	}
 	get full() {
 		return this.secs >= TAKE_MAX_S;
 	}
 	start() {
-		this.#rows = [];
-		this.#guns = [];
-		this.#next = -1;
+		this.#me = null;
+		this.#cast = new Map();
 		this.on = true;
 	}
-	/**
-	 * The drawing calls this every time it paints the player (`t` = the game's clock in seconds; while the game is
-	 * paused or in slow motion the clock crawls, so the take keeps the body's own time). One row per 1/30 s.
-	 */
-	sample(t: number, x: number, y: number, scale: number, p: Pose, gunId?: string) {
-		if (!this.on || this.full) return;
-		if (this.#next < 0) {
-			this.#x0 = x;
-			this.#y0 = y;
-			this.#next = t;
-		}
+	/** is a row due for this body now? (one per 1/30 s of the game's clock) */
+	#due(p: Part, t: number) {
+		if (p.rows.length + p.rag.length >= MAX_ROWS) return false;
 		// (the clock jumped back = a new level / a restart: carry on from here)
-		if (t < this.#next - 1) this.#next = t;
-		if (t < this.#next) return;
-		this.#next = Math.max(this.#next + 1 / TAKE_FPS, t - 1 / TAKE_FPS);
+		if (t < p.next - 1) p.next = t;
+		if (t < p.next) return false;
+		p.next = Math.max(p.next + 1 / TAKE_FPS, t - 1 / TAKE_FPS);
+		return true;
+	}
+	#row(part: Part, x: number, y: number, scale: number, p: Pose, gunId?: string) {
 		let gun = -1;
 		if (p.gun) {
-			gun = this.#guns.findIndex((g) => g.kind === p.gun && g.id === gunId);
-			if (gun < 0) gun = this.#guns.push(gunId ? { kind: p.gun, id: gunId } : { kind: p.gun }) - 1;
+			gun = part.guns.findIndex((g) => g.kind === p.gun && g.id === gunId);
+			if (gun < 0) gun = part.guns.push(gunId ? { kind: p.gun, id: gunId } : { kind: p.gun }) - 1;
 		}
 		const flags = (p.slide ? F_SLIDE : 0) | (p.lie ? F_LIE : 0) | (p.hang ? F_HANG : 0) | (p.meleeSwing ? F_MELEE : 0) | (p.carry ? F_CARRY : 0);
-		this.#rows.push([
-			r2(x - this.#x0),
-			r2(y - this.#y0),
+		part.rows.push([
+			r2(x - part.x0),
+			r2(y - part.y0),
 			p.facing,
 			r3(p.aim),
 			r2(p.walk),
@@ -122,24 +149,78 @@ export class TakeRecorder {
 			r2(scale)
 		]);
 	}
-	/** stop and hand over the take (null when nothing was caught) */
+	/**
+	 * The drawing calls this every time it paints the player (`t` = the game's clock in seconds; while the game is
+	 * paused or in slow motion the clock crawls, so the take keeps the body's own time). One row per 1/30 s.
+	 */
+	sample(t: number, x: number, y: number, scale: number, p: Pose, gunId?: string) {
+		if (!this.on || this.full) return;
+		this.#me ??= { who: 'you', rows: [], guns: [], x0: x, y0: y, t0: t, next: t, rag: [], ragS: 1, ragFacing: 1 };
+		// (once limp, always limp: a body does not get up inside one take)
+		if (this.#me.rag.length || !this.#due(this.#me, t)) return;
+		this.#row(this.#me, x, y, scale, p, gunId);
+	}
+	/** someone else the drawing paints (an enemy, a mate): he comes into the recording the first time he is near you */
+	body(uid: number, who: string, t: number, x: number, y: number, scale: number, p: Pose) {
+		const me = this.#me;
+		if (!this.on || !me || this.full) return;
+		let part = this.#cast.get(uid);
+		if (!part) {
+			const mx = me.x0 + (me.rows[me.rows.length - 1]?.[0] ?? 0);
+			if (this.#cast.size >= MAX_CAST || Math.abs(x - mx) > CAST_NEAR) return;
+			part = { who, rows: [], guns: [], x0: x, y0: y, t0: t, next: t, rag: [], ragS: 1, ragFacing: 1 };
+			this.#cast.set(uid, part);
+		}
+		if (part.rag.length || !this.#due(part, t)) return;
+		this.#row(part, x, y, scale, p);
+	}
+	/** a body that has gone limp (`uid` = whose, null = yours): the ragdoll's points. Only for a body that was recorded alive. */
+	limp(uid: number | null, t: number, pts: { x: number; y: number }[], s: number, facing: 1 | -1) {
+		const part = uid === null ? this.#me : this.#cast.get(uid);
+		if (!this.on || !part || part.rows.length < 2 || !this.#due(part, t)) return;
+		part.ragS = s;
+		part.ragFacing = facing;
+		const row: number[] = [];
+		for (const p of pts) row.push(r2(p.x - part.x0), r2(p.y - part.y0));
+		part.rag.push(row);
+	}
+	#take(p: Part, id: string, name: string): Take | null {
+		if (p.rows.length < 2) return null;
+		const t: Take = { id, name, fps: TAKE_FPS, guns: p.guns, rows: p.rows };
+		if (p.who !== 'you') t.who = p.who;
+		if (p.rag.length) t.rag = { s: p.ragS, facing: p.ragFacing, rows: p.rag };
+		return t;
+	}
+	/** stop and hand over your own take (null when nothing was caught) */
 	stop(id: string, name: string): Take | null {
+		return this.stopAll(() => id, name).take;
+	}
+	/** stop and hand over everything: your take, and everyone else's with when and where they came in */
+	stopAll(newId: () => string, name: string, castName: (who: string) => string = (w) => `${name} · ${w}`): { take: Take | null; cast: CastTake[] } {
 		this.on = false;
-		const rows = this.#rows;
-		this.#rows = [];
-		if (rows.length < 2) return null;
-		return { id, name, fps: TAKE_FPS, guns: this.#guns, rows };
+		const me = this.#me, others = [...this.#cast.values()];
+		this.#me = null;
+		this.#cast = new Map();
+		const take = me ? this.#take(me, newId(), name) : null;
+		const cast: CastTake[] = [];
+		if (me && take)
+			for (const p of others) {
+				const t = this.#take(p, newId(), castName(p.who).slice(0, 40));
+				if (t) cast.push({ take: t, at: Math.max(0, Math.round((p.t0 - me.t0) * 1000)), ox: r2(p.x0 - me.x0), oy: r2(p.y0 - me.y0) });
+			}
+		return { take, cast };
 	}
 	cancel() {
 		this.on = false;
-		this.#rows = [];
+		this.#me = null;
+		this.#cast = new Map();
 	}
 }
 /** the one recorder the game's drawing feeds (render.ts, hqRender.ts) */
 export const RECORDER = new TakeRecorder();
 
 // ---------- playing ----------
-export const takeMs = (t: Take) => (t.rows.length < 2 ? 0 : ((t.rows.length - 1) / t.fps) * 1000);
+export const takeMs = (t: Take) => (t.rows.length < 2 ? 0 : ((t.rows.length + (t.rag?.rows.length ?? 0) - 1) / t.fps) * 1000);
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 function mixAngle(a: number, b: number, k: number) {
 	const d = Math.atan2(Math.sin(b - a), Math.cos(b - a));
@@ -153,6 +234,18 @@ const at = (r: number[], k: (typeof ROW)[number], dflt = 0) => (r[I[k]] === unde
 export function takeAt(t: Take, ms: number, mirror = false): TakeShot | null {
 	const n = t.rows.length;
 	if (!n) return null;
+	// past the posed rows: the body is limp (the ragdoll's points, mixed between two samples)
+	const lim = t.rag?.rows.length ? (ms / 1000) * t.fps - (n - 1) : 0;
+	if (t.rag && lim > 0) {
+		const base = takeAt({ ...t, rag: undefined }, ((n - 1) / t.fps) * 1000, mirror)!;
+		const rr = t.rag.rows;
+		const fi = Math.min(rr.length - 1, Math.max(0, lim - 1));
+		const i0 = Math.floor(fi), ra = rr[i0], rb = rr[Math.min(rr.length - 1, i0 + 1)];
+		const kk = fi - i0, sx = mirror ? -1 : 1;
+		const pts: { x: number; y: number }[] = [];
+		for (let j = 0; j + 1 < ra.length; j += 2) pts.push({ x: (mix(ra[j], rb[j] ?? ra[j], kk)) * sx - base.x, y: mix(ra[j + 1], rb[j + 1] ?? ra[j + 1], kk) - base.y });
+		return { ...base, rag: { pts, s: t.rag.s, facing: (mirror ? -t.rag.facing : t.rag.facing) as 1 | -1 } };
+	}
 	const f = Math.min(n - 1, Math.max(0, (ms / 1000) * t.fps));
 	const i = Math.min(n - 1, Math.floor(f));
 	const a = t.rows[i], b = t.rows[Math.min(n - 1, i + 1)];
@@ -224,8 +317,18 @@ export function cleanTake(v: unknown): Take | null {
 		guns.push(isObj(g) && typeof g.id === 'string' ? { kind, id: g.id.slice(0, 60) } : { kind });
 	}
 	const t: Take = { id: v.id, name: (typeof v.name === 'string' ? v.name : '').replace(/\s+/g, ' ').trim().slice(0, 40) || 'Take', fps, guns, rows };
+	if (typeof v.who === 'string' && /^[a-z0-9-]{1,30}$/.test(v.who) && v.who !== 'you') t.who = v.who;
+	if (isObj(v.rag) && Array.isArray(v.rag.rows)) {
+		const rr: number[][] = [];
+		for (const r of v.rag.rows.slice(0, Math.max(0, Math.ceil(TAKE_MAX_S * fps) + 1 - rows.length))) {
+			if (!Array.isArray(r) || r.length < 8) continue;
+			rr.push(r.slice(0, 60).map((n) => (typeof n === 'number' && Number.isFinite(n) ? Math.min(LIM, Math.max(-LIM, n)) : 0)));
+		}
+		const rs = typeof v.rag.s === 'number' && Number.isFinite(v.rag.s) ? Math.min(6, Math.max(0.2, v.rag.s)) : 1;
+		if (rr.length) t.rag = { s: rs, facing: v.rag.facing === -1 ? -1 : 1, rows: rr };
+	}
 	const more: Record<string, unknown> = isObj(v.more) ? { ...v.more } : {};
-	for (const k of Object.keys(v)) if (!['id', 'name', 'fps', 'guns', 'rows', 'more'].includes(k)) more[k] = v[k];
+	for (const k of Object.keys(v)) if (!['id', 'name', 'fps', 'guns', 'rows', 'who', 'rag', 'more'].includes(k)) more[k] = v[k];
 	if (Object.keys(more).length) t.more = more;
 	return t;
 }

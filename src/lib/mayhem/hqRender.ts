@@ -10,6 +10,7 @@ import { AREA, AREAS, CEILS, CLUB_X, FLOORS, JOINS, flightsIn, RIDES, SECRETS, L
 import type { GunKind } from './guns.ts';
 import { CLIMB_REACH, paintFigure, LOOKS, type GunPic, type Look, type Pose } from './painter.ts';
 import { RECORDER } from './takes.ts';
+import { paintShot } from './sceneArt.ts';
 import { decoKey, type WsDeco } from './workshop.ts';
 import { drawPlate, liftPose, liveGym, paintBuilt, stillGym, type GymDraw } from './gymArt.ts';
 import { growSize, growWide } from './gym.ts';
@@ -55,7 +56,7 @@ export interface HqDrawOpts {
 	gym?: GymDraw | null;
 	grow?: number;
 	/** a scene is playing (scenes.ts, the Director): these actors are drawn instead of you, in the art space of the area you are in */
-	scene?: { look: Look; x: number; y: number; scale: number; pose: Pose; gun: GunPic | null }[] | null;
+	scene?: { look: Look; x: number; y: number; scale: number; pose: Pose; gun: GunPic | null; rag?: { pts: { x: number; y: number }[]; s: number; facing: 1 | -1 } }[] | null;
 	/** extra drawing in world units (Operation Holk, holkQuestArt.ts): under = before the squad, over = after you */
 	under?: (c: Ctx, t: number, hq: Hq) => void;
 	over?: (c: Ctx, t: number, hq: Hq) => void;
@@ -209,7 +210,7 @@ export function drawHq(c: Ctx, hq: Hq, o: HqDrawOpts) {
 					c.arc(0, 0, 20, 0, Math.PI * 2);
 					c.fill();
 					c.restore();
-					paintFigure(c, a.look, a.x, a.y, a.scale, a.pose, 7, a.gun);
+					paintShot(c, a.look, a.x, a.y, 1, a, a.gun);
 				}
 				return;
 			}
