@@ -10,6 +10,7 @@
 import type { Level } from './levels.ts';
 import { TAIL_MS, actorMs, sceneAt, sceneMs, type Actor, type Clip, type Lib, type Scene, MAX_ACTORS, MAX_CLIPS } from './scenes.ts';
 import type { CastTake, Take } from './takes.ts';
+import { stageOf } from './sceneEdit.ts';
 
 export const REC_STAGE_ID = 'rec-stage';
 const W = 4000;
@@ -52,7 +53,7 @@ export function recPlan(scene: Scene, me: number, lib: Lib): RecPlan {
 		id: REC_STAGE_ID,
 		name: 'Recording',
 		hint: 'RECORDING: play as usual. F8 stops and puts it in the scene.',
-		theme: 'warehouse',
+		theme: stageOf(scene),
 		w: W,
 		ground: [[0, W]],
 		platforms: [],

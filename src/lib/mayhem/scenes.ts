@@ -20,7 +20,8 @@ import { REST, frameAt, moveMs, rootOf, toPose, type Frame, type Move } from './
 import type { Pose } from './painter.ts';
 import { fxAt, takeAt, takeEnd, takeMs, type CastTake, type FxShot, type Take, type TakeGun } from './takes.ts';
 
-export type Clip = { k: 'move'; id: string } | { k: 'take'; id: string; mirror?: boolean } | { k: 'walk'; dx: number } | { k: 'wait'; ms: number } | { k: 'turn' };
+/** a take clip may be a PIECE of its take (`from` / `to` in ms: the timeline's cut, sceneEdit.ts splitClip) */
+export type Clip = { k: 'move'; id: string } | { k: 'take'; id: string; mirror?: boolean; from?: number; to?: number } | { k: 'walk'; dx: number } | { k: 'wait'; ms: number } | { k: 'turn' };
 export interface Actor {
 	/** 'you' = your own operator, or a look id (painter LOOKS: phillestar, lars, …, sweat, zombie) */
 	who: string;
@@ -98,7 +99,9 @@ export function clipMs(c: Clip, lib: Lib): number {
 	}
 	if (c.k === 'take') {
 		const t = lib.take(c.id);
-		return t ? takeMs(t) : 0;
+		if (!t) return 0;
+		const len = takeMs(t), from = Math.min(len, c.from ?? 0);
+		return Math.max(0, Math.min(len, c.to ?? len) - from);
 	}
 	if (c.k === 'walk') return (Math.abs(c.dx) / WALK_SPEED) * 1000;
 	if (c.k === 'wait') return c.ms;
@@ -127,7 +130,7 @@ export function clipStart(a: Actor, clip: number, lib: Lib): { ms: number; x: nu
 export function actorAt(a: Actor, ms: number, lib: Lib): ActorShot {
 	let x = a.x, y = a.y ?? 0, face = a.face;
 	/** where the last take began, and how it was turned (a take that was the last thing holds its last moment) */
-	let held: { tk: Take; mirror: boolean; x: number; y: number; from: number } | null = null;
+	let held: { tk: Take; mirror: boolean; x: number; y: number; from: number; end: number | null } | null = null;
 	const fxOf = (tk: Take, at: number, mirror: boolean, ox: number, oy: number) => {
 		const f = fxAt(tk, at, mirror);
 		return f ? { fx: { ox, oy, f } } : {};
@@ -149,14 +152,20 @@ export function actorAt(a: Actor, ms: number, lib: Lib): ActorShot {
 				// a take was recorded facing some way: played by an actor facing the other way it is mirrored
 				const first = (tk.rows[0]?.[2] ?? 1) >= 0 ? 1 : -1;
 				const mirror = (first !== face) !== !!c.mirror;
+				// (a piece of a take: it plays from `from`, as if he had stood here when that moment came)
+				const from = Math.min(takeMs(tk), c.from ?? 0);
+				const b = from > 0 ? takeAt(tk, from, mirror) : null;
+				const bx = x - (b?.x ?? 0), by = y - (b?.y ?? 0);
 				if (inside) {
-					const s = takeAt(tk, t, mirror)!;
-					return { who: a.who, x: x + s.x, y: y + s.y, scale: s.scale, pose: s.pose, gun: s.gun, ...(s.rag ? { rag: s.rag } : {}), ...fxOf(tk, t, mirror, x, y) };
+					const s = takeAt(tk, from + t, mirror)!;
+					return { who: a.who, x: bx + s.x, y: by + s.y, scale: s.scale, pose: s.pose, gun: s.gun, ...(s.rag ? { rag: s.rag } : {}), ...fxOf(tk, from + t, mirror, bx, by) };
 				}
-				held = { tk, mirror, x, y, from: ms - t };
-				const e = takeEnd(tk, mirror);
-				x += e.x;
-				y += e.y;
+				const cut = c.to != null && c.to < takeMs(tk);
+				held = { tk, mirror, x: bx, y: by, from: ms - t - from, end: cut ? c.to! : null };
+				const es = cut ? takeAt(tk, c.to!, mirror) : null;
+				const e = es ? { x: es.x, y: es.y, facing: es.pose.facing } : takeEnd(tk, mirror);
+				x = bx + e.x;
+				y = by + e.y;
 				face = e.facing;
 			}
 		} else if (c.k === 'walk') {
@@ -177,8 +186,8 @@ export function actorAt(a: Actor, ms: number, lib: Lib): ActorShot {
 	const last = a.clips[a.clips.length - 1];
 	if (last?.k === 'take' && held) {
 		// (he stays exactly as the recording left him: lying where he fell, or standing as he stood)
-		const s = takeAt(held.tk, takeMs(held.tk), held.mirror)!;
-		return { who: a.who, x: held.x + s.x, y: held.y + s.y, scale: s.scale, pose: { ...s.pose, vx: 0, t: sec }, gun: s.gun, ...(s.rag ? { rag: s.rag } : {}), ...fxOf(held.tk, ms - held.from, held.mirror, held.x, held.y) };
+		const s = takeAt(held.tk, held.end ?? takeMs(held.tk), held.mirror)!;
+		return { who: a.who, x: held.x + s.x, y: held.y + s.y, scale: s.scale, pose: { ...s.pose, vx: 0, t: sec }, gun: s.gun, ...(s.rag ? { rag: s.rag } : {}), ...fxOf(held.tk, held.end ?? ms - held.from, held.mirror, held.x, held.y) };
 	}
 	if (last?.k === 'move') {
 		const m = lib.move(last.id);
@@ -221,7 +230,10 @@ const REF_OK = /^(mv|tk)-[a-z0-9-]{1,40}$/;
 function cleanClip(v: unknown): Clip | null {
 	if (!isObj(v)) return null;
 	if (v.k === 'move' && typeof v.id === 'string' && REF_OK.test(v.id)) return { k: 'move', id: v.id };
-	if (v.k === 'take' && typeof v.id === 'string' && REF_OK.test(v.id)) return v.mirror === true ? { k: 'take', id: v.id, mirror: true } : { k: 'take', id: v.id };
+	if (v.k === 'take' && typeof v.id === 'string' && REF_OK.test(v.id)) {
+		const from = Math.round(num(v.from, 0, 60000, 0)), to = Math.round(num(v.to, 0, 60000, -1));
+		return { k: 'take', id: v.id, ...(v.mirror === true ? { mirror: true as const } : {}), ...(from > 0 ? { from } : {}), ...(to > from ? { to } : {}) };
+	}
 	if (v.k === 'walk') return { k: 'walk', dx: Math.round(num(v.dx, -4000, 4000, 100)) };
 	if (v.k === 'wait') return { k: 'wait', ms: Math.round(num(v.ms, 50, 20000, 500)) };
 	if (v.k === 'turn') return { k: 'turn' };

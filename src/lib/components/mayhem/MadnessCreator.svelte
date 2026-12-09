@@ -1,16 +1,17 @@
 <!--
 	Abscars Madness: the creator tools (2026-12-09), one door for the tools you build the game with yourself: the Posing
-	studio (moves), the Director (scenes + the record button) and the Textbook (the game's words). Opens from the HQ's Esc menu (station `pose`); it is
-	meant to move into its own room in the HQ once that room is painted. A new tool = a tab here.
+	studio (moves), the Director (scenes + the record button) and the Textbook (the game's words). Opens at the desk in the Admin room (station `pose`)
+	on the Studio's first screen (MadnessStudio: Record / Fine-tune / Watch + your latest scenes); the three tools are under its
+	"More tools". A new tool = a tab here.
 -->
 <script lang="ts" module>
 	export type CreatorTab = 'pose' | 'dir' | 'text';
-	let lastTab: CreatorTab = 'pose';
-	/** open on this tab next time (the page sets it when a recording ends) */
-	let skipDesk = false;
-	export function creatorTab(t: CreatorTab) {
-		lastTab = t;
-		skipDesk = true;
+	/** 'home' = the Studio's first screen (MadnessStudio), 'edit' / 'watch' = one scene on the timeline (MadnessTimeline) */
+	type View = CreatorTab | 'home' | 'edit' | 'watch';
+	let next: { view: View; scene: string } | null = null;
+	/** open here next time (the page sets it when a recording ends: 'edit' + the scene it went into) */
+	export function creatorTab(t: View, scene = '') {
+		next = { view: t, scene };
 	}
 </script>
 
@@ -18,36 +19,39 @@
 	import { POSE_TEXT as T } from '#lib/i18n/mayhem.ts';
 	import type { Look } from '#lib/mayhem/painter.ts';
 	import MadnessPoseStudio from './MadnessPoseStudio.svelte';
-	import MadnessDirector from './MadnessDirector.svelte';
+	import MadnessDirector, { directorOpen } from './MadnessDirector.svelte';
 	import MadnessTextbook from './MadnessTextbook.svelte';
-	import MadnessDesk, { DESK_PHOTO } from './MadnessDesk.svelte';
+	import MadnessStudio from './MadnessStudio.svelte';
+	import MadnessTimeline from './MadnessTimeline.svelte';
 
 	let { look, onclose, onrecord }: { look: Look; onclose: () => void; onrecord: (scene?: string, actor?: number) => void } = $props();
-	let tab = $state<CreatorTab>(lastTab);
-	/** you start at the desk (his own photo, MadnessDesk) when the photo is on this machine */
-	let atDesk = $state(!!DESK_PHOTO && !skipDesk);
-	skipDesk = false;
+	// you always sit down at the Studio's first screen (2026-12-09: one big Record, three modes, your latest scenes)
+	const first = next && ((next.view !== 'edit' && next.view !== 'watch') || next.scene) ? next : null;
+	next = null;
+	let view = $state<View>(first?.view ?? 'home');
+	let sceneId = $state(first?.scene ?? '');
 	const TABS: readonly CreatorTab[] = ['pose', 'dir', 'text'];
-	function go(t: CreatorTab) {
-		tab = t;
-		lastTab = t;
-	}
+	const go = (v: View) => (view = v);
 </script>
 
 {#snippet nav()}
 	<div class="ct-tabs" role="tablist">
-		{#if DESK_PHOTO}<button type="button" class="ct-tab" data-creator-desk onclick={() => (atDesk = true)} title={T.desk.title} aria-label={T.desk.title}>⌂</button>{/if}
+		<button type="button" class="ct-tab" data-creator-home onclick={() => go('home')} title={T.studio.title} aria-label={T.studio.title}>⌂ {T.studio.title}</button>
 		{#each TABS as t (t)}
-			<button type="button" role="tab" class="ct-tab" class:on={tab === t} aria-selected={tab === t} data-creator-tab={t} onclick={() => go(t)}>{T.tabs[t]}</button>
+			<button type="button" role="tab" class="ct-tab" class:on={view === t} aria-selected={view === t} data-creator-tab={t} onclick={() => go(t)}>{T.tabs[t]}</button>
 		{/each}
 	</div>
 {/snippet}
 
-{#if atDesk}
-	<MadnessDesk {onclose} onpick={(t) => (go(t), (atDesk = false))} />
-{:else if tab === 'dir'}
+{#if view === 'home'}
+	<MadnessStudio {look} {onclose} {onrecord} ontool={go} onscene={(id, m) => ((sceneId = id), go(m))} />
+{:else if view === 'edit' || view === 'watch'}
+	{#key sceneId + view}
+		<MadnessTimeline {look} {sceneId} mode={view} onclose={() => go('home')} {onrecord} onall={(id) => (directorOpen(id), go('dir'))} />
+	{/key}
+{:else if view === 'dir'}
 	<MadnessDirector {look} {onclose} {onrecord} {nav} />
-{:else if tab === 'text'}
+{:else if view === 'text'}
 	<MadnessTextbook {onclose} {nav} />
 {:else}
 	<MadnessPoseStudio {look} {onclose} {nav} />

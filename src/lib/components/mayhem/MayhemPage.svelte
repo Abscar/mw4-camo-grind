@@ -26,7 +26,7 @@
 	import { POSE_TEXT } from '#lib/i18n/mayhem.ts';
 	import { RECORDER } from '#lib/mayhem/takes.ts';
 	import { saveRecording, saveSceneRecording } from '#lib/mayhem/recSave.ts';
-	import { recPlan, type RecPlan } from '#lib/mayhem/sceneRec.ts';
+	import { REC_STAGE_ID, recPlan, type RecPlan } from '#lib/mayhem/sceneRec.ts';
 	import { readScenes as readDirScenes } from '#lib/mayhem/scenes.ts';
 	import { readTakes as readDirTakes, takeOf as dirTakeOf } from '#lib/mayhem/takes.ts';
 	import { readMoves as readDirMoves, moveOf as dirMoveOf } from '#lib/mayhem/moves.ts';
@@ -563,6 +563,7 @@
 		if (l.home) return '🏃';
 		if (l.id === TUTORIAL_ID) return '🎓';
 		if (l.id === CLIMB_TEST_ID) return '🧗';
+		if (l.id === REC_STAGE_ID) return '🎬';
 		if (l.cave) return '⛏';
 		if (l.sim) return 'SIM';
 		if (l.bonus) return `B${BONUS.findIndex((x) => x.id === l.id) + 1}`;
@@ -571,7 +572,7 @@
 		return i < 0 ? '?' : shortNo(i);
 	};
 	/** the HUD / cover title: "3. CUBICLE HELL", but no dot after an icon ("⛏ THE CAVE", 2026-11-30) */
-	const titleOf = (l: Level) => (l.home || l.cave || l.id === TUTORIAL_ID || l.id === CLIMB_TEST_ID ? `${noOf(l)} ${l.name}` : `${noOf(l)}. ${l.name}`);
+	const titleOf = (l: Level) => (l.home || l.cave || l.id === TUTORIAL_ID || l.id === CLIMB_TEST_ID || l.id === REC_STAGE_ID ? `${noOf(l)} ${l.name}` : `${noOf(l)}. ${l.name}`);
 	/** the Simulation room's best wave on this device */
 	const simBest = $derived(typeof camp.simBest === 'number' && camp.simBest > 0 ? Math.floor(camp.simBest) : 0);
 	/** a level's medals that have been paid in burgers: this device's record OR the burger bank's (so a level
@@ -1008,17 +1009,19 @@
 		recSayT = setTimeout(() => (recSay = ''), 3200);
 		// the Director's own recording: off the stage, back to the scene it went into
 		if (sceneRec) {
+			const into = sceneRec.scene;
 			sceneRec = null;
 			toMenu();
 			makerRun = null;
 			made = null;
-			creatorTab('dir');
+			// (straight onto the timeline of the scene it went into: MadnessTimeline)
+			creatorTab('edit', into);
 			openStation('pose');
 			return;
 		}
 		// back at the Director, where the new take is in the list (only from the HQ: a mission just carries on)
 		if (screen === 'menu' && !station) {
-			creatorTab('dir');
+			creatorTab('home');
 			openStation('pose');
 		}
 	}

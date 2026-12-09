@@ -9,6 +9,10 @@
 -->
 <script lang="ts" module>
 	let lastOpen = '';
+	/** open on this scene next time (the timeline's "All settings") */
+	export function directorOpen(id: string) {
+		lastOpen = id;
+	}
 </script>
 
 <script lang="ts">

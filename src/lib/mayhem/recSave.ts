@@ -6,6 +6,7 @@
 import { addTake, newTakeId, readTakes, writeTakes, type TakeRecorder } from './takes.ts';
 import { newSceneId, readScenes, sceneFromCast, upsertScene, writeScenes } from './scenes.ts';
 import { recMerge, type RecPlan } from './sceneRec.ts';
+import { touch } from './sceneEdit.ts';
 
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 export interface RecText {
@@ -29,7 +30,7 @@ export function saveRecording(store: Store | null, rec: TakeRecorder, T: RecText
 	if (cast.length && writeTakes(store, withAll)) {
 		const scenes = readScenes(store);
 		const sc = sceneFromCast(newSceneId(scenes.scenes.map((s) => s.id)), T.dir.castScene(name), take, cast);
-		if (writeScenes(store, upsertScene(scenes, sc))) return T.dir.recSavedAll(name, cast.length);
+		if (writeScenes(store, upsertScene(scenes, touch(sc)))) return T.dir.recSavedAll(name, cast.length);
 		return T.dir.recSaved(take.name);
 	}
 	// alone (the HQ), or no room for everyone: your own take at least
@@ -54,6 +55,6 @@ export function saveSceneRecording(store: Store | null, rec: TakeRecorder, T: Re
 	if (m.scene === sc) return T.dir.recFull;
 	let withAll = addTake(all, take);
 	for (const c of cast) withAll = addTake(withAll, c.take);
-	if (!writeTakes(store, withAll) || !writeScenes(store, upsertScene(scenes, m.scene))) return T.dir.recNone;
+	if (!writeTakes(store, withAll) || !writeScenes(store, upsertScene(scenes, touch(m.scene)))) return T.dir.recNone;
 	return T.dir.recInto(sc.name, m.others);
 }
