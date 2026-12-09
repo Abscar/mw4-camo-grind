@@ -18,7 +18,7 @@
 	let { onpick, onclose }: { onpick: (t: CreatorTab) => void; onclose: () => void } = $props();
 	const W = 1672, H = 941;
 	const SCREENS: { tab: CreatorTab; pts: [number, number][]; lean: number }[] = [
-		{ tab: 'pose', pts: [[82, 374], [477, 298], [487, 499], [109, 592]], lean: -11 },
+		{ tab: 'pose', pts: [[118, 360], [477, 297], [487, 472], [142, 548]], lean: -10 },
 		{ tab: 'dir', pts: [[624, 342], [959, 334], [961, 499], [628, 505]], lean: -1.5 },
 		{ tab: 'text', pts: [[1375, 314], [1573, 332], [1567, 489], [1370, 475]], lean: 5 }
 	];
