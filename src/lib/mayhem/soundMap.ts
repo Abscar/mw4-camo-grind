@@ -173,6 +173,12 @@ export const CLIPS = {
 	'simlab-knapp': { vol: 0.6, gap: 0.04 },
 	'simlab-start': { vol: 0.55, max: 4 },
 	'gunsmith-montera': { vol: 0.6, solo: true },
+	// 21. the menus (2026-12-09, menuFx.ts): a panel opens / closes, a button goes down, the film strip on big changes.
+	// Quiet on purpose (the menus are clicked a lot); the open clip is soft in its file, so it gets a little more
+	'meny-oppna': { vol: 0.5, solo: true, gap: 0.08 },
+	'meny-stang': { vol: 0.38, solo: true, gap: 0.08, stop: ['meny-oppna'] },
+	'meny-klick': { vol: 0.28, gap: 0.04 },
+	'meny-film': { vol: 0.42, solo: true, gap: 0.25, stop: ['meny-oppna', 'meny-stang'] },
 	// 16. in the levels
 	portal: { vol: 0.55, gap: 0.2, max: 2.5 },
 	'port-rum': { vol: 0.6, gap: 0.3, max: 3 },

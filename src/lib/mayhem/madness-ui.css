@@ -371,3 +371,55 @@
 .mh .mh-btn:disabled {
 	filter: saturate(0.4) brightness(0.8);
 }
+
+/* ---------- the film strip (2026-12-09, menuFx.ts menuFilm): the big changes (a station opens, into a level, back
+   to the HQ) don't jump any more. The new screen is switched in under a black strip of film that covers everything
+   and sweeps off to the right with the meny-film swoosh. Motion only: plain black, the sprocket rows top and bottom
+   and the thin frame lines are the film itself, no painted art. Same box as the station panels. ---------- */
+.mh .mh-filmstrip {
+	position: absolute;
+	inset: 0;
+	z-index: 40;
+	pointer-events: none;
+	overflow: hidden;
+	/* the frames: near-black with a hairline between them, a soft dark edge where the strip leads */
+	background:
+		linear-gradient(90deg, rgb(0 0 0 / 0) 0, rgb(0 0 0 / 0.9) 30px) left / 100% 100% no-repeat,
+		repeating-linear-gradient(90deg, #0b0b09 0 calc(33.333% - 2px), #1d1c17 calc(33.333% - 2px) 33.333%),
+		#0b0b09;
+	box-shadow: 30px 0 40px rgb(0 0 0 / 0.75);
+	animation: mh-filmstrip 0.56s cubic-bezier(0.55, 0.05, 0.75, 0.6) both;
+	will-change: transform;
+}
+/* the sprocket holes: two rows of small rounded slots on a slightly lighter band */
+.mh .mh-filmstrip::before,
+.mh .mh-filmstrip::after {
+	content: '';
+	position: absolute;
+	left: 0;
+	right: 0;
+	height: clamp(14px, 3.2%, 26px);
+	background:
+		radial-gradient(closest-side, rgb(236 228 208 / 0.2) 72%, transparent 78%) 0 50% / clamp(18px, 2.6%, 30px) 58% repeat-x,
+		#141410;
+}
+.mh .mh-filmstrip::before {
+	top: 0;
+}
+.mh .mh-filmstrip::after {
+	bottom: 0;
+}
+@keyframes mh-filmstrip {
+	0%,
+	12% {
+		transform: translateX(0);
+	}
+	100% {
+		transform: translateX(calc(100% + 80px));
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.mh .mh-filmstrip {
+		display: none;
+	}
+}

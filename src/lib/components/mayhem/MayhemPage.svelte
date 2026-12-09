@@ -96,6 +96,7 @@
 	import { baseLook, setOutfits } from '#lib/mayhem/myLook.ts';
 	import { outfitText } from '#lib/i18n/outfit.ts';
 	import { madSound } from '#lib/mayhem/sound.ts';
+	import { hookMenuClicks, menuClose, menuFilm, menuOpen, menuPreload, panelOut } from '#lib/mayhem/menuFx.ts';
 	import { STARTERS, PLAY_CLIPS, wantedLoops, lowHp, type ClipName, type LoopWant } from '#lib/mayhem/soundMap.ts';
 	import { musicOn } from '#lib/mayhem/titleMusic.ts';
 	import { trackFor } from '#lib/mayhem/music.ts';
@@ -850,6 +851,14 @@
 	let escMenu = $state(false);
 	let escFirst: HTMLButtonElement | undefined = $state();
 	function openEscMenu(on: boolean) {
+		// the menu sounds (menuFx.ts): only when it really changes
+		if (on !== escMenu) {
+			if (on) {
+				sfx.unlock();
+				menuPreload();
+				menuOpen();
+			} else menuClose();
+		}
 		escMenu = on;
 		loadFile = null;
 		// in the HQ the menu shows the HQ's how-to card beside it (pauseGuide.ts 'hq', with the quick wheel)
@@ -967,6 +976,9 @@
 		if (s === 'clicker') openClicker();
 		station = s;
 		sfx.unlock();
+		menuPreload();
+		// a station is a big change: the film strip sweeps over the switch (menuFx.ts)
+		menuFilm(mhRoot);
 		tick().then(() => stBack?.focus());
 	}
 	/** the look was changed in the Barbershop: leaving it plays the "saved" sound */
@@ -978,6 +990,7 @@
 			autosave();
 		}
 		outfitChanged = false;
+		if (station) menuClose();
 		station = null;
 		if (czIntro) {
 			czIntro = false;
@@ -1090,6 +1103,9 @@
 	const keysChanged = $derived(JSON.stringify(settings.keys) !== JSON.stringify(DEFAULT_KEYS));
 
 	let stage: HTMLDivElement | undefined = $state();
+	/** the game's root (.mh): the film strip lives in it, and one listener gives every .mh-btn its tick (menuFx.ts) */
+	let mhRoot: HTMLElement | undefined = $state();
+	$effect(() => (mhRoot ? hookMenuClicks(mhRoot) : undefined));
 	let canvas: HTMLCanvasElement | undefined = $state();
 	let ctx: CanvasRenderingContext2D | null = null;
 	let cssW = $state(960);
@@ -1371,6 +1387,8 @@
 		tutCard = tut ? { i: tut.i, done: false } : null;
 		drops = [];
 		dropKey = '';
+		// into a level from the menus: the film strip over the switch (a restart inside the level just restarts)
+		const fromMenu = screen === 'menu';
 		screen = 'play';
 		paused = false;
 		Object.assign(input, NO_INPUT, { aimX: game.player.x + 200, aimY: game.player.y - 60 });
@@ -1379,6 +1397,7 @@
 		mfy = 0.6;
 		sfx.unlock();
 		sfx.hold(false);
+		if (fromMenu) menuFilm(mhRoot);
 		sfx.preload(PLAY_CLIPS);
 		// this level's recorded sounds: Run Home's gardens, the Cave, portals and the rooms behind the gates
 		if (game.home) sfx.preloadGroups('hem');
@@ -1409,8 +1428,13 @@
 			return;
 		}
 		hqRooms = 0;
+		const fromPlay = screen !== 'menu';
 		sfx.hush();
 		sfx.hold(false);
+		if (fromPlay) {
+			menuPreload();
+			menuFilm(mhRoot);
+		}
 		hqAt = at;
 		brawl = null;
 		station = null;
@@ -2506,7 +2530,7 @@
 
 <svelte:window onkeydown={keydown} onkeyup={keyup} onpointerup={up} />
 
-<section class="mh" class:immersive={screen !== 'menu'} aria-labelledby="mh-h" style="--ui-panel: url({FRAME.panel}); --ui-card: url({FRAME.card}); --ui-card-on: url({FRAME.cardOn})">
+<section class="mh" bind:this={mhRoot} class:immersive={screen !== 'menu'} aria-labelledby="mh-h" style="--ui-panel: url({FRAME.panel}); --ui-card: url({FRAME.card}); --ui-card-on: url({FRAME.cardOn})">
 	<header class="mh-head">
 		<div>
 			<!-- no line above the logo any more (the user, 2026-11-30: "den texten ska BORT", first the desktop game, then the site too) -->
@@ -3019,7 +3043,7 @@
 
 			{#if escMenu && screen !== 'play'}
 				<!-- the small Esc menu: a dim cover, a narrow card with a few buttons (click outside = back) -->
-				<div class="mh-cover mh-esc-cover" role="presentation" onpointerdown={(e) => e.target === e.currentTarget && openEscMenu(false)}>
+				<div class="mh-cover mh-esc-cover" out:panelOut={{ ms: 150, sink: false }} role="presentation" onpointerdown={(e) => e.target === e.currentTarget && openEscMenu(false)}>
 					<div class="mh-pop mh-esc" class:guided={screen === 'menu'} role="dialog" aria-modal="true" aria-labelledby="mh-esc-h">
 						<div class="mh-esc-main">
 						<p id="mh-esc-h" class="mh-cover-t font-head">{M.escMenu.title}</p>
@@ -3074,7 +3098,7 @@
 		<MadnessLevelMaker {op} run={makerRun} onplay={playMade} onclose={() => ((makerRun = null), closeStation())} />
 	{:else if screen === 'menu' && station}
 		{@const stTitle = M.hq.panel[station].split(' · ')}
-		<div class="mh-station" role="dialog" aria-modal="true" aria-labelledby="mh-st-h" data-station={station}>
+		<div class="mh-station" role="dialog" aria-modal="true" aria-labelledby="mh-st-h" data-station={station} out:panelOut>
 			<div class="mh-st-panel">
 			<div class="mh-st-head">
 				<h3 id="mh-st-h" class="mh-st-t font-head">
