@@ -57,6 +57,7 @@ import type { LabSettings } from './simLab.ts';
 import { growSize } from './gym.ts';
 import { SEDAN_HALF } from './sedanArt.ts';
 import { Gear } from './gear.ts';
+import { Climb } from './climb.ts';
 
 export { FLOOR, CEIL };
 /** the background tile width (render.ts repeats the arena picture every W) */
@@ -1198,6 +1199,8 @@ export class Mayhem {
 	kit: Gadgets;
 	/** speedrun gear: the grappling hook, spring shoes, crystals, Holk Energy, the Freeze Watch, ziplines (gear.ts) */
 	gear!: Gear;
+	/** climb surfaces and ledges (climb.ts) */
+	climb!: Climb;
 	/** the machines' clock (lasers, presses, moving platforms): stands still under a Freeze Watch */
 	mechT = 0;
 	/** the melee weapons' specials (melee.ts) */
@@ -1242,6 +1245,7 @@ export class Mayhem {
 			return { x: c.x, w: c.w, top, bottom: c.bottom ?? FLOOR, y: top, phase: 'up' as const };
 		});
 		this.gear = new Gear(this);
+		this.climb = new Climb(this);
 		this.#mechanics(0);
 		this.#placeMovers();
 		this.cps = L.checkpoints.map((c) => (typeof c === 'number' ? { x: c, y: FLOOR, line: true } : { x: c[0], y: c[1], line: false }));
@@ -1313,6 +1317,10 @@ export class Mayhem {
 	}
 	groundAt(x: number) {
 		return this.#onGroundAt(x);
+	}
+	/** something to stand on just below (x, y): the ground, a platform or the top of a solid (climb.ts) */
+	footing(x: number, y: number) {
+		return this.#footing(x, y);
 	}
 	/**
 	 * the opening cutscene (intro.ts, 2026-12-03): a strut's walk that ends at the level's start, from the left when
@@ -2181,6 +2189,7 @@ export class Mayhem {
 		this.winded = false;
 		this.kit.reset();
 		this.gear.reset();
+		this.climb.reset();
 		this.melee.reset();
 		this.cave?.fit();
 		this.home?.fit();
@@ -2326,6 +2335,9 @@ export class Mayhem {
 		if (press('jump')) p.buffer = BUFFER;
 		// speedrun gear: things you run through, the grappling hook on E, ziplines (gear.ts)
 		const geared = this.gear.step(dt, inp, press);
+		// climb surfaces and ledges (climb.ts): never while the rope or a cable has you
+		if (!this.gear.busy) this.climb.step(dt, inp, press);
+		else this.climb.reset();
 		// hanging from the rope or the zip handle: the arm reaches up to it
 		if (this.gear.busy) p.aim = -Math.PI / 2 + p.facing * 0.12;
 		// movement tech comes from the skill tree: one jump, then Double / Triple Jump
@@ -2554,7 +2566,7 @@ export class Mayhem {
 			if (p.wallLock > 0 && want === p.wall) acc *= 0.2;
 			// a sprint jump (or a Dash Jump) keeps its speed in the air
 			if (!p.onGround && (wasSprint || p.longT > 0) && Math.abs(p.vx) > Math.abs(target) && (Math.sign(p.vx) === want || (p.longT > 0 && want === 0))) acc = 0;
-			if (!sliding && !this.gear.busy) p.vx += Math.max(-acc * dt, Math.min(acc * dt, target - p.vx));
+			if (!sliding && !this.gear.busy && !this.climb.busy) p.vx += Math.max(-acc * dt, Math.min(acc * dt, target - p.vx));
 			if (p.buffer > 0) {
 				if (p.onGround || p.coyote > 0) {
 					// jumping out of a slide: a hop that keeps a bit of extra speed
@@ -2598,7 +2610,7 @@ export class Mayhem {
 			}
 			// a short tap of jump gives a short hop
 			if (this.shortHop && !inp.jump && p.vy < -P_JUMP * 0.45 * jk && !p.onGround && prevJumpHeld(p) && p.boost <= 0) p.vy = -P_JUMP * 0.45 * jk;
-			if (press('down') && !sliding && p.slideT <= 0 && !this.gear.ateDown) {
+			if (press('down') && !sliding && p.slideT <= 0 && !this.gear.ateDown && !this.climb.ateDown && !this.climb.busy) {
 				if (ledge) p.drop = 0.25;
 				else if (!p.onGround && !p.slam && want !== 0 && p.vx * want >= speed * SLIDE_FROM) {
 					this.#slideBuf = SLIDE_BUF;
@@ -2612,7 +2624,7 @@ export class Mayhem {
 			}
 			if (p.onGround) this.#downBuf = false;
 			// Dash (a skill): stamina, a cooldown, one in the air (two with Air Dash)
-			if (press('dash') && this.skills.has('dash') && !this.gear.busy && p.dashCool <= 0 && (p.onGround || p.airDash < maxAir) && this.#spend(STAM.dash)) {
+			if (press('dash') && this.skills.has('dash') && !this.gear.busy && !this.climb.busy && p.dashCool <= 0 && (p.onGround || p.airDash < maxAir) && this.#spend(STAM.dash)) {
 				p.dashT = DASH_T;
 				// 0.3 s between dashes (the user, 2026-12-01; was 0.65), Air Dash still a little quicker
 				p.dashCool = (this.skills.has('airdash') ? 0.22 : 0.3) * (this.sativaT > 0 ? SATIVA.dashCool : 1);
@@ -4258,6 +4270,7 @@ export class Mayhem {
 				break;
 			}
 		if (f.player) this.gear.physics(f, dt, fallV, wasAir);
+		if (f.player) this.climb.physics(f, dt);
 		// the ground slam lands; a hard landing puffs dust
 		if (f.player && f.onGround && wasAir) {
 			if (f.slam) {

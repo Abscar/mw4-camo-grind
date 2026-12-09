@@ -14,6 +14,7 @@ import type { HomeDef } from './homeRun.ts';
 import type { SkillId } from './skills.ts';
 import type { GearKind } from './gear.ts';
 import type { StealthDef } from './stealth.ts';
+import type { ClimbDef, LedgeDef } from './climb.ts';
 
 export const FLOOR = 500;
 export type Theme = 'office' | 'diner' | 'warehouse' | 'tower' | 'depths' | 'sim' | 'factory' | 'docks' | 'cave';
@@ -128,6 +129,10 @@ export interface Level {
 	backdrop?: string;
 	/** a stealth level (stealth.ts): the JAG SER DIG meter, the alarm, hiding spots and searchlights */
 	stealth?: StealthDef;
+	/** climb surfaces (climb.ts): drainpipes, fences, ladders and ropes; ▲ grabs, ▲ / ▼ climb, jump kicks off */
+	climbs?: ClimbDef[];
+	/** ledges you catch when you just miss a jump (climb.ts): a top corner, `dir` = the way you face hanging from it */
+	ledges?: LedgeDef[];
 }
 
 // ---------- helpers ----------

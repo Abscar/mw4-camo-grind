@@ -80,6 +80,7 @@
 	import { ICON, FRAME } from '#lib/mayhem/uiIcons.ts';
 	import { CHAPTER_CARDS, coverPic, levelPic, type ChapterCard } from '#lib/mayhem/missionPics.ts';
 	import { STORY_ON } from '#lib/mayhem/story.ts';
+	import { CLIMB_TEST, CLIMB_TEST_ID, CLIMB_TEST_TEXT } from '#lib/mayhem/climbTest.ts';
 	import { playerGunPic } from '#lib/mayhem/playerGuns.ts';
 	import medalGold from '#lib/assets/mayhem/medal-gold.webp';
 	import medalSilver from '#lib/assets/mayhem/medal-silver.webp';
@@ -537,6 +538,7 @@
 	const noOf = (l: Level) => {
 		if (l.home) return '🏃';
 		if (l.id === TUTORIAL_ID) return '🎓';
+		if (l.id === CLIMB_TEST_ID) return '🧗';
 		if (l.cave) return '⛏';
 		if (l.sim) return 'SIM';
 		if (l.bonus) return `B${BONUS.findIndex((x) => x.id === l.id) + 1}`;
@@ -545,7 +547,7 @@
 		return i < 0 ? '?' : shortNo(i);
 	};
 	/** the HUD / cover title: "3. CUBICLE HELL", but no dot after an icon ("⛏ THE CAVE", 2026-11-30) */
-	const titleOf = (l: Level) => (l.home || l.cave || l.id === TUTORIAL_ID ? `${noOf(l)} ${l.name}` : `${noOf(l)}. ${l.name}`);
+	const titleOf = (l: Level) => (l.home || l.cave || l.id === TUTORIAL_ID || l.id === CLIMB_TEST_ID ? `${noOf(l)} ${l.name}` : `${noOf(l)}. ${l.name}`);
 	/** the Simulation room's best wave on this device */
 	const simBest = $derived(typeof camp.simBest === 'number' && camp.simBest > 0 ? Math.floor(camp.simBest) : 0);
 	/** a level's medals that have been paid in burgers: this device's record OR the burger bank's (so a level
@@ -609,6 +611,7 @@
 		}
 		if (c === 'bonus') return { kicker: M.pick.secretK, title: M.pick.bonusT, sub: M.bonus.title(found.length, BONUS.length), note: M.bonus.note, bar: found.length / BONUS.length, locked: found.length === 0 };
 		if (c === 'smyg') return { kicker: M.pick.testK, title: SNEAK_LEVEL.name, sub: M.pick.sneakSub, note: M.pick.sneakNote, bar: null, locked: false };
+		if (c === 'climb') return { kicker: CLIMB_TEST_TEXT.kicker, title: CLIMB_TEST.name, sub: CLIMB_TEST_TEXT.sub, note: CLIMB_TEST_TEXT.note, bar: null, locked: false };
 		if (c === 'home') return { kicker: M.home.sideTitle, title: HOME_LEVEL.name, sub: homeBest ? M.home.best(homeBest.toFixed(1)) : M.home.noBest, note: M.home.sideNote, bar: null, locked: false };
 		return { kicker: M.pick.bootK, title: TUTORIAL_LEVEL.name, sub: bootDone ? TUT_TEXT.cardDone : TUT_TEXT.cardNew, note: TUT_TEXT.card(TUT_STEPS.length), bar: null, locked: false };
 	}
@@ -616,6 +619,7 @@
 		if (c === 'home') return begin(HOME_LEVEL.id);
 		if (c === 'boot') return begin(TUTORIAL_ID);
 		if (c === 'smyg') return begin(SNEAK_LEVEL.id);
+		if (c === 'climb') return begin(CLIMB_TEST_ID);
 		pickCh = c;
 	}
 	// dev only (tests): jump straight to an HQ station, e.g. __mhStation('levels')
@@ -1237,10 +1241,12 @@
 		const tutor = id === TUTORIAL_ID;
 		// the test rooms aren't remembered as the level you're on (the War room keeps showing your real one)
 		const test = id === SNEAK_LEVEL.id;
+		// the climbing test room (climbTest.ts): like Boot Camp it is its own course, pays nothing and saves nothing
+		const ctest = id === CLIMB_TEST_ID;
 		lab = labRun && (sim || id === HOME_LEVEL.id) ? labRun : null;
 		const mine = made && made.id === id ? made : null;
 		const custom = mine ?? (lab?.game === 'home' ? labHomeLevel(lab.s) : null);
-		playing = tutor ? TUTORIAL_LEVEL : custom ?? LEVEL_BY_ID.get(id) ?? (id === CAVE_LEVEL.id ? CAVE_LEVEL : id === HOME_LEVEL.id ? HOME_LEVEL : LEVELS[0]);
+		playing = tutor ? TUTORIAL_LEVEL : ctest ? CLIMB_TEST : custom ?? LEVEL_BY_ID.get(id) ?? (id === CAVE_LEVEL.id ? CAVE_LEVEL : id === HOME_LEVEL.id ? HOME_LEVEL : LEVELS[0]);
 		homeResult = null;
 		simResult = null;
 		twistResult = null;
@@ -1249,13 +1255,14 @@
 		twistNext = null;
 		caveScreen = null;
 		caveResult = null;
-		if (!sim && !inCave && !tutor && !mine && !test) levelId = id;
-		saved = { ...saved, op, gun: start, ...(sim || inCave || tutor || mine || test ? {} : { level: id }) };
+		if (!sim && !inCave && !tutor && !ctest && !mine && !test) levelId = id;
+		saved = { ...saved, op, gun: start, ...(sim || inCave || tutor || ctest || mine || test ? {} : { level: id }) };
 		writeSaved(saved);
 		// Boot Camp: the basic moves only (no path skills changing what the keys do), on its own course
 		// speedrun levels: the same moves for everyone (levels.ts SPEED_BASE + the level's kit), never the skill tree
-		const moves = tutor ? TUTORIAL_SKILLS : playing.speedrun ? [...SPEED_BASE, ...(playing.kit ?? [])] : effects;
-		game = new Mayhem(id, start, moves, Date.now(), armory[start] ? kitStats(start, armory[start].eq) : null, tutor ? TUTORIAL_LEVEL : custom);
+		// the test room: your own moves, plus the speedruns' base ones so dash, double jump and wall jump are always there
+		const moves = tutor ? TUTORIAL_SKILLS : ctest ? [...new Set([...SPEED_BASE, ...effects])] : playing.speedrun ? [...SPEED_BASE, ...(playing.kit ?? [])] : effects;
+		game = new Mayhem(id, start, moves, Date.now(), armory[start] ? kitStats(start, armory[start].eq) : null, tutor ? TUTORIAL_LEVEL : ctest ? CLIMB_TEST : custom);
 		if (!mine) made = null;
 		game.lab = lab ? { ...lab.s } : null;
 		bankedKills = 0;
@@ -1271,7 +1278,7 @@
 		game.shortHop = settings.shortHop;
 		game.pace = PACE[settings.speed] * (lab?.s.pace ?? 1) * (twistRun ? TWIST_FX[twistRun.kind].pace : 1);
 		if (twistRun) game.gravK = TWIST_FX[twistRun.kind].grav;
-		game.brawlOn = settings.brawl.on && !tutor && !playing.speedrun && !playing.stealth;
+		game.brawlOn = settings.brawl.on && !tutor && !playing.speedrun && !playing.stealth && !ctest;
 		game.cave?.load(camp.cave);
 		game.me = op;
 		game.tipOf = gunTip;
@@ -1288,7 +1295,7 @@
 		tutResult = false;
 		tut = tutor ? new TutorialRun() : null;
 		tut?.setup(game);
-		if (!sim && !inCave && !tutor && !lab && !introSeen.has(id)) {
+		if (!sim && !inCave && !tutor && !ctest && !lab && !introSeen.has(id)) {
 			introSeen.add(id);
 			game.startIntro();
 			sfx.preload(['rok-tandare', 'rok-in', 'rok-puff']);
@@ -1514,6 +1521,10 @@
 		if (!game || screen !== 'play' || game.cave) return;
 		const g = game;
 		const id = g.level.id;
+		if (id === CLIMB_TEST_ID) {
+			toMenu('war');
+			return;
+		}
 		if (isMade(id)) {
 			makerRun = { id, time: Math.round(g.time * 100) / 100, won: true };
 			toMenu('war');
@@ -1932,7 +1943,8 @@
 				sim: !!playing.sim,
 				home: !!playing.home,
 				tutorial: playing.id === TUTORIAL_ID,
-				stealth: !!playing.stealth
+				stealth: !!playing.stealth,
+				climb: playing.id === CLIMB_TEST_ID
 			});
 			guideTab = 'how';
 			sfx.drift(null);

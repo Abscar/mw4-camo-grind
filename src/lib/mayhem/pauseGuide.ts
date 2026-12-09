@@ -52,7 +52,8 @@ export type GuideId =
 	| 'duel'
 	| 'trip'
 	| 'hack'
-	| 'sneak';
+	| 'sneak'
+	| 'climb';
 
 const MOVE: readonly Action[] = ['left', 'right', 'jump', 'down', 'slide', 'sprint', 'dive', 'dash', 'pick', 'knife', 'nade', 'gadget', 'holk', 'call', 'slot1', 'slot2', 'slot3'];
 const LEVEL_OPTS: readonly GuideOpt[] = ['speed', 'shortHop', 'shake', 'hints'];
@@ -129,6 +130,21 @@ export const GUIDES: Record<GuideId, Guide> = {
 		],
 		win: 'Make it home in time. Flips give style points; your best time is kept.',
 		binds: ['left', 'right', 'jump', 'down', 'slide', 'sprint'],
+		opts: ['speed', 'shortHop', 'shake']
+	},
+	climb: {
+		title: 'Test room: climbing',
+		goal: 'Try the new moves: drainpipes, fences, ladders, ropes and ledges. Then tell Claude how it feels.',
+		steps: [
+			{ keys: ['gas'], text: 'at a pipe, fence, ladder or rope: grab it (on the ground or mid-jump) · hold to climb up' },
+			{ keys: ['down'], text: 'climb down · at the foot you step off · hanging from a ledge: let go' },
+			{ keys: ['left', 'right'], text: 'along a fence · round to the other side of a pipe' },
+			{ keys: ['jump'], text: 'with ← / → (or Space alone): kick off sideways, your air jump and dash come back' },
+			{ keys: [], text: 'jump at a wall and fall just short: you catch the edge and hang · W / ↑ or jump pulls you up · jump away from the wall kicks off it' },
+			{ keys: ['dash', 'slide'], text: 'dash, slide and wall jump work as always: hold W / ↑ through a jump to catch a pipe on the way' }
+		],
+		win: 'Nothing to win here. The EXIT takes you back to the War room.',
+		binds: ['left', 'right', 'jump', 'down', 'slide', 'sprint', 'dash'],
 		opts: ['speed', 'shortHop', 'shake']
 	},
 	tutorial: {
@@ -335,6 +351,8 @@ export interface GuideState {
 	tutorial?: boolean;
 	/** a stealth level (stealth.ts) */
 	stealth?: boolean;
+	/** the climbing test room (climbTest.ts) */
+	climb?: boolean;
 }
 
 /** which card the pause screen shows: the special that's on (a breach shows the room, then its bonus round), else the mode */
@@ -351,6 +369,7 @@ export function guideFor(s: GuideState): GuideId {
 	if (s.speedrun) return 'speedrun';
 	if (s.tutorial) return 'tutorial';
 	if (s.stealth) return 'sneak';
+	if (s.climb) return 'climb';
 	if (s.squadIn) return 'squad';
 	return 'level';
 }
