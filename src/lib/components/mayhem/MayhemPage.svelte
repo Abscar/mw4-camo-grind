@@ -53,7 +53,7 @@
 	import { isMelee, MELEE, meleeOf } from '#lib/mayhem/melee.ts';
 	import { meleePic } from '#lib/mayhem/meleeArt.ts';
 	import MeleeIcon from './MeleeIcon.svelte';
-	import { ALL_LEVELS, BONUS, SPEEDRUN, SPEED_BASE, CHAPTERS, chapterOf, LEVEL_BY_ID, LEVELS, levelOpen, pointsOf, secretOf, SIM_LEVEL, type Level, type LevelRecord } from '#lib/mayhem/levels.ts';
+	import { ALL_LEVELS, BONUS, SPEEDRUN, SPEED_BASE, CHAPTERS, chapterOf, LEVEL_BY_ID, LEVELS, levelOpen, pointsOf, secretOf, SIM_LEVEL, SNEAK_LEVEL, type Level, type LevelRecord } from '#lib/mayhem/levels.ts';
 	import { KEBAB, KEBAB_TEXT, lineOf, tipOf, verdictOf } from '#lib/mayhem/kebab.ts';
 	import { addClear, ATT_BY_ID, ATTACHMENTS, buyPart, canBuyPart, cleanArmory, costOf, equipPart, kitStats, nextRankAt, rankOf, SLOTS, takesParts, type Armory, type Mods, type Slot } from '#lib/mayhem/gunsmith.ts';
 	import { bitsOf, difficultyOf, levelMax, levelPay } from '#lib/mayhem/rewards.ts';
@@ -608,12 +608,14 @@
 			return { kicker: M.pick.speedK, title: M.speed.sectionTitle, sub: M.pick.medals(got, SPEEDRUN.length), note: M.speed.sectionNote, bar: got / SPEEDRUN.length, locked: false };
 		}
 		if (c === 'bonus') return { kicker: M.pick.secretK, title: M.pick.bonusT, sub: M.bonus.title(found.length, BONUS.length), note: M.bonus.note, bar: found.length / BONUS.length, locked: found.length === 0 };
+		if (c === 'smyg') return { kicker: M.pick.testK, title: SNEAK_LEVEL.name, sub: M.pick.sneakSub, note: M.pick.sneakNote, bar: null, locked: false };
 		if (c === 'home') return { kicker: M.home.sideTitle, title: HOME_LEVEL.name, sub: homeBest ? M.home.best(homeBest.toFixed(1)) : M.home.noBest, note: M.home.sideNote, bar: null, locked: false };
 		return { kicker: M.pick.bootK, title: TUTORIAL_LEVEL.name, sub: bootDone ? TUT_TEXT.cardDone : TUT_TEXT.cardNew, note: TUT_TEXT.card(TUT_STEPS.length), bar: null, locked: false };
 	}
 	function openCh(c: ChapterCard) {
 		if (c === 'home') return begin(HOME_LEVEL.id);
 		if (c === 'boot') return begin(TUTORIAL_ID);
+		if (c === 'smyg') return begin(SNEAK_LEVEL.id);
 		pickCh = c;
 	}
 	// dev only (tests): jump straight to an HQ station, e.g. __mhStation('levels')
@@ -1233,6 +1235,8 @@
 		const sim = id === SIM_LEVEL.id;
 		const inCave = id === CAVE_LEVEL.id || id === HOME_LEVEL.id;
 		const tutor = id === TUTORIAL_ID;
+		// the test rooms aren't remembered as the level you're on (the War room keeps showing your real one)
+		const test = id === SNEAK_LEVEL.id;
 		lab = labRun && (sim || id === HOME_LEVEL.id) ? labRun : null;
 		const mine = made && made.id === id ? made : null;
 		const custom = mine ?? (lab?.game === 'home' ? labHomeLevel(lab.s) : null);
@@ -1245,8 +1249,8 @@
 		twistNext = null;
 		caveScreen = null;
 		caveResult = null;
-		if (!sim && !inCave && !tutor && !mine) levelId = id;
-		saved = { ...saved, op, gun: start, ...(sim || inCave || tutor || mine ? {} : { level: id }) };
+		if (!sim && !inCave && !tutor && !mine && !test) levelId = id;
+		saved = { ...saved, op, gun: start, ...(sim || inCave || tutor || mine || test ? {} : { level: id }) };
 		writeSaved(saved);
 		// Boot Camp: the basic moves only (no path skills changing what the keys do), on its own course
 		// speedrun levels: the same moves for everyone (levels.ts SPEED_BASE + the level's kit), never the skill tree
@@ -1267,7 +1271,7 @@
 		game.shortHop = settings.shortHop;
 		game.pace = PACE[settings.speed] * (lab?.s.pace ?? 1) * (twistRun ? TWIST_FX[twistRun.kind].pace : 1);
 		if (twistRun) game.gravK = TWIST_FX[twistRun.kind].grav;
-		game.brawlOn = settings.brawl.on && !tutor && !playing.speedrun;
+		game.brawlOn = settings.brawl.on && !tutor && !playing.speedrun && !playing.stealth;
 		game.cave?.load(camp.cave);
 		game.me = op;
 		game.tipOf = gunTip;
@@ -1512,6 +1516,12 @@
 		const id = g.level.id;
 		if (isMade(id)) {
 			makerRun = { id, time: Math.round(g.time * 100) / 100, won: true };
+			toMenu('war');
+			return;
+		}
+		// a test room: no records, no rewards, straight back to the War room
+		if (id === SNEAK_LEVEL.id) {
+			bankKills(g);
 			toMenu('war');
 			return;
 		}
@@ -1921,7 +1931,8 @@
 				cave: !!playing.cave,
 				sim: !!playing.sim,
 				home: !!playing.home,
-				tutorial: playing.id === TUTORIAL_ID
+				tutorial: playing.id === TUTORIAL_ID,
+				stealth: !!playing.stealth
 			});
 			guideTab = 'how';
 			sfx.drift(null);

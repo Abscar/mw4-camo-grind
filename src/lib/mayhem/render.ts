@@ -39,6 +39,7 @@ import { drawArc } from './madArcadeArt.ts';
 import { danceAround, drawClouds, drawCrate, drawFieldsBack, drawGadgetHud, drawGadgetsFront } from './gadgetArt.ts';
 import { paintBuilt } from './gymArt.ts';
 import { drawJeeven, drawKebab } from './kebabArt.ts';
+import { alarmDoorLook, drawHideSpots, drawStealthHud, drawStealthLights } from './stealthArt.ts';
 import { drawBackdrop } from './backdropPics.ts';
 import { contactShadow, gunPaint, LOOKS, paintFigure, paintRagdoll, RIG, type GunPic, type Pose } from './painter.ts';
 import { myLook } from './myLook.ts';
@@ -696,7 +697,7 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 		if (g.home && b.kind === 'wall') homeBlock(c, b);
 		else if (g.cave && b.kind === 'cracked') caveCracked(c, b, g.cave.def.hard.includes(b.id), g.t);
 		else if (b.kind === 'door') {
-			if (isWallDoor(b)) wallDoor(c, g.arena.id, b, g.t);
+			if (isWallDoor(b)) wallDoor(c, g.arena.id, b, g.t, alarmDoorLook(g.stealth, b));
 			else door(c, b, g.t);
 		} else if (b.kind === 'gate') {
 			// a gate: the doorway always glows (purple = a room waits behind it, green once you've been through)
@@ -869,6 +870,11 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 		if (flip) c.restore();
 	}
 	drawMeleeFx(c, g, g.t);
+	// stealth levels: the hiding spots in front of you, then the flashlights and searchlights over everything
+	if (g.stealth) {
+		drawHideSpots(c, g.stealth, g.player, inView);
+		drawStealthLights(c, g.stealth, g.enemies, g.t, inView);
+	}
 	// a secret gun lying on the floor twinkles now and then
 	for (const k of g.pickups) if (k.gun && perkOf(k.gun.id) && inView(k.x - 20, k.x + 20)) twinkle(c, k.x + 10, k.y - 14, g.t + k.uid * 0.37);
 	// the PPSh-41 glows as it spins up; the Mosin's golden round glints in the chamber
@@ -1206,6 +1212,7 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	}
 	drawShowdownScreen(c, g, VW, VH);
 	if (g.home) drawHomeHud(c, g, VW);
+	if (g.stealth) drawStealthHud(c, g.stealth, VW, VH, g.t);
 	if (g.munchT > 0) drawMunchHud(c, g.munchT, g.munchAte, VW, VH, g.t);
 	if (g.intro) introBars(c, g.intro.t);
 	warmCard();

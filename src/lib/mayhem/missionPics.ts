@@ -20,9 +20,9 @@ try {
 const URLS = new Map<string, string>(Object.entries(FILES).map(([path, url]) => [path.replace(/^.*\/(.+)\.webp$/, '$1'), url]));
 
 /** the chapter cards on the first screen, in order */
-export type ChapterCard = 1 | 2 | 3 | 'speed' | 'home' | 'bonus' | 'boot';
+export type ChapterCard = 1 | 2 | 3 | 'speed' | 'home' | 'bonus' | 'boot' | 'smyg';
 // the story chapters + their secret levels are put away while STORY_ON is false (story.ts)
-export const CHAPTER_CARDS: ChapterCard[] = STORY_ON ? ['boot', 1, 2, 3, 'speed', 'bonus', 'home'] : ['boot', 'speed', 'home'];
+export const CHAPTER_CARDS: ChapterCard[] = STORY_ON ? ['boot', 1, 2, 3, 'speed', 'bonus', 'home'] : ['boot', 'speed', 'smyg', 'home'];
 
 export const coverPic = (c: ChapterCard): string | null => URLS.get(`ch-${c}`) ?? null;
 export const levelPic = (id: string): string | null => URLS.get(id) ?? null;

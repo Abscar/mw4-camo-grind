@@ -13,6 +13,7 @@ import type { CaveDef } from './caveMap.ts';
 import type { HomeDef } from './homeRun.ts';
 import type { SkillId } from './skills.ts';
 import type { GearKind } from './gear.ts';
+import type { StealthDef } from './stealth.ts';
 
 export const FLOOR = 500;
 export type Theme = 'office' | 'diner' | 'warehouse' | 'tower' | 'depths' | 'sim' | 'factory' | 'docks' | 'cave';
@@ -125,6 +126,8 @@ export interface Level {
 	kebab?: true;
 	/** a GPT-painted parallax backdrop instead of the theme's arena picture (backdropPics.ts) */
 	backdrop?: string;
+	/** a stealth level (stealth.ts): the JAG SER DIG meter, the alarm, hiding spots and searchlights */
+	stealth?: StealthDef;
 }
 
 // ---------- helpers ----------
@@ -1443,7 +1446,51 @@ export const SIM_LEVEL: Level = lvl({
 	exit: -9999,
 	platforms: [{ x: 230, y: 370, w: 220 }, { x: 690, y: 290, w: 220 }, { x: 1150, y: 370, w: 220 }]
 });
-export const LEVEL_BY_ID = new Map([...ALL_LEVELS, SIM_LEVEL].map((l) => [l.id, l]));
+/**
+ * Testrum: smyg (2026-12-09, Banplan step 1): the stealth half of the test room, before the real infiltration level
+ * (Lagret) is drawn. Three rooms in a warehouse, each teaching one thing: a patrol and two hiding spots (sneak up,
+ * silent takedown), a searchlight sweeping the floor and a guard who stands looking both ways, then two guards with
+ * flashlights and a catwalk over them. Get seen and the alarm doors between the rooms slam shut, backup comes in;
+ * the doors open again once the backup is down. Not a campaign level (no records), so it's not in ALL_LEVELS;
+ * reached from its own card in the War room. Never change its id.
+ */
+export const SNEAK_LEVEL: Level = lvl({
+	id: 'test-smyg',
+	name: 'Testrum: smyg',
+	theme: 'warehouse',
+	w: 3300,
+	hint: 'Sneak through. Hide behind shelves, stay out of the light, take them from behind.',
+	start: 90,
+	exit: 3180,
+	blocks: [door('d1', 1100, undefined), door('d2', 2120, undefined)],
+	platforms: [
+		{ x: 2330, y: 330, w: 260 },
+		{ x: 2700, y: 330, w: 260 }
+	],
+	enemies: [
+		e('random', 760, 'a'),
+		e('camper', 1880, 'b'),
+		e('random', 1420, 'b'),
+		e('random', 2480, 'c'),
+		e('sweat', 2860, 'c')
+	],
+	checkpoints: [1160, 2180],
+	stealth: {
+		hides: [
+			{ x: 430, w: 110, h: 70, look: 'crates' },
+			{ x: 900, w: 130, h: 150, look: 'shelf', tall: true },
+			{ x: 1290, w: 100, h: 70, look: 'crates' },
+			{ x: 1640, w: 140, h: 150, look: 'shelf', tall: true },
+			{ x: 2240, w: 100, h: 70, look: 'crates' },
+			{ x: 2620, w: 70, h: 70, look: 'crates' },
+			{ x: 3000, w: 120, h: 150, look: 'shelf', tall: true }
+		],
+		lights: [{ x: 1560, y: 70, len: 480, spread: 0.32, from: 1.05, to: 2.1, period: 6 }],
+		doors: ['d1', 'd2'],
+		backup: [e('random', 1180), e('shotty', 2040), e('random', 2200), e('sweat', 3080)]
+	}
+});
+export const LEVEL_BY_ID = new Map([...ALL_LEVELS, SIM_LEVEL, SNEAK_LEVEL].map((l) => [l.id, l]));
 /** the campaign level that hides a bonus level's entrance */
 export const secretOf = (bonusId: string) => LEVELS.find((l) => l.secret?.to === bonusId) ?? null;
 

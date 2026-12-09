@@ -198,6 +198,9 @@ export const mayhemText = {
 		secretK: 'Secret',
 		bonusT: 'Bonus levels',
 		bootK: 'Start here',
+		testK: 'Test room',
+		sneakSub: 'Stealth: hide, stay out of the light',
+		sneakNote: 'A small test level for the new sneaking. Get seen and the alarm goes off: the doors lock and backup comes in.',
 		go: 'Play'
 	},
 	speed: {

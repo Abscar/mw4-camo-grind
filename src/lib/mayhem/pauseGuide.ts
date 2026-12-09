@@ -51,7 +51,8 @@ export type GuideId =
 	| 'heli'
 	| 'duel'
 	| 'trip'
-	| 'hack';
+	| 'hack'
+	| 'sneak';
 
 const MOVE: readonly Action[] = ['left', 'right', 'jump', 'down', 'slide', 'sprint', 'dive', 'dash', 'pick', 'knife', 'nade', 'gadget', 'holk', 'call', 'slot1', 'slot2', 'slot3'];
 const LEVEL_OPTS: readonly GuideOpt[] = ['speed', 'shortHop', 'shake', 'hints'];
@@ -304,6 +305,21 @@ export const GUIDES: Record<GuideId, Guide> = {
 		binds: ['left', 'right', 'jump', 'down'],
 		names: { left: 'Left arrow', right: 'Right arrow', jump: 'Up arrow', down: 'Down arrow' },
 		opts: []
+	},
+	sneak: {
+		title: 'Testrum: smyg',
+		goal: 'Sneak to the EXIT. A guard who sees you fills the JAG SER DIG meter; full = the alarm: the doors lock and backup comes in.',
+		steps: [
+			{ keys: ['down'], text: 'crouch: seen from half as far · crouch in a hiding spot (crates, shelves) = nobody can see you' },
+			{ keys: ['left', 'right'], text: 'sneak · running steps are loud' },
+			{ keys: [], text: 'stay out of the light: a guard’s flashlight sees you even crouched, a searchlight fills the meter by itself' },
+			{ keys: ['click'], text: 'behind a guard who hasn’t seen you: silent takedown' },
+			{ keys: ['slot3'], text: 'the knife: quiet, and you run a little faster' },
+			{ keys: ['knife'], text: 'throwing knife (silent)' }
+		],
+		win: 'Alarm going? Take out the backup and the doors open again. Nobody seeing you lets the meter drain.',
+		binds: MOVE,
+		opts: LEVEL_OPTS
 	}
 };
 
@@ -317,6 +333,8 @@ export interface GuideState {
 	sim?: boolean;
 	home?: boolean;
 	tutorial?: boolean;
+	/** a stealth level (stealth.ts) */
+	stealth?: boolean;
 }
 
 /** which card the pause screen shows: the special that's on (a breach shows the room, then its bonus round), else the mode */
@@ -332,6 +350,7 @@ export function guideFor(s: GuideState): GuideId {
 	if (s.sim) return 'zombies';
 	if (s.speedrun) return 'speedrun';
 	if (s.tutorial) return 'tutorial';
+	if (s.stealth) return 'sneak';
 	if (s.squadIn) return 'squad';
 	return 'level';
 }

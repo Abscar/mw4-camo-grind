@@ -43,6 +43,7 @@ import { CaveRun } from './cave.ts';
 import { Drift } from './drift.ts';
 import { HOME_JUMP, HOME_LEVEL, HomeRun } from './homeRun.ts';
 import { KebabRun } from './kebab.ts';
+import { StealthRun } from './stealth.ts';
 import { CAVE_LEVEL } from './caveMap.ts';
 import { CarRun } from './carRun.ts';
 import { KNIFE, MeleeKit, meleeOf, type MeleeSound } from './melee.ts';
@@ -1207,6 +1208,8 @@ export class Mayhem {
 	home: HomeRun | null = null;
 	/** Kebabrundan (kebab.ts): the kebab's heat, on the level that has one */
 	kebab: KebabRun | null = null;
+	/** stealth levels (stealth.ts): the shared JAG SER DIG meter, the alarm, hiding spots, lights */
+	stealth: StealthRun | null = null;
 
 	constructor(levelId: string = LEVELS[0].id, start: string = STARTER, skills: Iterable<SkillId> = [], seed = Date.now(), kit: GunStats | null = null, custom: Level | null = null) {
 		this.r = rng(seed);
@@ -1280,6 +1283,7 @@ export class Mayhem {
 		if (L.cave) this.cave = new CaveRun(this, L.cave);
 		if (L.home) this.home = new HomeRun(this);
 		if (L.kebab) this.kebab = new KebabRun();
+		if (L.stealth) this.stealth = new StealthRun(this, L.stealth);
 		this.popups.push({ x: 0, y: 0, text: L.name.toUpperCase(), t: 0, tone: 'wave', screen: true });
 		if (L.sim) this.waveT = 2.5;
 		this.melee.picked(this.player.held?.id);
@@ -1990,6 +1994,7 @@ export class Mayhem {
 		this.cave?.step(dt);
 		this.home?.step(dt, inp);
 		if (this.kebab && !this.complete && !this.intro) this.kebab.step(dt);
+		if (this.stealth && !this.complete && !this.intro) this.stealth.step(dt);
 		this.#world(wdt, pdt);
 		this.#buttStep(wdt);
 		this.kit.world(wdt);
@@ -3752,8 +3757,12 @@ export class Mayhem {
 				if (front && d < range && Math.abs(dy) < 170 && this.clearLine(e.x + e.facing * 6, e.y - 72, p.x, p.y - 70 * this.lowOf(p))) rate = (d < 150 ? 2.4 : d < 260 ? 1.3 : 0.8) * (low ? 0.6 : 1);
 				else if (p.sprint && p.onGround && d < 150 && Math.abs(dy) < 60) rate = d < 70 ? 1.8 : 0.9; // loud running steps
 				else if (d < 40 && Math.abs(dy) < 50 && Math.abs(p.vx) > 170) rate = 1.1;
-				e.spot = rate ? Math.min(1, e.spot + rate * dt) : Math.max(0, e.spot - 0.35 * dt);
-				if (e.spot >= 1) this.#alert(e, 0.55);
+				// stealth levels: one shared meter and an alarm instead of each guard waking on their own (stealth.ts)
+				if (this.stealth) this.stealth.watch(e, rate, dt);
+				else {
+					e.spot = rate ? Math.min(1, e.spot + rate * dt) : Math.max(0, e.spot - 0.35 * dt);
+					if (e.spot >= 1) this.#alert(e, 0.55);
+				}
 			}
 			if (e.asleep) return;
 		}
