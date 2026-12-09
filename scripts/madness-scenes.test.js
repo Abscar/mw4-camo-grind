@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MAX_TAKES, TAKES_KEY, TAKE_FPS, TAKE_MAX_S, TakeRecorder, addTake, cleanTake, dropTake, parseTakes, readTakes, renameTake, takeAt, takeEnd, takeMs, writeTakes } from '#lib/mayhem/takes.ts';
-import { SCENES_KEY, TAIL_MS, WALK_SPEED, actorAt, actorMs, blankScene, cleanScene, dropScene, markPlayed, parseScenes, readScenes, sceneAt, sceneFor, sceneMs, upsertScene, writeScenes } from '#lib/mayhem/scenes.ts';
+import { SCENES_KEY, TAIL_MS, WALK_SPEED, actorAt, actorMs, blankScene, cleanScene, dropScene, markPlayed, parseScenes, readScenes, sceneAt, sceneFor, sceneMs, scenesForLevel, upsertScene, writeScenes } from '#lib/mayhem/scenes.ts';
 import { STARTER_MOVES, moveMs, moveOf } from '#lib/mayhem/moves.ts';
 import { MADNESS_KEYS } from '#lib/mayhem/saveGame.ts';
 
@@ -187,4 +187,110 @@ test('scenes are cleaned and saved; a room\'s scene is found, a once-scene only 
 	assert.equal(sceneFor(upsertScene(every, { ...sc, actors: [], when: { k: 'room', room: 'gym', once: false } }), 'gym'), null);
 	assert.deepEqual(dropScene(save, sc.id), { v: 1, scenes: [], played: [] });
 	assert.deepEqual(parseScenes('nope'), { v: 1, scenes: [], played: [] });
+});
+
+// ---------- scenes in a level (2026-12-09) ----------
+import { Mayhem, FLOOR } from '#lib/mayhem/engine.ts';
+import { ALL_LEVELS, SPEEDRUN } from '#lib/mayhem/levels.ts';
+import { STARTER } from '#lib/mayhem/guns.ts';
+
+const LIB = { move: (id) => moveOf({ v: 1, moves: [] }, id), take: () => null };
+const NO = { left: false, right: false, jump: false, fire: false, use: false, aimX: 0, aimY: 0 };
+/** a flat stretch of a speedrun level to stage on: [level, x] with floor 400 px each way and no wall in it */
+function stage() {
+	for (const l of SPEEDRUN) {
+		const g = new Mayhem(l.id, STARTER, [], 1);
+		for (let x = l.start + 300; x < l.w - 500; x += 50) {
+			let ok = true;
+			for (let d = -300; d <= 400 && ok; d += 20) ok = g.footing(x + d, FLOOR) && !g.solids().some((b) => x + d > b.x - 20 && x + d < b.x + b.w + 20 && b.y < FLOOR - 2 && b.y + b.h > FLOOR - 90);
+			if (ok) return [l, x];
+		}
+	}
+	throw new Error('no flat stretch');
+}
+const levelScene = (level, x, extra = {}) => ({ id: 'sc-lvl', name: 'End room', actors: [{ who: 'you', x: 0, face: 1, clips: [{ k: 'walk', dx: 120 }, { k: 'wait', ms: 500 }] }, { who: 'jugg', x: 260, face: -1, clips: [{ k: 'wait', ms: 800 }] }], lines: [{ a: 1, at: 200, ms: 800, text: 'You again.' }], when: { k: 'level', level, x, once: false }, ...extra });
+
+test('a scene keeps its place in a level, and every level id can be stored', () => {
+	const s = cleanScene(levelScene('sr1', 1234.6, { when: { k: 'level', level: 'sr1', x: 1234.6, once: true } }));
+	assert.deepEqual(s.when, { k: 'level', level: 'sr1', x: 1235, once: true });
+	assert.deepEqual(cleanScene(levelScene('sr1', -50)).when.x, 0);
+	assert.equal(cleanScene({ ...levelScene('sr1', 5), when: { k: 'level', level: 'NOT OK', x: 5 } }).when.k, 'off');
+	for (const l of ALL_LEVELS) assert.equal(cleanScene(levelScene(l.id, 100)).when.k, 'level', l.id);
+	// the level's list: only its own, in the order you reach them, "once" ones only until they have played
+	const a = levelScene('sr1', 900), b = { ...levelScene('sr1', 300, { when: { k: 'level', level: 'sr1', x: 300, once: true } }), id: 'sc-b' }, c = { ...levelScene('sr2', 10), id: 'sc-c' };
+	const save = { v: 1, scenes: [a, b, c], played: [] };
+	assert.deepEqual(scenesForLevel(save, 'sr1').map((s) => s.id), ['sc-b', 'sc-lvl']);
+	assert.deepEqual(scenesForLevel(markPlayed(save, 'sc-b'), 'sr1').map((s) => s.id), ['sc-lvl']);
+	assert.equal(sceneFor(save, 'sr1'), null);
+});
+
+test('in a level: the scene starts at its spot, the level holds still, then you have the controls where your actor ended', () => {
+	const [l, x] = stage();
+	const g = new Mayhem(l.id, STARTER, [], 1);
+	const sc = levelScene(l.id, x);
+	g.setScenes([sc, { ...sc, id: 'sc-other', when: { k: 'level', level: 'nope', x: 0, once: false } }], LIB);
+	assert.equal(g.cuts.length, 1);
+	const p = g.player;
+	p.x = x - 60;
+	p.y = FLOOR;
+	for (let i = 0; i < 20; i++) g.step(1 / 60, NO);
+	assert.equal(g.cut, null, 'not there yet');
+	for (let i = 0; i < 120 && !g.cut; i++) g.step(1 / 60, { ...NO, right: true });
+	assert.ok(g.cut, 'it started when you got there');
+	assert.equal(g.cut.ax, x);
+	assert.equal(g.cuts.length, 0);
+	const time0 = g.time, hp0 = p.hp;
+	const foes = g.enemies.map((e) => [e.x, e.y]);
+	// holding keys does nothing; half a second in you are being walked
+	for (let i = 0; i < 30; i++) g.step(1 / 60, { ...NO, left: true });
+	assert.ok(Math.abs(p.x - (x + 60)) < 8, `walked by the scene: ${p.x - x}`);
+	assert.equal(g.cut.shot.lines[0].text, 'You again.');
+	assert.equal(g.cut.shot.actors[1].who, 'jugg');
+	for (let i = 0; i < 200 && g.cut; i++) g.step(1 / 60, NO);
+	assert.equal(g.cut, null, 'it ended by itself');
+	assert.deepEqual(g.cutEnded, ['sc-lvl']);
+	assert.ok(Math.abs(p.x - (x + 120)) < 2, 'you stand where your actor ended');
+	assert.equal(g.time, time0, 'the clock stood still');
+	assert.equal(p.hp, hp0);
+	assert.deepEqual(g.enemies.map((e) => [e.x, e.y]), foes, 'nobody moved');
+	// and the controls are yours again; it does not start twice in one run
+	const x1 = p.x;
+	for (let i = 0; i < 30; i++) g.step(1 / 60, { ...NO, left: true });
+	assert.ok(p.x < x1 - 20, 'you can walk again');
+	for (let i = 0; i < 60; i++) g.step(1 / 60, { ...NO, right: true });
+	assert.equal(g.cut, null);
+});
+
+test('in a level: jump skips the scene (not in its first moment) and puts you at its end; no floor there = back at the spot', () => {
+	const [l, x] = stage();
+	const g = new Mayhem(l.id, STARTER, [], 1);
+	g.player.x = x;
+	g.player.y = FLOOR;
+	g.step(1 / 60, NO);
+	assert.ok(g.startScene(levelScene(l.id, x)));
+	g.step(1 / 60, { ...NO, jump: true });
+	assert.ok(g.cut, 'too early to skip');
+	for (let i = 0; i < 30; i++) g.step(1 / 60, NO);
+	g.step(1 / 60, { ...NO, jump: true });
+	assert.equal(g.cut, null);
+	assert.ok(Math.abs(g.player.x - (x + 120)) < 2);
+	assert.ok(g.player.onGround);
+	// a scene that walks you far out over nothing: you are kept inside the level and put back on floor
+	const far = levelScene(l.id, x);
+	far.actors[0].clips = [{ k: 'walk', dx: 4000 }, { k: 'walk', dx: 4000 }, { k: 'walk', dx: 4000 }, { k: 'walk', dx: 4000 }, { k: 'walk', dx: 4000 }, { k: 'walk', dx: 4000 }, { k: 'walk', dx: 4000 }, { k: 'walk', dx: 4000 }];
+	g.player.x = x;
+	g.startScene(far);
+	g.skipScene();
+	assert.ok(g.player.x <= g.mainW - 24);
+	assert.ok(g.footing(g.player.x, g.player.y), 'on something');
+});
+
+test('the Director\x27s "try it in the level" plays the scene at its spot at once', () => {
+	const [l, x] = stage();
+	const g = new Mayhem(l.id, STARTER, [], 1);
+	g.startIntro();
+	assert.ok(g.tryScene(levelScene(l.id, x), LIB));
+	assert.equal(g.intro, null);
+	assert.equal(g.cut.ax, x);
+	assert.equal(g.player.x, x);
 });

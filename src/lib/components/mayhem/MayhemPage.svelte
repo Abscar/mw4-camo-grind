@@ -21,6 +21,7 @@
 	import MadnessLevelMaker from './MadnessLevelMaker.svelte';
 	import MadnessCreator, { creatorTab } from './MadnessCreator.svelte';
 	import MadnessFeel from './MadnessFeel.svelte';
+	import MadnessCut from './MadnessCut.svelte';
 	import { loadFeel } from '#lib/mayhem/feel.ts';
 	import { POSE_TEXT } from '#lib/i18n/mayhem.ts';
 	import { RECORDER, addTake, newTakeId, readTakes, writeTakes } from '#lib/mayhem/takes.ts';
@@ -1899,8 +1900,8 @@
 			time: Math.floor(g.time),
 			cs: Math.floor(g.time * 100),
 			gadget: !!g.kit.slot || g.kit.fuel > 0,
-			cine: g.special?.kind === 'showdown' || g.madnessCard >= 0 || !!g.intro,
-			hint: g.takeover || tut ? '' : settings.hints && g.time < (g.level.id === LEVELS[0].id ? 12 : 8) ? (g.level.id === LEVELS[0].id ? `${g.level.hint} ${M.hud.stealthTip}` : g.level.hint) : !p.held && p.hp > 0 && !g.carry && !g.home ? FIGHT_TEXT.hint : ''
+			cine: g.special?.kind === 'showdown' || g.madnessCard >= 0 || !!g.intro || !!g.cut,
+			hint: g.takeover || tut || g.cut ? '' : settings.hints && g.time < (g.level.id === LEVELS[0].id ? 12 : 8) ? (g.level.id === LEVELS[0].id ? `${g.level.hint} ${M.hud.stealthTip}` : g.level.hint) : !p.held && p.hp > 0 && !g.carry && !g.home ? FIGHT_TEXT.hint : ''
 		};
 		for (const k of Object.keys(next) as (keyof typeof next)[]) if (h[k] !== next[k]) (h as Record<string, unknown>)[k] = next[k];
 		if (g.cave) {
@@ -3079,6 +3080,7 @@
 		</div>
 	</div>
 
+	{#if screen === 'play'}<MadnessCut {game} me={op} />{/if}
 	{#if feelOpen && screen === 'play'}
 		<MadnessFeel off={!!game?.level.speedrun} onclose={() => ((feelOpen = false), stage?.focus())} />
 	{/if}

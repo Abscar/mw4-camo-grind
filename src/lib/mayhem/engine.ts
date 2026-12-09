@@ -38,6 +38,7 @@ import type { SkillId } from './skills.ts';
 import { PERK_OF as PERK_IDS } from './perks.ts';
 import { BOLT_DMG, BOLT_JUMPS, BOLT_R, BOUNCES, BURGER_DMG, BURGER_EVERY, BURGER_HEAL, BURGER_KEEP, BURGERS, BURN_DPS, BURN_SPREAD, BURN_T, CANNON_KICK, DICE_EVERY, DICE_FACES, FIREWORK_COLOURS, FIREWORK_FAN, FIREWORK_N, FIREWORK_T, FIVE_EVERY, FIVE_FAN, PERK_CALL, SPIN_DOWN, SPIN_UP, fanAngles, perkOf, spinRate, zigzag, type PerkId } from './perks.ts';
 import { Gadgets, type GadgetId, type GadgetSound } from './gadgets.ts';
+import { sceneAt, sceneMs, type Lib, type Scene, type SceneShot } from './scenes.ts';
 import { INTRO_BLOW, INTRO_CUES, INTRO_DIST, INTRO_END, INTRO_LEN, INTRO_SPEED, INTRO_TOSS } from './intro.ts';
 import { CaveRun } from './cave.ts';
 import { Drift } from './drift.ts';
@@ -1431,6 +1432,103 @@ export class Mayhem {
 		this.#camera(dt, { ...inp, aimX: p.x + 200, aimY: p.y - 60 });
 		if (it.t >= INTRO_LEN) this.#introDone();
 	}
+	// ---------- A SCENE IN THE LEVEL (scenes.ts, the Director; 2026-12-09, the user: "i slutet av en bana kommer man in i
+	// ett rum, en cutscene spelas som ser ut som spelet … sen kommer en boss och då tar jag över igen") ----------
+	/** the Director's scenes that start at a place in this level, waiting for you to get there (the page hands them in) */
+	cuts: Scene[] = [];
+	/** the scene that is playing: its clock (ms), where it is anchored, between which x you may be walked, everyone right now */
+	cut: { s: Scene; t: number; ax: number; ay: number; lo: number; hi: number; shot: SceneShot } | null = null;
+	/** scenes that have played to the end (or were skipped) in this run: the page remembers the "only the first time" ones */
+	cutEnded: string[] = [];
+	#cutLib: Lib = { move: () => null, take: () => null };
+	setScenes(list: Scene[], lib: Lib) {
+		this.#cutLib = lib;
+		this.cuts = list.filter((s) => s.when.k === 'level' && s.when.level === this.level.id && s.actors.length > 0);
+	}
+	/**
+	 * play a scene right here: the level holds still (nobody thinks, shoots or gets hurt), the actors are drawn instead of
+	 * you (render.ts cutActors), you follow the actor that is "you", and when it ends you stand where he ended
+	 */
+	startScene(s: Scene, ax = this.player.x) {
+		if (this.cut || !s.actors.length) return false;
+		const p = this.player;
+		const rm = this.room;
+		this.cuts = this.cuts.filter((x) => x.id !== s.id);
+		this.cut = { s, t: 0, ax, ay: p.y, lo: rm ? rm.x0 + 24 : 24, hi: rm ? rm.x1 - 24 : this.mainW - 24, shot: sceneAt(s, 0, this.#cutLib) };
+		// nothing already in the air may hit anyone when the level starts again
+		this.bullets = [];
+		this.holkOn = false;
+		p.vx = 0;
+		p.vy = 0;
+		this.#cutPlace();
+		return true;
+	}
+	/** the Director's "try it in the level": no opening cutscene, straight to the scene's own spot when there is floor there */
+	tryScene(s: Scene, lib: Lib) {
+		this.#cutLib = lib;
+		this.skipIntro();
+		const p = this.player;
+		let ax = p.x;
+		if (s.when.k === 'level' && s.when.level === this.level.id) {
+			const x = Math.max(24, Math.min(this.mainW - 24, s.when.x));
+			if (this.#onGroundAt(x) && !this.solids().some((b) => x > b.x - 14 && x < b.x + b.w + 14 && FLOOR - 4 > b.y && FLOOR - 70 < b.y + b.h)) {
+				p.x = ax = x;
+				p.y = FLOOR;
+				p.onGround = true;
+			}
+		}
+		this.#snap = true;
+		return this.startScene(s, ax);
+	}
+	/** you follow the actor that is you (kept inside the level / the room), so the camera does too */
+	#cutPlace(shot = this.cut!.shot) {
+		const k = this.cut!;
+		const p = this.player;
+		const me = shot.actors.find((a) => a.who === 'you');
+		if (me) {
+			p.x = Math.max(k.lo, Math.min(k.hi, k.ax + me.x));
+			p.facing = me.pose.facing;
+		}
+		p.vx = 0;
+		p.vy = 0;
+	}
+	/** the scene lets go: you stand where your actor ended (back at the anchor when there is no floor there), gun out */
+	#cutDone() {
+		const k = this.cut;
+		if (!k) return;
+		const p = this.player;
+		this.#cutPlace(sceneAt(k.s, sceneMs(k.s, this.#cutLib), this.#cutLib));
+		if (!this.#footing(p.x, p.y)) p.x = Math.max(k.lo, Math.min(k.hi, k.ax));
+		this.cut = null;
+		this.cutEnded.push(k.s.id);
+	}
+	skipScene() {
+		this.#cutDone();
+	}
+	#cutStep(dt: number, inp: Input, press: (k: keyof Input) => boolean) {
+		const k = this.cut!;
+		const p = this.player;
+		// jump / use / fire skips it (not in the first moment: you may have been shooting your way in)
+		if (k.t > 400 && (['jump', 'use', 'fire', 'pick'] as (keyof Input)[]).some((b) => press(b))) {
+			this.#cutDone();
+			return;
+		}
+		k.t += dt * 1000;
+		k.shot = sceneAt(k.s, k.t, this.#cutLib);
+		this.#cutPlace();
+		this.t += dt;
+		this.#world(dt, dt);
+		this.#camera(dt, { ...inp, aimX: p.x + p.facing * 200, aimY: p.y - 60 });
+		if (k.shot.done) this.#cutDone();
+	}
+	/** have you reached a waiting scene's spot? (in the level itself, on your feet, nothing else going on) */
+	#cutCheck() {
+		const p = this.player;
+		if (p.hp <= 0 || this.complete || this.inCar || !p.onGround || p.x > this.mainW) return;
+		const s = this.cuts.find((c) => c.when.k === 'level' && p.x >= c.when.x - 2);
+		if (s && s.when.k === 'level') this.startScene(s, Math.max(24, Math.min(this.mainW - 24, s.when.x)));
+	}
+
 	/** the flicked holk: falls, bounces once, lies glowing and burns out */
 	#buttStep(dt: number) {
 		const b = this.butt;
@@ -1926,6 +2024,10 @@ export class Mayhem {
 			this.#introStep(dt, inp, press);
 			if (this.intro) return;
 		}
+		if (this.cut) {
+			this.#cutStep(dt, inp, press);
+			return;
+		}
 		if (this.#brawlCool > 0) this.#brawlCool -= dt;
 		if (this.over) {
 			this.overT += dt;
@@ -1936,6 +2038,10 @@ export class Mayhem {
 		if (this.special) {
 			this.#specialStep(dt, inp);
 			return;
+		}
+		if (this.cuts.length && this.#specialWait <= 0) {
+			this.#cutCheck();
+			if (this.cut) return;
 		}
 		if (this.#specialWait > 0) {
 			this.#specialWait -= dt;

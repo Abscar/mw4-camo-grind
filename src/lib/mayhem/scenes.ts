@@ -7,7 +7,8 @@
  *   move = one of the Posing studio's moves (moves.ts) on the spot · take = something recorded with the record button
  *   (takes.ts), played from where the actor stands · walk = walk this far · wait = stand still this long.
  * LINES are what they say, shown as film subtitles. `when` says what starts it: nothing (only from the Director), or
- * walking into a room of the HQ (every time, or only the first time).
+ * walking into a room of the HQ (every time, or only the first time), or reaching a place in a level (`level`: the level
+ * holds still, the scene plays right there in the level, then you have the controls again; engine.ts "A SCENE IN THE LEVEL").
  *
  * `sceneAt` is the whole player: scene + time in → every actor's place and pose out. The HQ draws that instead of you
  * while a scene runs (MadnessHQ.svelte, hqRender.ts); the Director (MadnessDirector.svelte) draws the same thing.
@@ -35,7 +36,7 @@ export interface Line {
 	ms: number;
 	text: string;
 }
-export type When = { k: 'off' } | { k: 'room'; room: string; once: boolean };
+export type When = { k: 'off' } | { k: 'room'; room: string; once: boolean } | { k: 'level'; level: string; x: number; once: boolean };
 export interface Scene {
 	/** STORED: `sc-…` */
 	id: string;
@@ -163,6 +164,14 @@ export function sceneAt(s: Scene, ms: number, lib: Lib): SceneShot {
 export function sceneFor(save: ScenesSave, room: string): Scene | null {
 	return save.scenes.find((s) => s.when.k === 'room' && s.when.room === room && s.actors.length > 0 && !(s.when.once && save.played.includes(s.id))) ?? null;
 }
+/** the scenes that start somewhere in `level`, in the order you reach them ("once" ones only until they have played) */
+export function scenesForLevel(save: ScenesSave, level: string): Scene[] {
+	return save.scenes
+		.filter((s) => s.when.k === 'level' && s.when.level === level && s.actors.length > 0 && !(s.when.once && save.played.includes(s.id)))
+		.sort((a, b) => (a.when.k === 'level' && b.when.k === 'level' ? a.when.x - b.when.x : 0));
+}
+/** the Director's "try it in the level": the scene the next level started should play at once (the page reads and clears it) */
+export const TRY_SCENE = { id: '' };
 export const markPlayed = (save: ScenesSave, id: string): ScenesSave => (save.played.includes(id) ? save : { ...save, played: [...save.played, id] });
 
 // ---------- cleaning + storage ----------
@@ -196,7 +205,12 @@ export function cleanScene(v: unknown): Scene | null {
 		lines.push({ a: Math.round(num(l.a, 0, MAX_ACTORS - 1, 0)), at: Math.round(num(l.at, 0, 600000, 0)), ms: Math.round(num(l.ms, 300, 20000, 2000)), text: str(l.text, 140) });
 	}
 	const w = isObj(v.when) ? v.when : {};
-	const when: When = w.k === 'room' && typeof w.room === 'string' && WHO_OK.test(w.room) ? { k: 'room', room: w.room, once: w.once === true } : { k: 'off' };
+	const when: When =
+		w.k === 'room' && typeof w.room === 'string' && WHO_OK.test(w.room)
+			? { k: 'room', room: w.room, once: w.once === true }
+			: w.k === 'level' && typeof w.level === 'string' && WHO_OK.test(w.level)
+				? { k: 'level', level: w.level, x: Math.round(num(w.x, 0, 60000, 0)), once: w.once === true }
+				: { k: 'off' };
 	const s: Scene = { id: v.id, name: str(v.name, 40) || 'Scene', actors, lines, when };
 	const more: Record<string, unknown> = isObj(v.more) ? { ...v.more } : {};
 	for (const k of Object.keys(v)) if (!['id', 'name', 'actors', 'lines', 'when', 'more'].includes(k)) more[k] = v[k];

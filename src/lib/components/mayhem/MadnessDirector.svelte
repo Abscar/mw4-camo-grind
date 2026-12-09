@@ -15,6 +15,8 @@
 	import { onMount, type Snippet } from 'svelte';
 	import { POSE_TEXT as P, mayhemText as M } from '#lib/i18n/mayhem.ts';
 	import { ROOMS } from '#lib/mayhem/hq.ts';
+	import { BONUS, FLOOR, LEVELS, LEVEL_BY_ID, SPEEDRUN } from '#lib/mayhem/levels.ts';
+	import { STORY_ON } from '#lib/mayhem/story.ts';
 	import { LOOKS, contactShadow, paintFigure, type Look } from '#lib/mayhem/painter.ts';
 	import { playerGunPic } from '#lib/mayhem/playerGuns.ts';
 	import { allMoves, moveOf, readMoves } from '#lib/mayhem/moves.ts';
@@ -31,6 +33,7 @@
 		readScenes,
 		sceneAt,
 		sceneMs,
+		TRY_SCENE,
 		upsertScene,
 		writeScenes,
 		type Clip,
@@ -52,6 +55,8 @@
 	const WHO: readonly string[] = ['you', 'phillestar', 'lars', 'jeeven', 'ingman', 'aw', 'joker', 'meili', 'random', 'sweat', 'shotty', 'camper', 'jugg', 'zombie'];
 	const whoName = (w: string) => (w === 'you' ? T.you : (P.who[w] ?? w));
 	const rooms = [...new Set(ROOMS.map((r) => r.id))];
+	/** the levels a scene can be put in: the ones you can play right now */
+	const levels = [...(STORY_ON ? [...LEVELS, ...BONUS] : []), ...SPEEDRUN];
 
 	const moves = readMoves(store);
 	const moveList = allMoves(moves);
@@ -83,6 +88,13 @@
 		selA = Math.min(selA, Math.max(0, n.actors.length - 1));
 	}
 	const editActor = (f: (a: Scene['actors'][number]) => void) => edit((s) => s.actors[selA] && f(s.actors[selA]));
+	const lvl = $derived(scene?.when.k === 'level' ? (LEVEL_BY_ID.get(scene.when.level) ?? null) : null);
+	const setX = (x: number) => edit((s) => { if (s.when.k === 'level') s.when.x = Math.round(x / 10) * 10; });
+	function mapTap(e: PointerEvent) {
+		if (!lvl) return;
+		const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+		setX(Math.max(0, Math.min(lvl.w, ((e.clientX - r.left) / Math.max(1, r.width)) * lvl.w)));
+	}
 	function newScene() {
 		stop();
 		t = 0;
@@ -261,6 +273,14 @@
 	function tryIt() {
 		if (!scene) return;
 		const id = scene.id;
+		// a scene put in a level: start that level, the page plays the scene at its spot (MadnessCut)
+		if (scene.when.k === 'level' && LEVEL_BY_ID.has(scene.when.level)) {
+			const level = scene.when.level;
+			TRY_SCENE.id = id;
+			onclose();
+			setTimeout(() => (window as unknown as { __mhBegin?: (id: string) => void }).__mhBegin?.(level), 80);
+			return;
+		}
 		onclose();
 		setTimeout(() => (window as unknown as { __mhScene?: (id: string) => boolean }).__mhScene?.(id), 80);
 	}
@@ -311,7 +331,7 @@
 		{/if}
 		<div class="dr-actions">
 			<button type="button" class="mh-btn dr-rec" onclick={onrecord} title={T.recHelp}><i aria-hidden="true"></i>{T.record}</button>
-			<button type="button" class="mh-btn" onclick={tryIt} disabled={!scene || !scene.actors.length} title={T.tryHelp}>{T.tryIt}</button>
+			<button type="button" class="mh-btn" onclick={tryIt} disabled={!scene || !scene.actors.length} title={scene?.when.k === 'level' ? T.tryLevelHelp : T.tryHelp}>{scene?.when.k === 'level' ? T.tryLevel : T.tryIt}</button>
 			<button type="button" class="mh-btn" onclick={onclose}><span aria-hidden="true">←</span> {P.back}</button>
 		</div>
 	</header>
@@ -325,7 +345,7 @@
 					<li class:on={s.id === scene?.id}>
 						<button type="button" class="dr-open" onclick={() => open(s)} aria-current={s.id === scene?.id}>
 							<b>{s.name}</b>
-							<small>{s.when.k === 'room' ? `${M.hq.rooms[s.when.room as keyof typeof M.hq.rooms] ?? s.when.room}` : '–'} · {secs(sceneMs(s, lib))} s</small>
+							<small>{s.when.k === 'room' ? `${M.hq.rooms[s.when.room as keyof typeof M.hq.rooms] ?? s.when.room}` : s.when.k === 'level' ? (LEVEL_BY_ID.get(s.when.level)?.name ?? s.when.level) : '–'} · {secs(sceneMs(s, lib))} s</small>
 						</button>
 						<button type="button" class="dr-mini del" class:sure={askDel === s.id} onclick={() => del(s.id)} title={askDel === s.id ? P.sure : P.del} aria-label="{P.del} {s.name}">
 							{#if askDel === s.id}{P.sure}{:else}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>{/if}
@@ -454,6 +474,34 @@
 						</select>
 					</span>
 					<label class="dr-check"><input type="checkbox" checked={scene.when.once} onchange={(e) => { const on = e.currentTarget.checked; edit((s) => { if (s.when.k === 'room') s.when.once = on; }); }} /> {T.once}</label>
+				{/if}
+				<label class="dr-check"><input type="radio" name="dr-when" checked={scene.when.k === 'level'} onchange={() => edit((s) => (s.when = { k: 'level', level: levels[0].id, x: Math.round((levels[0].exit - 200) / 10) * 10, once: false }))} /> {T.whenLevel}</label>
+				{#if scene.when.k === 'level'}
+					<span class="dr-addg">
+						<select value={scene.when.level} aria-label={T.levelPick} onchange={(e) => { const v = e.currentTarget.value; edit((s) => { if (s.when.k === 'level') { s.when.level = v; s.when.x = Math.round(((LEVEL_BY_ID.get(v)?.exit ?? 300) - 200) / 10) * 10; } }); }}>
+							{#each levels as l (l.id)}<option value={l.id}>{l.name}</option>{/each}
+							{#if !levels.some((l) => l.id === lvl?.id)}<option value={scene.when.level}>{lvl?.name ?? scene.when.level}</option>{/if}
+						</select>
+					</span>
+					{#if lvl}
+						<p class="dr-where">{T.levelWhere} <b class="num">{T.levelAt(Math.round((scene.when.x / lvl.w) * 100))}</b></p>
+						<!-- the level from the side, squeezed: floor, ledges, start and exit; tap to put the scene there -->
+						<div class="dr-map" role="presentation" onpointerdown={mapTap}>
+							{#each lvl.ground as g, i (i)}<i class="g" style:left="{(g[0] / lvl.w) * 100}%" style:width="{((g[1] - g[0]) / lvl.w) * 100}%"></i>{/each}
+							{#each lvl.platforms.filter((p) => p.y <= FLOOR && p.y > FLOOR - 460) as p, i (i)}<i class="p" style:left="{(p.x / lvl.w) * 100}%" style:width="{(p.w / lvl.w) * 100}%" style:bottom="{14 + ((FLOOR - p.y) / 460) * 70}%"></i>{/each}
+							<span class="f" style:left="{(lvl.start / lvl.w) * 100}%">{T.mapStart}</span>
+							<span class="f end" style:left="{(lvl.exit / lvl.w) * 100}%">{T.mapExit}</span>
+							<b class="m" style:left="{(scene.when.x / lvl.w) * 100}%"></b>
+						</div>
+						<input class="dr-range" type="range" min="0" max={lvl.w} step="10" value={scene.when.x} aria-label={T.levelWhere} oninput={(e) => setX(+e.currentTarget.value)} />
+						<div class="dr-row">
+							<button type="button" class="mh-btn sm" onclick={() => setX(lvl.start + 60)}>{T.atStart}</button>
+							<button type="button" class="mh-btn sm" onclick={() => setX(lvl.w / 2)}>{T.atMid}</button>
+							<button type="button" class="mh-btn sm" onclick={() => setX(lvl.exit - 200)}>{T.atEnd}</button>
+						</div>
+					{/if}
+					<label class="dr-check"><input type="checkbox" checked={scene.when.once} onchange={(e) => { const on = e.currentTarget.checked; edit((s) => { if (s.when.k === 'level') s.when.once = on; }); }} /> {T.once}</label>
+					<p class="dr-help">{T.levelHelp}</p>
 				{/if}
 			{/if}
 		</aside>
@@ -956,6 +1004,80 @@
 		gap: 10px;
 		flex-wrap: wrap;
 		align-items: center;
+	}
+	.dr-where {
+		margin: 6px 0 4px;
+		font-size: 12px;
+		color: var(--mx-dim);
+	}
+	.dr-where b {
+		margin-left: 6px;
+		color: var(--mx-ink);
+	}
+	.dr-map {
+		position: relative;
+		flex: none;
+		height: 64px;
+		border-radius: 10px;
+		overflow: hidden;
+		cursor: crosshair;
+		background: linear-gradient(180deg, #23221b, #15150f);
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.06),
+			inset 0 0 0 1px rgb(0 0 0 / 0.5),
+			inset 0 8px 18px rgb(0 0 0 / 0.35);
+		touch-action: none;
+	}
+	.dr-map .g {
+		position: absolute;
+		bottom: 0;
+		height: 14%;
+		background: linear-gradient(180deg, #8a7a58, #4c4332);
+	}
+	.dr-map .p {
+		position: absolute;
+		height: 3px;
+		min-width: 2px;
+		border-radius: 2px;
+		background: rgb(236 228 208 / 0.45);
+	}
+	.dr-map .f {
+		position: absolute;
+		top: 4px;
+		transform: translateX(-50%);
+		padding: 1px 5px;
+		border-radius: 6px;
+		font-size: 9px;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: #cfc7ad;
+		background: rgb(0 0 0 / 0.45);
+		pointer-events: none;
+	}
+	.dr-map .f.end {
+		color: #9fe0a0;
+	}
+	.dr-map .m {
+		position: absolute;
+		top: 0;
+		bottom: 0;
+		width: 3px;
+		margin-left: -1.5px;
+		border-radius: 2px;
+		background: linear-gradient(180deg, #ffd9a0, #e8893a);
+		box-shadow: 0 0 10px rgb(232 137 58 / 0.8);
+		pointer-events: none;
+	}
+	.dr-range {
+		width: 100%;
+		margin: 6px 0;
+		accent-color: #e8893a;
+	}
+	.dr-help {
+		margin: 6px 0 0;
+		font-size: 11.5px;
+		line-height: 1.4;
+		color: var(--mx-dim);
 	}
 	.dr-addg {
 		display: inline-flex;

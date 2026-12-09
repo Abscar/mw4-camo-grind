@@ -44,6 +44,7 @@ import { drawBackdrop } from './backdropPics.ts';
 import { climbPose, drawClimbs } from './climbArt.ts';
 import { contactShadow, gunPaint, LOOKS, paintFigure, paintRagdoll, RIG, type GunPic, type Pose } from './painter.ts';
 import { RECORDER } from './takes.ts';
+import { playerGunPic } from './playerGuns.ts';
 import { myLook } from './myLook.ts';
 import { meleePose, type MeleeKit } from './melee.ts';
 import { drawMeleeFx, meleePic } from './meleeArt.ts';
@@ -856,7 +857,8 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	for (const m of g.mates) drawMate(c, m, v.op, g.t, g.chutes.has(m.uid));
 	if (v.ghost && !g.intro) drawGhost(c, v.ghost, v.op, g.t, v.ghostA ?? 1);
 	// the Showdown is seen in first person (2026-11-29, the user): no figure of you, a gun at the bottom of the screen instead
-	if (g.player.hp > 0 && !g.inCar && g.special?.kind !== 'showdown') {
+	if (g.cut) cutActors(c, g, v.op);
+	else if (g.player.hp > 0 && !g.inCar && g.special?.kind !== 'showdown') {
 		// Run Home: a flip spins you round your middle; the bag swings in your other hand
 		const flip = g.home?.flipA ?? 0;
 		const pv = g.player;
@@ -1237,6 +1239,19 @@ function faintVeil(c: Ctx, k: number) {
 	c.fillStyle = gr;
 	c.fillRect(0, 0, VW, VH);
 	c.restore();
+}
+
+// ---------- a scene from the Director playing in the level (scenes.ts, engine "A SCENE IN THE LEVEL") ----------
+/** everyone in the scene, drawn where the scene has them instead of you (you = your own look and build) */
+function cutActors(c: Ctx, g: Mayhem, op: string) {
+	const k = g.cut!;
+	for (const a of k.shot.actors) {
+		const x = k.ax + a.x, y = k.ay + a.y;
+		contactShadow(c, x, k.ay, a.scale, k.ay - y);
+		const pic = a.gun?.id ? playerGunPic(a.gun.id, a.gun.kind, null, () => {}) : null;
+		if (a.who === 'you') paintBuilt(c, myLook(op), x, y, a.scale, a.pose, 7, pic, g.gymGrow);
+		else paintFigure(c, LOOKS[a.who] ?? myLook(op), x, y, a.scale, a.pose, 7, pic);
+	}
 }
 
 // ---------- the level's opening cutscene (intro.ts, 2026-12-03) ----------
