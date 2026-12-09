@@ -70,12 +70,16 @@ export const VW = 640;
 export const VH = 360;
 // ~15 % slower than the first version (run), jumps rise slower, with the same jump heights (speed × 0.86, gravity × 0.74; run 255 vs 300; chapter 2 needs the reach)
 const GRAV = 1700;
+/** a scene in a level: an enemy this near an enemy actor's start plays him */
+const CUT_ROLE_NEAR = 420;
 const RUN = 255;
 const JUMP = 714;
 /** the player's own gravity: rising (held jump), falling, a released jump, the hang at the top */
 // 2026-12-01 the user: "för månaktig" → gravity × 1.2, jump speed × √1.2 (same heights, less floaty)
 const P_GRAV = 1776;
-const P_JUMP = 811;
+// 2026-12-09 the user: "man kan hoppa för högt" but no level may change → 785 (one jump 183 → ~171 px): lower breaks the
+// secret vents (Triple Jump) in madness-secrets.test; Run Home keeps its own height via HOME_JUMP
+const P_JUMP = 785;
 /** pads and other launches scale with this so their heights stay what the levels were built for */
 const P_LIFT = Math.sqrt(P_GRAV / 1480);
 const COYOTE = 0.12;
@@ -1437,7 +1441,8 @@ export class Mayhem {
 	/** the Director's scenes that start at a place in this level, waiting for you to get there (the page hands them in) */
 	cuts: Scene[] = [];
 	/** the scene that is playing: its clock (ms), where it is anchored, between which x you may be walked, everyone right now */
-	cut: { s: Scene; t: number; ax: number; ay: number; lo: number; hi: number; shot: SceneShot } | null = null;
+	/** `roles`: the level's own enemies that play an actor (by the actor's place in the list); `hide`: their uids, not drawn meanwhile */
+	cut: { s: Scene; t: number; ax: number; ay: number; lo: number; hi: number; shot: SceneShot; roles: Map<number, Fighter>; hide: Set<number> } | null = null;
 	/** scenes that have played to the end (or were skipped) in this run: the page remembers the "only the first time" ones */
 	cutEnded: string[] = [];
 	#cutLib: Lib = { move: () => null, take: () => null };
@@ -1454,7 +1459,24 @@ export class Mayhem {
 		const p = this.player;
 		const rm = this.room;
 		this.cuts = this.cuts.filter((x) => x.id !== s.id);
-		this.cut = { s, t: 0, ax, ay: p.y, lo: rm ? rm.x0 + 24 : 24, hi: rm ? rm.x1 - 24 : this.mainW - 24, shot: sceneAt(s, 0, this.#cutLib) };
+		this.cut = { s, t: 0, ax, ay: p.y, lo: rm ? rm.x0 + 24 : 24, hi: rm ? rm.x1 - 24 : this.mainW - 24, shot: sceneAt(s, 0, this.#cutLib), roles: new Map(), hide: new Set() };
+		// THE LEVEL'S OWN ENEMIES TAKE THE PARTS (2026-12-09: a recorded fight played where its enemies still stand showed
+		// them twice): an actor that is an enemy kind is played by the nearest living enemy of that kind near his start.
+		// He is not drawn while the scene plays, and afterwards he is where the scene left him (#cutDone)
+		s.actors.forEach((a, i) => {
+			if (a.who === 'you') return;
+			const sx = ax + a.x, sy = p.y + (a.y ?? 0);
+			let best: Fighter | null = null, bd = CUT_ROLE_NEAR;
+			for (const e of this.enemies) {
+				if (e.hp <= 0 || e.kind !== a.who || this.cut!.hide.has(e.uid) || Math.abs(e.y - sy) > 160) continue;
+				const d = Math.abs(e.x - sx);
+				if (d < bd) (best = e), (bd = d);
+			}
+			if (best) {
+				this.cut!.roles.set(i, best);
+				this.cut!.hide.add(best.uid);
+			}
+		});
 		// nothing already in the air may hit anyone when the level starts again
 		this.bullets = [];
 		this.holkOn = false;
@@ -1497,8 +1519,33 @@ export class Mayhem {
 		const k = this.cut;
 		if (!k) return;
 		const p = this.player;
-		this.#cutPlace(sceneAt(k.s, sceneMs(k.s, this.#cutLib), this.#cutLib));
+		const end = sceneAt(k.s, sceneMs(k.s, this.#cutLib), this.#cutLib);
+		this.#cutPlace(end);
 		if (!this.#footing(p.x, p.y)) p.x = Math.max(k.lo, Math.min(k.hi, k.ax));
+		// the enemies that played a part: lying where they fell in the scene (a body, no drops, no cash), or standing where it left them
+		for (const [i, e] of k.roles) {
+			const a = end.actors[i];
+			if (!a || !this.enemies.includes(e)) continue;
+			const x = k.ax + a.x, y = k.ay + a.y;
+			if (a.rag) {
+				const rag = makeRag(x, y, e.scale, a.rag.facing, 0, 0, 0, 0, false, () => 0.5);
+				if (a.rag.pts.length === rag.p.length)
+					rag.p.forEach((q, n) => {
+						q.x = q.px = x + a.rag!.pts[n].x;
+						q.y = q.py = y + a.rag!.pts[n].y;
+					});
+				e.hp = 0;
+				e.held = null;
+				this.enemies = this.enemies.filter((o) => o !== e);
+				// (it counts as a kill, so a level that wants everyone down can still be finished)
+				this.stats.kills++;
+				this.corpses.push({ f: e, rag, ...ragCenter(rag), t: 0, still: false });
+			} else {
+				if (this.#footing(x, y)) (e.x = x), (e.y = y);
+				e.facing = a.pose.facing;
+				e.vx = e.vy = 0;
+			}
+		}
 		this.cut = null;
 		this.cutEnded.push(k.s.id);
 	}

@@ -804,7 +804,8 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 		if (gy < H && gy - f.y < 400) contactShadow(c, f.x, gy, f.scale, gy - f.y);
 	}
 	drawFieldsBack(c, g.kit, g.t);
-	for (const e of g.enemies) danceAround(c, e, g.t, () => drawEnemy(c, e, g.t));
+	// (an enemy that plays a part in a scene is drawn by the scene, engine.ts startScene)
+	for (const e of g.enemies) if (!g.cut?.hide.has(e.uid)) danceAround(c, e, g.t, () => drawEnemy(c, e, g.t));
 	// squad mates (the squad call): their own look, a green name tag and a ring showing the time they have left
 	for (const a of g.allies) {
 		if (!inView(a.x - 30, a.x + 30) || !a.ally) continue;

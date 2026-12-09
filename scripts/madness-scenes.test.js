@@ -500,3 +500,55 @@ test('a scene carries the effects of the takes in it: from where the actor stood
 	assert.equal(late.fx[0].f.splats.length, 1);
 	assert.equal(late.fx[0].f.shots.length + late.fx[0].f.parts.length, 0);
 });
+
+// ---------- the level's own enemies play the parts (2026-12-09) ----------
+test('in a level an enemy actor is played by the enemy standing there: hidden meanwhile, lying or standing where the scene left him', () => {
+	const fresh = () => {
+		const g = new Mayhem('w1', STARTER, [], 1);
+		g.skipIntro();
+		const e = g.enemies.filter((e) => e.hp > 0 && Math.abs(e.y - FLOOR) < 2).sort((a, b) => a.x - b.x)[0];
+		return [g, e];
+	};
+	const [g0, e0] = fresh();
+	const pts = Array.from({ length: 13 }, (_, i) => ({ x: i * 6 - 30, y: -4 - (i % 3) }));
+	const fallen = { id: 'tk-fall', name: 'f', fps: 30, guns: [], who: e0.kind, rows: Array.from({ length: 15 }, () => [0, 0, 100, 0, 0, 0, 0, 0, 0, 0]), rag: { s: 1, facing: 1, rows: [pts.flatMap((p) => [p.x + 40, p.y])] } };
+	const lib = { move: () => null, take: (id) => (id === fallen.id ? fallen : null) };
+	const scene = (clips) => ({ id: 'sc-role', name: 'x', actors: [{ who: 'you', x: 0, face: 1, clips: [{ k: 'wait', ms: 900 }] }, { who: e0.kind, x: 170, face: 1, clips }, { who: 'nobodyhere', x: 300, face: 1, clips: [{ k: 'wait', ms: 100 }] }], lines: [], when: { k: 'off' } });
+	// he falls in the scene: gone from the living, a body where the take left him, nothing dropped
+	{
+		const [g, e] = fresh();
+		g.setScenes([], lib);
+		const n = g.enemies.length, bodies = g.corpses.length, drops = g.pickups.length;
+		assert.ok(g.startScene(scene([{ k: 'take', id: fallen.id }]), e.x - 170));
+		assert.deepEqual([...g.cut.roles.keys()], [1], 'only the actor with a living enemy of his kind there');
+		assert.ok(g.cut.hide.has(e.uid));
+		g.skipScene();
+		assert.equal(g.cut, null);
+		assert.equal(g.enemies.length, n - 1);
+		assert.equal(g.enemies.includes(e), false);
+		assert.equal(g.corpses.length, bodies + 1);
+		assert.equal(g.pickups.length, drops);
+		const c = g.corpses[g.corpses.length - 1];
+		assert.equal(c.f, e);
+		assert.ok(Math.abs(c.rag.p[0].x - (e0.x + 40 + pts[0].x)) < 0.01, `the body lies where it lay in the scene: ${c.rag.p[0].x} vs ${e0.x + 40 + pts[0].x}, ${c.rag.p.length} points`);
+	}
+	// he only walks in the scene: still alive, standing where it left him
+	{
+		const [g, e] = fresh();
+		g.setScenes([], lib);
+		const n = g.enemies.length, x0 = e.x;
+		g.startScene(scene([{ k: 'walk', dx: -60 }]), e.x - 170);
+		for (let i = 0; i < 240 && g.cut; i++) g.step(1 / 60, NO);
+		assert.equal(g.cut, null);
+		assert.equal(g.enemies.length, n);
+		assert.ok(Math.abs(e.x - (x0 - 60)) < 3, `he stands at ${e.x}, started at ${x0}`);
+		assert.equal(e.hp > 0, true);
+	}
+	// nobody of that kind near: the scene plays with its own figures only
+	const far = new Mayhem('w1', STARTER, [], 1);
+	far.skipIntro();
+	far.setScenes([], lib);
+	far.startScene(scene([{ k: 'wait', ms: 100 }]), e0.x + 3000);
+	assert.equal(far.cut.roles.size, 0);
+	void g0;
+});

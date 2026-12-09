@@ -640,6 +640,17 @@
 		}
 		// (the HQ under the studio must not get these)
 		e.stopPropagation();
+		// Enter ALWAYS means the next frame (the user, 2026-12-09: "sitta och dona och bara trycka på enter"): a new frame
+		// with this pose right after this one, also when a button has the focus; in a field it first leaves the field
+		if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+			e.preventDefault();
+			if (e.repeat) return;
+			if (typing) t!.blur();
+			root?.focus();
+			stop();
+			addFrame();
+			return;
+		}
 		if (typing) return;
 		if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') {
 			e.preventDefault();
