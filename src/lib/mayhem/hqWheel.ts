@@ -20,7 +20,8 @@ export const WHEEL_ICON: Record<RoomId, IconId> = {
 	club: 'glove',
 	dealer: 'cash',
 	garage: 'gear',
-	pgarage: 'car'
+	pgarage: 'car',
+	admin: 'gear'
 };
 
 /** the rooms on the wheel, clockwise from the top: roof first, the cellar last, left to right on each level */

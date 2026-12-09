@@ -52,6 +52,7 @@ export const mayhemText = {
 		escName: 'Pause (always)',
 		game: 'Game',
 		volume: 'Volume',
+		music: 'Music',
 		sound: 'Sound on',
 		shake: 'Screen shake',
 		speed: 'Game speed',
@@ -279,10 +280,10 @@ export const mayhemText = {
 		kicker: (no: string) => `Bonus level ${no}`
 	},
 	hq: {
-		rooms: { war: 'War room', heli: 'Helipad', armory: 'Armory', lab: 'Augment lab', sim: 'Simulation room', workshop: 'Workshop', gym: 'Braddah Club', barber: 'Barbershop', dealer: 'Car hall', garage: 'Garage', pgarage: 'Private garage', club: 'Braddah Club' },
-		icon: { war: '🗺', heli: '🚁', armory: '🔫', lab: '🧪', sim: '🧟', workshop: '🔧', gym: '🏋', barber: '💈', dealer: '🚗', garage: '🛠', pgarage: '🔑', club: '🥊' },
+		rooms: { war: 'War room', heli: 'Helipad', armory: 'Armory', lab: 'Augment lab', sim: 'Simulation room', workshop: 'Workshop', gym: 'Braddah Club', barber: 'Barbershop', dealer: 'Car hall', garage: 'Garage', pgarage: 'Private garage', club: 'Braddah Club', admin: 'Admin room' },
+		icon: { war: '🗺', heli: '🚁', armory: '🔫', lab: '🧪', sim: '🧟', workshop: '🔧', gym: '🏋', barber: '💈', dealer: '🚗', garage: '🛠', pgarage: '🔑', club: '🥊', admin: '🖥' },
 		floorName: ['HQ · ROOF', 'HQ · UPPER FLOOR', 'HQ · LOWER FLOOR', 'HQ · CELLAR'],
-		stations: { operator: 'Barbershop', levels: 'Missions', deploy: 'Deploy', gun: 'Guns & parts', skills: 'Skill tree', settings: 'Settings', sim: 'Simulations', workshop: 'Upgrade the HQ', cave: 'The Cave', gym: 'Train', barber: 'Get a fresh look', dealer: 'Buy a car', garage: 'Style your ride', brawl: 'Step into the ring', clicker: 'Kaka Klicker', drive: 'Go for a drive', maker: 'Level maker', pose: 'Posing studio' },
+		stations: { operator: 'Barbershop', levels: 'Missions', deploy: 'Deploy', gun: 'Guns & parts', skills: 'Skill tree', settings: 'Settings', sim: 'Simulations', workshop: 'Upgrade the HQ', cave: 'The Cave', gym: 'Train', barber: 'Get a fresh look', dealer: 'Buy a car', garage: 'Style your ride', brawl: 'Step into the ring', clicker: 'Kaka Klicker', drive: 'Go for a drive', maker: 'Level maker', pose: 'Sit down at the desk' },
 		deployTo: (name: string) => `Deploy: ${name}`,
 		panel: { operator: 'Barbershop', levels: 'War room · Missions', deploy: 'Helipad', gun: 'Armory · Guns & attachments', skills: 'Augment lab · Skill tree', settings: 'HQ · Settings', sim: 'Simulation room', workshop: 'Workshop · Upgrade your HQ', cave: 'Armory · The crack in the floor', gym: 'Braddah Club · The weights', barber: 'Barbershop · Customize your character', dealer: 'Burgi Motors · Buy a car', garage: 'Abscar Customs · Your garage', brawl: 'Braddah Club · The ring', clicker: 'Helipad · Kaka Klicker', drive: 'Your garage · Navigator', maker: 'War room · Level maker', pose: 'Posing studio' },
 		back: 'Back to HQ',

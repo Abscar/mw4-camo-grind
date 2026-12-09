@@ -41,6 +41,8 @@ export const CARS_X = BARBER_X + 480;
  * fight practice, the brawl settings; brawlStory.ts, brawlClubArt.ts). Where it starts.
  */
 export const CLUB_X = CARS_X + 960;
+/** the Admin room (2026-12-09): its own stretch of art space past the club; in the building it stands right of the Simulation room */
+export const ADMIN_X = CLUB_X + 680;
 /** the vault's door in the Workshop: you can't walk past it until the vault is bought (workshop.ts) */
 export const VAULT_X = 2040;
 /** the gold pile in the vault you can jump onto: its middle and width (its height comes from your wallet) */
@@ -53,7 +55,7 @@ export const CEILS = [20, 282] as const;
 export const VIEW_H = 270;
 
 export type Station = 'operator' | 'levels' | 'deploy' | 'gun' | 'skills' | 'settings' | 'sim' | 'workshop' | 'cave' | 'gym' | 'barber' | 'dealer' | 'garage' | 'brawl' | 'clicker' | 'drive' | 'maker' | 'pose';
-export type RoomId = 'war' | 'heli' | 'armory' | 'lab' | 'sim' | 'workshop' | 'gym' | 'barber' | 'dealer' | 'garage' | 'pgarage' | 'club';
+export type RoomId = 'war' | 'heli' | 'armory' | 'lab' | 'sim' | 'workshop' | 'gym' | 'barber' | 'dealer' | 'garage' | 'pgarage' | 'club' | 'admin';
 
 export interface Room {
 	id: RoomId;
@@ -86,7 +88,9 @@ export const ROOMS: Room[] = [
 	{ id: 'barber', floor: 1, x0: 2880, x1: 3360, station: 'barber', sx: 3150 },
 	{ id: 'dealer', floor: 1, x0: 3360, x1: 3840, station: 'dealer', sx: 3470 },
 	{ id: 'garage', floor: 1, x0: 3840, x1: 4320, station: 'garage', sx: 3960 },
-	{ id: 'club', floor: 1, x0: CLUB_X, x1: CLUB_X + 480, station: 'brawl', sx: CLUB_X + 250 }
+	{ id: 'club', floor: 1, x0: CLUB_X, x1: CLUB_X + 480, station: 'brawl', sx: CLUB_X + 250 },
+	// the Admin room (2026-12-09): the user's own gaming corner, its desk opens the creator tools (MadnessCreator)
+	{ id: 'admin', floor: 1, x0: ADMIN_X, x1: ADMIN_X + 480, station: 'pose', sx: ADMIN_X + 206 }
 ];
 export const roomW = (r: Room) => r.x1 - r.x0;
 /** The Cave's way in (2026-11-29): a crack blown open in the Armory floor, a second station in that room */
@@ -192,6 +196,7 @@ export const DEFAULT_PLACE: Record<string, [number, number]> = {
 	lab: [480, 580],
 	s2: [960, 580],
 	sim: [1152, 668],
+	admin: [2112, 668],
 	gym: [240, 920],
 	club: [720, 920],
 	s3: [1200, 920],
@@ -219,6 +224,8 @@ export const CUSTOM_LAYOUT: HqLayout | null = (() => {
 		if (typeof localStorage === 'undefined') return null;
 		const raw = localStorage.getItem(LAYOUT_KEY);
 		const l = raw ? cleanLayout(JSON.parse(raw), BOXES) : null;
+		// a layout saved before a room existed: the new room takes its standard spot if that still fits
+		if (l) for (const k of Object.keys(DEFAULT_PLACE)) if (!l.place[k]) l.place[k] = DEFAULT_PLACE[k];
 		return l && problems(BOXES, l, NEAR).length === 0 ? l : null;
 	} catch {
 		return null;
@@ -335,7 +342,7 @@ export const tierOf = (id: RoomId): 0 | 1 | 2 | 3 => {
 };
 
 /** the map's grid: column, row (row = tierOf + 1). A layout of your own gets its columns from left to right per level. */
-const MAP_DEFAULT: Partial<Record<RoomId, [number, number]>> = { heli: [2, 1], war: [1, 2], barber: [2, 2], workshop: [3, 2], armory: [1, 3], lab: [2, 3], sim: [3, 3], club: [2, 4], dealer: [3, 4] };
+const MAP_DEFAULT: Partial<Record<RoomId, [number, number]>> = { heli: [2, 1], war: [1, 2], barber: [2, 2], workshop: [3, 2], armory: [1, 3], lab: [2, 3], sim: [3, 3], admin: [4, 3], club: [2, 4], dealer: [3, 4] };
 export const MAP_CELL: Partial<Record<RoomId, [number, number]>> = !CUSTOM_LAYOUT
 	? MAP_DEFAULT
 	: (() => {

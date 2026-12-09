@@ -88,7 +88,8 @@ const TONE: Record<RoomId, [string, string, string]> = {
 	dealer: ['#121826', '#070910', '#b0d0e6'],
 	garage: ['#3a2a24', '#1a1210', '#ecb46a'],
 	pgarage: ['#2a201a', '#14100c', '#e8dcc0'],
-	club: ['#2c1e1a', '#140d0e', '#ffb070']
+	club: ['#2c1e1a', '#140d0e', '#ffb070'],
+	admin: ['#262838', '#12131c', '#e69cff']
 };
 /** the rooms this file draws itself (the rest have their own art modules); they get the war-film light pass */
 const OWN: ReadonlySet<RoomId> = new Set(['war', 'heli', 'armory', 'lab', 'sim']);
@@ -1790,7 +1791,8 @@ function floorTop(c: Ctx, r: Room) {
 		dealer: ['#4a5262', '#1a1d24'],
 		garage: ['#4a4844', '#1e1c1a'],
 		pgarage: ['#46443e', '#201e1a'],
-		club: ['#4a3e36', '#221a16']
+		club: ['#4a3e36', '#221a16'],
+		admin: ['#3a3640', '#1a1820']
 	};
 	const [a, b] = col[r.id];
 	c.fillStyle = grad(c, y, y + 8, [

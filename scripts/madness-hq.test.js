@@ -13,10 +13,10 @@ const run = (hq, secs, inp = HQ_NO_INPUT) => {
 	return ev;
 };
 
-test('twelve rooms in nine places: no Locker room, no Comms room; stations inside their rooms', () => {
-	assert.equal(ROOMS.length, 12);
+test('thirteen rooms in ten places: no Locker room, no Comms room; stations inside their rooms', () => {
+	assert.equal(ROOMS.length, 13);
 	assert.ok(!ROOMS.some((r) => r.id === 'locker' || r.id === 'comms'));
-	assert.deepEqual(ZONES.map((r) => r.id).sort(), ['armory', 'barber', 'club', 'dealer', 'heli', 'lab', 'sim', 'war', 'workshop']);
+	assert.deepEqual(ZONES.map((r) => r.id).sort(), ['admin', 'armory', 'barber', 'club', 'dealer', 'heli', 'lab', 'sim', 'war', 'workshop']);
 	assert.equal(zoneOf('gym'), 'club');
 	assert.equal(zoneOf('garage'), 'dealer');
 	assert.equal(zoneOf('pgarage'), 'dealer');

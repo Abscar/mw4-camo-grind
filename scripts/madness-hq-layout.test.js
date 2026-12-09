@@ -11,7 +11,7 @@ test('the standard layout: no problems, the same doors and ladders as before', (
 	assert.equal(CUSTOM_LAYOUT, null, 'no saved layout in Node');
 	assert.deepEqual(kinds(DEFAULT_LAYOUT), []);
 	const doors = JOINS.map((j) => `${j.a}|${j.b}|${j.door ? 'door' : 'open'}`).sort();
-	assert.deepEqual(doors, ['barber|s1|door', 'club|s3|door', 'dealer|garage|open', 'garage|pgarage|door', 'gym|club|open', 'lab|s2|door', 's1|workshop|door', 's2|sim|door', 's3|dealer|door', 'war|barber|door', 'armory|lab|door'].sort());
+	assert.deepEqual(doors, ['barber|s1|door', 'club|s3|door', 'dealer|garage|open', 'garage|pgarage|door', 'gym|club|open', 'lab|s2|door', 's1|workshop|door', 's2|sim|door', 's3|dealer|door', 'war|barber|door', 'armory|lab|door', 'sim|admin|door'].sort());
 	assert.deepEqual(LADDERS.map((l) => [l.top, l.bot, l.wx]), [['heli', 'barber', 840], ['war', 'armory', 392], ['lab', 'gym', 554]]);
 	assert.deepEqual(MAP_CELL.heli, [2, 1]);
 	assert.deepEqual(rowOf(BOXES, DEFAULT_LAYOUT.place, 's1'), ['war', 'barber', 's1', 'workshop']);
