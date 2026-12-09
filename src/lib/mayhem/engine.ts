@@ -246,6 +246,9 @@ export const SHOWDOWN = { aim: 6, rate: 260, max: 2400, gap: 0.13, after: 0.8, t
  * kul snabb title screen … Madness bar full … let's fucking go … bilen kommer över hela skärmen"). The world holds
  * still meanwhile (render.ts drawMadnessCard, `madnessCard` = seconds into it).
  */
+/** the Simulation room skips the title card: a short faint to black, then the next special fades in (Idébank, 2026-12-09: "som om man svimmade") */
+export const FAINT_DELAY = 0.7;
+export const FAINT_IN = 0.6;
 export const SPECIAL_DELAY = 1.5; // 2.1 until 2026-12-01 (the user: the card between the minigames "ska vara ganska snabb")
 /** a minigame special's title card before it fills the screen */
 export const MINI_ARRIVE = 1;
@@ -1051,6 +1054,9 @@ export class Mayhem {
 	#specialWait = 0;
 	/** seconds into the MADNESS BAR FULL title card (-1 = none) */
 	madnessCard = -1;
+	/** the card is a faint instead (the Simulation room); `faintIn` = seconds left of the fade back in */
+	madnessFaint = false;
+	faintIn = 0;
 	/** how many times the bar has filled this level: the title card rotates its lines with it (madnessCard.ts) */
 	madnessFills = 0;
 	/** the squad airdrop: your squad mates in the level (their look: `tag` = a seat 0–2), seconds left, still under a chute */
@@ -1167,6 +1173,8 @@ export class Mayhem {
 	shortHop = true;
 	/** game speed (Settings): the whole step runs on dt × pace, so everything slows evenly and jumps reach as far */
 	pace = 1;
+	/** the player's gravity, × (Dagens snedtändning's moon rule: dailyTwist.ts) */
+	gravK = 1;
 	#wasHeld = false;
 	#want = 0;
 	/** double-tap sprint (2026-11-29): the last tapped direction, how long a second tap still counts, and the run it started */
@@ -1894,6 +1902,7 @@ export class Mayhem {
 		this.#prev = { ...inp }; // a copy: the page mutates one input object in place
 		const press = (k: keyof Input) => !!inp[k] && !prev[k];
 		this.events = [];
+		if (this.faintIn > 0) this.faintIn = Math.max(0, this.faintIn - dt);
 		// a Madness Brawl is on (fight.ts, drawn by MadnessFight): the level holds still until it's settled
 		if (this.brawl) return;
 		if (this.intro) {
@@ -1913,9 +1922,10 @@ export class Mayhem {
 		}
 		if (this.#specialWait > 0) {
 			this.#specialWait -= dt;
-			this.madnessCard = SPECIAL_DELAY - this.#specialWait;
+			this.madnessCard = (this.madnessFaint ? FAINT_DELAY : SPECIAL_DELAY) - this.#specialWait;
 			if (this.#specialWait <= 0) {
 				this.madnessCard = -1;
+				if (this.madnessFaint) this.faintIn = FAINT_IN;
 				if (this.madnessFull && this.player.hp > 0 && !this.complete) this.#startSpecial();
 				if (this.special) return;
 			} else if (this.player.hp > 0 && !this.complete) {
@@ -4145,7 +4155,7 @@ export class Mayhem {
 			let k = f.vy < 0 ? (held ? 1 : 1.9) : 1.6;
 			if (held && Math.abs(f.vy) < 130 * P_LIFT && !f.slam) k = 0.5; // a little hang at the top
 			if (f.slam) k = 2.4;
-			f.vy = Math.min(f.slam ? 1600 : 1100, f.vy + P_GRAV * k * dt);
+			f.vy = Math.min(f.slam ? 1600 : 1100, f.vy + P_GRAV * k * this.gravK * dt);
 			// Holk Glide: out of air jumps, holding jump while falling drifts you down slowly
 			if (this.skills.has('glide') && this.#held && !f.slam && !f.onGround && f.vy > GLIDE_V && f.jumps >= this.#maxJumps && f.stance !== 'dive') {
 				f.vy = GLIDE_V;
@@ -4589,9 +4599,12 @@ export class Mayhem {
 
 	/** the bar just filled: the title card, then a special */
 	#madnessFilled() {
-		this.events.push({ t: 'madness' });
-		this.shake = Math.max(this.shake, 6);
-		this.#specialWait = SPECIAL_DELAY;
+		this.madnessFaint = !!this.level.sim;
+		if (!this.madnessFaint) {
+			this.events.push({ t: 'madness' });
+			this.shake = Math.max(this.shake, 6);
+		}
+		this.#specialWait = this.madnessFaint ? FAINT_DELAY : SPECIAL_DELAY;
 		this.madnessCard = 0;
 		this.madnessFills++;
 		// picked now so the title card can show it (a forced one stays)

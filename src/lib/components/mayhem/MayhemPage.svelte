@@ -61,6 +61,7 @@
 	import { BASIC_FROM, chapterMissing, cleanPicks, effectsOf, KILLS_PER_POINT, killsToNext, MADNESS_RESET, pointsFromKills, SKILL_BY_ID, skillCost, TREE_VERSION, type SkillId } from '#lib/mayhem/skills.ts';
 	import MadnessSkillTree from './MadnessSkillTree.svelte';
 	import { render } from '#lib/mayhem/render.ts';
+	import { cleanTwist, dayKey as twistDayKey, twistDone, twistOf, TWIST_FX, TWIST_NAME, type TwistKind } from '#lib/mayhem/dailyTwist.ts';
 	import { beatsGhost, cleanGhosts, decodeGhost, encodeGhost, GhostRecorder, sampleGhost, type GhostRun } from '#lib/mayhem/ghost.ts';
 	import { drawRadar } from '#lib/mayhem/radar.ts';
 	import { ACTIONS, bind, cleanSettings, DEFAULT_KEYS, DEFAULT_SETTINGS, inputOf, keyLabel, keyMap, PACE, SPEEDS, unbind, type Action, type Settings } from '#lib/mayhem/controls.ts';
@@ -111,7 +112,7 @@
 
 	const KEY = 'mw4-camo-grind:mayhem';
 	/** `cash` = every dollar ever looted on this device, `spent` = dollars spent on Armory attachments (wallet = cash − spent); `parts` = the old Gun Parts (no longer used) */
-	type Camp = { done?: Record<string, LevelRecord>; skills?: SkillId[]; tree?: number; armory?: unknown; parts?: number; cash?: number; spent?: number; found?: string[]; simBest?: number; kills?: number; ws?: unknown; cave?: CaveSave; homeBest?: number; gym?: unknown; barber?: unknown; garage?: unknown; respec?: number; fines?: number; slotIn?: number; slotOut?: number; tripPay?: number; brawl?: unknown; knock?: unknown; boot?: number; clicker?: unknown; ghosts?: unknown; quests?: unknown };
+	type Camp = { done?: Record<string, LevelRecord>; skills?: SkillId[]; tree?: number; armory?: unknown; parts?: number; cash?: number; spent?: number; found?: string[]; simBest?: number; kills?: number; ws?: unknown; cave?: CaveSave; homeBest?: number; gym?: unknown; barber?: unknown; garage?: unknown; respec?: number; fines?: number; slotIn?: number; slotOut?: number; tripPay?: number; brawl?: unknown; knock?: unknown; boot?: number; clicker?: unknown; ghosts?: unknown; quests?: unknown; twist?: unknown };
 	type Saved = { op?: SquadOp; gun?: string; mute?: boolean; level?: string; camp?: Camp; settings?: unknown; hq?: { seen?: string[]; secret?: boolean }; reset?: number; czIntro?: number };
 	function readSaved(): Saved {
 		try {
@@ -990,6 +991,11 @@
 	let listening = $state<{ a: Action; slot: 0 | 1 } | null>(null);
 	/** the settings opened from the pause screen */
 	let pauseSettings = $state(false);
+	/** "Are you sure?" before a leave button throws a run away (Idébank, 2026-12-09): what happens on a yes, and the line under the question */
+	let leaveAsk = $state<{ go: () => void; cave: boolean } | null>(null);
+	function askLeave(go: () => void, cave = false) {
+		leaveAsk = { go, cave };
+	}
 	/** which half of the settings shows: the game's own or Madness Brawl's (2026-11-30) */
 	let setTab = $state<'game' | 'brawl'>('game');
 	/** the pause screen's own card (pauseGuide.ts, 2026-12-01): how to play whatever was on screen + its settings */
@@ -1003,7 +1009,7 @@
 		sfx.volume = s.volume;
 		if (game) {
 			game.shortHop = s.shortHop;
-			game.pace = PACE[s.speed] * (lab?.s.pace ?? 1);
+			game.pace = PACE[s.speed] * (lab?.s.pace ?? 1) * (twistRun ? TWIST_FX[twistRun.kind].pace : 1);
 			game.brawlOn = s.brawl.on;
 		}
 	}
@@ -1119,6 +1125,18 @@
 	/** the card gamble over the result screen is open (MadnessGamble) */
 	let gambling = $state(false);
 	/** a secret entrance was found: which bonus level it opened */
+	/** Dagens snedtändning (dailyTwist.ts): today's level + rule, the run being played with it, its finish card */
+	const twistDay = twistDayKey(new Date());
+	const twistToday = $derived(twistOf(twistDay, SPEEDRUN.map((l) => l.id)));
+	const twistSaved = $derived(cleanTwist(camp.twist, twistDay));
+	let twistNext: TwistKind | null = null;
+	let twistRun = $state<{ day: string; level: string; kind: TwistKind } | null>(null);
+	let twistResult = $state<{ id: string; name: string; kind: TwistKind; time: number; before: number; newBest: boolean } | null>(null);
+	function playTwist() {
+		if (!twistToday) return;
+		twistNext = twistToday.kind;
+		begin(twistToday.level);
+	}
 	let secretResult = $state<{ id: string; name: string; no: string; isNew: boolean } | null>(null);
 
 	function place(node: HTMLElement, uid: number) {
@@ -1221,6 +1239,10 @@
 		playing = tutor ? TUTORIAL_LEVEL : custom ?? LEVEL_BY_ID.get(id) ?? (id === CAVE_LEVEL.id ? CAVE_LEVEL : id === HOME_LEVEL.id ? HOME_LEVEL : LEVELS[0]);
 		homeResult = null;
 		simResult = null;
+		twistResult = null;
+		// a twisted run: started from the twist card, or a restart of one (the same level)
+		twistRun = twistNext && twistToday && id === twistToday.level ? { ...twistToday, kind: twistNext } : twistRun && twistRun.level === id ? twistRun : null;
+		twistNext = null;
 		caveScreen = null;
 		caveResult = null;
 		if (!sim && !inCave && !tutor && !mine) levelId = id;
@@ -1243,13 +1265,14 @@
 		game.ride = ride;
 		game.knives = game.knivesStart;
 		game.shortHop = settings.shortHop;
-		game.pace = PACE[settings.speed] * (lab?.s.pace ?? 1);
+		game.pace = PACE[settings.speed] * (lab?.s.pace ?? 1) * (twistRun ? TWIST_FX[twistRun.kind].pace : 1);
+		if (twistRun) game.gravK = TWIST_FX[twistRun.kind].grav;
 		game.brawlOn = settings.brawl.on && !tutor && !playing.speedrun;
 		game.cave?.load(camp.cave);
 		game.me = op;
 		game.tipOf = gunTip;
 		// speedruns: record this run, play back the best one kept for the level (ghost.ts)
-		ghostRec = playing.speedrun && !mine ? new GhostRecorder() : null;
+		ghostRec = playing.speedrun && !mine && !twistRun ? new GhostRecorder() : null;
 		ghostRun = ghostRec ? decodeGhost(cleanGhosts(camp.ghosts)[id]) : null;
 		pauseSettings = false;
 		station = null;
@@ -1289,6 +1312,7 @@
 	}
 
 	function toMenu(at: RoomId = 'heli') {
+		twistRun = null;
 		// a test run of a made level: back to the drawing board (a run that didn't reach the exit says so)
 		if (made && game?.level.id === made.id) {
 			makerRun ??= { id: made.id, time: 0, won: false };
@@ -1489,6 +1513,17 @@
 		if (isMade(id)) {
 			makerRun = { id, time: Math.round(g.time * 100) / 100, won: true };
 			toMenu('war');
+			return;
+		}
+		if (twistRun && twistRun.level === id) {
+			const cs = toCs(Math.round(g.time * 100) / 100);
+			const r = twistDone(twistSaved, twistRun, cs);
+			if (r.newBest) setCamp({ twist: r.save });
+			ghostRec = null;
+			bankKills(g);
+			twistResult = { id, name: g.level.name, kind: twistRun.kind, time: cs, before: r.before, newBest: r.newBest };
+			result = null;
+			screen = 'done';
 			return;
 		}
 		const old = done[id] ?? {};
@@ -1875,6 +1910,7 @@
 	function pause(on: boolean) {
 		if (screen !== 'play' || game?.over || brawl) return;
 		paused = on;
+		if (!on) leaveAsk = null;
 		if (on) {
 			const g = game;
 			guideId = guideFor({
@@ -2130,7 +2166,7 @@
 			return free;
 		},
 		get basePace() {
-			return PACE[settings.speed] * (lab?.s.pace ?? 1);
+			return PACE[settings.speed] * (lab?.s.pace ?? 1) * (twistRun ? TWIST_FX[twistRun.kind].pace : 1);
 		},
 		setCamp: (c: Record<string, unknown>) => setCamp(c as Camp),
 		pause,
@@ -2577,7 +2613,7 @@
 				{/if}
 
 				{#if caveScreen && game?.cave}
-					<MadnessCave run={game.cave} mode={caveScreen.mode} camp={caveScreen.camp} v={caveV} onchange={() => (caveV++, saveCave())} onclose={closeCave} onleave={leaveCave} />
+					<MadnessCave run={game.cave} mode={caveScreen.mode} camp={caveScreen.camp} v={caveV} onchange={() => (caveV++, saveCave())} onclose={closeCave} onleave={() => askLeave(leaveCave, true)} />
 				{/if}
 
 				{#if paused}
@@ -2604,11 +2640,11 @@
 								</div>
 								<p class="mh-save-last">{SAVE_TEXT.last(savedAt)}</p>
 								{#if playing.cave}
-									<button type="button" class="mh-btn" onclick={leaveCave}>{M.cave.leave}</button>
+									<button type="button" class="mh-btn" onclick={() => askLeave(leaveCave, true)}>{M.cave.leave}</button>
 								{:else}
 									<div class="mh-row two">
 										<button type="button" class="mh-btn" onclick={() => begin(playing.id, lab)}>↻ {M.restart}</button>
-										<button type="button" class="mh-btn" onclick={() => toMenu(playing.sim || lab ? 'sim' : playing.id === TUTORIAL_ID ? 'war' : undefined)}>⌂ {M.menu}</button>
+										<button type="button" class="mh-btn" onclick={() => askLeave(() => toMenu(playing.sim || lab ? 'sim' : playing.id === TUTORIAL_ID ? 'war' : undefined))}>⌂ {M.menu}</button>
 									</div>
 								{/if}
 							</div>
@@ -2616,6 +2652,19 @@
 							{@render pauseGuide()}
 						</div>
 						{/if}
+					</div>
+				{/if}
+				{#if leaveAsk}
+					<div class="mh-cover ask" role="alertdialog" aria-modal="true" aria-labelledby="mh-ask-t">
+						<div class="mh-pop">
+							<p class="mh-cover-t font-head" id="mh-ask-t">{M.leaveAsk.title}</p>
+							<p class="mh-cover-s">{leaveAsk.cave ? M.leaveAsk.cave : M.leaveAsk.run}</p>
+							<div class="mh-row two">
+								<button type="button" class="mh-btn" onclick={() => { const go = leaveAsk?.go; leaveAsk = null; go?.(); }}>{M.leaveAsk.yes}</button>
+								<!-- svelte-ignore a11y_autofocus -->
+								<button type="button" class="mh-btn primary" autofocus onclick={() => (leaveAsk = null)}>{M.leaveAsk.stay}</button>
+							</div>
+						</div>
 					</div>
 				{/if}
 			{/if}
@@ -2696,6 +2745,22 @@
 						<div class="mh-row">
 							<button type="button" class="mh-btn primary" onclick={() => begin(SIM_LEVEL.id, lab)}>{M.sim.again}</button>
 							<button type="button" class="mh-btn" onclick={() => toMenu('sim')}>{M.sim.toHq}</button>
+						</div>
+					</div>
+				</div>
+			{/if}
+			{#if screen === 'done' && twistResult}
+				{@const tr = twistResult}
+				<div class="mh-cover over twist">
+					<div class="mh-pop">
+						<p class="mh-cover-k font-head">{M.twist.kicker}</p>
+						<p class="mh-cover-t font-head" class:gold={tr.newBest}>{tr.newBest ? M.twist.newBest : M.twist.done}</p>
+						<p class="mh-cover-s">{tr.name} · {TWIST_NAME[tr.kind]}</p>
+						<p class="mh-cover-s num">{M.twist.time(fmtRun(tr.time))}{#if tr.before} · {M.twist.best(fmtRun(tr.newBest ? tr.time : tr.before))}{/if}</p>
+						<p class="mh-cover-s">{M.twist.note}</p>
+						<div class="mh-row">
+							<button type="button" class="mh-btn primary" onclick={playTwist}>↻ {M.twist.again}</button>
+							<button type="button" class="mh-btn" onclick={() => toMenu('war')}>{M.menu}</button>
 						</div>
 					</div>
 				</div>
@@ -3022,6 +3087,14 @@
 					</div>
 					<p class="mh-note">{M.levelsNote} {M.payNote}</p>
 				{:else if pickCh === 'speed'}
+					{#if twistToday}
+						{@const tl = SPEEDRUN.find((l) => l.id === twistToday.level)}
+						<button type="button" class="mh-twist" onclick={playTwist}>
+							<span class="mh-twist-k font-head">{M.twist.kicker}</span>
+							<span class="mh-twist-t">{tl ? `${noOf(tl)} ${tl.name}` : ''} · <b>{TWIST_NAME[twistToday.kind]}</b></span>
+							<span class="mh-twist-s num">{twistSaved && twistSaved.level === twistToday.level && twistSaved.kind === twistToday.kind ? M.twist.best(fmtRun(twistSaved.best)) : M.twist.none}</span>
+						</button>
+					{/if}
 					<div class="mh-levels pics">
 						{#each SPEEDRUN as l (l.id)}
 							{@const mine = myTimes[l.id]}
@@ -4280,6 +4353,10 @@
 	}
 
 	/* covers: paused, game over, the menu's play screen */
+	/* the "Are you sure?" card sits over the pause menu and the cave camp */
+	.mh-cover.ask {
+		z-index: 40;
+	}
 	.mh-cover {
 		position: absolute;
 		inset: 0;
@@ -5960,6 +6037,56 @@
 		margin: 10px auto 0;
 	}
 	/* a mission card: the level's colour glows in from the top left, the number sits in a round badge */
+	/* Dagens snedtändning: today's twisted speedrun, a card in the level-card skin with a hot strip */
+	.mh-twist {
+		position: relative;
+		overflow: hidden;
+		display: grid;
+		gap: 2px;
+		width: 100%;
+		min-height: 44px;
+		margin-bottom: 10px;
+		padding: 12px 14px 11px;
+		text-align: left;
+		border-radius: var(--mx-r);
+		border: 1px solid color-mix(in srgb, #ff9a3c 45%, var(--mx-line));
+		background:
+			radial-gradient(120% 90% at 0% 0%, rgb(255 140 50 / 0.22), transparent 62%),
+			var(--mx-card);
+		box-shadow: var(--mx-hi), 0 1px 0 rgb(0 0 0 / 0.5), 0 8px 16px -10px rgb(0 0 0 / 0.85);
+		color: inherit;
+		cursor: pointer;
+		transition:
+			transform 0.14s,
+			box-shadow 0.14s;
+	}
+	.mh-twist::before {
+		content: '';
+		position: absolute;
+		inset: 0 0 auto;
+		height: 3px;
+		background: linear-gradient(90deg, #ffb347, #ff6a2a 45%, transparent);
+	}
+	.mh-twist:hover {
+		transform: translateY(-2px);
+		box-shadow: var(--mx-hi), 0 0 0 1px rgb(255 150 60 / 0.4), 0 12px 22px -10px rgb(0 0 0 / 0.9);
+	}
+	.mh-twist:active {
+		transform: translateY(0);
+	}
+	.mh-twist-k {
+		font-size: 0.72rem;
+		letter-spacing: 0.14em;
+		text-transform: uppercase;
+		color: #ffb347;
+	}
+	.mh-twist-t b {
+		color: #ffd9a8;
+	}
+	.mh-twist-s {
+		font-size: 0.8rem;
+		opacity: 0.75;
+	}
 	.mh-level {
 		--lv: #8a9a84;
 		position: relative;

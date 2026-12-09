@@ -128,6 +128,10 @@ export const mayhemText = {
 	/** the speedrun quick restart (HUD button + Backspace, 2026-11-30) */
 	quickRestart: 'Quick restart',
 	resume: 'Resume',
+	/** Dagens snedtändning: a silly rule on one speedrun level a day (dailyTwist.ts) */
+	twist: { kicker: 'Dagens snedtändning', none: 'No time today yet', best: (t: string) => `Today's best ${t}`, time: (t: string) => `Time ${t}`, newBest: 'Best today!', done: 'Made it', note: 'A twisted run keeps its own time: your normal medals and the squad board stay as they were. New rule at midnight.', again: 'Again' },
+	/** the "Are you sure?" card before leaving a run */
+	leaveAsk: { title: 'Are you sure?', run: 'You leave the level and lose this run.', cave: 'You go back to the HQ. The cave keeps your camps.', yes: 'Yes, leave', stay: 'Stay' },
 	paused: 'Paused',
 	pausedHint: 'Press Esc or tap Resume',
 	/** the small Esc menu in HQ / on the results screen (2026-12-01, the user: "en liten som vanlig startmeny") */

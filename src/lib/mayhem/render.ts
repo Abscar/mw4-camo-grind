@@ -27,7 +27,7 @@ import { drawShowdownScreen, drawShowdownWorld } from './showdownArt.ts';
 import { drawDrift } from './driftArt.ts';
 import { CAR_RIDE, DRIFT_RIDE, drawRideArriving } from './rideArt.ts';
 import { drawBag, drawHomeBack, drawHomeHud, drawHomeProps, homeBlock, homeTable } from './homeArt.ts';
-import { bodyOf, SPIN_T, BREACH_ARRIVE, PEE_T, CAR_ARRIVE, CEIL, CRUMBLE_T, CRUSHER_HEAD, FLOOR, H, PAD_W, SMOKE_ARRIVE, SPECIAL_DELAY, SPIKE_H, VH, VW, W, type Arena, type Corpse, type Fighter, type Mayhem, type Crumble, type Crusher, type Platform } from './engine.ts';
+import { bodyOf, SPIN_T, BREACH_ARRIVE, PEE_T, CAR_ARRIVE, CEIL, CRUMBLE_T, CRUSHER_HEAD, FAINT_DELAY, FAINT_IN, FLOOR, H, PAD_W, SMOKE_ARRIVE, SPECIAL_DELAY, SPIKE_H, VH, VW, W, type Arena, type Corpse, type Fighter, type Mayhem, type Crumble, type Crusher, type Platform } from './engine.ts';
 import { gunOf, type GunKind } from './guns.ts';
 import { perkOf } from './perks.ts';
 import { BARRICADE_HP, DOOR_H, isWallDoor, type PortalStyle } from './levels.ts';
@@ -1209,7 +1209,21 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	if (g.munchT > 0) drawMunchHud(c, g.munchT, g.munchAte, VW, VH, g.t);
 	if (g.intro) introBars(c, g.intro.t);
 	warmCard();
-	if (g.madnessCard >= 0) drawMadnessCard(c, g.madnessCard, VW, VH, SPECIAL_DELAY, v.shake !== false, g.nextSpecial, g.madnessFills - 1);
+	if (g.madnessCard >= 0 && g.madnessFaint) faintVeil(c, Math.min(1, g.madnessCard / FAINT_DELAY));
+	else if (g.madnessCard >= 0) drawMadnessCard(c, g.madnessCard, VW, VH, SPECIAL_DELAY, v.shake !== false, g.nextSpecial, g.madnessFills - 1);
+	if (g.faintIn > 0) faintVeil(c, g.faintIn / FAINT_IN);
+}
+
+/** the Simulation room's faint between specials: black from the edges in, eased */
+function faintVeil(c: Ctx, k: number) {
+	const a = k * k * (3 - 2 * k);
+	c.save();
+	const gr = c.createRadialGradient(VW / 2, VH / 2, VH * 0.2 * (1 - a), VW / 2, VH / 2, VW * 0.7);
+	gr.addColorStop(0, `rgba(4, 5, 6, ${a * 0.9})`);
+	gr.addColorStop(1, `rgba(2, 3, 4, ${Math.min(1, a * 1.15)})`);
+	c.fillStyle = gr;
+	c.fillRect(0, 0, VW, VH);
+	c.restore();
 }
 
 // ---------- the level's opening cutscene (intro.ts, 2026-12-03) ----------
