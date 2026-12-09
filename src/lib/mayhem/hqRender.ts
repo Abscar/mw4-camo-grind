@@ -11,7 +11,8 @@ import type { GunKind } from './guns.ts';
 import { CLIMB_REACH, paintFigure, LOOKS, type GunPic, type Look, type Pose } from './painter.ts';
 import { RECORDER } from './takes.ts';
 import { paintFx, paintShot } from './sceneArt.ts';
-import { decoKey, type WsDeco } from './workshop.ts';
+import { drawAdminCats } from './hqCats.ts';
+import { decoKey, WS_ART_ON, type WsDeco } from './workshop.ts';
 import { drawPlate, liftPose, liveGym, paintBuilt, stillGym, type GymDraw } from './gymArt.ts';
 import { growSize, growWide } from './gym.ts';
 import { liveBarber, stillBarber } from './barberArt.ts';
@@ -2216,6 +2217,8 @@ function live(c: Ctx, r: Room, t: number, o: HqDrawOpts) {
 	if (r.id === 'pgarage') livePgarage(c, t, P);
 	if (r.id === 'dealer' || r.id === 'garage') liveCarHall(c, r.id, t, o.ride ?? null, o.carsOwned ?? [], P);
 	if (r.id === 'club') liveClub(c, t, o.club ?? null);
+	// his two cats live in the Admin room (hqCats.ts)
+	if (r.id === 'admin' && P) drawAdminCats(c, r.x0, FLOORS[r.floor], t);
 	// the War room's info screen (hqTvArt.ts): static for now, the storyline's screen later
 	if (r.id === 'war') infoScreen(c, t, o.reduce);
 	liveRoomExtras(c, r, t, deco);
