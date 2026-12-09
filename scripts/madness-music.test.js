@@ -42,6 +42,12 @@ test('the right song for the scene', () => {
 	assert.equal(trackFor({ ...base, screen: 'done' }), null);
 	assert.equal(trackFor({ ...base, screen: 'play', chapter: null }), null);
 	assert.equal(trackFor({ ...base, screen: 'play', chapter: 99 }), null);
+	assert.equal(trackFor({ ...base, screen: 'play', chapter: null, speedrun: true }), 'speedrun');
+	assert.equal(trackFor({ ...base, screen: 'done', speedrun: true }), null);
+	assert.equal(trackFor({ ...base, speedrun: true }), 'hq');
+	assert.equal(trackFor({ ...base, bar: true }), 'skeddbar');
+	assert.equal(trackFor({ ...base, bar: true, silent: true }), null);
+	assert.equal(trackFor({ ...base, bar: true, fight: true }), 'boss');
 });
 
 test('song position: the intro once, then round the loop, also when picked up mid-song', () => {

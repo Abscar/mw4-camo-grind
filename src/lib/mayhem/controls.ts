@@ -64,6 +64,8 @@ export interface Settings {
 	keys: Keys;
 	/** 0 … 1 */
 	volume: number;
+	/** the background music, 0 … 1 (1 = each song's own level; 2026-12-09, the user: "höja och sänka musiken") */
+	music: number;
 	shake: boolean;
 	hints: boolean;
 	/** let go of jump early for a short hop (off = every jump is a full jump) */
@@ -134,7 +136,7 @@ export type Speed = 'slow' | 'calm' | 'fast';
 export const SPEEDS: readonly Speed[] = ['slow', 'calm', 'fast'];
 /** 'fast' = the speed before 2026-11-24's second "too fast" (1 ×) */
 export const PACE: Record<Speed, number> = { slow: 0.55, calm: 0.7, fast: 1 };
-export const DEFAULT_SETTINGS: Settings = { keys: DEFAULT_KEYS, volume: 0.8, shake: true, hints: true, shortHop: true, speed: 'calm', ghost: true, brawl: DEFAULT_BRAWL };
+export const DEFAULT_SETTINGS: Settings = { keys: DEFAULT_KEYS, volume: 0.8, music: 1, shake: true, hints: true, shortHop: true, speed: 'calm', ghost: true, brawl: DEFAULT_BRAWL };
 
 const CODE = /^[A-Za-z0-9]{1,24}$/;
 /** a saved copy, checked: unknown bits fall back to the defaults, a key used twice keeps its first place */
@@ -158,9 +160,10 @@ export function cleanSettings(v: unknown): Settings {
 		keys[a] = [two[0], two[1]];
 	}
 	const vol = typeof o.volume === 'number' && Number.isFinite(o.volume) ? Math.min(1, Math.max(0, o.volume)) : DEFAULT_SETTINGS.volume;
+	const music = typeof o.music === 'number' && Number.isFinite(o.music) ? Math.min(1, Math.max(0, o.music)) : DEFAULT_SETTINGS.music;
 	const flag = (k: 'shake' | 'hints' | 'shortHop' | 'ghost') => (typeof o[k] === 'boolean' ? (o[k] as boolean) : DEFAULT_SETTINGS[k]);
 	const speed = SPEEDS.includes(o.speed as Speed) ? (o.speed as Speed) : DEFAULT_SETTINGS.speed;
-	return { keys, volume: vol, shake: flag('shake'), hints: flag('hints'), shortHop: flag('shortHop'), speed, ghost: flag('ghost'), brawl: cleanBrawl(o.brawl) };
+	return { keys, volume: vol, music, shake: flag('shake'), hints: flag('hints'), shortHop: flag('shortHop'), speed, ghost: flag('ghost'), brawl: cleanBrawl(o.brawl) };
 }
 
 /** put `code` on an action's slot; the key leaves any other place it had */

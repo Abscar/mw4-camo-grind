@@ -107,7 +107,7 @@
 	import { STARTERS, PLAY_CLIPS, wantedLoops, lowHp, type ClipName, type LoopWant } from '#lib/mayhem/soundMap.ts';
 	import { musicOn } from '#lib/mayhem/titleMusic.ts';
 	import { trackFor } from '#lib/mayhem/music.ts';
-	import { setMusic, holdMusic, musicState } from '#lib/mayhem/musicPlayer.ts';
+	import { setMusic, setMusicVolume, holdMusic, musicState } from '#lib/mayhem/musicPlayer.ts';
 	import { progress } from '#lib/progress.svelte.ts';
 	import { squad } from '#lib/squad.svelte.ts';
 	import { backpack } from '#lib/tokens.svelte.ts';
@@ -396,9 +396,12 @@
 	}
 	/** driving on a trip right now (not at the place): the highway song (music.ts) */
 	let tripRoad = $state(false);
+	/** inside Skeddbar on a trip: its own song (Smoke Room Loop) */
+	let tripBar = $state(false);
 	function endTrip() {
 		trip = null;
 		tripRoad = false;
+		tripBar = false;
 		stage?.focus();
 	}
 	function knockResult(setup: KnockSettings, place: number, kos: number) {
@@ -1528,10 +1531,13 @@
 			screen,
 			fight: !!brawl || !!story || !!practice,
 			road: (!!trip && tripRoad) || carSong,
-			// at a place you drove to (Skeddbar) and in Super Snapa Smash there is no song (yet)
-			silent: !!knock || !!trip,
-			chapter: mission ? chapterOf(lvl) : null
+			// in Super Snapa Smash and outside at a place you drove to there is no song (yet); inside Skeddbar its own
+			silent: !!knock || (!!trip && !tripBar),
+			bar: !!trip && tripBar,
+			chapter: mission ? chapterOf(lvl) : null,
+			speedrun: !!lvl.speedrun
 		});
+		setMusicVolume(settings.music);
 		setMusic(active && !muted && musicOn() ? id : null, paused && !brawl ? 0.45 : 1);
 	});
 	$effect(() => {
@@ -2494,6 +2500,10 @@
 					<span>{M.set.volume} <b class="num">{Math.round(settings.volume * 100)}%</b></span>
 					<input type="range" min="0" max="100" step="5" value={Math.round(settings.volume * 100)} oninput={(e) => saveSettings({ ...settings, volume: Number(e.currentTarget.value) / 100 })} />
 				</label>
+				<label class="mh-range">
+					<span>{M.set.music} <b class="num">{Math.round(settings.music * 100)}%</b></span>
+					<input type="range" min="0" max="100" step="5" value={Math.round(settings.music * 100)} oninput={(e) => saveSettings({ ...settings, music: Number(e.currentTarget.value) / 100 })} />
+				</label>
 				<label class="mh-check">
 					<input type="checkbox" checked={!muted} onchange={toggleMute} />
 					<span>{M.set.sound}</span>
@@ -2532,6 +2542,10 @@
 			<label class="mh-range">
 				<span>{M.set.volume} <b class="num">{Math.round(settings.volume * 100)}%</b></span>
 				<input type="range" min="0" max="100" step="5" value={Math.round(settings.volume * 100)} oninput={(e) => saveSettings({ ...settings, volume: Number(e.currentTarget.value) / 100 })} />
+			</label>
+			<label class="mh-range">
+				<span>{M.set.music} <b class="num">{Math.round(settings.music * 100)}%</b></span>
+				<input type="range" min="0" max="100" step="5" value={Math.round(settings.music * 100)} oninput={(e) => saveSettings({ ...settings, music: Number(e.currentTarget.value) / 100 })} />
 			</label>
 			<label class="mh-check">
 				<input type="checkbox" checked={!muted} onchange={toggleMute} />
@@ -3550,7 +3564,7 @@
 		{#key trip.n}
 			<div class="mh-practice">
 				<div class="mh-practice-box">
-					<MadnessTrip place={trip.place} skip={trip.skip} ride={tripRide} keys={settings.keys} {sfx} {touchy} shake={settings.shake} onseen={tripSeen} onfine={tripFine} {wallet} onslot={slotBook} ondrinkbuy={drinkBuy} look={playerLook} grow={gymP.grow} onclose={endTrip} onroad={(on) => (tripRoad = on)} soppa={trips.soppa} onsoppa={tripSoppa} onpay={tripPay} />
+					<MadnessTrip place={trip.place} skip={trip.skip} ride={tripRide} keys={settings.keys} {sfx} {touchy} shake={settings.shake} onseen={tripSeen} onfine={tripFine} {wallet} onslot={slotBook} ondrinkbuy={drinkBuy} look={playerLook} grow={gymP.grow} onclose={endTrip} onroad={(on) => (tripRoad = on)} onbar={(on) => (tripBar = on)} soppa={trips.soppa} onsoppa={tripSoppa} onpay={tripPay} />
 				</div>
 			</div>
 		{/key}

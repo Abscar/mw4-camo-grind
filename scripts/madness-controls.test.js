@@ -68,6 +68,9 @@ test('game speed: saved, checked, and the engine slows evenly', async () => {
 	assert.equal(cleanSettings({ speed: 'slow' }).speed, 'slow');
 	assert.equal(cleanSettings({ speed: 'warp' }).speed, DEFAULT_SETTINGS.speed);
 	assert.equal(DEFAULT_SETTINGS.speed, 'calm');
+	assert.equal(cleanSettings({ music: 0.3 }).music, 0.3);
+	assert.equal(cleanSettings({ music: 9 }).music, 1);
+	assert.equal(cleanSettings({ music: 'loud' }).music, DEFAULT_SETTINGS.music);
 	assert.ok(PACE.slow < PACE.calm && PACE.calm < PACE.fast && PACE.fast === 1);
 	const run = (pace) => {
 		const g = new Mayhem('o1', STARTER, [], 1);

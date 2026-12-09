@@ -55,12 +55,14 @@
 		onclose: () => void;
 		/** on the road (true) or at the place (false): the page plays the highway song only while you drive (music.ts) */
 		onroad?: (on: boolean) => void;
+		/** walking around inside the place (Skeddbar): its song plays (music.ts) */
+		onbar?: (on: boolean) => void;
 		/** Soppatorsk (soppa.ts): how far the quest has come, the page saving the next stage, and paying the reward */
 		soppa?: SoppaStage;
 		onsoppa?: (s: SoppaStage) => void;
 		onpay?: (n: number) => void;
 	}
-	let { place, skip, ride, keys, sfx, touchy, shake, onseen, onfine, wallet, onslot, ondrinkbuy, look, grow = 0, onclose, onroad, soppa, onsoppa, onpay }: Props = $props();
+	let { place, skip, ride, keys, sfx, touchy, shake, onseen, onfine, wallet, onslot, ondrinkbuy, look, grow = 0, onclose, onroad, onbar, soppa, onsoppa, onpay }: Props = $props();
 
 	const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 	const dest = untrack(() => place);
@@ -318,6 +320,9 @@
 	let homeBtn: HTMLButtonElement | undefined = $state();
 	/** inside the place (Skeddbar: the bar and Abscar's Fortune) */
 	let inside = $state(false);
+	$effect(() => {
+		onbar?.(inside && phase === 'there');
+	});
 	let insideEl = $state<{ back: () => void }>();
 	/** walking in the bar: the HQ's jump / land / dash sounds (footsteps stay silent, like at home) */
 	function barSound(e: BarEvent) {

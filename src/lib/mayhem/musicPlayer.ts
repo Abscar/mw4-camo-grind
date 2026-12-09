@@ -30,6 +30,8 @@ interface Voice {
 let now: Voice | null = null;
 let want: TrackId | null = null;
 let level = 1;
+/** the player's music slider (settings.music), 0 … 1 */
+let master = 1;
 
 function seam(b: AudioBuffer, t: Track) {
 	const sr = b.sampleRate;
@@ -91,7 +93,7 @@ async function begin(id: TrackId) {
 	const gain = ctx.createGain();
 	const at = ctx.currentTime + 0.02;
 	gain.gain.setValueAtTime(0, at);
-	gain.gain.linearRampToValueAtTime(t.vol * level, at + FADE_IN);
+	gain.gain.linearRampToValueAtTime(t.vol * level * master, at + FADE_IN);
 	gain.connect(ctx.destination);
 	const src = ctx.createBufferSource();
 	src.buffer = b;
@@ -123,7 +125,7 @@ export function setMusic(id: TrackId | null, lvl = 1): void {
 			const t = ctx.currentTime;
 			now.gain.gain.cancelScheduledValues(t);
 			now.gain.gain.setValueAtTime(now.gain.gain.value, t);
-			now.gain.gain.linearRampToValueAtTime(TRACKS[now.id].vol * level, t + 0.35);
+			now.gain.gain.linearRampToValueAtTime(TRACKS[now.id].vol * level * master, t + 0.35);
 		}
 	}
 	if (id === want) return;
@@ -133,6 +135,18 @@ export function setMusic(id: TrackId | null, lvl = 1): void {
 		now = null;
 	}
 	if (id && !now) void begin(id);
+}
+
+/** the player's music slider (0 … 1): the song playing follows at once */
+export function setMusicVolume(v: number): void {
+	const m = Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 1;
+	if (m === master) return;
+	master = m;
+	if (!ctx || !now) return;
+	const t = ctx.currentTime;
+	now.gain.gain.cancelScheduledValues(t);
+	now.gain.gain.setValueAtTime(now.gain.gain.value, t);
+	now.gain.gain.linearRampToValueAtTime(TRACKS[now.id].vol * level * master, t + 0.15);
 }
 
 /** the window was hidden / shown: hold the songs */
