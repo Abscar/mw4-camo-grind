@@ -10,9 +10,115 @@
 import type { Mayhem, Platform } from './engine.ts';
 import { CAVE_Y0, COLS, ROWS, T, isRock } from './caveMap.ts';
 import { WF, WF_FONT, fireGlow, flame, litCol, mix, shadeCol, sideGrad } from './warfilm.ts';
+import { cavePic, caveVersion, warmCave } from './cavePics.ts';
 
 type Ctx = CanvasRenderingContext2D;
 const CH = 320;
+/** world size of one repeat of the painted pictures (2026-12-09, GPT): rock + back wall, moss / ceiling strips, cracked rock */
+const ROCK_S = 256;
+const STRIP_S = 320;
+const CRACK_S = 160;
+/** where the moss strip sits on a floor (share of its height above the floor line) and on a ceiling (share above) */
+const MOSS_UP = 0.22;
+const CEIL_UP = 0.3;
+let warmed = false;
+
+/** a picture as a repeating fill, `s` world px per repeat, anchored at the world's 0,0 */
+function pat(c: Ctx, img: HTMLImageElement, s: number): CanvasPattern | null {
+	const p = c.createPattern(img, 'repeat');
+	if (!p) return null;
+	p.setTransform(new DOMMatrix().scale(s / img.naturalWidth, s / img.naturalWidth));
+	return p;
+}
+
+/** the painted rock square (rock + back wall + moss + ceilings); the light on the edges stays in code */
+function paintedChunk(c: Ctx, d: Parameters<typeof isRock>[0], c0: number, r0: number, n: number, rock: HTMLImageElement, wall: HTMLImageElement) {
+	const rk = (cc: number, rr: number) => isRock(d, cc, rr);
+	const rp = pat(c, rock, ROCK_S), wp = pat(c, wall, ROCK_S);
+	const moss = cavePic('moss'), ceil = cavePic('ceil');
+	for (let r = r0 - 1; r <= r0 + n; r++)
+		for (let cc = c0 - 1; cc <= c0 + n; cc++) {
+			const X = cc * T, Y = CAVE_Y0 + r * T;
+			c.fillStyle = (rk(cc, r) ? rp : wp) ?? '#1c2322';
+			c.fillRect(X - 0.5, Y - 0.5, T + 1, T + 1);
+		}
+	// a soft shadow on the back wall right under a ceiling and beside a wall (depth)
+	for (let r = r0 - 1; r <= r0 + n; r++)
+		for (let cc = c0 - 1; cc <= c0 + n; cc++) {
+			if (rk(cc, r)) continue;
+			const X = cc * T, Y = CAVE_Y0 + r * T;
+			if (rk(cc, r - 1)) {
+				const g = c.createLinearGradient(0, Y, 0, Y + 26);
+				g.addColorStop(0, 'rgba(4,8,9,0.55)');
+				g.addColorStop(1, 'rgba(4,8,9,0)');
+				c.fillStyle = g;
+				c.fillRect(X, Y, T, 26);
+			}
+			if (rk(cc - 1, r)) {
+				const g = c.createLinearGradient(X, 0, X + 18, 0);
+				g.addColorStop(0, 'rgba(4,8,9,0.45)');
+				g.addColorStop(1, 'rgba(4,8,9,0)');
+				c.fillStyle = g;
+				c.fillRect(X, Y, 18, T);
+			}
+		}
+	// light on the rock's edges: warm on the left faces, teal on the right faces, a lit rim on floors
+	for (let r = r0 - 1; r <= r0 + n; r++)
+		for (let cc = c0 - 1; cc <= c0 + n; cc++) {
+			if (!rk(cc, r)) continue;
+			const X = cc * T, Y = CAVE_Y0 + r * T;
+			if (!rk(cc - 1, r)) {
+				const g = c.createLinearGradient(X, 0, X + 8, 0);
+				g.addColorStop(0, 'rgba(255,215,160,0.16)');
+				g.addColorStop(1, 'rgba(255,215,160,0)');
+				c.fillStyle = g;
+				c.fillRect(X, Y, 8, T);
+			}
+			if (!rk(cc + 1, r)) {
+				const g = c.createLinearGradient(X + T, 0, X + T - 10, 0);
+				g.addColorStop(0, 'rgba(14,32,38,0.5)');
+				g.addColorStop(1, 'rgba(14,32,38,0)');
+				c.fillStyle = g;
+				c.fillRect(X + T - 10, Y, 10, T);
+			}
+			if (!rk(cc, r + 1)) {
+				const g = c.createLinearGradient(0, Y + T, 0, Y + T - 10);
+				g.addColorStop(0, 'rgba(8,10,10,0.55)');
+				g.addColorStop(1, 'rgba(8,10,10,0)');
+				c.fillStyle = g;
+				c.fillRect(X, Y + T - 10, T, 10);
+			}
+		}
+	// the strips: one slice of the painting per tile, picked by world x so the run continues
+	const strip = (img: HTMLImageElement, X: number, top: number) => {
+		const k = img.naturalWidth / STRIP_S;
+		const sx = ((((X % STRIP_S) + STRIP_S) % STRIP_S) * k) | 0;
+		const h = (img.naturalHeight / k);
+		c.drawImage(img, sx, 0, Math.min(T * k, img.naturalWidth - sx), img.naturalHeight, X, top, T, h);
+		return h;
+	};
+	for (let r = r0 - 3; r <= r0 + n; r++)
+		for (let cc = c0 - 1; cc <= c0 + n; cc++) {
+			if (!rk(cc, r)) continue;
+			const X = cc * T, Y = CAVE_Y0 + r * T;
+			if (ceil && !rk(cc, r + 1)) {
+				const h = ceil.naturalHeight / (ceil.naturalWidth / STRIP_S);
+				strip(ceil, X, Y + T - h * CEIL_UP);
+			}
+		}
+	for (let r = r0 - 1; r <= r0 + n; r++)
+		for (let cc = c0 - 1; cc <= c0 + n; cc++) {
+			if (!rk(cc, r) || rk(cc, r - 1)) continue;
+			const X = cc * T, Y = CAVE_Y0 + r * T;
+			if (moss) {
+				const h = moss.naturalHeight / (moss.naturalWidth / STRIP_S);
+				strip(moss, X, Y - h * MOSS_UP);
+			} else {
+				c.fillStyle = '#46512e';
+				c.fillRect(X, Y - 1, T, 4);
+			}
+		}
+}
 const chunks = new Map<string, HTMLCanvasElement>();
 function hash(a: number, b: number) {
 	let h = (a * 374761393 + b * 668265263) | 0;
@@ -22,7 +128,8 @@ function hash(a: number, b: number) {
 
 /** one square of the rock map, drawn at `k` device px per world px */
 function chunk(g: Mayhem, i: number, j: number, k: number): HTMLCanvasElement {
-	const key = `${i},${j},${k}`;
+	const rock = cavePic('rock'), wall = cavePic('wall');
+	const key = `${i},${j},${k},${rock && wall ? caveVersion() : 0}`;
 	const hit = chunks.get(key);
 	if (hit) {
 		chunks.delete(key);
@@ -39,6 +146,12 @@ function chunk(g: Mayhem, i: number, j: number, k: number): HTMLCanvasElement {
 	const n = CH / T;
 	const c0 = Math.floor(x0 / T), r0 = Math.floor((y0 - CAVE_Y0) / T);
 	const rk = (cc: number, rr: number) => isRock(d, cc, rr);
+	if (rock && wall) {
+		paintedChunk(c, d, c0, r0, n, rock, wall);
+		chunks.set(key, cv);
+		while (chunks.size > 40) chunks.delete(chunks.keys().next().value!);
+		return cv;
+	}
 	// the back wall behind the open parts
 	for (let r = r0 - 1; r <= r0 + n; r++)
 		for (let cc = c0 - 1; cc <= c0 + n; cc++) {
@@ -161,6 +274,19 @@ export function drawCaveBack(c: Ctx, g: Mayhem, cx: number, cy: number, vw: numb
 	gr.addColorStop(1, '#070a0a');
 	c.fillStyle = gr;
 	c.fillRect(cx - 2, cy - 2, vw + 4, vh + 4);
+	if (!warmed) {
+		warmed = true;
+		warmCave();
+	}
+	const far = cavePic('far');
+	if (far) {
+		// the painted far cavern: a bit taller than the view, slides slower than you (sideways and a little up/down)
+		const h = vh * 1.25, w = (far.naturalWidth / far.naturalHeight) * h;
+		const ox = cx * 0.62, oy = Math.max(0, Math.min(h - vh, (cy - CAVE_Y0) * 0.06));
+		const top = cy - oy;
+		for (let x = cx - (((ox % w) + w) % w); x < cx + vw; x += w) c.drawImage(far, x - 0.5, top, w + 1, h);
+		return;
+	}
 	// far rock pillars (parallax)
 	const px = cx * 0.55;
 	c.fillStyle = '#141c1b';
@@ -194,6 +320,42 @@ export function drawCaveRock(c: Ctx, g: Mayhem, cx: number, cy: number, vw: numb
 
 /** cracked rock (the pickaxe's job) and hard rock (the Hardened Pickaxe's), lit from the left like the rest */
 export function caveCracked(c: Ctx, b: { id: string; x: number; y: number; w: number; h: number }, hard: boolean, t: number) {
+	const pic = cavePic(hard ? 'hard' : 'crack');
+	if (pic) {
+		// the painted boulders (GPT), anchored to the block so each one looks the same wherever you see it
+		const p = pat(c, pic, CRACK_S);
+		if (p) {
+			p.setTransform(new DOMMatrix().translate(b.x, b.y).scale(CRACK_S / pic.naturalWidth));
+			c.save();
+			c.beginPath();
+			c.rect(b.x, b.y, b.w, b.h);
+			c.clip();
+			c.fillStyle = p;
+			c.fillRect(b.x, b.y, b.w, b.h);
+			// the glowing seams breathe: the same painting again, added as light
+			c.globalCompositeOperation = 'lighter';
+			c.globalAlpha = 0.1 + 0.1 * Math.sin(t * 2.4 + b.x);
+			c.fillRect(b.x, b.y, b.w, b.h);
+			c.globalCompositeOperation = 'source-over';
+			c.globalAlpha = 1;
+			// it sits IN the tunnel: a shade along the inner edges, lit from the left
+			const e = 7;
+			const sh = (x0: number, y0: number, x1: number, y1: number, col: string) => {
+				const g = c.createLinearGradient(x0, y0, x1, y1);
+				g.addColorStop(0, col);
+				g.addColorStop(1, 'rgba(0,0,0,0)');
+				return g;
+			};
+			c.fillStyle = sh(b.x + b.w, 0, b.x + b.w - e * 1.6, 0, 'rgba(8,16,18,0.6)');
+			c.fillRect(b.x + b.w - e * 1.6, b.y, e * 1.6, b.h);
+			c.fillStyle = sh(0, b.y + b.h, 0, b.y + b.h - e, 'rgba(8,10,10,0.55)');
+			c.fillRect(b.x, b.y + b.h - e, b.w, e);
+			c.fillStyle = sh(b.x, 0, b.x + e, 0, hard ? 'rgba(180,210,235,0.14)' : 'rgba(255,215,160,0.16)');
+			c.fillRect(b.x, b.y, e, b.h);
+			c.restore();
+			return;
+		}
+	}
 	const base = hard ? '#3e444a' : '#3e372c';
 	c.fillStyle = sideGrad(c, b.x, b.x + b.w, base);
 	c.fillRect(b.x, b.y, b.w, b.h);
