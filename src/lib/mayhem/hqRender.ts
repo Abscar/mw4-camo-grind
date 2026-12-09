@@ -141,7 +141,8 @@ let liftingNow = false;
 export function drawHq(c: Ctx, hq: Hq, o: HqDrawOpts) {
 	const t = o.reduce ? 0 : hq.t;
 	liftingNow = !!hq.lift;
-	deco = o.deco ?? null;
+	// the Workshop's self-drawn things are put away until GPT redraws them (WS_ART_ON in workshop.ts)
+	deco = WS_ART_ON ? (o.deco ?? null) : null;
 	c.setTransform(1, 0, 0, 1, 0, 0);
 	c.fillStyle = '#040504';
 	c.fillRect(0, 0, o.pw, o.ph);

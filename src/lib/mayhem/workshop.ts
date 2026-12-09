@@ -282,6 +282,15 @@ export const rankOf = (spent: number) => {
 /** the vault's gold pile: 0 (nothing) … 1 (a mountain), on a log scale of the wallet */
 export const pileOf = (wallet: number) => (wallet < 100 ? 0 : Math.min(1, Math.log10(wallet / 100) / 4));
 
+/**
+ * The Workshop things drawn in the HQ (paint, floors, neon, light modes, pets, the printer, the showpieces, the burger
+ * items, the upgrades' looks) were drawn by Claude, not GPT. The user (2026-12-09): "Ta bort alla upgrades till
+ * headquartersen som är ritade av dig själv … lägg dem åt sidan tills de blir omritade" + "bara det visuella".
+ * false = the HQ draws none of them; buying, the save and every bonus (HP, knives, cash, printer) still work.
+ * Bring back = true (or draw them anew from GPT pictures first).
+ */
+export const WS_ART_ON = false;
+
 /** the HQ drawing's view of the workshop: what to draw where (hqRender.ts) */
 export interface WsDeco {
 	lv: Record<string, number>;
