@@ -18,7 +18,7 @@
  */
 import { REST, frameAt, moveMs, rootOf, toPose, type Frame, type Move } from './moves.ts';
 import type { Pose } from './painter.ts';
-import { takeAt, takeEnd, takeMs, type CastTake, type Take, type TakeGun } from './takes.ts';
+import { fxAt, takeAt, takeEnd, takeMs, type CastTake, type FxShot, type Take, type TakeGun } from './takes.ts';
 
 export type Clip = { k: 'move'; id: string } | { k: 'take'; id: string; mirror?: boolean } | { k: 'walk'; dx: number } | { k: 'wait'; ms: number } | { k: 'turn' };
 export interface Actor {
@@ -68,9 +68,13 @@ export interface ActorShot {
 	gun: TakeGun | null;
 	/** limp (a recorded body that fell): the ragdoll's points from (x, y); drawn with sceneArt.ts paintShot */
 	rag?: { pts: { x: number; y: number }[]; s: number; facing: 1 | -1 };
+	/** what was flying in his recorded take right now (shots, sparks, blood), from (ox, oy) in the scene */
+	fx?: { ox: number; oy: number; f: FxShot };
 }
 export interface SceneShot {
 	actors: ActorShot[];
+	/** the recorded shots and effects of every take that is playing (or has played), drawn with sceneArt.ts paintFx */
+	fx: { ox: number; oy: number; f: FxShot }[];
 	/** what is being said right now */
 	lines: { a: number; who: string; text: string }[];
 	done: boolean;
@@ -123,7 +127,11 @@ export function clipStart(a: Actor, clip: number, lib: Lib): { ms: number; x: nu
 export function actorAt(a: Actor, ms: number, lib: Lib): ActorShot {
 	let x = a.x, y = a.y ?? 0, face = a.face;
 	/** where the last take began, and how it was turned (a take that was the last thing holds its last moment) */
-	let held: { tk: Take; mirror: boolean; x: number; y: number } | null = null;
+	let held: { tk: Take; mirror: boolean; x: number; y: number; from: number } | null = null;
+	const fxOf = (tk: Take, at: number, mirror: boolean, ox: number, oy: number) => {
+		const f = fxAt(tk, at, mirror);
+		return f ? { fx: { ox, oy, f } } : {};
+	};
 	let t = Math.max(0, ms);
 	const sec = ms / 1000;
 	for (const c of a.clips) {
@@ -143,9 +151,9 @@ export function actorAt(a: Actor, ms: number, lib: Lib): ActorShot {
 				const mirror = (first !== face) !== !!c.mirror;
 				if (inside) {
 					const s = takeAt(tk, t, mirror)!;
-					return { who: a.who, x: x + s.x, y: y + s.y, scale: s.scale, pose: s.pose, gun: s.gun, ...(s.rag ? { rag: s.rag } : {}) };
+					return { who: a.who, x: x + s.x, y: y + s.y, scale: s.scale, pose: s.pose, gun: s.gun, ...(s.rag ? { rag: s.rag } : {}), ...fxOf(tk, t, mirror, x, y) };
 				}
-				held = { tk, mirror, x, y };
+				held = { tk, mirror, x, y, from: ms - t };
 				const e = takeEnd(tk, mirror);
 				x += e.x;
 				y += e.y;
@@ -170,7 +178,7 @@ export function actorAt(a: Actor, ms: number, lib: Lib): ActorShot {
 	if (last?.k === 'take' && held) {
 		// (he stays exactly as the recording left him: lying where he fell, or standing as he stood)
 		const s = takeAt(held.tk, takeMs(held.tk), held.mirror)!;
-		return { who: a.who, x: held.x + s.x, y: held.y + s.y, scale: s.scale, pose: { ...s.pose, vx: 0, t: sec }, gun: s.gun, ...(s.rag ? { rag: s.rag } : {}) };
+		return { who: a.who, x: held.x + s.x, y: held.y + s.y, scale: s.scale, pose: { ...s.pose, vx: 0, t: sec }, gun: s.gun, ...(s.rag ? { rag: s.rag } : {}), ...fxOf(held.tk, ms - held.from, held.mirror, held.x, held.y) };
 	}
 	if (last?.k === 'move') {
 		const m = lib.move(last.id);
@@ -182,8 +190,10 @@ export function actorAt(a: Actor, ms: number, lib: Lib): ActorShot {
 	return { who: a.who, x, y, scale: 1, pose: idle(face, sec), gun: null };
 }
 export function sceneAt(s: Scene, ms: number, lib: Lib): SceneShot {
+	const actors = s.actors.map((a) => actorAt(a, ms, lib));
 	return {
-		actors: s.actors.map((a) => actorAt(a, ms, lib)),
+		actors,
+		fx: actors.flatMap((a) => (a.fx ? [a.fx] : [])),
 		lines: s.lines.filter((l) => ms >= l.at && ms < l.at + l.ms && s.actors[l.a]).map((l) => ({ a: l.a, who: s.actors[l.a].who, text: l.text })),
 		done: ms >= sceneMs(s, lib)
 	};

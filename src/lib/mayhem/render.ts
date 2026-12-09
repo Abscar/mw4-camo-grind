@@ -45,7 +45,7 @@ import { climbPose, drawClimbs } from './climbArt.ts';
 import { contactShadow, gunPaint, LOOKS, paintFigure, paintRagdoll, RIG, type GunPic, type Pose } from './painter.ts';
 import { RECORDER } from './takes.ts';
 import { playerGunPic } from './playerGuns.ts';
-import { paintShot } from './sceneArt.ts';
+import { paintFx, paintShot } from './sceneArt.ts';
 import { myLook } from './myLook.ts';
 import { meleePose, type MeleeKit } from './melee.ts';
 import { drawMeleeFx, meleePic } from './meleeArt.ts';
@@ -982,6 +982,8 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 		c.restore();
 	}
 
+	// the record button keeps what flies too (takes.ts fx): shots, sparks, blood, smoke
+	if (RECORDER.on) RECORDER.fx(g.t, g.parts, g.bullets, g.splats, FLOOR, 1700);
 	c.lineCap = 'round';
 	for (const b of g.bullets) {
 		if (b.holk) {
@@ -1252,6 +1254,7 @@ function faintVeil(c: Ctx, k: number) {
 /** everyone in the scene, drawn where the scene has them instead of you (you = your own look and build) */
 function cutActors(c: Ctx, g: Mayhem, op: string) {
 	const k = g.cut!;
+	paintFx(c, k.shot.fx, k.ax, k.ay, 1, g.t, true);
 	for (const a of k.shot.actors) {
 		const x = k.ax + a.x, y = k.ay + a.y;
 		contactShadow(c, x, k.ay, a.scale, k.ay - y);
@@ -1259,6 +1262,7 @@ function cutActors(c: Ctx, g: Mayhem, op: string) {
 		const L = a.who === 'you' ? myLook(op) : (LOOKS[a.who] ?? myLook(op));
 		paintShot(c, L, x, y, 1, a, pic, a.who === 'you' ? (s) => paintBuilt(c, L, x, y, s, a.pose, 7, pic, g.gymGrow) : undefined);
 	}
+	paintFx(c, k.shot.fx, k.ax, k.ay, 1, g.t, false);
 }
 
 // ---------- the level's opening cutscene (intro.ts, 2026-12-03) ----------

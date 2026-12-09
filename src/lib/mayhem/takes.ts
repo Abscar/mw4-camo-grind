@@ -52,8 +52,37 @@ export interface Take {
 	who?: string;
 	/** the body went limp after the last row: the ragdoll's points (x0, y0, x1, y1 … from where the take started), one row per sample */
 	rag?: { s: number; facing: 1 | -1; rows: number[][] };
+	/** what flew around you while it was recorded (your own take only): shots, sparks, blood, smoke */
+	fx?: TakeFx;
 	more?: Record<string, unknown>;
 }
+/**
+ * SHOTS AND EFFECTS (2026-12-09, "skott och träffeffekter ska följa med"). Kept small: nothing is stored per frame.
+ * A particle is written down once, when it is born (where, how fast, how long it lives), and played back by running
+ * the game's own particle rules from there (`fxAt`); a shot is where it started, its speed and when it was gone; a
+ * blood stain is where and when it landed. All from where the take started, times in ms.
+ */
+export interface TakeFx {
+	/** the floor under the take's start (from its start; things land on it) and the game's gravity then */
+	floor: number;
+	grav: number;
+	/** particle kinds / colours by number */
+	kinds: string[];
+	cols: string[];
+	/** [t, x, y, vx, vy, life s, max s, kind, r, colour (-1 = its own)] */
+	parts: number[][];
+	/** [t, x, y, vx, vy, flags (1 = yours, 2 = rocket, 4 = knife), gone at t] */
+	shots: number[][];
+	/** [t, x, y, r, alpha] */
+	splats: number[][];
+}
+/** the effects at one moment, in the take's own coordinates */
+export interface FxShot {
+	shots: { x: number; y: number; vx: number; vy: number; mine: boolean; kind: 'bullet' | 'rocket' | 'knife'; flown: number }[];
+	parts: { x: number; y: number; vx: number; vy: number; life: number; max: number; kind: string; r: number; c?: string }[];
+	splats: { x: number; y: number; r: number; a: number }[];
+}
+export const FX_MAX = { parts: 4000, shots: 1500, splats: 300, near: 1100 } as const;
 /** one of the others in a recording of everyone: his take, and when (ms) and where (from where you started) he came in */
 export interface CastTake {
 	take: Take;
@@ -95,10 +124,59 @@ interface Part {
 	ragFacing: 1 | -1;
 }
 const MAX_ROWS = TAKE_MAX_S * TAKE_FPS;
+const r1 = (n: number) => Math.round(n * 10) / 10;
+/** what the recorder needs to see of the game's flying things (engine.ts Particle / Bullet / Splat) */
+interface LivePart { x: number; y: number; vx: number; vy: number; life: number; max: number; kind: string; r: number; c?: string }
+interface LiveShot { x: number; y: number; vx: number; vy: number; mine: boolean; kind: string; perk?: unknown; holk?: unknown }
+interface LiveSplat { x: number; y: number; r: number; a: number }
 export class TakeRecorder {
 	on = false;
 	#me: Part | null = null;
 	#cast = new Map<number, Part>();
+	#fx: TakeFx | null = null;
+	#seenParts = new WeakSet<object>();
+	#seenSplats = new WeakSet<object>();
+	#seenShots = new WeakMap<object, { i: number; vx: number; vy: number }>();
+	/**
+	 * The drawing calls this once a picture with everything that is flying (a mission only). New particles and stains are
+	 * written down as they appear; a shot is followed until it is gone (one that bounces becomes a new shot).
+	 */
+	fx(t: number, parts: LivePart[], shots: LiveShot[], splats: LiveSplat[], floor: number, grav: number) {
+		const me = this.#me;
+		if (!this.on || !me || this.full) return;
+		const ms = Math.round((t - me.t0) * 1000);
+		if (ms < 0) return;
+		const fx = (this.#fx ??= { floor: r1(floor - me.y0), grav, kinds: [], cols: [], parts: [], shots: [], splats: [] });
+		const mx = me.x0 + (me.rows[me.rows.length - 1]?.[0] ?? 0);
+		const idx = (list: string[], v: string) => {
+			let i = list.indexOf(v);
+			if (i < 0) i = list.push(v) - 1;
+			return i;
+		};
+		for (const q of parts) {
+			if (this.#seenParts.has(q)) continue;
+			this.#seenParts.add(q);
+			if (q.kind === 'ghost' || fx.parts.length >= FX_MAX.parts || Math.abs(q.x - mx) > FX_MAX.near) continue;
+			fx.parts.push([ms, r1(q.x - me.x0), r1(q.y - me.y0), Math.round(q.vx), Math.round(q.vy), r2(q.life), r2(q.max), idx(fx.kinds, q.kind), r1(q.r), q.c ? idx(fx.cols, q.c) : -1]);
+		}
+		for (const sp of splats) {
+			if (this.#seenSplats.has(sp)) continue;
+			this.#seenSplats.add(sp);
+			if (fx.splats.length < FX_MAX.splats && Math.abs(sp.x - mx) <= FX_MAX.near) fx.splats.push([ms, r1(sp.x - me.x0), r1(sp.y - me.y0), r1(sp.r), r2(sp.a)]);
+		}
+		for (const b of shots) {
+			// (plain shots, rockets and knives; thrown guns and the secret guns' own things are not kept)
+			if (b.perk || b.holk || (b.kind !== 'bullet' && b.kind !== 'rocket' && b.kind !== 'knife')) continue;
+			const was = this.#seenShots.get(b);
+			if (was && Math.abs(was.vx - b.vx) < 2 && (b.kind === 'knife' || Math.abs(was.vy - b.vy) < 2)) {
+				fx.shots[was.i][6] = ms;
+				continue;
+			}
+			if (fx.shots.length >= FX_MAX.shots || Math.abs(b.x - mx) > FX_MAX.near) continue;
+			const i = fx.shots.push([ms, r1(b.x - me.x0), r1(b.y - me.y0), Math.round(b.vx), Math.round(b.vy), (b.mine ? 1 : 0) | (b.kind === 'rocket' ? 2 : 0) | (b.kind === 'knife' ? 4 : 0), ms]) - 1;
+			this.#seenShots.set(b, { i, vx: b.vx, vy: b.vy });
+		}
+	}
 	/** seconds recorded so far */
 	get secs() {
 		return this.#me ? (this.#me.rows.length + this.#me.rag.length) / TAKE_FPS : 0;
@@ -109,7 +187,14 @@ export class TakeRecorder {
 	start() {
 		this.#me = null;
 		this.#cast = new Map();
+		this.#clearFx();
 		this.on = true;
+	}
+	#clearFx() {
+		this.#fx = null;
+		this.#seenParts = new WeakSet();
+		this.#seenSplats = new WeakSet();
+		this.#seenShots = new WeakMap();
 	}
 	/** is a row due for this body now? (one per 1/30 s of the game's clock) */
 	#due(p: Part, t: number) {
@@ -198,10 +283,12 @@ export class TakeRecorder {
 	/** stop and hand over everything: your take, and everyone else's with when and where they came in */
 	stopAll(newId: () => string, name: string, castName: (who: string) => string = (w) => `${name} · ${w}`): { take: Take | null; cast: CastTake[] } {
 		this.on = false;
-		const me = this.#me, others = [...this.#cast.values()];
+		const me = this.#me, others = [...this.#cast.values()], fx = this.#fx;
 		this.#me = null;
 		this.#cast = new Map();
+		this.#clearFx();
 		const take = me ? this.#take(me, newId(), name) : null;
+		if (take && fx && fx.parts.length + fx.shots.length + fx.splats.length > 0) take.fx = fx;
 		const cast: CastTake[] = [];
 		if (me && take)
 			for (const p of others) {
@@ -214,6 +301,7 @@ export class TakeRecorder {
 		this.on = false;
 		this.#me = null;
 		this.#cast = new Map();
+		this.#clearFx();
 	}
 }
 /** the one recorder the game's drawing feeds (render.ts, hqRender.ts) */
@@ -291,6 +379,62 @@ export function takeAt(t: Take, ms: number, mirror = false): TakeShot | null {
 	if (gun) pose.gun = gun.kind;
 	return { x: mix(at(a, 'x'), at(b, 'x'), k) * m, y: mix(at(a, 'y'), at(b, 'y'), k), scale: at(near, 'scale', 1) || 1, pose, gun };
 }
+/**
+ * The effects `ms` into the take (it may be long after its end: stains stay, everything else has died by then).
+ * A particle is run from its birth with the game's own rules (engine.ts "particles"), in steps of 1/60 s.
+ */
+export function fxAt(t: Take, ms: number, mirror = false): FxShot | null {
+	const fx = t.fx;
+	if (!fx) return null;
+	const m = mirror ? -1 : 1;
+	const out: FxShot = { shots: [], parts: [], splats: [] };
+	for (const s of fx.splats) if (ms >= s[0]) out.splats.push({ x: s[1] * m, y: s[2], r: s[3], a: s[4] });
+	for (const b of fx.shots) {
+		if (ms < b[0] || ms > b[6] + 1000 / TAKE_FPS) continue;
+		const dt = (ms - b[0]) / 1000;
+		const knife = (b[5] & 4) !== 0;
+		const vy = b[4] + (knife ? fx.grav * 0.32 * dt : 0);
+		out.shots.push({ x: (b[1] + b[3] * dt) * m, y: b[2] + b[4] * dt + (knife ? 0.5 * fx.grav * 0.32 * dt * dt : 0), vx: b[3] * m, vy, mine: (b[5] & 1) !== 0, kind: b[5] & 2 ? 'rocket' : knife ? 'knife' : 'bullet', flown: Math.hypot(b[3], b[4]) * dt });
+	}
+	const STEP = 1 / 60;
+	for (const p of fx.parts) {
+		const age = (ms - p[0]) / 1000;
+		if (age < 0 || age >= p[5]) continue;
+		const kind = fx.kinds[p[7]] ?? 'spark';
+		let x = p[1], y = p[2], vx = p[3], vy = p[4], r = p[8], dead = false;
+		for (let n = Math.floor(age / STEP); n > 0 && !dead; n--) {
+			if (kind === 'smoke' || kind === 'boom') {
+				vx *= 0.92;
+				vy = vy * 0.92 - 40 * STEP;
+				r += STEP * 14;
+			} else if (kind === 'flame') {
+				vx *= 0.95;
+				vy -= 90 * STEP;
+				r = Math.max(0.6, r - STEP * 6);
+			} else if (kind !== 'flash') vy += fx.grav * (kind === 'spark' ? 0.4 : kind === 'glitter' ? 0.22 : 0.8) * STEP;
+			x += vx * STEP;
+			y += vy * STEP;
+			if ((kind === 'ketchup' || kind === 'debris') && vy > 0 && y >= fx.floor) {
+				// (blood that lands is a stain from then on: the stain was recorded by itself)
+				if (kind === 'ketchup') dead = true;
+				else {
+					y = fx.floor;
+					vy = -vy * 0.25;
+					vx *= 0.5;
+				}
+			}
+			if (kind === 'shell' && y >= fx.floor - 2) {
+				y = fx.floor - 2;
+				vy = -vy * 0.3;
+				vx *= 0.6;
+			}
+		}
+		if (dead) continue;
+		const c = p[9] >= 0 ? fx.cols[p[9]] : undefined;
+		out.parts.push({ x: x * m, y, vx: vx * m, vy, life: p[5] - age, max: p[6], kind, r, ...(c ? { c } : {}) });
+	}
+	return out;
+}
 /** where the take ends up, from where it started */
 export function takeEnd(t: Take, mirror = false): { x: number; y: number; facing: 1 | -1 } {
 	const s = takeAt(t, takeMs(t), mirror);
@@ -327,8 +471,29 @@ export function cleanTake(v: unknown): Take | null {
 		const rs = typeof v.rag.s === 'number' && Number.isFinite(v.rag.s) ? Math.min(6, Math.max(0.2, v.rag.s)) : 1;
 		if (rr.length) t.rag = { s: rs, facing: v.rag.facing === -1 ? -1 : 1, rows: rr };
 	}
+	if (isObj(v.fx)) {
+		const n = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? Math.min(LIM, Math.max(-LIM, x)) : 0);
+		const rowsOf = (x: unknown, len: number, max: number) => (Array.isArray(x) ? x : []).filter((r): r is unknown[] => Array.isArray(r) && r.length >= len).slice(0, max).map((r) => r.slice(0, len).map(n));
+		const strs = (x: unknown, ok: RegExp) => (Array.isArray(x) ? x : []).slice(0, 40).map((q) => (typeof q === 'string' && ok.test(q) ? q : ''));
+		const fx: TakeFx = {
+			floor: n(v.fx.floor),
+			grav: Math.min(6000, Math.max(0, n(v.fx.grav))) || 1700,
+			kinds: strs(v.fx.kinds, /^[a-z]{1,12}$/),
+			cols: strs(v.fx.cols, /^[#a-zA-Z0-9(),. %]{1,40}$/),
+			parts: rowsOf(v.fx.parts, 10, FX_MAX.parts),
+			shots: rowsOf(v.fx.shots, 7, FX_MAX.shots),
+			splats: rowsOf(v.fx.splats, 5, FX_MAX.splats)
+		};
+		// (a life is never longer than a take; a size is never huge)
+		for (const p of fx.parts) {
+			p[5] = Math.min(TAKE_MAX_S, Math.max(0, p[5]));
+			p[6] = Math.max(0.01, p[6]);
+			p[8] = Math.min(400, Math.max(0, p[8]));
+		}
+		if (fx.parts.length + fx.shots.length + fx.splats.length > 0) t.fx = fx;
+	}
 	const more: Record<string, unknown> = isObj(v.more) ? { ...v.more } : {};
-	for (const k of Object.keys(v)) if (!['id', 'name', 'fps', 'guns', 'rows', 'who', 'rag', 'more'].includes(k)) more[k] = v[k];
+	for (const k of Object.keys(v)) if (!['id', 'name', 'fps', 'guns', 'rows', 'who', 'rag', 'fx', 'more'].includes(k)) more[k] = v[k];
 	if (Object.keys(more).length) t.more = more;
 	return t;
 }

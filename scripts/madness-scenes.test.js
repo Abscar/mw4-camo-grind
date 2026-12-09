@@ -409,3 +409,94 @@ test('saving a recording: alone = one take; with others = their takes too and a 
 	empty.start();
 	assert.equal(saveRecording(s, empty, T), 'none');
 });
+
+// ---------- shots and effects in a recording (2026-12-09) ----------
+import { fxAt } from '#lib/mayhem/takes.ts';
+
+/** you stand still for 2 s at (500, 300), the floor is at 300; a shot of yours flies right for 0.5 s, a spark, blood that lands, a stain, a shell */
+function shootout() {
+	const r = new TakeRecorder();
+	r.start();
+	const shot = { x: 520, y: 260, vx: 1200, vy: 0, mine: true, kind: 'bullet' };
+	const spark = { x: 700, y: 250, vx: 60, vy: -120, life: 0.4, max: 0.4, kind: 'spark', r: 2, c: '#ffcc00' };
+	const blood = { x: 700, y: 250, vx: 30, vy: -50, life: 3, max: 3, kind: 'ketchup', r: 3 };
+	const far = { x: 9000, y: 250, vx: 0, vy: 0, life: 1, max: 1, kind: 'smoke', r: 5 };
+	const ghost = { x: 500, y: 300, vx: 0, vy: 0, life: 1, max: 1, kind: 'ghost', r: 1 };
+	const stain = { x: 720, y: 300, r: 6, a: 0.85 };
+	const burger = { x: 520, y: 260, vx: 900, vy: 0, mine: true, kind: 'bullet', perk: 'burger' };
+	for (let i = 0; i <= 120; i++) {
+		const t = 10 + i / 60;
+		r.sample(t, 500, 300, 1, pose(), 'ak');
+		const parts = [], shots = [], splats = [];
+		if (i >= 30) parts.push(spark, blood, far, ghost);
+		if (i >= 30 && i < 60) {
+			shot.x = 520 + 1200 * ((i - 30) / 60);
+			shots.push(shot, burger);
+		}
+		if (i >= 90) splats.push(stain);
+		r.fx(t, parts, shots, splats, 300, 1700);
+	}
+	let n = 0;
+	return r.stopAll(() => `tk-s${n++}`, 'Take 1').take;
+}
+
+test('a recording keeps the shots, sparks, blood and stains: each written down once, played back by the game\'s own rules', () => {
+	const tk = shootout();
+	const fx = tk.fx;
+	assert.equal(fx.floor, 0);
+	assert.equal(fx.parts.length, 2, 'the far one and the dash ghost are not kept, the others once each');
+	assert.equal(fx.shots.length, 1, 'a secret gun\'s own thing is not kept');
+	assert.equal(fx.splats.length, 1);
+	assert.ok(JSON.stringify(fx).length < 400, `small: ${JSON.stringify(fx).length} bytes`);
+	// nothing before it happened
+	assert.deepEqual(fxAt(tk, 300), { shots: [], parts: [], splats: [] });
+	// the shot is where it was, and gone once it was gone
+	const mid = fxAt(tk, 750);
+	assert.equal(mid.shots.length, 1);
+	assert.ok(Math.abs(mid.shots[0].x - (20 + 1200 * 0.25)) < 12, `shot at ${mid.shots[0].x}`);
+	assert.equal(mid.shots[0].y, -40);
+	assert.equal(mid.shots[0].mine, true);
+	assert.equal(fxAt(tk, 1100).shots.length, 0);
+	// the spark rises, then falls, keeps its colour and dies on time
+	const sp = mid.parts.find((p) => p.kind === 'spark');
+	assert.equal(sp.c, '#ffcc00');
+	assert.ok(sp.x > 200 && sp.y < -50, 'it flew up and right');
+	assert.ok(Math.abs(sp.life - 0.15) < 0.03);
+	assert.equal(fxAt(tk, 950).parts.some((p) => p.kind === 'spark'), false);
+	// the blood falls to the floor and is gone there; the stain is there from when it landed, and stays
+	assert.ok(mid.parts.some((p) => p.kind === 'ketchup'));
+	assert.equal(fxAt(tk, 1400).parts.some((p) => p.kind === 'ketchup'), false, 'it has landed');
+	assert.equal(fxAt(tk, 1400).splats.length, 0);
+	assert.deepEqual(fxAt(tk, 60000).splats, [{ x: 220, y: 0, r: 6, a: 0.85 }]);
+	// mirrored: everything on the other side
+	const mir = fxAt(tk, 750, true);
+	assert.equal(mir.shots[0].x, -mid.shots[0].x);
+	assert.equal(mir.shots[0].vx, -1200);
+	assert.equal(mir.parts[0].x, -mid.parts[0].x);
+	// cleaned and kept; rubbish is clamped, an empty one is left out
+	const k = cleanTake(JSON.parse(JSON.stringify(tk)));
+	assert.deepEqual(k.fx, fx);
+	const bad = cleanTake({ ...tk, fx: { floor: 'x', grav: -5, kinds: ['spark', '<b>'], cols: [7], parts: [[0, 0, 0, 0, 0, 9999, 0, 0, 99999, -1], 'x', [1]], shots: 'no', splats: [] } });
+	assert.deepEqual([bad.fx.floor, bad.fx.grav, bad.fx.kinds, bad.fx.cols, bad.fx.shots], [0, 1700, ['spark', ''], [''], []]);
+	assert.deepEqual([bad.fx.parts.length, bad.fx.parts[0][5], bad.fx.parts[0][6], bad.fx.parts[0][8]], [1, 30, 0.01, 400]);
+	assert.equal(cleanTake({ ...tk, fx: { parts: [], shots: [], splats: [] } }).fx, undefined);
+	// a take recorded alone in the HQ (the drawing never hands over effects) has none
+	const alone = new TakeRecorder();
+	alone.start();
+	for (let i = 0; i < 10; i++) alone.sample(i / 30, 0, 0, 1, pose());
+	assert.equal(alone.stop('tk-a', 'x').fx, undefined);
+});
+
+test('a scene carries the effects of the takes in it: from where the actor stood, and the stains stay after the take', () => {
+	const tk = shootout();
+	const lib = { move: () => null, take: (id) => (id === tk.id ? tk : null) };
+	const sc = cleanScene({ id: 'sc-fx', name: 'x', actors: [{ who: 'you', x: 100, face: 1, clips: [{ k: 'wait', ms: 1000 }, { k: 'take', id: tk.id }] }], lines: [], when: { k: 'off' } });
+	assert.deepEqual(sceneAt(sc, 500, lib).fx, [], 'nothing while he waits');
+	const mid = sceneAt(sc, 1750, lib);
+	assert.equal(mid.fx.length, 1);
+	assert.deepEqual([mid.fx[0].ox, mid.fx[0].oy], [100, 0]);
+	assert.equal(mid.fx[0].f.shots.length, 1);
+	const late = sceneAt(sc, 50000, lib);
+	assert.equal(late.fx[0].f.splats.length, 1);
+	assert.equal(late.fx[0].f.shots.length + late.fx[0].f.parts.length, 0);
+});

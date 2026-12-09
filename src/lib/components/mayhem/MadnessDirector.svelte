@@ -18,7 +18,7 @@
 	import { BONUS, FLOOR, LEVELS, LEVEL_BY_ID, SPEEDRUN } from '#lib/mayhem/levels.ts';
 	import { STORY_ON } from '#lib/mayhem/story.ts';
 	import { LOOKS, contactShadow, type Look } from '#lib/mayhem/painter.ts';
-	import { paintShot } from '#lib/mayhem/sceneArt.ts';
+	import { paintFx, paintShot } from '#lib/mayhem/sceneArt.ts';
 	import { playerGunPic } from '#lib/mayhem/playerGuns.ts';
 	import { allMoves, blankMove, moveOf, readMoves, upsertMove, writeMoves, type MovesSave } from '#lib/mayhem/moves.ts';
 	import MadnessPoseStudio, { type SceneEdit } from './MadnessPoseStudio.svelte';
@@ -272,6 +272,7 @@
 		c.fillRect(ox - dpr, oy, 2 * dpr, 9 * dpr);
 		if (!scene) return;
 		const shot = sceneAt(scene, t, lib);
+		paintFx(c, shot.fx, ox, oy, s, t / 1000, true);
 		shot.actors.forEach((a, i) => {
 			const x = ox + a.x * s, y = oy + a.y * s;
 			if (i === selA && !playing) {
@@ -287,6 +288,7 @@
 			const L = a.who === 'you' ? look : (LOOKS[a.who] ?? look);
 			paintShot(c, L, x, y, s, a, a.gun?.id ? playerGunPic(a.gun.id, a.gun.kind, null, () => {}) : null);
 		});
+		paintFx(c, shot.fx, ox, oy, s, t / 1000, false);
 		said = shot.lines.length ? shot.lines.map((l) => `${whoName(l.who)}: ${l.text}`).join('  ·  ') : '';
 	}
 	let said = $state('');

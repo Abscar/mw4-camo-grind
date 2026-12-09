@@ -297,6 +297,8 @@
 	/** a scene that waits for you to stand on the floor */
 	let cutWait: Scene | null = null;
 	let sceneDraw: SceneDraw[] | null = null;
+	/** the recorded shots and effects of the scene that is playing */
+	let sceneFx: { at: [number, number]; fx: ReturnType<typeof sceneAt>['fx'] } | null = null;
 	let cutOn = $state(false);
 	let cutLines = $state<{ who: string; text: string }[]>([]);
 	const whoName = (w: string) => (w === 'you' ? (POSE_TEXT.who[me] ?? POSE_TEXT.who.abscar) : (POSE_TEXT.who[w] ?? w));
@@ -314,6 +316,7 @@
 		const s = cut.s;
 		cut = null;
 		sceneDraw = null;
+		sceneFx = null;
 		cutOn = false;
 		cutLines = [];
 		if (s.when.k === 'room' && s.when.once) writeScenes(sceneStore, markPlayed(readScenes(sceneStore), s.id));
@@ -333,6 +336,7 @@
 			gun: a.gun?.id ? playerGunPic(a.gun.id, a.gun.kind, null, () => {}) : null,
 			rag: a.rag
 		}));
+		sceneFx = shot.fx.length ? { at: [ax, ay], fx: shot.fx } : null;
 		if (shot.lines.length !== cutLines.length || shot.lines.some((l, i) => l.text !== cutLines[i].text)) cutLines = shot.lines.map((l) => ({ who: whoName(l.who), text: l.text }));
 		if (shot.done) endScene();
 	}
@@ -459,7 +463,8 @@
 			clicker: clicker ? { n: countAt(clicker, Date.now()), rate: rateOf(clicker) } : null,
 			under: roofUnder,
 			over: holk.over,
-			scene: sceneDraw
+			scene: sceneDraw,
+			sceneFx
 		});
 		if (lifting !== !!hq.lift) lifting = !!hq.lift;
 		if (posing !== hq.posing) posing = hq.posing;
