@@ -17,7 +17,7 @@ const files = readdirSync(DIR)
 
 test('every clip has its file, every file its clip', () => {
 	assert.deepEqual(files, [...CLIP_NAMES].sort());
-	assert.equal(files.length, 119); // 93 from LJUDLISTA + the MADNESS BAR FULL jingle (2026-12-01) + 5 brawl specials / finisher + the navigator's 5 lines (2026-12-02) + the War room info screen's hiss + the police siren + the car cabin's window and rev (2026-12-03) + the low-HP heartbeat (2026-12-08) + breathing, 4 radio calls, the sigh, the smooth pling, sativa full / done, the gun catch (2026-12-08)
+	assert.equal(files.length, 131); // + the HQ's 12 (room beds, printer, boots, squad chatter, lift, pole; 2026-12-09) + 93 from LJUDLISTA + the MADNESS BAR FULL jingle (2026-12-01) + 5 brawl specials / finisher + the navigator's 5 lines (2026-12-02) + the War room info screen's hiss + the police siren + the car cabin's window and rev (2026-12-03) + the low-HP heartbeat (2026-12-08) + breathing, 4 radio calls, the sigh, the smooth pling, sativa full / done, the gun catch (2026-12-08)
 	// plain names only: they end up in addresses
 	for (const f of files) assert.match(f, /^[a-z0-9-]+$/, f);
 });
@@ -30,7 +30,7 @@ test('nothing for what was removed from the game', () => {
 });
 
 test('the loops are loops; levels are sane', () => {
-	assert.deepEqual([...LOOP_NAMES].sort(), ['bil-motor', 'drift-motor', 'drift-sladd', 'grotta-eld', 'grotta-stamning', 'hem-sprinkler', 'hq-tv-brus', 'lagt-hp-andning', 'lagt-hp-hjarta', 'polis-siren', 'showdown-vind', 'slot-rullar']);
+	assert.deepEqual([...LOOP_NAMES].sort(), ['bil-motor', 'drift-motor', 'drift-sladd', 'grotta-eld', 'grotta-stamning', 'hem-sprinkler', 'hiss-motor', 'hq-gym', 'hq-helipad-vind', 'hq-krigsrum-radio', 'hq-labb', 'hq-pengamaskin', 'hq-tv-brus', 'lagt-hp-andning', 'lagt-hp-hjarta', 'polis-siren', 'showdown-vind', 'slot-rullar', 'squad-smaprat', 'steg-betong', 'steg-metall']);
 	for (const n of CLIP_NAMES) {
 		const c = CLIPS[n];
 		assert.ok(c.vol > 0 && c.vol <= 1, n);

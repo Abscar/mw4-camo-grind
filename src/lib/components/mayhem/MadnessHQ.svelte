@@ -8,7 +8,9 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import type { RideDraw } from '#lib/mayhem/garage.ts';
-	import { Hq, HQ_NO_INPUT, FLOORS, HQ_W, MAP_CELL, ROOM_BY_ID, SPOTS, VIEW_H, ZONES, areaAtWorld, offOf, rowBox, tierOf, zoneOf, type HqEvent, type HqInput, type RoomId, type Station } from '#lib/mayhem/hq.ts';
+	import { Hq, HQ_NO_INPUT, FLOORS, HQ_W, MAP_CELL, ROOM_BY_ID, SPOTS, VIEW_H, ZONES, areaAtWorld, offOf, rowBox, tierOf, zoneOf, type HqEvent, type HqInput, type RoomId, type Station, RIDES } from '#lib/mayhem/hq.ts';
+	import { hqBeds } from '#lib/mayhem/hqSound.ts';
+	import type { ClipName, LoopWant } from '#lib/mayhem/soundMap.ts';
 	import { drawHq } from '#lib/mayhem/hqRender.ts';
 	import { loadCarSprites } from '#lib/mayhem/carSprites.ts';
 	import type { GunKind } from '#lib/mayhem/guns.ts';
@@ -70,7 +72,8 @@
 		onuse,
 		onseen,
 		onsound,
-		ontv
+		ontv,
+		pressFull = false
 	}: {
 		active?: boolean;
 		look: Look;
@@ -107,7 +110,10 @@
 		onseen?: (seen: RoomId[], secret: boolean) => void;
 		onsound?: (e: HqEvent) => void;
 		/** how loud the War room's info screen hisses right now (0 = not at all), every frame (hqTvArt.ts) */
-		ontv?: (vol: number) => void;
+		/** the HQ's looping sounds this frame (hqSound.ts): room beds, the printer, boots, the TV static */
+		ontv?: (beds: Partial<Record<ClipName, LoopWant>>) => void;
+		/** the money printer is full (it rustles instead of clacking) */
+		pressFull?: boolean;
 	} = $props();
 
 	const hq = new Hq(untrack(() => startAt));
@@ -372,7 +378,22 @@
 		camX = cam.x;
 		camY = cam.y;
 		draw();
-		ontv?.(tvHiss());
+		ontv?.(
+			hqBeds({
+				room: hq.at.key as RoomId,
+				onRoof,
+				x: hq.p.x,
+				vx: hq.p.vx,
+				onGround: hq.p.onGround,
+				climbing: hq.p.climbing !== null,
+				ride: hq.p.ride ? (RIDES[hq.p.ride.i]?.kind ?? null) : null,
+				active: active && !document.hidden,
+				tv: tvHiss(),
+				pressLv: deco?.lv.press ?? 0,
+				pressFull: !!pressFull,
+				mates: mates?.length ?? 0
+			})
+		);
 		raf = requestAnimationFrame(frame);
 	}
 
@@ -467,13 +488,13 @@
 		bannerTimer = window.setTimeout(() => (banner = null), 2200);
 		raf = requestAnimationFrame(frame);
 		// a hidden tab stops the frames: the screen's hiss must not keep going on its last level
-		const hush = () => document.hidden && ontv?.(0);
+		const hush = () => document.hidden && ontv?.({});
 		document.addEventListener('visibilitychange', hush);
 		// for the check scripts (read only)
 		(window as unknown as { __hq: Hq }).__hq = hq;
 		return () => {
 			cancelAnimationFrame(raf);
-			ontv?.(0);
+			ontv?.({});
 			document.removeEventListener('visibilitychange', hush);
 			clearTimeout(bannerTimer);
 			holk.stop();
