@@ -171,10 +171,17 @@ export const AREA = new Map(AREAS.map((a) => [a.key, a]));
 /** the floor's height under x in an area */
 export const groundAt = (a: Area, x: number) => {
 	if (a.y0 === a.y1) return a.y0;
+	// a long stairwell (2026-12-09) is several flights in a row, each with its own landing (the picture repeated)
+	const n = flightsIn(a);
+	const fw = (a.x1 - a.x0) / n;
+	const k = Math.max(0, Math.min(n - 1, Math.floor((x - a.x0) / fw)));
+	const fy = (a.y1 - a.y0) / n;
 	// the wide landing is always at the upper end (on the right when the stairwell goes up)
 	const [l0, l1] = a.y1 < a.y0 ? [STAIR_LAND[1], STAIR_LAND[0]] : STAIR_LAND;
-	return a.y0 + (a.y1 - a.y0) * Math.max(0, Math.min(1, (x - a.x0 - l0) / (a.x1 - a.x0 - l0 - l1)));
+	return a.y0 + fy * k + fy * Math.max(0, Math.min(1, (x - a.x0 - k * fw - l0) / (fw - l0 - l1)));
 };
+/** how many flights a stairwell is (one per STAIR_W) */
+export const flightsIn = (a: Area) => Math.max(1, Math.round((a.x1 - a.x0) / STAIR_W));
 /** the ceiling over x in an area (the Helipad is open sky, but you still can't jump out of the picture) */
 export const ceilAt = (a: Area, x: number) => (a.room ? CEILS[a.floor] : groundAt(a, x) - STAIR_H);
 /** where an area's picture starts (the Helipad's sky reaches higher than a ceiling) */
@@ -238,7 +245,8 @@ const PLACE = LAYOUT.place;
 (LAYOUT.pieces ?? []).forEach((p, i) => {
 	const x0 = 9000 + i * 1000;
 	const st = p.kind === 'stair';
-	const a: Area = { key: p.key, room: null, floor: 1, x0, x1: x0 + (st ? STAIR_W : p.w), y0: FLOORS[1], y1: FLOORS[1] + (st ? STAIR_DROP : 0), piece: p.kind };
+	const n = st ? Math.max(1, Math.min(3, Math.round(p.n ?? 1))) : 1;
+	const a: Area = { key: p.key, room: null, floor: 1, x0, x1: x0 + (st ? STAIR_W * n : p.w), y0: FLOORS[1], y1: FLOORS[1] + (st ? STAIR_DROP * n : 0), piece: p.kind };
 	AREAS.push(a);
 	AREA.set(a.key, a);
 });

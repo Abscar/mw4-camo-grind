@@ -37,6 +37,8 @@ export interface LPiece {
 	key: string;
 	kind: PieceKind;
 	w: number;
+	/** a stairwell's size (2026-12-09): how many flights long it is (1 = like s1–s3, 2, 3); none = 1 */
+	n?: number;
 }
 /**
  * Rides between floors: a `lift` stops at every floor its shaft passes (top … bot), a `pole` (a fireman's pole) and a
@@ -64,6 +66,9 @@ export interface HqLayout {
 
 /** the pieces' sizes: a stairwell as hq.ts STAIR_*, a corridor / catwalk as tall as a stairwell over its floor */
 export const STAIR = { w: 192, drop: 88, h: 218 } as const;
+/** the stairwell sizes in the piece box (flights: S, M, L), each flight one STAIR wide and one STAIR drop down */
+export const STAIR_NS = [1, 2, 3] as const;
+const flightsOf = (p: Pick<LPiece, 'kind' | 'n'>) => (p.kind === 'stair' ? Math.max(1, Math.min(3, Math.round(p.n ?? 1))) : 1);
 export const HALL_WS = [160, 320, 480] as const;
 export const BRIDGE_WS = [160, 320] as const;
 /** how far a slide comes out to the side of where you get on, how far it may drop */
@@ -82,8 +87,9 @@ export function boxesOf(base: LBox[], lay: Pick<HqLayout, 'pieces' | 'flip'>): L
 	for (const p of lay.pieces ?? []) {
 		if (out.some((b) => b.key === p.key)) continue;
 		const st = p.kind === 'stair';
-		const drop = st ? (flip.has(p.key) ? -STAIR.drop : STAIR.drop) : 0;
-		out.push({ key: p.key, room: false, w: st ? STAIR.w : p.w, up: STAIR.h + (drop < 0 ? -drop : 0), drop, spots: [] });
+		const n = flightsOf(p);
+		const drop = st ? (flip.has(p.key) ? -STAIR.drop : STAIR.drop) * n : 0;
+		out.push({ key: p.key, room: false, w: st ? STAIR.w * n : p.w, up: STAIR.h + (drop < 0 ? -drop : 0), drop, spots: [] });
 	}
 	return out;
 }
@@ -191,7 +197,9 @@ export function problems(base: LBox[], lay: HqLayout, near: number): Problem[] {
 			if (A.x0 < C.x1 && C.x0 < A.x1 && A.top < C.bot && C.top < A.bot) P.push({ k: 'overlap', keys: [a.key, b.key] });
 		}
 	const roof = place[ROOF_ROOM];
-	if (roof && (roof[1] !== 0 || boxes.some((b) => b.key !== ROOF_ROOM && box.get(b.key)!.top < roof[1]))) P.push({ k: 'roof', keys: [ROOF_ROOM] });
+	// the Helipad's floor is the roof: nothing may stand higher than it, but rooms, corridors and stairs may stand beside
+	// it up there (2026-12-09, the user: "koppla saker på sidorna utav helipaden")
+	if (roof && (roof[1] !== 0 || boxes.some((b) => b.key !== ROOF_ROOM && Math.min(box.get(b.key)!.y0, box.get(b.key)!.y1) < roof[1]))) P.push({ k: 'roof', keys: [ROOF_ROOM] });
 	const joins = joinsOf(boxes, place);
 	for (const b of boxes) if (stairBox(b) && !(joins.some((j) => j.b === b.key) && joins.some((j) => j.a === b.key))) P.push({ k: 'stairs', keys: [b.key] });
 	/** a spot (from an area's left side) inside its walls and off its stations */
@@ -439,7 +447,7 @@ function tryDown(base: LBox[], lay: HqLayout, top: string, near: number, make: (
 }
 
 /** a new piece, parked to the right of the building (drag it into place); null = too many */
-export function addPiece(base: LBox[], lay: HqLayout, kind: PieceKind, w: number): { lay: HqLayout; key: string } | null {
+export function addPiece(base: LBox[], lay: HqLayout, kind: PieceKind, w: number, opt: { n?: number; up?: boolean } = {}): { lay: HqLayout; key: string } | null {
 	const pieces = lay.pieces ?? [];
 	if (pieces.length >= MAX_PIECES) return null;
 	let n = 1;
@@ -448,7 +456,11 @@ export function addPiece(base: LBox[], lay: HqLayout, kind: PieceKind, w: number
 	const boxes = boxesOf(base, lay);
 	const right = Math.max(...boxes.filter((b) => lay.place[b.key]).map((b) => lay.place[b.key][0] + b.w));
 	const low = Math.max(...boxes.filter((b) => lay.place[b.key]).map((b) => boxAt(b, lay.place[b.key]).bot));
-	return { key, lay: { ...lay, pieces: [...pieces, { key, kind, w: kind === 'stair' ? STAIR.w : w }], place: { ...lay.place, [key]: [Math.ceil((right + 120) / 8) * 8, low] } } };
+	const fl = kind === 'stair' ? flightsOf({ kind, n: opt.n }) : 1;
+	const piece: LPiece = kind === 'stair' ? { key, kind, w: STAIR.w * fl, ...(fl > 1 ? { n: fl } : {}) } : { key, kind, w };
+	// a stair going up stands with its lower (left) end on the lowest floor
+	const flip = kind === 'stair' && opt.up ? { flip: [...(lay.flip ?? []), key] } : {};
+	return { key, lay: { ...lay, ...flip, pieces: [...pieces, piece], place: { ...lay.place, [key]: [Math.ceil((right + 120) / 8) * 8, low] } } };
 }
 /** take a piece away (and the ladders / rides that end in it) */
 export function removePiece(lay: HqLayout, key: string): HqLayout {
@@ -485,7 +497,10 @@ export function cleanLayout(raw: unknown, base: LBox[]): HqLayout | null {
 	if (Array.isArray(o.pieces))
 		for (const v of o.pieces.slice(0, MAX_PIECES) as Partial<LPiece>[]) {
 			if (!v || !isKey(v.key) || baseKeys.has(v.key) || pieces.some((p) => p.key === v.key)) continue;
-			if (v.kind === 'stair') pieces.push({ key: v.key, kind: 'stair', w: STAIR.w });
+			if (v.kind === 'stair') {
+				const n = flightsOf({ kind: 'stair', n: isNum(v.n) ? v.n : 1 });
+				pieces.push(n > 1 ? { key: v.key, kind: 'stair', w: STAIR.w * n, n } : { key: v.key, kind: 'stair', w: STAIR.w });
+			}
 			else if ((v.kind === 'hall' || v.kind === 'bridge') && isNum(v.w)) pieces.push({ key: v.key, kind: v.kind, w: Math.max(96, Math.min(960, Math.round(v.w))) });
 		}
 	const flip = Array.isArray(o.flip) ? (o.flip as unknown[]).filter(isKey) : [];
@@ -525,7 +540,7 @@ const norm = (l: HqLayout) =>
 	JSON.stringify([
 		Object.keys(l.place).sort().map((k) => [k, l.place[k]]),
 		l.ladders.map((v) => [v.top, v.bot, v.wx]),
-		(l.pieces ?? []).map((p) => [p.key, p.kind, p.w]),
+		(l.pieces ?? []).map((p) => [p.key, p.kind, p.w, p.n ?? 1]),
 		[...(l.flip ?? [])].sort(),
 		(l.rides ?? []).map((r) => [r.kind, r.top, r.bot, r.wx, r.dir ?? 0]),
 		[...(l.secret ?? [])].sort()

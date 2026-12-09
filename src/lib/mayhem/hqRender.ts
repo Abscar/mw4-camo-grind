@@ -6,7 +6,7 @@
  * props, lamps and moving bits (screens, LEDs, rotors, bubbles, radar …). Everything that never moves is drawn once per
  * room into a cache canvas (`roomCache`), so a frame only blits those and draws the moving parts, the player and the light.
  */
-import { AREA, AREAS, CEILS, CLUB_X, FLOORS, JOINS, RIDES, SECRETS, LADDERS, LEDGES, SECRET_LEDGE, STAIR_H, WORLD, offOf, roomAt, roomW, topOf, worldBox, zoneOf, type Area, type Hq, type Ladder, type Room, type RoomId } from './hq.ts';
+import { AREA, AREAS, CEILS, CLUB_X, FLOORS, JOINS, flightsIn, RIDES, SECRETS, LADDERS, LEDGES, SECRET_LEDGE, STAIR_H, WORLD, offOf, roomAt, roomW, topOf, worldBox, zoneOf, type Area, type Hq, type Ladder, type Room, type RoomId } from './hq.ts';
 import type { GunKind } from './guns.ts';
 import { CLIMB_REACH, paintFigure, LOOKS, type GunPic, type Look, type Pose } from './painter.ts';
 import { RECORDER } from './takes.ts';
@@ -1673,8 +1673,8 @@ function building(c: Ctx, shown: Area[], hq: Hq) {
 		const bb = worldBox(b);
 		const wx = ba.x1;
 		const bot = ba.y1;
-		// a stairwell's side: the frame stands in the room's wall
-		const top = Math.min(a.room ? ba.top : bb.top, b.room ? bb.top : ba.top);
+		// a stairwell's side: the frame stands in the room's wall; beside the open Helipad, in the other one's wall
+		const top = a.key === 'heli' ? bb.top : b.key === 'heli' ? ba.top : Math.min(a.room ? ba.top : bb.top, b.room ? bb.top : ba.top);
 		doorway(c, wx, top, bot);
 	}
 	for (const L of LADDERS) if (on.has(L.top) || on.has(L.bot)) ladder(c, L);
@@ -1718,16 +1718,48 @@ function stairwell(c: Ctx, a: Area) {
 	const w = b.x1 - b.x0;
 	const img = hasRoomPic('stairs' as RoomId) ? roomPic('stairs' as RoomId) : null;
 	if (img) {
-		const h = (w * img.naturalHeight) / img.naturalWidth;
-		if (!a.flip) c.drawImage(img, b.x0, b.y1 - h, w, h);
-		else {
-			// turned round (it goes up to the right): the same painting mirrored, its bottom on the lower (left) floor
-			c.save();
-			c.translate(b.x1, 0);
+		// a long stairwell (2026-12-09) is the painting once per flight, each a flight lower; turned round (it goes up to
+		// the right) the whole row is mirrored. Above the later flights the painting's plain wall is stacked up to the first one's top.
+		const n = flightsIn(a);
+		const fw = w / n;
+		const fd = Math.abs(b.y1 - b.y0) / n;
+		const h = (fw * img.naturalHeight) / img.naturalWidth;
+		const iw = img.naturalWidth;
+		const WALL = [320, 340].map((v) => (v * img.naturalHeight) / 1448);
+		const wh = (WALL[1] * fw) / iw;
+		const yU = Math.min(b.y0, b.y1);
+		const top0 = yU + fd - h;
+		c.save();
+		if (a.flip) {
+			c.translate(b.x0 + b.x1, 0);
 			c.scale(-1, 1);
-			c.drawImage(img, 0, b.y0 - h, w, h);
-			c.restore();
 		}
+		for (let k = 0; k < n; k++) {
+			const x = b.x0 + k * fw;
+			const top = yU + fd * (k + 1) - h;
+			if (top > top0) {
+				c.save();
+				c.beginPath();
+				c.rect(x, top0, fw + 0.5, top - top0 + 1);
+				c.clip();
+				for (let y = top; y > top0; y -= wh) c.drawImage(img, 0, WALL[0], iw, WALL[1], x, y - wh, fw + 0.5, wh + 0.5);
+				c.restore();
+			}
+			c.drawImage(img, x, top, fw + 0.5, h);
+		}
+		// where one flight's painting meets the next, a soft shadow down the wall (a joint in the concrete) hides the seam
+		for (let k = 1; k < n; k++) {
+			const x = b.x0 + k * fw;
+			const g = c.createLinearGradient(x - 34, 0, x + 34, 0);
+			g.addColorStop(0, 'rgba(6,8,8,0)');
+			g.addColorStop(0.4, 'rgba(6,8,8,0.7)');
+			g.addColorStop(0.5, 'rgba(6,8,8,0.88)');
+			g.addColorStop(0.6, 'rgba(6,8,8,0.7)');
+			g.addColorStop(1, 'rgba(6,8,8,0)');
+			c.fillStyle = g;
+			c.fillRect(x - 34, top0, 68, yU + fd * k - 14 - top0);
+		}
+		c.restore();
 		return;
 	}
 	c.fillStyle = '#23241f';
