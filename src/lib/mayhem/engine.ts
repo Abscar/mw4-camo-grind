@@ -58,6 +58,7 @@ import { growSize } from './gym.ts';
 import { SEDAN_HALF } from './sedanArt.ts';
 import { Gear } from './gear.ts';
 import { Climb } from './climb.ts';
+import { FEEL, FEEL_BASE, type Feel } from './feel.ts';
 
 export { FLOOR, CEIL };
 /** the background tile width (render.ts repeats the arena picture every W) */
@@ -1177,6 +1178,10 @@ export class Mayhem {
 	pace = 1;
 	/** the player's gravity, × (Dagens snedtändning's moon rule: dailyTwist.ts) */
 	gravK = 1;
+	/** the feel sliders (feel.ts): the live knobs, except on speedrun levels (a fair board) */
+	get feel(): Readonly<Feel> {
+		return this.level.speedrun ? FEEL_BASE : FEEL;
+	}
 	#wasHeld = false;
 	#want = 0;
 	/** double-tap sprint (2026-11-29): the last tapped direction, how long a second tap still counts, and the run it started */
@@ -2200,7 +2205,8 @@ export class Mayhem {
 		const p = this.player.hp > 0 ? this.player : (this.corpses.find((c) => c.f.player) ?? this.player);
 		// better centring (2026-12-08, the user: "blir lätt rörigt och gubben blir ut ur fokus/utanför bild"):
 		// lead the way you move, aim look-ahead only a little while moving fast, and a hard margin so you never leave the frame
-		const lead = Math.max(-CAM_LEAD, Math.min(CAM_LEAD, p.vx * 0.26));
+		const camLead = CAM_LEAD * this.feel.cam;
+		const lead = Math.max(-camLead, Math.min(camLead, p.vx * 0.26 * this.feel.cam));
 		this.#camLead += (lead - this.#camLead) * Math.min(1, dt * (Math.abs(lead) > Math.abs(this.#camLead) ? 3 : 1.6));
 		const fast = Math.min(1, Math.abs(p.vx) / 500);
 		const ahead = Math.max(-70, Math.min(70, (inp.aimX - p.x) * 0.22)) * (1 - 0.6 * fast) + this.#camLead;
@@ -2331,7 +2337,7 @@ export class Mayhem {
 			if (p.flowT <= 0) p.flowMoves = [];
 		}
 		const flow = this.flowMult * this.sativaMult;
-		const speed = RUN * (g?.weight ?? 1.05) * (this.carry ? CARRY_SPEED : 1) * (this.windup >= 0 && !this.carrySwing() ? WIND_WALK : 1) * (this.boostT > 0 ? BOOST_SPEED : 1) * flow * this.melee.speed() * this.gear.speed();
+		const speed = RUN * this.feel.run * (g?.weight ?? 1.05) * (this.carry ? CARRY_SPEED : 1) * (this.windup >= 0 && !this.carrySwing() ? WIND_WALK : 1) * (this.boostT > 0 ? BOOST_SPEED : 1) * flow * this.melee.speed() * this.gear.speed();
 		if (press('jump')) p.buffer = BUFFER;
 		// speedrun gear: things you run through, the grappling hook on E, ziplines (gear.ts)
 		const geared = this.gear.step(dt, inp, press);
@@ -2468,7 +2474,7 @@ export class Mayhem {
 			p.sprint = false;
 			p.slideT = perfect ? DASH_SLIDE_PERFECT_T : SLIDE_T;
 			p.slideDir = dir;
-			p.vx = dir * Math.max(Math.abs(p.vx), speed * SPRINT) * 1.08;
+			p.vx = dir * Math.max(Math.abs(p.vx), speed * SPRINT) * 1.08 * this.feel.slide;
 			// landed into it (▼ / slide pressed just before or right after touching down): a faster slide
 			const landing = !fromDash && (this.#slideBuf > 0 || this.#landWin > 0);
 			this.#slideBuf = 0;
@@ -2481,7 +2487,7 @@ export class Mayhem {
 			if (fromDash) {
 				p.dashT = 0;
 				p.dashTail = 0;
-				p.vx = dir * Math.max(speed * SPRINT * 1.08, (perfect ? DASH_SLIDE_PERFECT_V : DASH_SLIDE_V) * flow);
+				p.vx = dir * Math.max(speed * SPRINT * 1.08, (perfect ? DASH_SLIDE_PERFECT_V : DASH_SLIDE_V) * flow) * this.feel.slide;
 				if (perfect) {
 					p.streakT = STREAK_T;
 					for (let i = 1; i <= 3; i++) this.parts.push({ x: p.x - dir * 14 * i, y: p.y, vx: 0, vy: 0, life: 0.12 + i * 0.04, max: 0.12 + i * 0.04, kind: 'ghost', r: dir });
@@ -2536,7 +2542,7 @@ export class Mayhem {
 			const before = p.dashT;
 			p.dashT -= dt;
 			p.vy = 0;
-			p.vx = p.dashDir * DASH_V * flow;
+			p.vx = p.dashDir * DASH_V * this.feel.dash * flow;
 			// a few crisp afterimages at even steps that fade fast (2026-12-01, the user: the old ones were "suddiga")
 			if (Math.floor(before / DASH_GHOST_STEP) !== Math.floor(Math.max(0, p.dashT) / DASH_GHOST_STEP))
 				this.parts.push({ x: p.x, y: p.y, vx: 0, vy: 0, life: 0.1, max: 0.1, kind: 'ghost', r: p.dashDir });
@@ -2576,7 +2582,7 @@ export class Mayhem {
 						p.stance = 'stand';
 						p.slideCool = SLIDE_COOL;
 					}
-					p.vy = -P_JUMP * jk;
+					p.vy = -P_JUMP * this.feel.jump * jk;
 					p.vx *= P_LIFT; // the shorter arc keeps the old reach (a sprint jump too)
 					p.onGround = false;
 					p.coyote = 0;
@@ -2586,7 +2592,7 @@ export class Mayhem {
 					this.events.push({ t: 'jump', n: 1 });
 					for (let i = 0; i < 5; i++) this.parts.push({ x: p.x + (this.r() - 0.5) * 16, y: p.y, vx: (this.r() - 0.5) * 140, vy: -this.r() * 40, life: 0.35, max: 0.35, kind: 'smoke', r: 2.5 });
 				} else if (p.wall && this.#canWallJump(p)) {
-					p.vy = -P_JUMP * 0.92 * jk;
+					p.vy = -P_JUMP * this.feel.jump * 0.92 * jk;
 					p.vx = -p.wall * 360 * P_LIFT * flow;
 					p.jumps = 1;
 					p.airDash = 0;
@@ -2599,7 +2605,7 @@ export class Mayhem {
 					for (let i = 0; i < 6; i++) this.parts.push({ x: p.x + p.wall * 10, y: p.y - 30 - this.r() * 40, vx: -p.wall * this.r() * 160, vy: (this.r() - 0.5) * 120, life: 0.3, max: 0.3, kind: 'debris', r: 1.6 });
 				} else if (p.jumps < maxJumps) {
 					p.jumps = Math.max(1, p.jumps) + 1;
-					p.vy = -P_JUMP * 0.86 * jk;
+					p.vy = -P_JUMP * this.feel.jump * 0.86 * jk;
 					p.buffer = 0;
 					if (want) p.vx = want * Math.max(Math.abs(p.vx), speed * P_LIFT);
 					this.#flowAdd(p, 'air');
@@ -2609,7 +2615,7 @@ export class Mayhem {
 				}
 			}
 			// a short tap of jump gives a short hop
-			if (this.shortHop && !inp.jump && p.vy < -P_JUMP * 0.45 * jk && !p.onGround && prevJumpHeld(p) && p.boost <= 0) p.vy = -P_JUMP * 0.45 * jk;
+			if (this.shortHop && !inp.jump && p.vy < -P_JUMP * this.feel.jump * 0.45 * jk && !p.onGround && prevJumpHeld(p) && p.boost <= 0) p.vy = -P_JUMP * this.feel.jump * 0.45 * jk;
 			if (press('down') && !sliding && p.slideT <= 0 && !this.gear.ateDown && !this.climb.ateDown && !this.climb.busy) {
 				if (ledge) p.drop = 0.25;
 				else if (!p.onGround && !p.slam && want !== 0 && p.vx * want >= speed * SLIDE_FROM) {
@@ -4176,7 +4182,7 @@ export class Mayhem {
 			let k = f.vy < 0 ? (held ? 1 : 1.9) : 1.6;
 			if (held && Math.abs(f.vy) < 130 * P_LIFT && !f.slam) k = 0.5; // a little hang at the top
 			if (f.slam) k = 2.4;
-			f.vy = Math.min(f.slam ? 1600 : 1100, f.vy + P_GRAV * k * this.gravK * dt);
+			f.vy = Math.min(f.slam ? 1600 : 1100, f.vy + P_GRAV * k * this.gravK * this.feel.grav * dt);
 			// Holk Glide: out of air jumps, holding jump while falling drifts you down slowly
 			if (this.skills.has('glide') && this.#held && !f.slam && !f.onGround && f.vy > GLIDE_V && f.jumps >= this.#maxJumps && f.stance !== 'dive') {
 				f.vy = GLIDE_V;

@@ -20,6 +20,8 @@
 	import MadnessBurgerClicker from './MadnessBurgerClicker.svelte';
 	import MadnessLevelMaker from './MadnessLevelMaker.svelte';
 	import MadnessCreator, { creatorTab } from './MadnessCreator.svelte';
+	import MadnessFeel from './MadnessFeel.svelte';
+	import { loadFeel } from '#lib/mayhem/feel.ts';
 	import { POSE_TEXT } from '#lib/i18n/mayhem.ts';
 	import { RECORDER, addTake, newTakeId, readTakes, writeTakes } from '#lib/mayhem/takes.ts';
 	import { claimQuest, dayKey, tickQuests, type QuestRun } from '#lib/mayhem/dailyQuests.ts';
@@ -94,7 +96,7 @@
 	import { baseLook, setOutfits } from '#lib/mayhem/myLook.ts';
 	import { outfitText } from '#lib/i18n/outfit.ts';
 	import { madSound } from '#lib/mayhem/sound.ts';
-	import { STARTERS, PLAY_CLIPS, wantedLoops, lowHp } from '#lib/mayhem/soundMap.ts';
+	import { STARTERS, PLAY_CLIPS, wantedLoops, lowHp, type ClipName, type LoopWant } from '#lib/mayhem/soundMap.ts';
 	import { musicOn } from '#lib/mayhem/titleMusic.ts';
 	import { trackFor } from '#lib/mayhem/music.ts';
 	import { setMusic, holdMusic, musicState } from '#lib/mayhem/musicPlayer.ts';
@@ -627,6 +629,8 @@
 	}
 	// dev only (tests): jump straight to an HQ station, e.g. __mhStation('levels')
 	if (typeof window !== 'undefined') (window as unknown as { __mhStation: (s: Station) => void }).__mhStation = (s) => openStation(s);
+	// (check scripts: start a level by id)
+	if (typeof window !== 'undefined') (window as unknown as { __mhBegin: (id: string) => void }).__mhBegin = (id) => begin(id);
 	/** the station opens on the chapter you're playing in */
 	$effect(() => {
 		if (station !== 'levels' || pickCh !== null || !chTrack) return;
@@ -910,6 +914,13 @@
 	}
 	let stBack: HTMLButtonElement | undefined = $state();
 	// ---- the record button (takes.ts, the Director): the game's drawing feeds RECORDER while this is on ----
+	// ---- the feel sliders (feel.ts): F7 on a mission ----
+	let feelOpen = $state(false);
+	try {
+		loadFeel(localStorage);
+	} catch {
+		// no storage: the game as built
+	}
 	let recOn = $state(false);
 	let recSecs = $state(0);
 	let recSay = $state('');
@@ -1022,8 +1033,8 @@
 		writeSaved(saved);
 	}
 	/** the War room's info screen hissing (MadnessHQ tvHiss): the HQ has no other looping sound, so it owns the beds while you are there */
-	function hqTv(vol: number) {
-		sfx.ambience(vol > 0 ? { 'hq-tv-brus': { vol, rate: 1 } } : null);
+	function hqTv(beds: Partial<Record<ClipName, LoopWant>>) {
+		sfx.ambience(Object.keys(beds).length ? beds : null);
 		// for the check scripts (read only): what the HQ is playing
 		(window as unknown as { __hqSfx?: typeof sfx }).__hqSfx = sfx;
 	}
@@ -1036,10 +1047,17 @@
 		else if (e.t === 'room') {
 			// the first room is where you already stand: no door
 			if (hqRooms++ > 0) sfx.clip('hq-rum');
+			// the money printer is full: banknotes rustling as you come in
+			if (e.id === 'workshop' && hqPressFull) sfx.clip('hq-pengamaskin-full');
+		} else if (e.t === 'ride' && e.on) {
+			if (e.kind === 'lift') sfx.clip('hiss-galler');
+			else if (e.kind === 'pole') sfx.clip('stang-glid');
 		} else if (e.t === 'liftEnd') sfx.clip('gym-vikter');
 		else if (e.t === 'arrive' && e.station === 'gym') sfx.preloadGroups('gym');
 	}
 	let hqRooms = 0;
+	/** the money printer holds all it can (the HQ's rustle instead of clacking) */
+	const hqPressFull = $derived(wsPerks.pressCap > 0 && hqDeco.press >= wsPerks.pressCap);
 
 	// ---------- settings (controls.ts): keys, volume, shake, hints, short hop ----------
 	let settings = $state<Settings>(DEFAULT_SETTINGS);
@@ -2030,6 +2048,11 @@
 		begin(playing.id, lab);
 	}
 	function keydown(e: KeyboardEvent) {
+		if (e.code === 'F7' && active && !e.repeat && (screen === 'play' || feelOpen)) {
+			e.preventDefault();
+			feelOpen = !feelOpen;
+			return;
+		}
 		// F8: the record button (start anywhere, stop anywhere)
 		if (e.code === 'F8' && active && !e.repeat) {
 			e.preventDefault();
@@ -2990,6 +3013,7 @@
 					onseen={saveHq}
 					onsound={hqSound}
 					ontv={hqTv}
+					pressFull={hqPressFull}
 				/>
 			{/if}
 
@@ -3031,6 +3055,9 @@
 		</div>
 	</div>
 
+	{#if feelOpen && screen === 'play'}
+		<MadnessFeel off={!!game?.level.speedrun} onclose={() => ((feelOpen = false), stage?.focus())} />
+	{/if}
 	{#if recOn || recSay}
 		<div class="mh-rec" class:on={recOn} role="status">
 			{#if recOn}

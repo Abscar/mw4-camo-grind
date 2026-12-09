@@ -1,4 +1,5 @@
 /** Abscars Madness' words (2026-11-23; was Squad Mayhem). Kept apart from en.ts like the arcade's, so sessions editing en.ts don't collide. */
+import { applyTextbook, readTextbook, textRows, type TextRow } from '#lib/mayhem/textbook.ts';
 export const mayhemText = {
 	title: 'Abscars Madness',
 	kicker: (n: number) => `${n} levels · skill tree · your own operator`,
@@ -925,7 +926,34 @@ export const POSE_TEXT = {
 		head: 'Head · drag to nod or look up'
 	} as Record<string, string>,
 	who: { you: 'You', abscar: 'Abscar', phillestar: 'Phillestar', lars: 'Lars Åke', jeeven: 'Da Jeeven', ingman: 'Ingman', aw: 'AW', joker: 'TheJoker', meili: 'Meili', random: 'Random', sweat: 'Sweat', shotty: 'Shotty', camper: 'Camper', jugg: 'Jugg', zombie: 'Zombie' } as Record<string, string>,
-	tabs: { pose: 'Posing studio', dir: 'Director' },
+	tabs: { pose: 'Posing studio', dir: 'Director', text: 'Textbook' },
+	/** the Textbook (MadnessTextbook.svelte, textbook.ts) */
+	book: {
+		kicker: 'Your own words',
+		title: 'Textbook',
+		search: 'Search the game\'s texts',
+		searchPh: 'e.g. war room, resume, burger…',
+		onlyOwn: 'Only the ones I changed',
+		count: (shown: number, total: number) => (shown < total ? `Showing ${shown} of ${total}: search to narrow it down` : `${total} lines`),
+		changed: (n: number) => `${n} changed`,
+		original: 'The game\'s wording',
+		back: 'Put back',
+		none: 'Nothing matches',
+		how: 'Change a line and it is kept at once. Open screens pick the new words up the next time they open; a few need the game restarted.',
+		resetAll: 'Put everything back',
+		sure: 'Sure?'
+	},
+	/** the feel sliders (MadnessFeel.svelte, feel.ts) */
+	feel: {
+		title: 'Feel',
+		kicker: 'Tune while you play · F7',
+		open: 'Feel sliders (F7)',
+		knob: { run: 'Run speed', jump: 'Jump height', grav: 'Gravity', dash: 'Dash length', slide: 'Slide speed', cam: 'Camera look-ahead' },
+		reset: 'Back to normal',
+		close: 'Close',
+		off: 'Speedrun levels always play as built (a fair board), so the sliders rest here.',
+		tell: 'Found a feel you like? Tell Claude these numbers and it becomes the new normal.'
+	},
 	/** the Director (MadnessDirector.svelte, scenes.ts) and the record button (takes.ts) */
 	dir: {
 		kicker: 'Cutscenes',
@@ -984,3 +1012,15 @@ export const POSE_TEXT = {
 	},
 	how: 'Stop motion: pose the figure, press Add frame, move the joints a little, and again. The game fills in the movement between your frames. Space plays, the arrow keys step through the frames, Ctrl+Z undoes.'
 };
+
+/**
+ * The Textbook (textbook.ts): every text object above by a short STORED name (never rename one: the player's rewrites
+ * are kept by path). TEXT_BASE = the game's own wording, read before the player's is written in.
+ */
+export const TEXT_BOOKS: Record<string, unknown> = { game: mayhemText, brawl: BRAWL_TEXT, fight: FIGHT_TEXT, knock: KNOCK_TEXT, skeddbar: SKEDDBAR_TEXT, trip: TRIP_TEXT, bar: BAR_WALK_TEXT, tools: POSE_TEXT };
+export const TEXT_BASE: readonly TextRow[] = textRows(TEXT_BOOKS);
+try {
+	if (typeof localStorage !== 'undefined') applyTextbook(TEXT_BOOKS, readTextbook(localStorage));
+} catch {
+	// no storage: the game's own words
+}

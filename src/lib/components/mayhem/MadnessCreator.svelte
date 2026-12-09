@@ -1,10 +1,10 @@
 <!--
 	Abscars Madness: the creator tools (2026-12-09), one door for the tools you build the game with yourself: the Posing
-	studio (moves) and the Director (scenes + the record button). Opens from the HQ's Esc menu (station `pose`); it is
+	studio (moves), the Director (scenes + the record button) and the Textbook (the game's words). Opens from the HQ's Esc menu (station `pose`); it is
 	meant to move into its own room in the HQ once that room is painted. A new tool = a tab here.
 -->
 <script lang="ts" module>
-	export type CreatorTab = 'pose' | 'dir';
+	export type CreatorTab = 'pose' | 'dir' | 'text';
 	let lastTab: CreatorTab = 'pose';
 	/** open on this tab next time (the page sets it when a recording ends) */
 	export function creatorTab(t: CreatorTab) {
@@ -17,10 +17,11 @@
 	import type { Look } from '#lib/mayhem/painter.ts';
 	import MadnessPoseStudio from './MadnessPoseStudio.svelte';
 	import MadnessDirector from './MadnessDirector.svelte';
+	import MadnessTextbook from './MadnessTextbook.svelte';
 
 	let { look, onclose, onrecord }: { look: Look; onclose: () => void; onrecord: () => void } = $props();
 	let tab = $state<CreatorTab>(lastTab);
-	const TABS: readonly CreatorTab[] = ['pose', 'dir'];
+	const TABS: readonly CreatorTab[] = ['pose', 'dir', 'text'];
 	function go(t: CreatorTab) {
 		tab = t;
 		lastTab = t;
@@ -37,6 +38,8 @@
 
 {#if tab === 'dir'}
 	<MadnessDirector {look} {onclose} {onrecord} {nav} />
+{:else if tab === 'text'}
+	<MadnessTextbook {onclose} {nav} />
 {:else}
 	<MadnessPoseStudio {look} {onclose} {nav} />
 {/if}
