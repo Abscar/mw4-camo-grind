@@ -927,6 +927,8 @@ export const POSE_TEXT = {
 	} as Record<string, string>,
 	who: { you: 'You', abscar: 'Abscar', phillestar: 'Phillestar', lars: 'Lars Åke', jeeven: 'Da Jeeven', ingman: 'Ingman', aw: 'AW', joker: 'TheJoker', meili: 'Meili', random: 'Random', sweat: 'Sweat', shotty: 'Shotty', camper: 'Camper', jugg: 'Jugg', zombie: 'Zombie' } as Record<string, string>,
 	tabs: { pose: 'Posing studio', dir: 'Director', text: 'Textbook' },
+	/** the desk (MadnessDesk.svelte): his own setup, the screens are the menu */
+	desk: { kicker: 'Abscar HQ', title: 'Admin room', how: 'Pick a screen (or press 1, 2, 3). F7 on a mission opens the feel sliders, F8 records.', open: 'Admin room' },
 	/** the Textbook (MadnessTextbook.svelte, textbook.ts) */
 	book: {
 		kicker: 'Your own words',

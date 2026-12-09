@@ -7,8 +7,10 @@
 	export type CreatorTab = 'pose' | 'dir' | 'text';
 	let lastTab: CreatorTab = 'pose';
 	/** open on this tab next time (the page sets it when a recording ends) */
+	let skipDesk = false;
 	export function creatorTab(t: CreatorTab) {
 		lastTab = t;
+		skipDesk = true;
 	}
 </script>
 
@@ -18,9 +20,13 @@
 	import MadnessPoseStudio from './MadnessPoseStudio.svelte';
 	import MadnessDirector from './MadnessDirector.svelte';
 	import MadnessTextbook from './MadnessTextbook.svelte';
+	import MadnessDesk, { DESK_PHOTO } from './MadnessDesk.svelte';
 
 	let { look, onclose, onrecord }: { look: Look; onclose: () => void; onrecord: () => void } = $props();
 	let tab = $state<CreatorTab>(lastTab);
+	/** you start at the desk (his own photo, MadnessDesk) when the photo is on this machine */
+	let atDesk = $state(!!DESK_PHOTO && !skipDesk);
+	skipDesk = false;
 	const TABS: readonly CreatorTab[] = ['pose', 'dir', 'text'];
 	function go(t: CreatorTab) {
 		tab = t;
@@ -30,13 +36,16 @@
 
 {#snippet nav()}
 	<div class="ct-tabs" role="tablist">
+		{#if DESK_PHOTO}<button type="button" class="ct-tab" data-creator-desk onclick={() => (atDesk = true)} title={T.desk.title} aria-label={T.desk.title}>⌂</button>{/if}
 		{#each TABS as t (t)}
 			<button type="button" role="tab" class="ct-tab" class:on={tab === t} aria-selected={tab === t} data-creator-tab={t} onclick={() => go(t)}>{T.tabs[t]}</button>
 		{/each}
 	</div>
 {/snippet}
 
-{#if tab === 'dir'}
+{#if atDesk}
+	<MadnessDesk {onclose} onpick={(t) => (go(t), (atDesk = false))} />
+{:else if tab === 'dir'}
 	<MadnessDirector {look} {onclose} {onrecord} {nav} />
 {:else if tab === 'text'}
 	<MadnessTextbook {onclose} {nav} />

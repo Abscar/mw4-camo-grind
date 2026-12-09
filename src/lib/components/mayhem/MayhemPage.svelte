@@ -3027,7 +3027,7 @@
 							<button type="button" class="mh-btn primary big" bind:this={escFirst} onclick={() => openEscMenu(false)}>▶ {M.resume}</button>
 							{#if screen === 'menu'}
 								<button type="button" class="mh-btn" onclick={() => openStation('settings')}>⚙ {M.tabs.settings}</button>
-								<button type="button" class="mh-btn" data-pose-open onclick={() => openStation('pose')}>{M.hq.stations.pose}</button>
+								<button type="button" class="mh-btn" data-pose-open onclick={() => openStation('pose')}>{POSE_TEXT.desk.open}</button>
 							{/if}
 							<button type="button" class="mh-btn" onclick={() => saveGame('manual')}>
 								<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" /><path d="M7 3v5h8V3M7 21v-7h10v7" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" /></svg>
