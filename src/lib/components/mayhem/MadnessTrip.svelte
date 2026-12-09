@@ -16,7 +16,7 @@
 	 */
 	import { onDestroy, onMount, untrack } from 'svelte';
 	import { TRIP_TEXT as T } from '#lib/i18n/mayhem.ts';
-	import { CarRun, FINE, TRIP_VMAX, V0 } from '#lib/mayhem/carRun.ts';
+	import { CarRun, cleanHeat, TRIP_VMAX, V0 } from '#lib/mayhem/carRun.ts';
 	import { drawCarRun } from '#lib/mayhem/carRunArt.ts';
 	import type { Keys } from '#lib/mayhem/controls.ts';
 	import type { RideDraw } from '#lib/mayhem/garage.ts';
@@ -89,12 +89,31 @@
 	let raf = 0;
 	let last = 0;
 	const held = { left: false, right: false, hand: false, gas: false, brake: false };
+	/** the wanted level (carRun.ts "THE POLICE, REBUILT": escapes so far) is kept between drives, on this device */
+	const HEAT_KEY = 'mw4-camo-grind:madness-heat';
+	let heatSaved = 0;
+	function loadHeat() {
+		try {
+			return cleanHeat(Number(localStorage.getItem(HEAT_KEY) ?? 0));
+		} catch {
+			return 0;
+		}
+	}
+	function saveHeat(n: number) {
+		heatSaved = n;
+		try {
+			localStorage.setItem(HEAT_KEY, String(n));
+		} catch {
+			/* private mode: the heat is only for this drive */
+		}
+	}
 	const seedNow = () => (Math.floor(Math.random() * 2 ** 31) ^ Date.now()) >>> 0;
 
 	/** the drive came out of the cutscene: no fade from black, the engine has already started */
 	let cut = false;
 	function startDrive(to: Place, fromIntro = false) {
-		run = new CarRun(seedNow(), planTo(to, { soppa }));
+		run = new CarRun(seedNow(), { ...planTo(to, { soppa }), heat: loadHeat() });
+		heatSaved = run.heat;
 		// for the check scripts (read only; like the page's window.__mayhem)
 		(window as unknown as { __mhTrip: CarRun | null }).__mhTrip = run;
 		last = 0;
@@ -212,7 +231,7 @@
 			requestAnimationFrame(() => (dark = 0));
 			return;
 		}
-		if (r) stats = T.stats(Math.round(r.t), r.wrecks, r.missed) + (r.fines ? ` · ${T.fined(r.fines * FINE)}` : '');
+		if (r) stats = T.stats(Math.round(r.t), r.wrecks, r.missed) + (r.fines ? ` · ${T.fined(r.fineTotal)}` : '');
 		// (a free drive ends where its exit led)
 		const spot = r?.trip?.free ? placeOf(r.exitTo) : null;
 		if (spot) there = spot;
@@ -258,6 +277,7 @@
 		last = now;
 		if (!paused && !document.hidden) {
 			r.step(dt, held.left, held.right, held.hand, held.gas, held.brake);
+			if (r.trip && r.heat !== heatSaved) saveHeat(r.heat);
 			for (const e of r.events) {
 				if (e.t === 'crash') sfx.play({ t: 'car', e: 'crash' });
 				else if (e.t === 'respawn') sfx.play({ t: 'car', e: 'start' });

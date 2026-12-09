@@ -38,6 +38,22 @@
  * and after RAM_WAIT swerves in to where you were (a committed swerve: `ramX`); a touch = `busted`: you are pulled over for
  * BUST_HOLD, `fines` goes up (the page takes FINE off the wallet) and you roll on. CHASE_T without being caught, or
  * the exit, and they drop back. Steer away when they swerve, or pull the handbrake so they overshoot.
+ *
+ * THE POLICE, REBUILT (2026-12-09, the user: the old chase was boring and unfair: gone after 2–3 s of gas, or caught
+ * the moment they turned up). Now a cat-and-mouse chase:
+ * - Patrol cars cruise in the traffic (`Traffic.cop`, one every PATROL_GAP). Pass one faster than SPEED_LIMIT (from 2
+ *   stars: at all) and it chases you; backup cars come up from behind (REINF_T) up to MAX_COPS, each with a job round
+ *   you (`Cop.role`: beside you, in front of you, behind you, beside you on the other side).
+ * - You are only caught if YOU run into a police car (its back, steering into it, backing into it, a roadblock).
+ *   They never ram you: they keep off you, and one driving up behind you is pushed back.
+ * - Lose them: get every chaser LOSE_GAP behind for SIGHT_T (they brake for the traffic and can't see past you, so
+ *   a late swerve round a slow car can put the one behind you into it: `wreck`), or take an exit with none of them
+ *   right behind you (`slip`; with one on your tail it is `tailed`: the chase ends but it is no escape).
+ * - Roadblocks (`blocks`) during a chase: cars parked across the road and the hard shoulders with one gap
+ *   (BLOCK_WINDOW, narrower per star) that you can just squeeze through.
+ * - The wanted level (`heat` = escapes, stars at HEAT_STARS) comes in with the plan and is stored by the page; more
+ *   stars = more chasers, more roadblocks, quicker backup, the one in front brakes on you, every patrol knows you.
+ *   Caught = the fine (fineFor) and the heat is back to 0.
  */
 
 export const LANES = [-2, -1, 0, 1, 2] as const;
@@ -114,6 +130,8 @@ export interface TripPlan {
 	left?: boolean;
 	/** Soppatorsk (soppa.ts): the mate's car on the right hard shoulder */
 	mate?: MatePlan;
+	/** the police: escapes so far (the wanted level, stored between drives) */
+	heat?: number;
 }
 /**
  * THE MATE (soppa.ts, 2026-12-08): a car parked on the right hard shoulder `at` road units down the road, hazards on (or
@@ -161,31 +179,102 @@ export const REVERSE_V = -16;
  *  and it stays `parked` (hazard lights) until you give it gas. On the road a stop still drives off by itself */
 export const SHOULDER_X = 3.0;
 export const SHOULDER_IN = 2.6;
-/** the police's top speed (you can outrun them with the gas), and how far behind they must fall to lose you */
-export const COP_VMAX = 116;
-export const LOSE_GAP = 70;
-/** the police: the chance of a chase when you set off and after a crash, how long they keep at it, how long they
- *  sit beside you before they swerve in, how long you stand pulled over, and what it costs */
-export const COP_CHANCE = 0.25;
-export const COP_CRASH_CHANCE = 0.35;
-export const CHASE_T = 12;
-export const RAM_WAIT = 0.9;
+/** THE POLICE (rebuilt 2026-12-09, see the head of the file). Pass a patrol faster than SPEED_LIMIT (300 km/h; the
+ *  cruise is under it, the gas is over it) and it chases you. Chasers top out a little above your gas (more per star),
+ *  so on an open road they stay with you: you lose them in the traffic */
+export const SPEED_LIMIT = 100;
+export const COP_TOP = TRIP_BOOST + 2;
+const COP_TOP_STEP = 3;
+const COP_ACC = 46;
+/** behind you they may go faster than their top, up to CATCH_UP more the further back they are (they keep up on an
+ *  open road: you lose them where the traffic holds them up) */
+const CATCH_UP = 34;
+const COP_BRAKE = 95;
+const COP_STEER = 5.3;
+const COP_GRACE = 1.5;
+/** lost = every chaser further behind than LOSE_GAP (or wrecked) for SIGHT_T seconds; an exit loses them only if no
+ *  chaser is within EXIT_TAIL behind you (else they follow you to it: no escape); CHASE_MAX and they give up */
+export const LOSE_GAP = 90;
+export const SIGHT_T = 4;
+export const EXIT_TAIL = 40;
+export const CHASE_MAX = 60;
+/** pulled over: how long you stand there, and the fine (more per star) */
 export const BUST_HOLD = 2.6;
 export const FINE = 200;
-const COP_STEER = 5.3;
-/** the patrol car: rear bumper (road units, world), lateral position + speed, road speed, how long it has been level
- *  with you, and whether it has given up (it drops back and is gone) */
+export const FINE_STEP = 100;
+/** the wanted level: a star at each of these escapes (stored between drives, back to 0 when you are caught) */
+export const HEAT_STARS = [2, 4, 6, 9, 12] as const;
+export const MAX_STARS = HEAT_STARS.length;
+/** per star (0 … 5): how many chasers at most, seconds between backup cars, between roadblocks, the roadblock's gap
+ *  (lateral room for the middle of your car), road units between patrols, the chance a second that the car in front
+ *  of you brakes (brake lights first) */
+export const MAX_COPS = [2, 2, 3, 3, 4, 4] as const;
+export const REINF_T = [7, 6, 5, 4.5, 4, 3.5] as const;
+export const BLOCK_T = [16, 13, 11, 9, 8, 7] as const;
+export const BLOCK_WINDOW = [0.55, 0.5, 0.45, 0.4, 0.36, 0.32] as const;
+export const PATROL_GAP = [800, 700, 600, 520, 450, 400] as const;
+const BRAKE_CHECK = [0, 0.1, 0.14, 0.18, 0.22, 0.26] as const;
+/** a roadblock: patrol cars parked across the road, BLOCK_SPAN apart (centre to centre), each BLOCK_HALF either side
+ *  of its middle and BLOCK_DEPTH deep; your car is BLOCK_PH wide either side of its middle; they cover the hard
+ *  shoulders too (out to BLOCK_EDGE); it is set up BLOCK_AHEAD in front of you and packs up after BLOCK_LIFE */
+export const BLOCK_HALF = 0.72;
+export const BLOCK_SPAN = 1.5;
+export const BLOCK_DEPTH = 1.4;
+export const BLOCK_PH = REAR_HIT / 2;
+export const BLOCK_EDGE = 3.5;
+export const BLOCK_AHEAD = 420;
+const BLOCK_LIFE = 22;
+
+/** a patrol car up to BLIND_BEHIND behind you in your lane can't see a car less than BLIND_AHEAD in front of you
+ *  (swerve round it at the last moment and the one behind you may not stop in time) */
+export const BLIND_BEHIND = 13;
+export const BLIND_AHEAD = 24;
+/** how far ahead a patrol car looks: room to stop behind the traffic from its speed, and a bit */
+const copSees = (v: number) => 8 + Math.max(0, v - TRAFFIC_V) ** 2 / (2 * COP_BRAKE * 0.8);
+/** stars for a number of escapes */
+export const wantedOf = (heat: number) => HEAT_STARS.filter((h) => heat >= h).length;
+/** the fine at a wanted level */
+export const fineFor = (stars: number) => FINE + FINE_STEP * stars;
+/** a stored number of escapes, cleaned */
+export const cleanHeat = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) ? Math.max(0, Math.min(99, Math.floor(n))) : 0);
+/** where the cars of a roadblock stand (their middles, lateral) around a gap at gapX that leaves `window` of room */
+export function roadblockCars(gapX: number, window: number): number[] {
+	const g = window + 2 * BLOCK_PH;
+	const out: number[] = [];
+	for (let c = gapX - g / 2 - BLOCK_HALF; c + BLOCK_HALF > -BLOCK_EDGE; c -= BLOCK_SPAN) out.unshift(c);
+	for (let c = gapX + g / 2 + BLOCK_HALF; c - BLOCK_HALF < BLOCK_EDGE; c += BLOCK_SPAN) out.push(c);
+	return out;
+}
+/** your car (its middle at x) touches one of a roadblock's cars */
+export const blockHits = (cars: readonly number[], x: number) => cars.some((c) => Math.abs(x - c) < BLOCK_HALF + BLOCK_PH);
+
+export type CopRole = 'flank' | 'lead' | 'tail' | 'flank2';
+export type CopSay = 'on' | 'more' | 'lost' | 'slip' | 'tailed' | 'gaveup' | 'busted' | 'free' | 'wreck' | 'down' | 'block' | 'threaded';
+/** a chasing patrol car: rear bumper (road units, world), lateral position + speed, road speed, its job around you
+ *  (beside you, in front of you, behind you, beside you on the other side), given up (it drops back and is gone),
+ *  crashed into the traffic, a brake check running (the one in front), its brake lights */
 export interface Cop {
 	z: number;
 	x: number;
 	vx: number;
 	v: number;
-	besideT: number;
-	/** where it is swerving to (it commits to where you were when it turned in), null = not swerving */
-	ramX: number | null;
+	role: CopRole;
 	gone: boolean;
-	/** it swerved into a traffic car (2026-12-04, a way to get rid of them): it stands in the wreck */
 	wreck?: boolean;
+	brakeT: number;
+	braking: boolean;
+	/** seconds since it set off after you (it can't crash in its first COP_GRACE: it is still pulling out) */
+	age?: number;
+}
+/** a roadblock across the road at z: the gap's middle and room, its cars' middles, a little skew each, passed it */
+export interface Roadblock {
+	z: number;
+	gapX: number;
+	window: number;
+	cars: number[];
+	tilt: number[];
+	passed: boolean;
+	age: number;
 }
 /** a trip: how far the first exit is, how much further the next one is after a miss, the top speed */
 export const TRIP_EXIT = 1050;
@@ -259,6 +348,8 @@ export interface Traffic {
 	close?: boolean;
 	/** a trip: you crashed into it (no near miss for that one) */
 	dented?: boolean;
+	/** a trip: a patrol car cruising with the traffic (pass it too fast and it chases you; run into it = busted) */
+	cop?: boolean;
 	/** a trip: its own speed when it is held up behind you or another car (undefined = TRAFFIC_V), how long it has
 	 *  been held up, and a lane change it made itself to get round (finished when it is over) */
 	v?: number;
@@ -297,7 +388,7 @@ export type RunEvent =
 	| { t: 'drift'; n: number }
 	| { t: 'bump' }
 	| { t: 'respawn' }
-	| { t: 'cop'; k: 'on' | 'lost' | 'busted' | 'free' | 'wreck' }
+	| { t: 'cop'; k: CopSay }
 	| { t: 'fine'; n: number }
 	| { t: 'nav'; k: 'start' | 'soon' | 'now' | 'miss' | 'exit' }
 	| { t: 'soppa'; k: 'saved' | 'late' };
@@ -478,15 +569,27 @@ export class CarRun {
 	safeT = 0;
 	/** the police (a trip): the patrol car while it is on the road, seconds of chase so far, pulled over right now,
 	 *  how many fines this trip, and their last call-out (for the HUD) with seconds since */
-	cop: Cop | null = null;
+	cops: Cop[] = [];
+	blocks: Roadblock[] = [];
 	chaseT = 0;
+	/** seconds every chaser has been out of sight (SIGHT_T = lost) */
+	lostT = 0;
 	busted = false;
 	fines = 0;
-	copK: 'on' | 'lost' | 'busted' | 'free' | 'wreck' | '' = '';
+	/** what the fines came to on this trip */
+	fineTotal = 0;
+	/** escapes so far (the wanted level); the last escape put a star on */
+	heat = 0;
+	starUp = false;
+	copK: CopSay | '' = '';
 	copMsgT = 99;
-	/** when the chase starts (run time; -1 = no chase planned), and whether this trip has had its chase */
-	#copAt = -1;
-	#copDone = false;
+	/** the police are on this trip at all; where the next patrol cruises (world, road units); seconds to the next
+	 *  backup car and to the next roadblock; the car that pulled you over */
+	#police = false;
+	#patrolAt = Number.POSITIVE_INFINITY;
+	#reinfT = 0;
+	#blockT = 0;
+	#nabber: Cop | null = null;
 	navK: 'start' | 'soon' | 'now' | 'miss' | 'exit' | '' = '';
 	navT = 99;
 	/** a free drive: the spot the next exit leads to (FREE_SPOTS id + name), and the gas / brake held this step */
@@ -528,8 +631,9 @@ export class CarRun {
 				this.exitAt = FREE_FIRST + this.#tr() * 250;
 				this.#pickSpot();
 			}
-			const roll = this.#r(), when = 3.5 + this.#r() * 5;
-			if (trip.police === 'always' || (trip.police !== 'never' && roll < COP_CHANCE)) this.#copAt = when;
+			this.heat = cleanHeat(trip.heat);
+			this.#police = trip.police !== 'never' && !trip.mate?.rescue;
+			if (this.#police) this.#patrolAt = trip.police === 'always' ? 200 : 300 + this.#r() * 500;
 			return;
 		}
 		const names = [...RIVAL_NAMES];
@@ -567,6 +671,21 @@ export class CarRun {
 	/** metres left to the exit (a trip) */
 	get exitIn() {
 		return Math.max(0, (this.exitAt - this.at) * UNIT_M);
+	}
+	/** the wanted level (stars, 0 … MAX_STARS) */
+	get wanted() {
+		return wantedOf(this.heat);
+	}
+	/** the police are after you right now */
+	get chasing() {
+		return this.cops.some((c) => !c.gone);
+	}
+	/** the chaser closest to you (null = no chase): the siren follows it */
+	get cop(): Cop | null {
+		const mid = this.dist + CAR_FRONT - PLAYER_LEN / 2;
+		let best: Cop | null = null;
+		for (const c of this.cops) if (!c.gone && (!best || Math.abs(c.z - mid) < Math.abs(best.z - mid))) best = c;
+		return best;
 	}
 
 	#nav(k: 'start' | 'soon' | 'now' | 'miss' | 'exit') {
@@ -627,33 +746,60 @@ export class CarRun {
 		this.events.push({ t: 'crash' });
 	}
 
-	#copSay(k: 'on' | 'lost' | 'busted' | 'free' | 'wreck') {
+	#copSay(k: CopSay) {
 		this.copK = k;
 		this.copMsgT = 0;
 		this.events.push({ t: 'cop', k });
 	}
 
-	/** pulled over: you stop, the patrol car stops beside you */
-	#bust() {
+	/** you ran into a police car (or a roadblock): pulled over, the rest of them drop back */
+	#bust(by: Cop | null) {
 		this.busted = true;
 		this.crashed = false;
 		this.hold = 0;
 		this.vx = 0;
 		this.combo = 0;
 		this.nearT = 99;
+		this.#nabber = by;
+		if (by) {
+			by.gone = false;
+			by.wreck = false;
+			by.brakeT = 0;
+		} else this.v = 0;
+		for (const c of this.cops) if (c !== by) c.gone = true;
 		this.#copSay('busted');
 	}
 
-	/** the fine is written: the patrol car leaves, you roll on (untouchable for a moment) */
+	/** the fine is written: the patrol car leaves, you roll on (untouchable for a moment), the heat is gone */
 	#release() {
+		const n = fineFor(this.wanted);
 		this.busted = false;
 		this.hold = 0;
 		this.fines++;
-		this.cop = null;
-		this.#copDone = true;
+		this.fineTotal += n;
+		this.heat = 0;
+		this.starUp = false;
+		this.cops = this.cops.filter((c) => c !== this.#nabber && c.gone);
+		this.#nabber = null;
+		this.blocks = [];
+		this.chaseT = 0;
+		this.lostT = 0;
 		this.safeT = SAFE_T;
-		this.events.push({ t: 'fine', n: FINE });
+		this.events.push({ t: 'fine', n });
 		this.#copSay('free');
+	}
+
+	/** they have lost you: everyone drops back, one more escape (maybe a star) */
+	#escape(k: CopSay) {
+		for (const c of this.cops) c.gone = true;
+		const before = this.wanted;
+		this.heat++;
+		this.starUp = this.wanted > before;
+		this.lostT = 0;
+		// (a roadblock still far ahead packs up)
+		const front = this.dist + CAR_FRONT;
+		this.blocks = this.blocks.filter((b) => b.passed || b.z - front < 120);
+		this.#copSay(k);
 	}
 
 	/** a lane the patrol car can use: no traffic from just behind it to a little ahead */
@@ -662,99 +808,347 @@ export class CarRun {
 		return this.traffic.every((c) => c.z > front + 7 + r.v * 0.12 || c.z + c.len < r.z - 1 || (Math.abs(c.x - l) > 0.92 && Math.abs((c.to ?? c.x) - l) > 0.92));
 	}
 
-	#copUnstick(r: Cop) {
-		for (let n = 0; n < 8; n++) {
-			const c = this.traffic.find((c) => r.z < c.z + c.len && r.z + RIVAL_LEN > c.z && Math.abs(r.x - c.x) < HIT);
-			if (!c) return;
-			r.z = c.z - RIVAL_LEN - 0.05;
-			r.v = Math.min(r.v, TRAFFIC_V);
+	/** the patrol car can get over to tx: nothing beside it or just ahead anywhere between here and there */
+	#copPath(r: Cop, tx: number) {
+		const front = r.z + RIVAL_LEN;
+		const lo = Math.min(r.x, tx), hi = Math.max(r.x, tx);
+		return this.traffic.every((c) => {
+			if (c === this.hit && c.z + c.len < r.z - 1) return true;
+			const a = Math.min(c.x, c.to ?? c.x), b = Math.max(c.x, c.to ?? c.x);
+			// the lane it ends up in: room ahead to stop from its speed
+			if (b > tx - 0.92 && a < tx + 0.92) return c.z > front + copSees(r.v) || c.z + c.len < r.z - 1;
+			// the lanes it crosses (not its own lane ahead of it: it is out of that one before it gets there): nothing beside it
+			if (b < lo - 0.92 || a > hi + 0.92) return true;
+			if (Math.abs(c.x - r.x) < 0.5 && c.z > front + 0.5) return true;
+			return c.z > front + 4 || c.z + c.len < r.z - 1.5;
+		});
+	}
+
+	/** the next job nobody has yet (beside you, in front, behind, the other side) */
+	#roleFor(): CopRole {
+		const taken = new Set(this.cops.filter((c) => !c.gone).map((c) => c.role));
+		return (['flank', 'lead', 'tail', 'flank2'] as const).find((r) => !taken.has(r)) ?? 'tail';
+	}
+
+	/** a patrol car in the traffic saw you: it is a chaser now (the first one starts the chase) */
+	#spotted(c: Traffic) {
+		this.traffic = this.traffic.filter((o) => o !== c);
+		const first = !this.chasing;
+		if (!first && this.cops.filter((o) => !o.gone).length >= MAX_COPS[this.wanted]) return;
+		this.cops.push({ z: c.z, x: c.x, vx: 0, v: Math.max(c.v ?? TRAFFIC_V, this.v - 14), role: this.#roleFor(), gone: false, brakeT: 0, braking: false });
+		if (first) this.#chaseStarts();
+		else this.#copSay('more');
+	}
+
+	#chaseStarts() {
+		const w = this.wanted;
+		this.chaseT = 0;
+		this.lostT = 0;
+		this.#reinfT = 2.5;
+		this.#blockT = w ? BLOCK_T[w] * 0.55 : BLOCK_T[0];
+		this.#copSay('on');
+	}
+
+	/** run into a patrol car cruising in the traffic: busted on the spot */
+	#nab(c: Traffic) {
+		this.traffic = this.traffic.filter((o) => o !== c);
+		const cop: Cop = { z: c.z, x: c.x, vx: 0, v: 0, role: 'tail', gone: false, brakeT: 0, braking: false };
+		this.cops.push(cop);
+		this.v = Math.min(this.v, 20);
+		this.#bust(cop);
+	}
+
+	/** the patrols: now and then a car in the traffic ahead is a patrol car (one is put in a free lane if none is near) */
+	#patrols() {
+		if (!this.#police || this.busted) return;
+		const at = this.dist + CAR_FRONT;
+		if (at + 190 < this.#patrolAt) return;
+		// (none while they are after you: the backup comes from behind)
+		if (this.chasing) {
+			this.#patrolAt = at + 400;
+			return;
+		}
+		const want = Math.max(this.#patrolAt, at + 150);
+		let best: Traffic | null = null;
+		for (const c of this.traffic)
+			if (!c.cop && !c.passed && c.to === null && c.kind !== 'truck' && c.z > at + 110 && Math.abs(c.z - want) < 45 && (!best || Math.abs(c.z - want) < Math.abs(best.z - want))) best = c;
+		if (best) {
+			best.cop = true;
+			best.kind = 'car';
+			best.len = 3;
+		} else {
+			const lanes = LANES.filter((l) => this.traffic.every((c) => c.z > want + 12 || c.z + c.len < want - 12 || Math.abs(c.x - l) > 0.95));
+			if (lanes.length) {
+				const lane = lanes[Math.floor(this.#r() * lanes.length)];
+				this.traffic.push({ z: want, len: 3, x: lane, lane, kind: 'car', tone: 0, to: null, chg: -1, passed: false, gap: 9, cop: true });
+			}
+		}
+		this.#patrolAt = want + PATROL_GAP[this.wanted] + this.#r() * 300;
+	}
+
+	/** a roadblock set up ahead (never near an exit or the mate's car); the traffic round it is waved off the road */
+	#roadblock() {
+		if (this.blocks.some((b) => !b.passed)) return;
+		const z = this.dist + CAR_FRONT + BLOCK_AHEAD;
+		if (z > this.exitAt - 400 && z < this.exitAt + 140) return;
+		if (this.mate && Math.abs(z - this.mate.z) < 220) return;
+		const window = BLOCK_WINDOW[this.wanted];
+		const gapX = Math.round((this.#r() * 4.4 - 2.2) * 10) / 10;
+		const cars = roadblockCars(gapX, window);
+		this.blocks.push({ z, gapX, window, cars, tilt: cars.map(() => (this.#r() - 0.5) * 0.24), passed: false, age: 0 });
+		this.traffic = this.traffic.filter((c) => c === this.hit || c.z + c.len < z - 190 || c.z > z + 40);
+		this.#copSay('block');
+	}
+
+	/** the roadblocks: through the gap = threaded, a touch = busted; they pack up behind you or after BLOCK_LIFE */
+	#blockStep(dt: number, front: number, rear: number): boolean {
+		for (const b of this.blocks) {
+			b.age += dt;
+			if (b.passed) continue;
+			if (rear > b.z + BLOCK_DEPTH) {
+				b.passed = true;
+				this.#copSay('threaded');
+				continue;
+			}
+			if (this.safeT <= 0 && front > b.z && rear < b.z + BLOCK_DEPTH && blockHits(b.cars, this.x)) {
+				this.dist = Math.min(this.dist, b.z - CAR_FRONT + 0.2);
+				this.#bust(null);
+				return true;
+			}
+		}
+		this.blocks = this.blocks.filter((b) => (b.passed ? rear - b.z < 160 : b.age < BLOCK_LIFE || b.z - front < 60));
+		// the traffic that gets up to a roadblock is waved off the road (out in the haze), and never left standing in
+		// front of its gap (the gap must stay open)
+		for (const b of this.blocks) {
+			if (b.passed) continue;
+			this.traffic = this.traffic.filter((c) => c === this.hit || !(c.z + c.len > b.z - 14 && c.z < b.z + BLOCK_DEPTH && (b.z - front > 50 || Math.abs(c.x - b.gapX) < 0.95)));
+		}
+		return false;
+	}
+
+	/** you touch a police car: your fault (into its back, steering into it, backing into it) = busted; one driving up
+	 *  behind you or drifting into your side is only pushed off (they never catch you that way) */
+	#copTouch(fromFront: number, front: number, rear: number): boolean {
+		if (this.safeT > 0) return false;
+		for (const r of this.cops) {
+			if (!(front > r.z && rear < r.z + RIVAL_LEN)) continue;
+			const rearEnd = fromFront <= r.z + 0.6;
+			const dx = Math.abs(this.x - r.x);
+			if (dx >= hitWidth({ len: RIVAL_LEN }, front - r.z, rearEnd)) continue;
+			// a crashed patrol car is only a crash
+			if (r.wreck) {
+				this.#wreck({ z: r.z, x: r.x, len: RIVAL_LEN }, rearEnd, fromFront - PLAYER_LEN >= r.z + RIVAL_LEN - 0.6);
+				return true;
+			}
+			if (r.gone) {
+				// (one that gave up just gets out of your way)
+				r.z = this.v >= 0 ? rear - RIVAL_LEN - 0.3 : r.z;
+				continue;
+			}
+			const itBehind = r.z < rear - (RIVAL_LEN - 1.0);
+			if (itBehind && this.v > -0.5) {
+				r.z = rear - RIVAL_LEN - 0.4;
+				r.v = Math.min(r.v, Math.max(0, this.v - 2));
+				continue;
+			}
+			if (!rearEnd && !itBehind) {
+				const s = Math.sign(r.x - this.x) || 1;
+				const toward = Math.sign(this.vx) === s && Math.abs(this.vx) > 0.4;
+				if (!toward) {
+					r.x = this.x + s * (SIDE_HIT + 0.03);
+					r.vx = s * 2;
+					continue;
+				}
+			}
+			this.#bust(r);
+			return true;
+		}
+		return false;
+	}
+
+	/** the chase: patrols, backup, roadblocks, every patrol car's driving, getting lost */
+	#copStep(dt: number) {
+		const front = this.dist + CAR_FRONT, rear = front - PLAYER_LEN;
+		const w = this.wanted;
+		this.#patrols();
+		const active = this.cops.filter((c) => !c.gone);
+		if (active.length && !this.crashed) {
+			this.chaseT += dt;
+			// backup from behind (only while they can see you)
+			this.#reinfT -= dt;
+			if (this.lostT === 0 && this.#reinfT <= 0 && active.length < MAX_COPS[w]) {
+				this.#reinfT = REINF_T[w];
+				const z = rear - 62;
+				const lanes = [...LANES].filter((l) => this.traffic.every((c) => c.z > z + RIVAL_LEN + 10 || c.z + c.len < z - 2 || Math.abs(c.x - l) > 0.95));
+				if (lanes.length) {
+					const lane = lanes.sort((a, b) => Math.abs(a - this.x) - Math.abs(b - this.x))[0];
+					this.cops.push({ z, x: lane, vx: 0, v: Math.max(0, this.v) + 16, role: this.#roleFor(), gone: false, brakeT: 0, braking: false });
+					this.#copSay('more');
+				}
+			}
+			// roadblocks
+			this.#blockT -= dt;
+			if (this.#blockT <= 0) {
+				this.#blockT = BLOCK_T[w];
+				this.#roadblock();
+			}
+		}
+		// every patrol car drives
+		const block = this.blocks.find((b) => !b.passed && b.z - front < 80 && b.z > rear - 2);
+		this.cops.forEach((r, i) => this.#copDrive(r, i, dt, front, rear, block));
+		// out of sight long enough = lost; or they give up
+		const still = this.cops.filter((c) => !c.gone);
+		if (active.length && !still.length) this.#escape('wreck');
+		else if (still.length && !this.crashed) {
+			const near = still.some((c) => rear - (c.z + RIVAL_LEN) < LOSE_GAP && c.z - front < 140);
+			this.lostT = near ? 0 : this.lostT + dt;
+			if (this.lostT >= SIGHT_T) this.#escape('lost');
+			else if (this.chaseT >= CHASE_MAX) this.#escape('gaveup');
+		}
+		this.cops = this.cops.filter((c) => !c.gone || (rear - c.z < 95 && c.z - front < 220));
+	}
+
+	/** one patrol car: to its place round you, braking for the traffic (it can't see past you), never into you */
+	#copDrive(r: Cop, i: number, dt: number, front: number, rear: number, block: Roadblock | undefined) {
+		if (r.wreck) {
+			r.v = 0;
+			r.vx = 0;
+			r.braking = false;
+			return;
+		}
+		const px = this.x, pv = Math.max(0, this.v);
+		if (r.gone) {
+			// dropping back
+			r.braking = r.v > pv - 20;
+			r.v += Math.max(-30 * dt, Math.min(20 * dt, Math.max(18, pv - 35) - r.v));
+			r.v = Math.max(0, Math.min(r.v, this.#copAhead(r, px, rear, pv)));
+			r.z += r.v * dt;
+			return;
+		}
+		const w = this.wanted;
+		const side0 = Math.sign(r.x - px) || (px > 0 ? -1 : 1);
+		const flankOf = (s: number) => (Math.abs(px + s * 1.2) > ROAD_EDGE ? px - s * 1.2 : px + s * 1.2);
+		let tz: number, tx: number;
+		if (r.role === 'tail') {
+			tz = rear - RIVAL_LEN - 7;
+			tx = px;
+		} else if (r.role === 'lead') {
+			tz = front + 8;
+			tx = r.z > front + 3 ? px : flankOf(side0);
+		} else if (r.role === 'flank') {
+			// (beside you a little ahead, in the next lane: where you can see it)
+			tz = front + 1.5;
+			tx = flankOf(side0);
+		} else {
+			const f = this.cops.find((c) => c.role === 'flank' && !c.gone);
+			const s = f ? -(Math.sign(f.x - px) || 1) : side0;
+			tz = front - 0.6;
+			tx = flankOf(s);
+		}
+		if (this.crashed) {
+			// (they pull up behind your wreck; a crash is never a fine)
+			tz = rear - RIVAL_LEN - 3 - i * 4;
+			tx = r.x;
+		} else if (block) {
+			// (a roadblock ahead: the ones behind you fall in behind you, the ones ahead go on through the gap first;
+			// either way through its gap)
+			tz = r.z > rear ? front + 7 : rear - RIVAL_LEN - 6 - i * 5;
+			tx = block.gapX;
+		}
+		const behind = rear - (r.z + RIVAL_LEN);
+		const top = COP_TOP + COP_TOP_STEP * w + Math.min(CATCH_UP, Math.max(0, behind - 12) * 0.7);
+		let want = this.crashed ? Math.max(0, Math.min(40, (tz - r.z) * 2)) : pv + Math.max(-30, Math.min(40, (tz - r.z) * 1.6));
+		// the one in front brakes on you now and then (from one star; brake lights first, never when you are right on it)
+		if (r.role === 'lead' && !this.crashed && !block) {
+			if (r.brakeT > 0) {
+				r.brakeT -= dt;
+				if (r.brakeT < 0.75) want = Math.min(want, pv - 26);
+			} else if (Math.abs(r.x - px) < 0.5 && r.z - front > 6 && this.#r() < BRAKE_CHECK[w] * dt) r.brakeT = 1.05;
+		}
+		want = Math.max(0, Math.min(top, want));
+		// (right in front of you in your lane it never slows into you: only the warned brake check from further off)
+		if (!this.crashed && r.z > front - 0.2 && r.z - front < 3 && Math.abs(r.x - px) < 0.8) want = Math.max(want, pv);
+		want = Math.min(want, this.#copAhead(r, px, rear, pv));
+		r.v += Math.max(-COP_BRAKE * dt, Math.min(COP_ACC * dt, want - r.v));
+		r.braking = want < r.v - 3 || r.brakeT > 0;
+		// its lane: where its job is, else the clear lane nearest to it
+		// (the way over must be clear too, not only the lane it ends in)
+		if (!block && !this.#copPath(r, tx)) {
+			const ok = [...LANES].filter((l) => this.#copPath(r, l)).sort((a, b) => Math.abs(a - tx) - Math.abs(b - tx));
+			tx = ok.length ? ok[0] : r.x;
+		}
+		// level with you it never steers toward you
+		const level = r.z < front + 0.8 && r.z + RIVAL_LEN > rear - 0.8;
+		const s = Math.sign(r.x - px) || side0;
+		if (level && s * (tx - px) < 1.0) tx = this.#copPath(r, px + s * 1.0) ? px + s * 1.0 : r.x;
+		const steer = Math.max(-1, Math.min(1, (tx - r.x) * 3)) * COP_STEER;
+		r.vx += Math.max(-34 * dt, Math.min(34 * dt, steer - r.vx));
+		const edge = this.trip ? SHOULDER_X - 0.2 : ROAD_EDGE;
+		const ox = r.x;
+		r.x = Math.max(-edge, Math.min(edge, r.x + r.vx * dt));
+		// (never sideways into a car beside it: it stops turning)
+		const side = (x: number) => this.traffic.some((c) => c !== this.hit && r.z < c.z + c.len + 0.3 && r.z + RIVAL_LEN > c.z - 0.3 && Math.abs(x - c.x) < SIDE_HIT + 0.05);
+		if (side(r.x) && !side(ox)) {
+			r.x = ox;
+			r.vx = 0;
+		}
+		r.z += r.v * dt;
+		// never through your tail
+		if (!this.crashed && Math.abs(r.x - px) < HIT && r.z + RIVAL_LEN > rear - 0.4 && r.z < rear) {
+			r.z = rear - RIVAL_LEN - 0.4;
+			r.v = Math.min(r.v, pv);
+		}
+		// level with you and too close: it eases off sideways (you touching it is your doing, it never touches you)
+		if (level && Math.abs(r.x - px) < SIDE_HIT + 0.08 && Math.sign(r.vx) === -s) {
+			r.x = Math.abs(ox - px) > Math.abs(r.x - px) ? ox : r.x;
+			r.vx = 0;
+		}
+		// never inside another patrol car: the one behind drops in behind it
+		for (const o of this.cops) {
+			if (o === r || o.gone) continue;
+			if (r.z < o.z + RIVAL_LEN && r.z + RIVAL_LEN > o.z && Math.abs(r.x - o.x) < HIT && r.z <= o.z) {
+				r.z = o.z - RIVAL_LEN - 0.1;
+				r.v = Math.min(r.v, o.v);
+			}
+		}
+		// into a traffic car: it is out of the chase
+		const into = this.traffic.find((c) => c !== this.hit && r.z < c.z + c.len && r.z + RIVAL_LEN > c.z && Math.abs(r.x - c.x) < SIDE_HIT);
+		r.age = (r.age ?? 0) + dt;
+		if (into && !this.crashed && r.age > COP_GRACE) {
+			r.wreck = true;
+			r.gone = true;
+			r.v = 0;
+			r.vx = 0;
+			r.braking = false;
+			if (this.cops.some((c) => !c.gone)) this.#copSay('down');
+		} else if (into) {
+			r.z = into.z - RIVAL_LEN - 0.1;
+			r.v = Math.min(r.v, into.v ?? TRAFFIC_V);
 		}
 	}
 
-	/** the chase: catch up, draw level beside you, swerve in; give up after CHASE_T or when you take the exit */
-	#copStep(dt: number) {
-		const front = this.dist + CAR_FRONT, rear = front - PLAYER_LEN;
-		if (!this.cop) {
-			// they turn up once the trip is under way, never right at the exit
-			if (this.#copAt < 0 || this.#copDone || this.t < this.#copAt || this.exiting || this.exitAt - this.at < 420) return;
-			const lane = [...LANES].sort((a, b) => Math.abs(a - this.x) - Math.abs(b - this.x)).find((l) => Math.abs(l - this.x) > 0.6) ?? 0;
-			this.cop = { z: rear - 46, x: lane, vx: 0, v: this.v + 8, besideT: 0, ramX: null, gone: false };
-			this.#copUnstick(this.cop);
-			this.chaseT = 0;
-			this.#copSay('on');
-			return;
+	/** the fastest a patrol car can go for what is in front of it in its lane: the traffic (or another patrol car), but
+	 *  it can't see past you: right behind you it only sees you, so a late swerve round a slow car can put it into it */
+	#copAhead(r: Cop, px: number, rear: number, pv: number) {
+		const cf = r.z + RIVAL_LEN;
+		const look = copSees(r.v) + 8;
+		let most = Number.POSITIVE_INFINITY;
+		// (the speed it can still stop from in the room it has to something going at lead: it brakes along that curve)
+		const room = (gap: number, lead: number) => {
+			most = Math.min(most, Math.max(0, lead - 1 + Math.sqrt(2 * COP_BRAKE * 0.8 * Math.max(0, gap - 1.2))));
+		};
+		const inLane = (x: number, to: number | null) => Math.abs(x - r.x) < HIT + 0.05 || (to !== null && Math.abs(to - r.x) < HIT);
+		// you, in its lane in front of it; right behind you it can't see the car you are about to swerve round
+		const youAhead = !this.crashed && rear > cf - 0.5 && Math.abs(px - r.x) < 0.6;
+		if (youAhead && rear - cf < look) room(rear - cf, pv);
+		const blind = youAhead && rear - cf < BLIND_BEHIND && Math.abs(px - r.x) < 0.35;
+		for (const c of this.traffic) {
+			if (c.z < cf - 0.4 || c.z - cf > look || !inLane(c.x, c.to)) continue;
+			if (blind && c.z > rear && c.z - rear < BLIND_AHEAD) continue;
+			room(c.z - cf, c === this.hit ? 0 : (c.v ?? TRAFFIC_V));
 		}
-		const r = this.cop;
-		if (r.wreck) {
-			// crashed into the traffic: it stands there until it is far behind (or you are far behind it)
-			if (rear - r.z > 70 || r.z - rear > 160) this.cop = null;
-			return;
-		}
-		if (!r.gone) {
-			this.chaseT += dt;
-			// (outrun with the gas: far enough behind and they give up too)
-			if (this.chaseT >= CHASE_T || this.exiting || (this.chaseT > 1 && rear - (r.z + RIVAL_LEN) > LOSE_GAP)) {
-				r.gone = true;
-				this.#copDone = true;
-				this.#copSay('lost');
-			}
-		}
-		const behind = rear - (r.z + RIVAL_LEN);
-		const beside = r.z < front - 0.3 && r.z + RIVAL_LEN > rear + 0.3;
-		// its speed: gone = it drops back; else faster the further behind, your speed when level, slower if it overshot
-		const want = Math.min(COP_VMAX, r.gone ? Math.max(20, this.v - 30) : beside ? this.v : behind > 0 ? this.v + Math.min(24, 5 + behind * 1.3) : this.v - 10);
-		// (it is slow on the brakes: pull the handbrake and it shoots past)
-		r.v += Math.max(-12 * dt, Math.min(28 * dt, want - r.v));
-		// its lane: the one beside you (the side it is on), then into you once it has sat there for RAM_WAIT
-		let side = Math.sign(r.x - this.x) || (this.x > 0 ? -1 : 1);
-		if (Math.abs(this.x + side * 1.15) > ROAD_EDGE) side = -side;
-		// (no swerve while you are untouchable: it waits beside you)
-		r.besideT = beside && !r.gone && this.safeT <= 0 ? r.besideT + dt : 0;
-		// the swerve is committed: it turns in to where you were at that moment; a miss and it lines up again
-		if (!beside || r.gone || this.safeT > 0) r.ramX = null;
-		else if (r.ramX === null && r.besideT > RAM_WAIT) r.ramX = this.x;
-		else if (r.ramX !== null && Math.abs(r.x - r.ramX) < 0.12) {
-			r.ramX = null;
-			r.besideT = RAM_WAIT * 0.2;
-		}
-		let tx = r.gone ? r.x : (r.ramX ?? this.x + side * 1.15);
-		// traffic in the way: it takes the clear lane nearest to where it wants to be, and holds back behind what it can't pass
-		if (!beside && !this.#copClear(r, tx)) {
-			const ok = [...LANES].filter((l) => this.#copClear(r, l)).sort((a, b) => Math.abs(a - tx) - Math.abs(b - tx));
-			if (ok.length) tx = ok[0];
-		}
-		const ahead = this.traffic.find((c) => c.z > r.z + RIVAL_LEN - 0.4 && c.z < r.z + RIVAL_LEN + 5 && Math.abs(c.x - r.x) < HIT + 0.1);
-		if (ahead) r.v = Math.min(r.v, (ahead.v ?? TRAFFIC_V) - 1);
-		r.z += r.v * dt;
-		const steer = Math.max(-1, Math.min(1, (tx - r.x) * 3)) * COP_STEER;
-		r.vx += Math.max(-34 * dt, Math.min(34 * dt, steer - r.vx));
-		r.x = Math.max(-ROAD_EDGE, Math.min(ROAD_EDGE, r.x + r.vx * dt));
-		// never through your tail, never inside a traffic car (it drops in behind it)
-		if (!beside && behind < 0.2 && behind > -1.2 && Math.abs(r.x - this.x) < HIT) {
-			r.z = rear - RIVAL_LEN - 0.2;
-			r.v = Math.min(r.v, this.v);
-		}
-		// its swerve took it into a traffic car: it is out of the chase (bait it next to the traffic)
-		if (r.ramX !== null) {
-			const into = this.traffic.find((c) => r.z < c.z + c.len && r.z + RIVAL_LEN > c.z && Math.abs(r.x - c.x) < SIDE_HIT);
-			if (into) {
-				r.wreck = true;
-				r.gone = true;
-				r.v = 0;
-				r.vx = 0;
-				r.ramX = null;
-				this.#copDone = true;
-				this.#copSay('wreck');
-				return;
-			}
-		}
-		this.#copUnstick(r);
-		if (r.gone) {
-			if (rear - r.z > 70 || r.z - rear > 160) this.cop = null;
-			return;
-		}
-		// the swerve lands: pulled over
-		if (beside && Math.abs(r.x - this.x) < SIDE_HIT && this.safeT <= 0) this.#bust();
+		for (const o of this.cops) if (o !== r && o.z >= cf - 0.4 && o.z - cf <= look && inLane(o.x, null)) room(o.z - cf, o.wreck ? 0 : o.v);
+		return most;
 	}
 
 	/** back on the road after a crash: the free lane closest to where you stood, rolling, untouchable for a moment */
@@ -771,10 +1165,8 @@ export class CarRun {
 		this.yaw = 0;
 		this.safeT = SAFE_T;
 		this.events.push({ t: 'respawn' });
-		// (the patrol car that pulled up beside the wreck sets off with you)
-		if (this.cop && !this.cop.gone) this.cop.v = Math.max(this.cop.v, V0 - 4);
-		// a crash can bring the police (once a trip)
-		if (this.trip && this.trip.police !== 'never' && !this.cop && !this.#copDone && this.#copAt < 0 && this.#r() < COP_CRASH_CHANCE) this.#copAt = this.t + 1.2;
+		// (the patrol cars that pulled up behind the wreck set off with you)
+		for (const c of this.cops) if (!c.gone) c.v = Math.max(c.v, V0 - 4);
 	}
 
 	/** a trip: the traffic is held up by whatever is right in front of it in its lane (you when you brake, stop or
@@ -799,6 +1191,17 @@ export class CarRun {
 				if (ob < a - 0.9 || oa > b + 0.9) continue;
 				gap = o.z - front;
 				lead = o === this.hit ? 0 : (o.v ?? TRAFFIC_V);
+			}
+			// the police: a patrol car in its lane, a roadblock across the road
+			for (const o of this.cops) {
+				if (o.z < front - 0.5 || o.z - front > gap || o.x < a - 0.95 || o.x > b + 0.95) continue;
+				gap = o.z - front;
+				lead = o.wreck ? 0 : o.v;
+			}
+			for (const k of this.blocks) {
+				if (k.passed || k.z < front - 0.5 || k.z - front > gap) continue;
+				gap = k.z - front;
+				lead = 0;
 			}
 			// (it keeps a gap that grows with its speed, and never rolls backwards)
 			const want = gap > 30 || lead >= TRAFFIC_V ? TRAFFIC_V : Math.max(0, Math.min(TRAFFIC_V, lead + (gap - 2.5) * 2.2));
@@ -835,6 +1238,8 @@ export class CarRun {
 			back = Math.min(back, c.z);
 		}
 		const row = (z: number) => {
+			// (never round a roadblock: the traffic there has been waved off)
+			if (this.blocks.some((b) => !b.passed && z > b.z - 190 && z < b.z + 40)) return;
 			const n = 1 + Math.floor(this.#tr() * (this.#tr() < 0.3 ? 3 : 2));
 			const pool = [...LANES] as number[];
 			for (let i = 0; i < n; i++) {
@@ -975,15 +1380,17 @@ export class CarRun {
 		this.#rivals(dt);
 		if (this.exiting) {
 			// down the exit by itself: it follows the ramp and slows down, then the trip is over
-			if (this.cop) {
-				// (the police stay on the motorway: they have lost you)
-				if (!this.cop.gone) {
-					this.cop.gone = true;
-					this.#copDone = true;
-					this.#copSay('lost');
-				}
-				this.cop.z += this.cop.v * dt;
+			if (this.chasing) {
+				// (the police stay on the motorway: with none of them right behind you they have lost you; with one on
+				// your tail they saw where you went: the chase is over, but it is no escape)
+				const rear = this.dist + CAR_FRONT - PLAYER_LEN;
+				const tail = this.cops.some((c) => !c.gone && !c.wreck && rear - (c.z + RIVAL_LEN) < EXIT_TAIL && c.z + RIVAL_LEN > rear - EXIT_TAIL && c.z < rear + 1);
+				if (tail) {
+					for (const c of this.cops) c.gone = true;
+					this.#copSay('tailed');
+				} else this.#escape('slip');
 			}
+			for (const c of this.cops) c.z += c.v * dt;
 			this.v += (46 - this.v) * Math.min(1, dt * 1.4);
 			this.dist += this.v * dt;
 			this.x += (this.exitSide * rampX(this.at, this.exitAt) - this.x) * Math.min(1, dt * 5);
@@ -1008,7 +1415,8 @@ export class CarRun {
 			this.hand = false;
 			this.skid = Math.max(0, this.skid - dt * 4);
 			this.yaw *= Math.max(0, 1 - dt * 6);
-			const c = this.cop;
+			for (const o of this.cops) if (o.gone && !o.wreck) o.z += o.v * dt;
+			const c = this.#nabber;
 			if (c) {
 				c.v = this.v;
 				// (half a length ahead of you, where you can see it)
@@ -1027,14 +1435,8 @@ export class CarRun {
 			this.hand = false;
 			this.skid = Math.max(0, this.skid - dt * 4);
 			this.yaw *= Math.max(0, 1 - dt * 6);
-			const c = this.cop;
-			if (c && !c.gone) {
-				// (the patrol car pulls up beside the wreck)
-				const rear = this.dist + CAR_FRONT - PLAYER_LEN;
-				c.v = Math.max(0, Math.min(c.v, (rear - 0.2 - c.z) * 3));
-				c.z += c.v * dt;
-				this.#copUnstick(c);
-			}
+			// (the patrol cars pull up behind the wreck)
+			if (this.cops.length) this.#copStep(dt);
 			if (this.hold >= WRECK_HOLD) this.#respawn();
 			return;
 		}
@@ -1121,6 +1523,7 @@ export class CarRun {
 		const fromFront = this.dist + CAR_FRONT;
 		this.dist += this.v * dt;
 		const front = this.dist + CAR_FRONT, rear = front - PLAYER_LEN;
+		const spotted: Traffic[] = [];
 		for (const c of this.traffic) {
 			if (c.passed) {
 				// (a trip: what you passed can still be hit: you brake, back into it, or it comes past you again)
@@ -1134,7 +1537,8 @@ export class CarRun {
 				if (!(front > c.z && rear < c.z + c.len) || this.safeT > 0) continue;
 				const backInto = fromFront - PLAYER_LEN >= c.z + c.len - 0.6;
 				if (Math.abs(this.x - c.x) < hitWidth(c, front - c.z, backInto)) {
-					this.#wreck(c, false, backInto);
+					if (c.cop) this.#nab(c);
+					else this.#wreck(c, false, backInto);
 					return;
 				}
 				continue;
@@ -1146,7 +1550,8 @@ export class CarRun {
 				if (this.trip) {
 					// (just back on the road: nothing touches you)
 					if (this.safeT > 0) continue;
-					this.#wreck(c, rearEnd);
+					if (c.cop) this.#nab(c);
+					else this.#wreck(c, rearEnd);
 					return;
 				}
 				this.spinDir = spinWay(this.x, c.x, this.vx);
@@ -1166,6 +1571,8 @@ export class CarRun {
 			}
 			if (rear >= c.z + c.len) {
 				c.passed = true;
+				// past a patrol car too fast (from two stars: at all, and in a chase every patrol joins in): it comes after you
+				if (c.cop && this.trip && (this.v > SPEED_LIMIT || this.wanted >= 2 || this.chasing)) spotted.push(c);
 				if (c.gap < NEAR && !c.dented) {
 					const n = this.#near(NEAR_CASH, !!c.close);
 					this.lastRival = '';
@@ -1222,6 +1629,8 @@ export class CarRun {
 			}
 		}
 		if (this.trip) {
+			for (const c of spotted) this.#spotted(c);
+			if (this.#copTouch(fromFront, front, rear) || this.#blockStep(dt, front, rear)) return;
 			this.#copStep(dt);
 			if (this.busted) return;
 			if (this.mate && this.#mateStep(dt, fromFront, front, rear)) return;

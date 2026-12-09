@@ -21,6 +21,8 @@ export const MADNESS_KEYS = [
 	'mw4-camo-grind:knock-guide',
 	'mw4-camo-grind:knock-setup',
 	'mw4-camo-grind:madness-trips',
+	// the police's wanted level on the drives (MadnessTrip HEAT_KEY, 2026-12-09)
+	'mw4-camo-grind:madness-heat',
 	'mw4-camo-grind:madness-op',
 	// the Level maker's own levels (levelMaker.ts MADE_KEY, 2026-12-02)
 	'mw4-camo-grind:madness-levels',

@@ -25,7 +25,7 @@
  * lights flash (light only: glows on the bar, on the road and in the corner of the screen it is coming from), a
  * warning mark on your side when it turns in, the chase's time as a bar, POLICE / PULLED OVER / YOU LOST THEM.
  */
-import { bendAt, RAMP_LEN, CAR_FRONT, CarRun, LANE_WIDE, CHASE_T, COMBO_T, FINE, guideX, PLAYER_LEN, rampWidth, rampX, RIVAL_LEN, RUN_LENGTH, TRIP_BOOST, TRIP_EXIT, TRIP_VMAX, UNIT_M, VMAX, type Cop, type Mate, type Rival, type Traffic, RESCUE_T, RESCUE_ZONE } from './carRun.ts';
+import { bendAt, RAMP_LEN, CAR_FRONT, CarRun, LANE_WIDE, COMBO_T, fineFor, guideX, SPEED_LIMIT, SIGHT_T, BLOCK_SPAN, MAX_STARS, TRAFFIC_V, type Roadblock, PLAYER_LEN, rampWidth, rampX, RIVAL_LEN, RUN_LENGTH, TRIP_BOOST, TRIP_EXIT, TRIP_VMAX, UNIT_M, VMAX, type Cop, type Mate, type Rival, type Traffic, RESCUE_T, RESCUE_ZONE } from './carRun.ts';
 import { tripPic } from './tripPics.ts';
 import { drawSedanBack, SEDAN_BACK_H } from './sedanArt.ts';
 import type { RideDraw } from './garage.ts';
@@ -503,7 +503,11 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 	const things: Thing[] = [];
 	for (const k of run.traffic) {
 		const z = k.z - run.dist;
-		if (z > 2.4 && z < Z_FAR) things.push({ z, draw: () => trafficCar(c, k, sx(k.x, z), sy(z), LW * CW * (P / z), z) });
+		if (z > 2.4 && z < Z_FAR) {
+			// (a patrol car cruising in the traffic: no lights until it comes after you)
+			if (k.cop) things.push({ z, draw: () => copCar(c, { vx: 0, gone: true, braking: k.v !== undefined && k.v < TRAFFIC_V - 6 }, sx(k.x, z), sy(z), LW * CW * (P / z), z, run.t) });
+			else things.push({ z, draw: () => trafficCar(c, k, sx(k.x, z), sy(z), LW * CW * (P / z), z) });
+		}
 	}
 	for (const r of run.rivals) {
 		const z = r.z - run.dist;
@@ -527,11 +531,16 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 		const z = mate.z - run.dist;
 		if (z > 2.4 && z < Z_FAR) things.push({ z, draw: () => mateCar(c, mate, sx(mate.x, z), sy(z), LW * CW * (P / z), z, run.t) });
 	}
-	const cop = run.cop;
-	if (cop) {
-		const z = cop.z - run.dist;
-		if (z > 2.4 && z < Z_FAR) things.push({ z, draw: () => copCar(c, cop, sx(cop.x, z), sy(z), LW * CW * (P / z), z, run.t) });
+	for (const k of run.cops) {
+		const z = k.z - run.dist;
+		if (z > 2.4 && z < Z_FAR) things.push({ z, draw: () => copCar(c, k, sx(k.x, z), sy(z), LW * CW * (P / z), z, run.t) });
 	}
+	// roadblocks: patrol cars parked across the road (the painted side view), every light going
+	for (const b of run.blocks) {
+		const z = b.z - run.dist;
+		if (z > 1.2 && z < Z_FAR) b.cars.forEach((cx, i) => things.push({ z: z + i * 0.001, draw: () => blockCar(c, b, i, sx(cx, z), sy(z), LW * (P / z), z, run.t) }));
+	}
+	const cop = run.cop;
 	const lampStep = 26;
 	for (let z0 = Math.ceil(run.dist / lampStep) * lampStep; z0 < run.dist + Z_FAR; z0 += lampStep) {
 		const z = z0 - run.dist;
@@ -740,9 +749,8 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 function tripHud(c: Ctx, run: CarRun, pw: number, ph: number, u: number, bar: number, bx: number, bw: number, prog: number, top: number) {
 	const name = run.trip!.name.toUpperCase();
 	const by = ph - bar / 2;
-	// the speed (R when you back up), its meter reaching past the cruise to the gas's top
-	wfText(c, run.v < -0.5 ? 'R' : `${Math.round(run.v * 3)} KM/H`, 12 * u, by, 7.5 * u, run.gas ? '#ffd9a0' : WF.hudText, { align: 'left', weight: 600, shadow: false });
-	slantBar(c, 56 * u, by - bar * 0.2, 54 * u, bar * 0.4, Math.max(0, run.v) / TRIP_BOOST);
+	speedo(c, run, u, bar, by);
+	wantedStars(c, run, u, bar);
 	if (run.trip!.free) {
 		freeHud(c, run, pw, ph, u, bar, by);
 		copHud(c, run, pw, ph, u, bar);
@@ -872,21 +880,56 @@ function freeHud(c: Ctx, run: CarRun, pw: number, ph: number, u: number, bar: nu
 	void ph;
 }
 
-/** the police on a trip: the chase's time left, where they are when you can't see them, their swerve, what happened */
+/** the speedometer in the bottom bar: the speed big (R backing up), KM/H, its meter with a mark at the speed limit;
+ * over the limit it goes amber, and red with a patrol car close by (pass it like that and it comes after you) */
+function speedo(c: Ctx, run: CarRun, u: number, bar: number, by: number) {
+	const kmh = Math.round(Math.max(0, run.v) * 3);
+	const over = run.v > SPEED_LIMIT;
+	const at = run.dist + CAR_FRONT;
+	const patrol = run.traffic.some((k) => k.cop && k.z - at < 170 && k.z - at > -12);
+	const fill = over && patrol && !run.chasing ? (Math.floor(run.t * 6) % 2 ? '#ff5a46' : '#ffb0a0') : over ? '#ffd9a0' : WF.hudText;
+	wfText(c, run.v < -0.5 ? 'R' : `${kmh}`, 36 * u, by + 0.5 * u, 12 * u, fill, { align: 'right', weight: 800, shadow: false });
+	wfText(c, 'KM/H', 38.5 * u, by + 1.5 * u, 5 * u, WF.hudText, { align: 'left', weight: 600, shadow: false, spacing: 0.4 * u });
+	const mx = 60 * u, mw = 54 * u;
+	slantBar(c, mx, by - bar * 0.2, mw, bar * 0.4, Math.max(0, run.v) / TRIP_BOOST, over ? '#c9781e' : undefined, over ? '#ffd9a0' : undefined);
+	// the limit's mark on the meter
+	const lx = mx + (SPEED_LIMIT / TRIP_BOOST) * mw;
+	c.fillStyle = patrol && !run.chasing ? '#ff6a55' : '#eef6fb';
+	c.fillRect(lx - 0.6 * u, by - bar * 0.32, 1.2 * u, bar * 0.64);
+}
+
+/** the wanted level in the top bar's left end: WANTED and five stars (only once there is any heat, or in a chase) */
+function wantedStars(c: Ctx, run: CarRun, u: number, bar: number) {
+	const n = run.wanted;
+	if (!n && !run.heat && !run.chasing) return;
+	const y = bar * 0.52;
+	wfText(c, 'WANTED', 12 * u, y, 6 * u, n ? '#ffd27a' : WF.hudText, { align: 'left', weight: 700, shadow: false, spacing: 0.8 * u });
+	const pulse = run.starUp && run.copMsgT < 2.4 && Math.floor(run.copMsgT * 6) % 2 === 0;
+	for (let i = 0; i < MAX_STARS; i++) {
+		const on = i < n;
+		wfText(c, on ? '★' : '☆', 52 * u + i * 8.5 * u, y + 0.5 * u, 8.5 * u, on ? (pulse && i === n - 1 ? '#ffffff' : '#ffc23a') : 'rgba(220,226,232,0.45)', { weight: 700, shadow: false, glow: on && pulse });
+	}
+}
+
+/** the police on a trip: how many are after you, how far you are from losing them, where the ones behind you are, a
+ * roadblock coming up, a patrol ahead, what happened */
 function copHud(c: Ctx, run: CarRun, pw: number, ph: number, u: number, bar: number) {
-	const cop = run.cop;
-	if (cop && !cop.gone && !run.busted) {
+	const rear = run.dist + CAR_FRONT - PLAYER_LEN;
+	const on = run.cops.filter((k) => !k.gone);
+	if (on.length && !run.busted) {
 		const w = 70 * u;
-		wfText(c, 'POLICE', pw / 2 - w / 2 - 6 * u, bar + 9 * u, 6.5 * u, '#9cc4ff', { align: 'right', weight: 700, spacing: 0.8 * u });
-		slantBar(c, pw / 2 - w / 2, bar + 6.5 * u, w, 5 * u, 1 - run.chaseT / CHASE_T, '#1f5fe0', '#8fc0ff', false);
-		const back = run.dist + CAR_FRONT - PLAYER_LEN - (cop.z + RIVAL_LEN);
-		const left = cop.x < run.x;
-		// behind you: a blue marker over the bottom bar on its side
-		if (back > 0) {
-			const mx = Math.max(34 * u, Math.min(pw - 34 * u, pw / 2 + (cop.x - run.x) * pw * 0.2));
+		wfText(c, on.length > 1 ? `POLICE ×${on.length}` : 'POLICE', pw / 2 - w / 2 - 6 * u, bar + 9 * u, 6.5 * u, '#9cc4ff', { align: 'right', weight: 700, spacing: 0.8 * u });
+		// the meter fills while they can't see you (full = lost)
+		slantBar(c, pw / 2 - w / 2, bar + 6.5 * u, w, 5 * u, run.lostT / SIGHT_T, '#1f5fe0', '#8fc0ff', false);
+		wfText(c, run.lostT > 0 ? 'LOSING THEM' : 'ON YOU', pw / 2 + w / 2 + 6 * u, bar + 9 * u, 6 * u, run.lostT > 0 ? '#f2f7fa' : '#9cc4ff', { align: 'left', weight: 700, spacing: 0.8 * u });
+		// the ones behind you: blue markers over the bottom bar on their side
+		for (const k of on) {
+			const back = rear - (k.z + RIVAL_LEN);
+			if (back <= 0 || back > 80) continue;
+			const mx = Math.max(34 * u, Math.min(pw - 34 * u, pw / 2 + (k.x - run.x) * pw * 0.2));
 			const my = ph - bar - 7 * u;
 			c.save();
-			c.globalAlpha = Math.floor(run.t * 5) % 2 ? 1 : 0.6;
+			c.globalAlpha = (Math.floor(run.t * 5) % 2 ? 1 : 0.6) * (1 - back / 95);
 			c.fillStyle = '#6aa8ff';
 			c.beginPath();
 			c.moveTo(mx, my - 5 * u);
@@ -894,22 +937,23 @@ function copHud(c: Ctx, run: CarRun, pw: number, ph: number, u: number, bar: num
 			c.lineTo(mx + 4 * u, my);
 			c.closePath();
 			c.fill();
-			wfText(c, 'POLICE', mx, my - 10 * u, 5.5 * u, '#9cc4ff', { weight: 700, spacing: 0.5 * u });
 			c.restore();
 		}
-		// it is turning in: a hard warning on that side (step away, or the handbrake)
-		if (cop.ramX !== null && Math.floor(run.t * 12) % 2) {
-			const x = left ? pw * 0.2 : pw * 0.8, y = ph * 0.62, s = 11 * u;
-			c.save();
-			c.fillStyle = WF.redHot;
-			c.beginPath();
-			c.moveTo(x + (left ? s : -s), y - s);
-			c.lineTo(x + (left ? s : -s), y + s);
-			c.lineTo(x + (left ? s * 2.6 : -s * 2.6), y);
-			c.closePath();
-			c.fill();
-			c.restore();
-		}
+		// the one in front is about to brake on you: a red warning above it
+		const lead = on.find((k) => k.braking && k.z > rear + PLAYER_LEN);
+		if (lead && !run.crashed && Math.floor(run.t * 10) % 2) wfText(c, 'BRAKING!', pw / 2, ph * 0.52, 9 * u, WF.redHot, { weight: 800, spacing: 1 * u });
+	}
+	// a roadblock coming up: how far, find the gap
+	const block = run.blocks.find((b) => !b.passed && b.z > rear);
+	if (block && !run.busted) {
+		const m = Math.max(0, Math.round(((block.z - rear - PLAYER_LEN) * UNIT_M) / 10) * 10);
+		if (Math.floor(run.t * 4) % 2 || m < 120) wfText(c, `ROADBLOCK ${m} M · AIM FOR THE GAP`, pw / 2, bar + 22 * u, 7.5 * u, '#ffb27a', { weight: 800, spacing: 0.9 * u });
+	}
+	// a patrol car ahead (no chase yet): keep it under the limit
+	if (!on.length && !run.busted && !block) {
+		const at = rear + PLAYER_LEN;
+		const patrol = run.traffic.some((k) => k.cop && !k.passed && k.z - at < 170 && k.z - at > -2);
+		if (patrol) wfText(c, run.wanted >= 2 ? 'PATROL AHEAD · THEY KNOW YOUR CAR' : `PATROL AHEAD · PASS IT UNDER ${SPEED_LIMIT * 3} KM/H`, pw / 2, bar + 10 * u, 6.5 * u, '#9cc4ff', { weight: 700, spacing: 0.8 * u });
 	}
 	const copSay = (text: string, sub: string, hold: number, fill: string) => {
 		if (run.copMsgT > hold) return;
@@ -921,10 +965,20 @@ function copHud(c: Ctx, run: CarRun, pw: number, ph: number, u: number, bar: num
 		c.restore();
 	};
 	if (!run.crashed) {
-		if (run.copK === 'on') copSay('POLICE!', 'FLOOR IT · TAKE AN EXIT · LURE THEM INTO THE TRAFFIC', 3, '#9cc4ff');
-		else if (run.copK === 'busted') copSay('PULLED OVER', `FINE $${FINE}`, 2.6, '#9cc4ff');
-		else if (run.copK === 'lost') copSay('YOU LOST THEM', '', 2.2, '#f2f7fa');
-		else if (run.copK === 'wreck') copSay('THEY CRASHED!', 'YOU LOST THEM', 2.6, '#f2f7fa');
+		const star = run.starUp ? 'WANTED LEVEL UP' : '';
+		const k = run.copK;
+		if (k === 'on') copSay('POLICE!', "DON'T TOUCH THEM · LOSE THEM IN THE TRAFFIC · OR SLIP OFF AT AN EXIT", 3.2, '#9cc4ff');
+		else if (k === 'more') copSay('BACKUP!', '', 1.4, '#9cc4ff');
+		else if (k === 'busted') copSay('BUSTED', `FINE $${fineFor(run.wanted)}`, 2.6, '#9cc4ff');
+		else if (k === 'free') copSay('FINED', 'THE HEAT IS OFF', 1.6, '#f2f7fa');
+		else if (k === 'lost') copSay('YOU LOST THEM', star, 2.4, '#f2f7fa');
+		else if (k === 'slip') copSay('SLIPPED AWAY', star || 'THEY NEVER SAW YOU TURN OFF', 2.4, '#f2f7fa');
+		else if (k === 'tailed') copSay('THEY SAW YOU TURN OFF', 'NO ESCAPE THIS TIME', 2.4, '#9cc4ff');
+		else if (k === 'gaveup') copSay('THEY GAVE UP', star, 2.4, '#f2f7fa');
+		else if (k === 'wreck') copSay('THEY CRASHED!', star || 'YOU LOST THEM', 2.6, '#f2f7fa');
+		else if (k === 'down') copSay('COP DOWN!', '', 1.6, '#f2f7fa');
+		else if (k === 'block') copSay('ROADBLOCK AHEAD', 'FIND THE GAP', 2, '#ffb27a');
+		else if (k === 'threaded') copSay('THREADED IT!', '', 1.6, '#f2f7fa');
 	}
 	if (run.crashed) {
 		wfText(c, 'CRASHED', pw / 2, ph * 0.4, 22 * u, 'fire', { weight: 800, glow: true, spacing: 1.2 * u });
@@ -992,7 +1046,8 @@ function exitSign(c: Ctx, x: number, y: number, lane: number, name: string, what
 /** the patrol car from behind: the painted one (tripPics 'polis-bak', baked once with the night over it), its blue
  * lights flashing on the bar and spilling on the road; the rival's shape until the picture has loaded */
 const COP_BAKE = 360;
-function copCar(c: Ctx, cop: Cop, x: number, y: number, lane: number, z: number, t: number) {
+type CopLook = Pick<Cop, 'vx' | 'gone'> & { wreck?: boolean; braking?: boolean };
+function copCar(c: Ctx, cop: CopLook, x: number, y: number, lane: number, z: number, t: number) {
 	const w = lane * 0.9;
 	const fog = fogAt(z);
 	const pic = tripPic('polis-bak');
@@ -1034,6 +1089,19 @@ function copCar(c: Ctx, cop: Cop, x: number, y: number, lane: number, z: number,
 		parkedCar(c, w, 3);
 	}
 	c.globalAlpha = 1;
+	// its brake lights (the one in front of you brakes on you: they come on first)
+	if (cop.braking && !cop.wreck) {
+		c.globalCompositeOperation = 'lighter';
+		for (const s of [-1, 1]) {
+			const lx = s * w * 0.36, ly = -h * 0.42, r = w * 0.3;
+			const g = c.createRadialGradient(lx, ly, 0, lx, ly, r);
+			g.addColorStop(0, `rgba(255,50,35,${0.95 * (1 - fog * 0.6)})`);
+			g.addColorStop(1, 'rgba(255,30,20,0)');
+			c.fillStyle = g;
+			c.fillRect(lx - r, ly - r, r * 2, r * 2);
+		}
+		c.globalCompositeOperation = 'source-over';
+	}
 	if (on) {
 		// the light bar: the two ends flash in turn
 		c.globalCompositeOperation = 'lighter';
@@ -1047,6 +1115,70 @@ function copCar(c: Ctx, cop: Cop, x: number, y: number, lane: number, z: number,
 			c.fillStyle = g;
 			c.fillRect(lx - r, ly - r, r * 2, r * 2);
 		}
+	}
+	c.restore();
+}
+
+/** one car of a roadblock: the painted side view (tripPics 'polis-sida', GPT, the same car as polis-bak), parked across
+ * the road, every other one facing the other way, a little skewed, its light bar flashing; the rear view turned
+ * sideways is not right, so until the picture has loaded it is a dark slab with the lights */
+const BLOCK_BAKE = 420;
+/** where the light bar is on the side picture (fractions of it) */
+const SIDE_BAR = { x: 0.42, y: 0.05 };
+function blockCar(c: Ctx, b: Roadblock, i: number, x: number, y: number, lane: number, z: number, t: number) {
+	const fog = fogAt(z);
+	const w = lane * BLOCK_SPAN * 0.98;
+	const pic = tripPic('polis-sida');
+	const bh = pic ? Math.round((BLOCK_BAKE * pic.naturalHeight) / pic.naturalWidth) : 0;
+	const night = pic
+		? baked('tripcopside', BLOCK_BAKE, bh, 1, (d) => {
+				d.drawImage(pic, 0, 0, BLOCK_BAKE, bh);
+				d.globalCompositeOperation = 'source-atop';
+				d.fillStyle = 'rgba(8,14,28,0.4)';
+				d.fillRect(0, 0, BLOCK_BAKE, bh);
+			})
+		: null;
+	const h = pic ? (w * pic.naturalHeight) / pic.naturalWidth : w * 0.36;
+	// (seen a little from above: the far side of the car is the BLOCK_DEPTH behind its front, so it sits a bit higher)
+	const flip = i % 2 ? -1 : 1;
+	c.save();
+	c.translate(x, y);
+	groundShadow(c, 0, 0, w * 0.52, 0.55);
+	// blue on the road around it
+	c.save();
+	c.globalCompositeOperation = 'lighter';
+	const beat = Math.floor(t * 6 + i) % 2 ? 1 : 0.45;
+	const g0 = c.createRadialGradient(0, 0, 0, 0, 0, w * 0.9);
+	g0.addColorStop(0, `rgba(40,110,255,${0.28 * beat * (1 - fog * 0.6)})`);
+	g0.addColorStop(1, 'rgba(40,110,255,0)');
+	c.fillStyle = g0;
+	c.beginPath();
+	c.ellipse(0, 0, w * 0.9, w * 0.16, 0, 0, Math.PI * 2);
+	c.fill();
+	c.restore();
+	c.rotate(b.tilt[i] ?? 0);
+	c.scale(flip, 1);
+	c.globalAlpha = 1 - fog * 0.8;
+	if (pic) c.drawImage(night ?? pic, -w / 2, -h, w, h);
+	else {
+		c.fillStyle = '#1b2230';
+		c.beginPath();
+		c.roundRect(-w / 2, -h, w, h * 0.8, h * 0.2);
+		c.fill();
+	}
+	c.globalAlpha = 1;
+	// the light bar: blue and white in turn
+	c.globalCompositeOperation = 'lighter';
+	const lx = -w / 2 + SIDE_BAR.x * w, ly = -h + SIDE_BAR.y * h;
+	for (const s of [-1, 1]) {
+		const lit = (s < 0) === !!(Math.floor(t * 7 + i * 1.5) % 2) ? 1 : 0.2;
+		const px = lx + s * w * 0.06, r = w * 0.2;
+		const g = c.createRadialGradient(px, ly, 0, px, ly, r);
+		g.addColorStop(0, `rgba(160,205,255,${0.95 * lit})`);
+		g.addColorStop(0.25, `rgba(50,120,255,${0.6 * lit})`);
+		g.addColorStop(1, 'rgba(40,100,255,0)');
+		c.fillStyle = g;
+		c.fillRect(px - r, ly - r, r * 2, r * 2);
 	}
 	c.restore();
 }
