@@ -36,6 +36,12 @@
 	import DailyQuestCard from './DailyQuestCard.svelte';
 	import { WHEEL_ICON, slicePos, wheelPick, wheelRooms, wheelStep } from '#lib/mayhem/hqWheel.ts';
 	import { ICON } from '#lib/mayhem/uiIcons.ts';
+	import { LOOKS, type Pose } from '#lib/mayhem/painter.ts';
+	import { moveOf, readMoves } from '#lib/mayhem/moves.ts';
+	import { readTakes, takeOf } from '#lib/mayhem/takes.ts';
+	import { markPlayed, readScenes, sceneAt, sceneFor, writeScenes, type Lib, type Scene } from '#lib/mayhem/scenes.ts';
+	import { playerGunPic } from '#lib/mayhem/playerGuns.ts';
+	import { POSE_TEXT } from '#lib/i18n/mayhem.ts';
 
 	let {
 		active = true,
@@ -271,6 +277,67 @@
 		return { tx, ty };
 	}
 
+	// ---------- a scene from the Director (scenes.ts): it plays where you stand, you get the controls back after ----------
+	const sceneStore = (() => {
+		try {
+			return typeof localStorage === 'undefined' ? null : localStorage;
+		} catch {
+			return null;
+		}
+	})();
+	type SceneDraw = { look: Look; x: number; y: number; scale: number; pose: Pose; gun: GunPic | null };
+	/** the scene that is playing: its clock (ms), where it is anchored (art space of the area you are in), what it looks up */
+	let cut: { s: Scene; t: number; ax: number; ay: number; lib: Lib } | null = null;
+	/** a scene that waits for you to stand on the floor */
+	let cutWait: Scene | null = null;
+	let sceneDraw: SceneDraw[] | null = null;
+	let cutOn = $state(false);
+	let cutLines = $state<{ who: string; text: string }[]>([]);
+	const whoName = (w: string) => (w === 'you' ? (POSE_TEXT.who[me] ?? POSE_TEXT.who.abscar) : (POSE_TEXT.who[w] ?? w));
+	function startScene(s: Scene) {
+		const moves = readMoves(sceneStore), takes = readTakes(sceneStore);
+		cut = { s, t: 0, ax: hq.p.x, ay: hq.p.y, lib: { move: (id) => moveOf(moves, id), take: (id) => takeOf(takes, id) } };
+		cutWait = null;
+		Object.assign(input, HQ_NO_INPUT);
+		closeWheel(false);
+		cutLines = [];
+		cutOn = true;
+	}
+	function endScene() {
+		if (!cut) return;
+		const s = cut.s;
+		cut = null;
+		sceneDraw = null;
+		cutOn = false;
+		cutLines = [];
+		if (s.when.k === 'room' && s.when.once) writeScenes(sceneStore, markPlayed(readScenes(sceneStore), s.id));
+	}
+	function sceneTick(dt: number) {
+		if (cutWait && !cut && active && hq.p.onGround && hq.p.climbing === null && !hq.p.ride && !hq.lift) startScene(cutWait);
+		if (!cut) return;
+		cut.t += dt * 1000;
+		const shot = sceneAt(cut.s, cut.t, cut.lib);
+		const { ax, ay } = cut;
+		sceneDraw = shot.actors.map((a) => ({
+			look: a.who === 'you' ? look : (LOOKS[a.who] ?? look),
+			x: ax + a.x,
+			y: ay + a.y,
+			scale: a.scale,
+			pose: a.pose,
+			gun: a.gun?.id ? playerGunPic(a.gun.id, a.gun.kind, null, () => {}) : null
+		}));
+		if (shot.lines.length !== cutLines.length || shot.lines.some((l, i) => l.text !== cutLines[i].text)) cutLines = shot.lines.map((l) => ({ who: whoName(l.who), text: l.text }));
+		if (shot.done) endScene();
+	}
+	// for the Director's "try it in the HQ" and the check scripts
+	if (typeof window !== 'undefined') {
+		(window as unknown as { __mhScene?: (id: string) => boolean }).__mhScene = (id) => {
+			const s = readScenes(sceneStore).scenes.find((x) => x.id === id);
+			if (s) cutWait = s;
+			return !!s;
+		};
+	}
+
 	let raf = 0;
 	let last = 0;
 	let bannerTimer = 0;
@@ -287,7 +354,8 @@
 				qOpen = -1;
 			}
 		}
-		hq.step(dt, active && !holk.frozen && !onRoof && qOpen < 0 && !wheelOpen ? input : HQ_NO_INPUT);
+		sceneTick(dt);
+		hq.step(dt, active && !cut && !holk.frozen && !onRoof && qOpen < 0 && !wheelOpen ? input : HQ_NO_INPUT);
 		holk.tick(hq, dt);
 		const rn = !onRoof && !holk.frozen && !holk.near && nearRoof(hq.p);
 		if (rn !== roofNear) roofNear = rn;
@@ -319,6 +387,8 @@
 		onsound?.(e);
 		if (e.t === 'room') {
 			room = e.id;
+			// a scene the Director set to start in this room
+			if (!cut && !reduce) cutWait = sceneFor(readScenes(sceneStore), e.id);
 			banner = { n: performance.now(), id: e.id };
 			clearTimeout(bannerTimer);
 			bannerTimer = window.setTimeout(() => (banner = null), 2200);
@@ -366,7 +436,8 @@
 			grow,
 			clicker: clicker ? { n: countAt(clicker, Date.now()), rate: rateOf(clicker) } : null,
 			under: roofUnder,
-			over: holk.over
+			over: holk.over,
+			scene: sceneDraw
 		});
 		if (lifting !== !!hq.lift) lifting = !!hq.lift;
 		if (posing !== hq.posing) posing = hq.posing;
@@ -441,6 +512,14 @@
 		lifting = false;
 	}
 	function keydown(e: KeyboardEvent) {
+		// a scene is playing: Space / Enter skips it, nothing else gets through
+		if (cut && active) {
+			if (e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter') {
+				e.preventDefault();
+				if (!e.repeat) endScene();
+			}
+			if (e.code !== 'Escape') return;
+		}
 		if (!active || onRoof || typing(e) || e.ctrlKey || e.metaKey || e.altKey) return;
 		const a = keys.get(e.code);
 		// a quest card is open: E / Enter takes the cash (or closes), Esc closes (the card holds the page's keys meanwhile)
@@ -590,6 +669,18 @@
 <div class="hq" bind:this={box} onpointerdown={tap}>
 	<canvas bind:this={canvas} aria-hidden="true"></canvas>
 
+	{#if cutOn}
+		<!-- a scene plays: film bars, what is being said, a tap skips -->
+		<div class="hq-cut" role="presentation" onpointerdown={(e) => (e.stopPropagation(), endScene())}>
+			<i class="hq-cut-bar top"></i>
+			<i class="hq-cut-bar bot"></i>
+			<div class="hq-cut-lines" aria-live="polite">
+				{#each cutLines as l (l.who + l.text)}<p><b>{l.who}</b>{l.text}</p>{/each}
+			</div>
+			<span class="hq-cut-skip">{POSE_TEXT.dir.skip}</span>
+		</div>
+	{/if}
+
 	{#if banner}
 		{#key banner.n}
 			<p class="hq-banner font-head" aria-live="polite">
@@ -731,6 +822,76 @@
 </div>
 
 <style>
+	.hq-cut {
+		position: absolute;
+		inset: 0;
+		z-index: 5;
+	}
+	.hq-cut-bar {
+		position: absolute;
+		left: 0;
+		right: 0;
+		height: 11%;
+		background: #050505;
+		animation: hq-cut-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+	}
+	.hq-cut-bar.top {
+		top: 0;
+		--from: -100%;
+	}
+	.hq-cut-bar.bot {
+		bottom: 0;
+		--from: 100%;
+	}
+	@keyframes hq-cut-in {
+		from {
+			transform: translateY(var(--from));
+		}
+	}
+	.hq-cut-lines {
+		position: absolute;
+		left: 8%;
+		right: 8%;
+		bottom: 1.2%;
+		height: 9%;
+		display: flex;
+		flex-direction: column;
+		justify-content: center;
+		align-items: center;
+		gap: 2px;
+		text-align: center;
+	}
+	.hq-cut-lines p {
+		margin: 0;
+		font-size: clamp(14px, 2.1vw, 22px);
+		line-height: 1.2;
+		color: #f1ead8;
+		text-shadow: 0 1px 2px #000;
+		animation: hq-cut-say 0.25s ease-out both;
+	}
+	.hq-cut-lines b {
+		margin-right: 0.5em;
+		font-weight: 700;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		font-size: 0.72em;
+		color: #e8a04a;
+	}
+	@keyframes hq-cut-say {
+		from {
+			opacity: 0;
+			transform: translateY(4px);
+		}
+	}
+	.hq-cut-skip {
+		position: absolute;
+		top: 3%;
+		right: 2%;
+		font-size: 11px;
+		letter-spacing: 0.14em;
+		text-transform: uppercase;
+		color: rgb(241 234 216 / 0.45);
+	}
 	.hq {
 		position: absolute;
 		inset: 0;

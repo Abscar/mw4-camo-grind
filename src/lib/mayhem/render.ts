@@ -43,6 +43,7 @@ import { alarmDoorLook, drawHideSpots, drawStealthHud, drawStealthLights } from 
 import { drawBackdrop } from './backdropPics.ts';
 import { climbPose, drawClimbs } from './climbArt.ts';
 import { contactShadow, gunPaint, LOOKS, paintFigure, paintRagdoll, RIG, type GunPic, type Pose } from './painter.ts';
+import { RECORDER } from './takes.ts';
 import { myLook } from './myLook.ts';
 import { meleePose, type MeleeKit } from './melee.ts';
 import { drawMeleeFx, meleePic } from './meleeArt.ts';
@@ -302,6 +303,8 @@ function drawPlayer(c: Ctx, f: Fighter, op: string, t: number, pic: GunPic | nul
 	if (back) drawOnBack(c, f, back);
 	// the player's own scale (Munchies makes you bigger); your own look (myLook); the HQ gym (gym.ts) builds you up: bulkier and a bit taller, drawn only
 	const pose = over ? { ...poseOf(f, t, wind, swing), ...over } : poseOf(f, t, wind, swing);
+	// the record button (takes.ts): the body exactly as it is drawn
+	if (RECORDER.on) RECORDER.sample(t, f.x, f.y, f.scale, pose, f.held?.id);
 	const look = myLook(op);
 	const gun = meleePic(f.held?.id) ?? pic;
 	if (pose.spin === undefined) return paintBuilt(c, look, f.x, f.y, f.scale, pose, 7, gun, grow);

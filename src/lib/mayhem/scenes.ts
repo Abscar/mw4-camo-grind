@@ -1,0 +1,259 @@
+/**
+ * Abscars Madness: SCENES, the Director (2026-12-09, the user: "cutscenes som är gameplay … spelet spelar sig av sig
+ * självt", "en cutscene eller någon grej som händer varje gång man går in i ett rum … med mig och någon av de andra
+ * operatorsarna i rummet").
+ *
+ * A SCENE is a few ACTORS on a floor, each with a row of CLIPS played one after the other:
+ *   move = one of the Posing studio's moves (moves.ts) on the spot · take = something recorded with the record button
+ *   (takes.ts), played from where the actor stands · walk = walk this far · wait = stand still this long.
+ * LINES are what they say, shown as film subtitles. `when` says what starts it: nothing (only from the Director), or
+ * walking into a room of the HQ (every time, or only the first time).
+ *
+ * `sceneAt` is the whole player: scene + time in → every actor's place and pose out. The HQ draws that instead of you
+ * while a scene runs (MadnessHQ.svelte, hqRender.ts); the Director (MadnessDirector.svelte) draws the same thing.
+ *
+ * Places are in world units from the scene's anchor: +x is to the right, the floor is y 0 (in the HQ the anchor is
+ * where you stood when it started). Saved under `mw4-camo-grind:madness-scenes`; scene ids (`sc-…`) are STORED.
+ */
+import { REST, frameAt, moveMs, toPose, type Move } from './moves.ts';
+import type { Pose } from './painter.ts';
+import { takeAt, takeEnd, takeMs, type Take, type TakeGun } from './takes.ts';
+
+export type Clip = { k: 'move'; id: string } | { k: 'take'; id: string; mirror?: boolean } | { k: 'walk'; dx: number } | { k: 'wait'; ms: number } | { k: 'turn' };
+export interface Actor {
+	/** 'you' = your own operator, or a look id (painter LOOKS: phillestar, lars, …, sweat, zombie) */
+	who: string;
+	/** where he starts, from the anchor */
+	x: number;
+	face: 1 | -1;
+	clips: Clip[];
+}
+export interface Line {
+	/** who says it (index in actors) */
+	a: number;
+	at: number;
+	ms: number;
+	text: string;
+}
+export type When = { k: 'off' } | { k: 'room'; room: string; once: boolean };
+export interface Scene {
+	/** STORED: `sc-…` */
+	id: string;
+	name: string;
+	actors: Actor[];
+	lines: Line[];
+	when: When;
+	more?: Record<string, unknown>;
+}
+export interface ScenesSave {
+	v: 1;
+	scenes: Scene[];
+	/** scenes that have played (for "only the first time") */
+	played: string[];
+	more?: Record<string, unknown>;
+}
+/** what the scene needs to look things up */
+export interface Lib {
+	move: (id: string) => Move | null;
+	take: (id: string) => Take | null;
+}
+export interface ActorShot {
+	who: string;
+	x: number;
+	y: number;
+	scale: number;
+	pose: Pose;
+	gun: TakeGun | null;
+}
+export interface SceneShot {
+	actors: ActorShot[];
+	/** what is being said right now */
+	lines: { a: number; who: string; text: string }[];
+	done: boolean;
+}
+
+export const SCENES_KEY = 'mw4-camo-grind:madness-scenes';
+export const MAX_SCENES = 60;
+export const MAX_ACTORS = 24;
+export const MAX_CLIPS = 40;
+export const MAX_LINES = 40;
+export const WALK_SPEED = 120;
+/** a moment to breathe after the last clip before the scene lets go */
+export const TAIL_MS = 400;
+
+// ---------- playing ----------
+const idle = (face: 1 | -1, t: number): Pose => ({ facing: face, aim: face > 0 ? 0.55 : Math.PI - 0.55, walk: 0, onGround: true, vx: 0, recoil: 0, gun: null, punch: 0, t, hang: true });
+export function clipMs(c: Clip, lib: Lib): number {
+	if (c.k === 'move') {
+		const m = lib.move(c.id);
+		return m ? Math.max(200, moveMs(m)) : 0;
+	}
+	if (c.k === 'take') {
+		const t = lib.take(c.id);
+		return t ? takeMs(t) : 0;
+	}
+	if (c.k === 'walk') return (Math.abs(c.dx) / WALK_SPEED) * 1000;
+	if (c.k === 'wait') return c.ms;
+	return 180;
+}
+export const actorMs = (a: Actor, lib: Lib) => a.clips.reduce((n, c) => n + clipMs(c, lib), 0);
+export function sceneMs(s: Scene, lib: Lib): number {
+	let end = 0;
+	for (const a of s.actors) end = Math.max(end, actorMs(a, lib));
+	for (const l of s.lines) end = Math.max(end, l.at + l.ms);
+	return end + TAIL_MS;
+}
+/** one actor at `ms`: walk through his clips, keeping where he stands and which way he faces */
+export function actorAt(a: Actor, ms: number, lib: Lib): ActorShot {
+	let x = a.x, y = 0, face = a.face;
+	let t = Math.max(0, ms);
+	const sec = ms / 1000;
+	for (const c of a.clips) {
+		const d = clipMs(c, lib);
+		const inside = t < d;
+		const k = d > 0 ? Math.min(1, t / d) : 1;
+		if (c.k === 'move') {
+			const m = lib.move(c.id);
+			if (m && inside) return { who: a.who, x, y, scale: 1, pose: { ...toPose(frameAt(m, t), face, sec) }, gun: null };
+		} else if (c.k === 'take') {
+			const tk = lib.take(c.id);
+			if (tk) {
+				// a take was recorded facing some way: played by an actor facing the other way it is mirrored
+				const first = (tk.rows[0]?.[2] ?? 1) >= 0 ? 1 : -1;
+				const mirror = (first !== face) !== !!c.mirror;
+				if (inside) {
+					const s = takeAt(tk, t, mirror)!;
+					return { who: a.who, x: x + s.x, y: y + s.y, scale: s.scale, pose: s.pose, gun: s.gun };
+				}
+				const e = takeEnd(tk, mirror);
+				x += e.x;
+				y += e.y;
+				face = e.facing;
+			}
+		} else if (c.k === 'walk') {
+			const dir = c.dx >= 0 ? 1 : -1;
+			if (inside) {
+				const gone = Math.abs(c.dx) * k;
+				return { who: a.who, x: x + dir * gone, y, scale: 1, pose: { ...idle(dir, sec), vx: dir * WALK_SPEED, walk: gone * 0.05 }, gun: null };
+			}
+			x += c.dx;
+			face = dir;
+		} else if (c.k === 'turn') {
+			if (inside) return { who: a.who, x, y, scale: 1, pose: idle(k < 0.5 ? face : (-face as 1 | -1), sec), gun: null };
+			face = -face as 1 | -1;
+		} else if (inside) return { who: a.who, x, y, scale: 1, pose: idle(face, sec), gun: null };
+		t -= d;
+	}
+	// after the last clip: he stays as the last clip left him (a move holds its last pose, anything else stands)
+	const last = a.clips[a.clips.length - 1];
+	if (last?.k === 'move') {
+		const m = lib.move(last.id);
+		if (m && !m.loop) return { who: a.who, x, y, scale: 1, pose: toPose(m.frames[m.frames.length - 1] ?? REST, face, sec), gun: null };
+	}
+	return { who: a.who, x, y, scale: 1, pose: idle(face, sec), gun: null };
+}
+export function sceneAt(s: Scene, ms: number, lib: Lib): SceneShot {
+	return {
+		actors: s.actors.map((a) => actorAt(a, ms, lib)),
+		lines: s.lines.filter((l) => ms >= l.at && ms < l.at + l.ms && s.actors[l.a]).map((l) => ({ a: l.a, who: s.actors[l.a].who, text: l.text })),
+		done: ms >= sceneMs(s, lib)
+	};
+}
+/** the scene that starts when you walk into `room` (the first one that fits; "once" ones only until they have played) */
+export function sceneFor(save: ScenesSave, room: string): Scene | null {
+	return save.scenes.find((s) => s.when.k === 'room' && s.when.room === room && s.actors.length > 0 && !(s.when.once && save.played.includes(s.id))) ?? null;
+}
+export const markPlayed = (save: ScenesSave, id: string): ScenesSave => (save.played.includes(id) ? save : { ...save, played: [...save.played, id] });
+
+// ---------- cleaning + storage ----------
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const num = (v: unknown, lo: number, hi: number, dflt: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : dflt);
+const str = (v: unknown, max: number, dflt = '') => (typeof v === 'string' ? v : dflt).replace(/\s+/g, ' ').trim().slice(0, max);
+const WHO_OK = /^[a-z0-9-]{1,30}$/;
+const REF_OK = /^(mv|tk)-[a-z0-9-]{1,40}$/;
+function cleanClip(v: unknown): Clip | null {
+	if (!isObj(v)) return null;
+	if (v.k === 'move' && typeof v.id === 'string' && REF_OK.test(v.id)) return { k: 'move', id: v.id };
+	if (v.k === 'take' && typeof v.id === 'string' && REF_OK.test(v.id)) return v.mirror === true ? { k: 'take', id: v.id, mirror: true } : { k: 'take', id: v.id };
+	if (v.k === 'walk') return { k: 'walk', dx: Math.round(num(v.dx, -4000, 4000, 100)) };
+	if (v.k === 'wait') return { k: 'wait', ms: Math.round(num(v.ms, 50, 20000, 500)) };
+	if (v.k === 'turn') return { k: 'turn' };
+	return null;
+}
+function cleanActor(v: unknown): Actor | null {
+	if (!isObj(v)) return null;
+	const who = typeof v.who === 'string' && WHO_OK.test(v.who) ? v.who : 'you';
+	const clips = (Array.isArray(v.clips) ? v.clips : []).map(cleanClip).filter((c): c is Clip => !!c).slice(0, MAX_CLIPS);
+	return { who, x: Math.round(num(v.x, -4000, 4000, 0)), face: v.face === -1 ? -1 : 1, clips };
+}
+const ID_OK = /^sc-[a-z0-9-]{1,40}$/;
+export function cleanScene(v: unknown): Scene | null {
+	if (!isObj(v) || typeof v.id !== 'string' || !ID_OK.test(v.id)) return null;
+	const actors = (Array.isArray(v.actors) ? v.actors : []).map(cleanActor).filter((a): a is Actor => !!a).slice(0, MAX_ACTORS);
+	const lines: Line[] = [];
+	for (const l of Array.isArray(v.lines) ? v.lines.slice(0, MAX_LINES) : []) {
+		if (!isObj(l)) continue;
+		lines.push({ a: Math.round(num(l.a, 0, MAX_ACTORS - 1, 0)), at: Math.round(num(l.at, 0, 600000, 0)), ms: Math.round(num(l.ms, 300, 20000, 2000)), text: str(l.text, 140) });
+	}
+	const w = isObj(v.when) ? v.when : {};
+	const when: When = w.k === 'room' && typeof w.room === 'string' && WHO_OK.test(w.room) ? { k: 'room', room: w.room, once: w.once === true } : { k: 'off' };
+	const s: Scene = { id: v.id, name: str(v.name, 40) || 'Scene', actors, lines, when };
+	const more: Record<string, unknown> = isObj(v.more) ? { ...v.more } : {};
+	for (const k of Object.keys(v)) if (!['id', 'name', 'actors', 'lines', 'when', 'more'].includes(k)) more[k] = v[k];
+	if (Object.keys(more).length) s.more = more;
+	return s;
+}
+export function newSceneId(taken: Iterable<string> = []): string {
+	const used = new Set(taken);
+	for (;;) {
+		const id = `sc-${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36).padStart(2, '0')}`;
+		if (!used.has(id)) return id;
+	}
+}
+export function blankScene(taken: Iterable<string> = [], name = 'New scene'): Scene {
+	return { id: newSceneId(taken), name, actors: [{ who: 'you', x: 0, face: 1, clips: [] }], lines: [], when: { k: 'off' } };
+}
+type Store = Pick<Storage, 'getItem' | 'setItem'>;
+export function parseScenes(text: string | null): ScenesSave {
+	const out: ScenesSave = { v: 1, scenes: [], played: [] };
+	if (!text) return out;
+	let o: unknown;
+	try {
+		o = JSON.parse(text);
+	} catch {
+		return out;
+	}
+	if (!isObj(o)) return out;
+	const seen = new Set<string>();
+	for (const raw of Array.isArray(o.scenes) ? o.scenes : []) {
+		const s = cleanScene(raw);
+		if (!s || seen.has(s.id) || out.scenes.length >= MAX_SCENES) continue;
+		seen.add(s.id);
+		out.scenes.push(s);
+	}
+	out.played = (Array.isArray(o.played) ? o.played : []).filter((x): x is string => typeof x === 'string' && ID_OK.test(x)).slice(0, 400);
+	const more: Record<string, unknown> = isObj(o.more) ? { ...o.more } : {};
+	for (const k of Object.keys(o)) if (!['v', 'scenes', 'played', 'more'].includes(k)) more[k] = o[k];
+	if (Object.keys(more).length) out.more = more;
+	return out;
+}
+export function readScenes(store: Store | null): ScenesSave {
+	try {
+		return parseScenes(store?.getItem(SCENES_KEY) ?? null);
+	} catch {
+		return { v: 1, scenes: [], played: [] };
+	}
+}
+export function writeScenes(store: Store | null, s: ScenesSave): boolean {
+	try {
+		store?.setItem(SCENES_KEY, JSON.stringify(s));
+		return !!store;
+	} catch {
+		return false;
+	}
+}
+export function upsertScene(s: ScenesSave, sc: Scene): ScenesSave {
+	const i = s.scenes.findIndex((x) => x.id === sc.id);
+	return { ...s, scenes: i < 0 ? [...s.scenes, sc].slice(0, MAX_SCENES) : s.scenes.map((x, j) => (j === i ? sc : x)) };
+}
+export const dropScene = (s: ScenesSave, id: string): ScenesSave => ({ ...s, scenes: s.scenes.filter((x) => x.id !== id), played: s.played.filter((x) => x !== id) });

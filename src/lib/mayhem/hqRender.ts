@@ -8,7 +8,8 @@
  */
 import { AREA, AREAS, CEILS, CLUB_X, FLOORS, JOINS, RIDES, SECRETS, LADDERS, LEDGES, SECRET_LEDGE, STAIR_H, WORLD, offOf, roomAt, roomW, topOf, worldBox, zoneOf, type Area, type Hq, type Ladder, type Room, type RoomId } from './hq.ts';
 import type { GunKind } from './guns.ts';
-import { CLIMB_REACH, paintFigure, LOOKS, type GunPic, type Look } from './painter.ts';
+import { CLIMB_REACH, paintFigure, LOOKS, type GunPic, type Look, type Pose } from './painter.ts';
+import { RECORDER } from './takes.ts';
 import { decoKey, type WsDeco } from './workshop.ts';
 import { drawPlate, liftPose, liveGym, paintBuilt, stillGym, type GymDraw } from './gymArt.ts';
 import { growSize, growWide } from './gym.ts';
@@ -53,6 +54,8 @@ export interface HqDrawOpts {
 	/** the gym's chalkboard (gym.ts) and how built up your operator is drawn (0 … 1, gym.ts) */
 	gym?: GymDraw | null;
 	grow?: number;
+	/** a scene is playing (scenes.ts, the Director): these actors are drawn instead of you, in the art space of the area you are in */
+	scene?: { look: Look; x: number; y: number; scale: number; pose: Pose; gun: GunPic | null }[] | null;
 	/** extra drawing in world units (Operation Holk, holkQuestArt.ts): under = before the squad, over = after you */
 	under?: (c: Ctx, t: number, hq: Hq) => void;
 	over?: (c: Ctx, t: number, hq: Hq) => void;
@@ -190,6 +193,25 @@ export function drawHq(c: Ctx, hq: Hq, o: HqDrawOpts) {
 		() => {
 			drawPet(c, hq, hq.t, deco);
 			const p = hq.p;
+			if (o.scene) {
+				for (const a of o.scene) {
+					c.fillStyle = memoGrad(c, 'hq-shadow', () => {
+						const sh = c.createRadialGradient(0, 0, 0, 0, 0, 20);
+						sh.addColorStop(0, 'rgba(10,12,10,0.55)');
+						sh.addColorStop(1, 'rgba(10,12,10,0)');
+						return sh;
+					});
+					c.save();
+					c.translate(a.x + 3, p.y);
+					c.scale(1, 0.25);
+					c.beginPath();
+					c.arc(0, 0, 20, 0, Math.PI * 2);
+					c.fill();
+					c.restore();
+					paintFigure(c, a.look, a.x, a.y, a.scale, a.pose, 7, a.gun);
+				}
+				return;
+			}
 			if (p.climbing === null && !p.ride) {
 				// a soft contact shadow, nudged right (away from the light on the left)
 				c.fillStyle = memoGrad(c, 'hq-shadow', () => {
@@ -234,18 +256,11 @@ export function drawHq(c: Ctx, hq: Hq, o: HqDrawOpts) {
 				drawPlate(c, hx, hy, 12 + 3 * g);
 			} else {
 				const aim = 0.55;
-				paintBuilt(
-					c,
-					o.look,
-					p.x,
-					p.y,
-					1,
-					// (empty hands: the user, 2026-12-02, "att operatorn inte håller ett vapen i HQ:n")
-					{ facing: p.facing, aim: p.facing > 0 ? aim : Math.PI - aim, walk: p.walk, onGround: p.onGround, vx: p.vx, recoil: 0, gun: null, punch: 0, t: hq.t, pose: hq.pose || undefined, hang: true },
-					7,
-					null,
-					o.grow ?? 0
-				);
+				// (empty hands: the user, 2026-12-02, "att operatorn inte håller ett vapen i HQ:n")
+				const pose: Pose = { facing: p.facing, aim: p.facing > 0 ? aim : Math.PI - aim, walk: p.walk, onGround: p.onGround, vx: p.vx, recoil: 0, gun: null, punch: 0, t: hq.t, pose: hq.pose || undefined, hang: true };
+				// the record button (takes.ts): the body exactly as it is drawn
+				if (RECORDER.on) RECORDER.sample(hq.t, p.x, p.y, 1, pose);
+				paintBuilt(c, o.look, p.x, p.y, 1, pose, 7, null, o.grow ?? 0);
 			}
 		},
 		false

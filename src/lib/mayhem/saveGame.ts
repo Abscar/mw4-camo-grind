@@ -25,10 +25,13 @@ export const MADNESS_KEYS = [
 	// the Level maker's own levels (levelMaker.ts MADE_KEY, 2026-12-02)
 	'mw4-camo-grind:madness-levels',
 	// the Posing studio's moves (moves.ts MOVES_KEY, 2026-12-09)
-	'mw4-camo-grind:madness-moves'
+	'mw4-camo-grind:madness-moves',
+	// the record button's takes (takes.ts) and the Director's scenes (scenes.ts), 2026-12-09
+	'mw4-camo-grind:madness-takes',
+	'mw4-camo-grind:madness-scenes'
 ] as const;
 /** the keys that hold JSON (a broken one is something we can notice and mend) */
-const JSON_KEYS = new Set<string>(['mw4-camo-grind:mayhem', 'mw4-camo-grind:madness-outfit', 'mw4-camo-grind:madness-sim-presets', 'mw4-camo-grind:knock-setup', 'mw4-camo-grind:madness-trips', 'mw4-camo-grind:madness-levels', 'mw4-camo-grind:madness-moves']);
+const JSON_KEYS = new Set<string>(['mw4-camo-grind:mayhem', 'mw4-camo-grind:madness-outfit', 'mw4-camo-grind:madness-sim-presets', 'mw4-camo-grind:knock-setup', 'mw4-camo-grind:madness-trips', 'mw4-camo-grind:madness-levels', 'mw4-camo-grind:madness-moves', 'mw4-camo-grind:madness-takes', 'mw4-camo-grind:madness-scenes']);
 
 export type SaveWhy = 'auto' | 'manual';
 export interface SaveFile {

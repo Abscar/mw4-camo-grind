@@ -19,7 +19,9 @@
 	import MadnessWorkshop from './MadnessWorkshop.svelte';
 	import MadnessBurgerClicker from './MadnessBurgerClicker.svelte';
 	import MadnessLevelMaker from './MadnessLevelMaker.svelte';
-	import MadnessPoseStudio from './MadnessPoseStudio.svelte';
+	import MadnessCreator, { creatorTab } from './MadnessCreator.svelte';
+	import { POSE_TEXT } from '#lib/i18n/mayhem.ts';
+	import { RECORDER, addTake, newTakeId, readTakes, writeTakes } from '#lib/mayhem/takes.ts';
 	import { claimQuest, dayKey, tickQuests, type QuestRun } from '#lib/mayhem/dailyQuests.ts';
 	import { buy as clickerBuy, cleanClicker, newClicker, settle as clickerSettle, tap as clickerTap, type Clicker } from '#lib/mayhem/burgerClicker.ts';
 	import MadnessSimLab from './MadnessSimLab.svelte';
@@ -907,6 +909,48 @@
 		begin(l.id);
 	}
 	let stBack: HTMLButtonElement | undefined = $state();
+	// ---- the record button (takes.ts, the Director): the game's drawing feeds RECORDER while this is on ----
+	let recOn = $state(false);
+	let recSecs = $state(0);
+	let recSay = $state('');
+	let recIv: ReturnType<typeof setInterval> | undefined;
+	let recSayT: ReturnType<typeof setTimeout> | undefined;
+	function startRec() {
+		if (recOn) return;
+		if (station) closeStation();
+		escMenu = false;
+		RECORDER.start();
+		recOn = true;
+		recSecs = 0;
+		clearInterval(recIv);
+		recIv = setInterval(() => {
+			recSecs = RECORDER.secs;
+			if (RECORDER.full) stopRec();
+		}, 200);
+		stage?.focus();
+	}
+	function stopRec() {
+		if (!recOn) return;
+		clearInterval(recIv);
+		recOn = false;
+		let said = POSE_TEXT.dir.recNone;
+		try {
+			const all = readTakes(localStorage);
+			const take = RECORDER.stop(newTakeId(all.takes.map((t) => t.id)), POSE_TEXT.dir.takeName(all.takes.length + 1));
+			if (take && writeTakes(localStorage, addTake(all, take))) said = POSE_TEXT.dir.recSaved(take.name);
+		} catch {
+			RECORDER.cancel();
+		}
+		recSay = said;
+		clearTimeout(recSayT);
+		recSayT = setTimeout(() => (recSay = ''), 3200);
+		// back at the Director, where the new take is in the list (only from the HQ: a mission just carries on)
+		if (screen === 'menu' && !station) {
+			creatorTab('dir');
+			openStation('pose');
+		}
+	}
+
 	function openStation(s: Station) {
 		escMenu = false;
 		if (s === 'clicker') openClicker();
@@ -1869,6 +1913,9 @@
 		}
 	});
 	onDestroy(() => {
+		clearInterval(recIv);
+		clearTimeout(recSayT);
+		RECORDER.cancel();
 		// closing the game saves too (not while prerendering)
 		if (typeof window !== 'undefined') {
 			clearTimeout(autoTimer);
@@ -1983,6 +2030,13 @@
 		begin(playing.id, lab);
 	}
 	function keydown(e: KeyboardEvent) {
+		// F8: the record button (start anywhere, stop anywhere)
+		if (e.code === 'F8' && active && !e.repeat) {
+			e.preventDefault();
+			if (recOn) stopRec();
+			else if (screen === 'play' || (screen === 'menu' && !station)) startRec();
+			return;
+		}
 		// the brawl settings are waiting for a new attack key: that key (Esc too) is theirs
 		if (!listening && document.querySelector('[data-bind-wait]')) return;
 		if (!active) return;
@@ -2977,8 +3031,18 @@
 		</div>
 	</div>
 
+	{#if recOn || recSay}
+		<div class="mh-rec" class:on={recOn} role="status">
+			{#if recOn}
+				<i aria-hidden="true"></i><b class="num">{POSE_TEXT.dir.recOn(recSecs.toFixed(1))}</b>
+				<button type="button" class="mh-btn sm" onclick={stopRec}>■ {POSE_TEXT.dir.recStop}</button>
+			{:else}
+				<b>{recSay}</b>
+			{/if}
+		</div>
+	{/if}
 	{#if screen === 'menu' && station === 'pose'}
-		<MadnessPoseStudio look={playerLook} onclose={closeStation} />
+		<MadnessCreator look={playerLook} onclose={closeStation} onrecord={startRec} />
 	{:else if screen === 'menu' && station === 'maker'}
 		<MadnessLevelMaker {op} run={makerRun} onplay={playMade} onclose={() => ((makerRun = null), closeStation())} />
 	{:else if screen === 'menu' && station}
@@ -6873,6 +6937,43 @@
 
 	/* the HQ's station panels (MadnessHQ.svelte opens them) */
 	/* the backdrop: the HQ stays visible behind, dimmed and blurred, so the panel floats over the room you are in */
+	.mh-rec {
+		position: absolute;
+		top: 10px;
+		left: 50%;
+		transform: translateX(-50%);
+		z-index: 8;
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		padding: 6px 8px 6px 14px;
+		border-radius: 999px;
+		color: #f1ead8;
+		font-size: 13px;
+		letter-spacing: 0.06em;
+		background: linear-gradient(180deg, rgb(34 20 16 / 0.94), rgb(16 10 8 / 0.94));
+		border: 1px solid rgb(255 110 90 / 0.5);
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.08),
+			0 10px 24px -10px #000;
+	}
+	.mh-rec:not(.on) {
+		padding: 8px 16px;
+		border-color: rgb(255 190 110 / 0.5);
+	}
+	.mh-rec i {
+		width: 11px;
+		height: 11px;
+		border-radius: 50%;
+		background: #ff4a3a;
+		box-shadow: 0 0 10px #ff4a3a;
+		animation: mh-rec-blink 1s steps(2, jump-none) infinite;
+	}
+	@keyframes mh-rec-blink {
+		50% {
+			opacity: 0.25;
+		}
+	}
 	.mh-station {
 		position: absolute;
 		inset: 0;

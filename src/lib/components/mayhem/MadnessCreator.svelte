@@ -1,0 +1,80 @@
+<!--
+	Abscars Madness: the creator tools (2026-12-09), one door for the tools you build the game with yourself: the Posing
+	studio (moves) and the Director (scenes + the record button). Opens from the HQ's Esc menu (station `pose`); it is
+	meant to move into its own room in the HQ once that room is painted. A new tool = a tab here.
+-->
+<script lang="ts" module>
+	export type CreatorTab = 'pose' | 'dir';
+	let lastTab: CreatorTab = 'pose';
+	/** open on this tab next time (the page sets it when a recording ends) */
+	export function creatorTab(t: CreatorTab) {
+		lastTab = t;
+	}
+</script>
+
+<script lang="ts">
+	import { POSE_TEXT as T } from '#lib/i18n/mayhem.ts';
+	import type { Look } from '#lib/mayhem/painter.ts';
+	import MadnessPoseStudio from './MadnessPoseStudio.svelte';
+	import MadnessDirector from './MadnessDirector.svelte';
+
+	let { look, onclose, onrecord }: { look: Look; onclose: () => void; onrecord: () => void } = $props();
+	let tab = $state<CreatorTab>(lastTab);
+	const TABS: readonly CreatorTab[] = ['pose', 'dir'];
+	function go(t: CreatorTab) {
+		tab = t;
+		lastTab = t;
+	}
+</script>
+
+{#snippet nav()}
+	<div class="ct-tabs" role="tablist">
+		{#each TABS as t (t)}
+			<button type="button" role="tab" class="ct-tab" class:on={tab === t} aria-selected={tab === t} data-creator-tab={t} onclick={() => go(t)}>{T.tabs[t]}</button>
+		{/each}
+	</div>
+{/snippet}
+
+{#if tab === 'dir'}
+	<MadnessDirector {look} {onclose} {onrecord} {nav} />
+{:else}
+	<MadnessPoseStudio {look} {onclose} {nav} />
+{/if}
+
+<style>
+	.ct-tabs {
+		display: flex;
+		gap: 3px;
+		padding: 3px;
+		border-radius: 999px;
+		background: var(--mx-well);
+		border: 1px solid var(--mx-line);
+		box-shadow: inset 0 2px 6px rgb(0 0 0 / 0.4);
+		align-self: center;
+	}
+	.ct-tab {
+		min-height: 32px;
+		padding: 4px 14px;
+		border-radius: 999px;
+		border: 0;
+		background: none;
+		color: var(--mx-dim);
+		font: inherit;
+		font-size: 13px;
+		letter-spacing: 0.04em;
+		cursor: pointer;
+		transition:
+			background 0.15s,
+			color 0.15s;
+	}
+	.ct-tab:hover {
+		color: var(--mx-ink);
+	}
+	.ct-tab.on {
+		color: #1a0a02;
+		background: linear-gradient(180deg, #f2b45c, #d9782a);
+		box-shadow:
+			inset 0 1px 0 rgb(255 240 210 / 0.5),
+			0 3px 8px -3px rgb(232 137 58 / 0.7);
+	}
+</style>

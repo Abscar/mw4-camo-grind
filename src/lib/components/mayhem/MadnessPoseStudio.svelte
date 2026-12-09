@@ -15,7 +15,7 @@
 </script>
 
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
 	import { POSE_TEXT as T } from '#lib/i18n/mayhem.ts';
 	import { JOINT_TRACE, LOOKS, contactShadow, paintFigure, type Look } from '#lib/mayhem/painter.ts';
 	import {
@@ -47,7 +47,7 @@
 		type P2
 	} from '#lib/mayhem/moves.ts';
 
-	let { look, onclose }: { look: Look; onclose: () => void } = $props();
+	let { look, onclose, nav }: { look: Look; onclose: () => void; nav?: Snippet } = $props();
 
 	const store = (() => {
 		try {
@@ -561,6 +561,7 @@
 			<small>{T.kicker}</small>
 			<b class="font-head">{T.title}</b>
 		</div>
+		{@render nav?.()}
 		<label class="ps-field ps-name">
 			<span>{T.name}</span>
 			{#key move.id}
