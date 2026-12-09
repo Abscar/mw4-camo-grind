@@ -13,6 +13,8 @@
 	import { keyLabel, keyMap, type Keys } from '#lib/mayhem/controls.ts';
 	import { BAR_SEAT_TEXT as T } from '#lib/i18n/mayhem.ts';
 	import MadIcon from './MadIcon.svelte';
+	import { madSound } from '#lib/mayhem/sound.ts';
+	import { clipsIn } from '#lib/mayhem/soundMap.ts';
 	import seatPic from '#lib/assets/mayhem/skeddbar/sitta.webp';
 	import boardPic from '#lib/assets/mayhem/skeddbar/meny.webp';
 
@@ -41,8 +43,8 @@
 	}
 	const money = (n: number) => (n > 0 ? '$' + n.toLocaleString('en-US') : T.free);
 
-	/** the drink on the counter: 'in' = sliding in, 'stand' = waiting, 'sip' = being drunk */
-	let glass = $state<{ d: Drink; phase: 'in' | 'stand' | 'sip'; n: number } | null>(null);
+	/** the drink: 'pour' = being poured off screen (you hear it), 'in' = sliding in, 'stand' = waiting, 'sip' = being drunk */
+	let glass = $state<{ d: Drink; phase: 'pour' | 'in' | 'stand' | 'sip'; n: number } | null>(null);
 	let cheers = $state(0);
 	let short = $state<DrinkId | null>(null);
 	let count = 0;
@@ -67,13 +69,21 @@
 			return;
 		}
 		const n = ++count;
-		glass = { d, phase: 'in', n };
-		later(() => glass?.n === n && (glass = { ...glass, phase: 'stand' }), 700);
+		// ElevenLabs sounds (2026-12-09): the pour, then the glass slid along the counter, then your gulps
+		glass = { d, phase: 'pour', n };
+		madSound.clip('bar-hall');
+		later(() => {
+			if (glass?.n !== n) return;
+			glass = { ...glass, phase: 'in' };
+			madSound.clip('bar-glid');
+		}, 1100);
+		later(() => glass?.n === n && (glass = { ...glass, phase: 'stand' }), 1800);
 	}
 	function drink() {
 		if (!glass || glass.phase !== 'stand') return;
 		const g = glass;
 		glass = { ...g, phase: 'sip' };
+		madSound.clip('bar-klunk');
 		ondrink(g.d);
 		cheers = g.n;
 		later(() => glass?.n === g.n && (glass = null), 1300);
@@ -100,6 +110,7 @@
 
 	onMount(() => {
 		root?.focus();
+		madSound.preload(clipsIn('bar'));
 		(window as unknown as { __barSeat: unknown }).__barSeat = { order: (id: string) => order(drinkById(id)!), drink, get glass() { return glass; } };
 		return () => {
 			for (const t of timers) clearTimeout(t);
@@ -114,7 +125,7 @@
 	<!-- the view from the stool: a 16:9 stage that always covers the screen, so the counter spot stays put -->
 	<div class="bs-stage">
 		<img class="bs-bg" src={seatPic} alt="" draggable="false" />
-		{#if glass}
+		{#if glass && glass.phase !== 'pour'}
 			{#key glass.n}
 				<div class="bs-glass" data-phase={glass.phase} style:--h="{(glass.d.h / DRINK_H_REF) * 22}%">
 					<img src={picOf(glass.d)} alt={glass.d.name} draggable="false" />
@@ -144,12 +155,12 @@
 
 	<div class="bs-foot">
 		<span class="bs-wallet" title={T.wallet}><MadIcon id="cash" /> <b class="num">{'$' + wallet.toLocaleString('en-US')}</b></span>
-		{#if glass && glass.phase !== 'sip'}
+		{#if glass && (glass.phase === 'in' || glass.phase === 'stand')}
 			<button type="button" class="mh-btn primary" disabled={glass.phase !== 'stand'} onclick={drink}>
 				{#if !touchy}<kbd>{pickLabel}</kbd>{/if}{T.drink}
 			</button>
 		{:else}
-			<p class="bs-hint">{glass ? '' : T.pick}</p>
+			<p class="bs-hint">{glass ? (glass.phase === 'pour' ? T.pour : '') : T.pick}</p>
 		{/if}
 		<button type="button" class="mh-btn" onclick={onleave}>{T.up}</button>
 	</div>

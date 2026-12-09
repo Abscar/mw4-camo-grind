@@ -864,6 +864,7 @@ export const BAR_WALK_TEXT = {
 export const BAR_SEAT_TEXT = {
 	menu: 'Drinks',
 	pick: 'Pick something from the board.',
+	pour: 'Coming right up…',
 	drink: 'Drink up',
 	cheers: 'Skål!',
 	up: 'Get up',

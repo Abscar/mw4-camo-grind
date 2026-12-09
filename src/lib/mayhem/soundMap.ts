@@ -190,7 +190,12 @@ export const CLIPS = {
 	'brawl-special-spark': { vol: 1, gap: 0.2, max: 1 },
 	'brawl-special-tung': { vol: 0.6, gap: 0.2, max: 1.3 },
 	'brawl-finisher-fonster': { vol: 1, gap: 1, max: 2 },
-	'brawl-finisher-traff': { vol: 0.9, gap: 0.5, max: 2, stop: ['brawl-finisher-fonster'] }
+	'brawl-finisher-traff': { vol: 0.9, gap: 0.5, max: 2, stop: ['brawl-finisher-fonster'] },
+	// 22. Skeddbar's counter (2026-12-09, ElevenLabs, MadnessBarSeat): the drink poured off screen, the glass slid along the
+	// counter to you, and your gulps with the glass set down (ljud/varianter-bar has the other variants)
+	'bar-hall': { vol: 0.7, solo: true, max: 2 },
+	'bar-glid': { vol: 1, solo: true, max: 1.2 },
+	'bar-klunk': { vol: 0.9, solo: true, max: 2 }
 } as const satisfies Record<string, Clip>;
 
 export type ClipName = keyof typeof CLIPS;
