@@ -845,6 +845,11 @@
 	function openEscMenu(on: boolean) {
 		escMenu = on;
 		loadFile = null;
+		// in the HQ the menu shows the HQ's how-to card beside it (pauseGuide.ts 'hq', with the quick wheel)
+		if (on && screen === 'menu') {
+			guideId = 'hq';
+			guideTab = 'how';
+		}
 		if (on) {
 			sfx.unlock();
 			tick().then(() => escFirst?.focus());
@@ -2349,7 +2354,7 @@
 				{:else}
 					<p class="mh-note">{GUIDE_TEXT.noKeys}</p>
 				{/if}
-				<button type="button" class="mh-btn sm mh-guide-all" onclick={() => (pauseSettings = true)}>⚙ {GUIDE_TEXT.allSettings}</button>
+				<button type="button" class="mh-btn sm mh-guide-all" onclick={() => (paused ? (pauseSettings = true) : openStation('settings'))}>⚙ {GUIDE_TEXT.allSettings}</button>
 			</div>
 		{/if}
 	</div>
@@ -2609,7 +2614,7 @@
 
 				{#if brawl}
 					{#key brawl.n}
-						<MadnessFight op={op} name={OP_NAMES[op] ?? op} kind={brawl.kind} tag={brawl.tag} keys={settings.keys} {sfx} {touchy} shake={settings.shake} opts={settings.brawl} onopts={(b) => saveSettings({ ...settings, brawl: b })} gameSettings={gameSet} onend={endBrawl} />
+						<MadnessFight grow={gymP.grow} op={op} name={OP_NAMES[op] ?? op} kind={brawl.kind} tag={brawl.tag} keys={settings.keys} {sfx} {touchy} shake={settings.shake} opts={settings.brawl} onopts={(b) => saveSettings({ ...settings, brawl: b })} gameSettings={gameSet} onend={endBrawl} />
 					{/key}
 				{/if}
 
@@ -2936,7 +2941,8 @@
 			{#if escMenu && screen !== 'play'}
 				<!-- the small Esc menu: a dim cover, a narrow card with a few buttons (click outside = back) -->
 				<div class="mh-cover mh-esc-cover" role="presentation" onpointerdown={(e) => e.target === e.currentTarget && openEscMenu(false)}>
-					<div class="mh-pop mh-esc" role="dialog" aria-modal="true" aria-labelledby="mh-esc-h">
+					<div class="mh-pop mh-esc" class:guided={screen === 'menu'} role="dialog" aria-modal="true" aria-labelledby="mh-esc-h">
+						<div class="mh-esc-main">
 						<p id="mh-esc-h" class="mh-cover-t font-head">{M.escMenu.title}</p>
 						<div class="mh-col">
 							<button type="button" class="mh-btn primary big" bind:this={escFirst} onclick={() => openEscMenu(false)}>▶ {M.resume}</button>
@@ -2961,6 +2967,8 @@
 							{/if}
 						</div>
 						<p class="mh-cover-s mh-esc-hint">{M.escMenu.hint}</p>
+						</div>
+						{#if screen === 'menu'}{@render pauseGuide()}{/if}
 					</div>
 				</div>
 			{/if}
@@ -3350,7 +3358,7 @@
 		{#key practice.n}
 			<div class="mh-practice">
 				<div class="mh-practice-box">
-					<MadnessFight op={op} name={OP_NAMES[op] ?? op} kind={practice.foe} tag={FIGHT_TEXT.practice.tag} keys={settings.keys} {sfx} {touchy} shake={settings.shake} opts={settings.brawl} onopts={(b) => saveSettings({ ...settings, brawl: b })} gameSettings={gameSet} {practice} onend={() => (practice = null)} />
+					<MadnessFight grow={gymP.grow} op={op} name={OP_NAMES[op] ?? op} kind={practice.foe} tag={FIGHT_TEXT.practice.tag} keys={settings.keys} {sfx} {touchy} shake={settings.shake} opts={settings.brawl} onopts={(b) => saveSettings({ ...settings, brawl: b })} gameSettings={gameSet} {practice} onend={() => (practice = null)} />
 				</div>
 			</div>
 		{/key}
@@ -3381,7 +3389,7 @@
 		{#key story.n}
 			<div class="mh-practice">
 				<div class="mh-practice-box">
-					<BrawlStory {op} name={OP_NAMES[op] ?? op} keys={settings.keys} {sfx} {touchy} shake={settings.shake} opts={settings.brawl} onopts={(b) => saveSettings({ ...settings, brawl: b })} gameSettings={gameSet} at={story.at} save={brawlSave} onresult={storyResult} onclose={() => (story = null)} />
+					<BrawlStory grow={gymP.grow} {op} name={OP_NAMES[op] ?? op} keys={settings.keys} {sfx} {touchy} shake={settings.shake} opts={settings.brawl} onopts={(b) => saveSettings({ ...settings, brawl: b })} gameSettings={gameSet} at={story.at} save={brawlSave} onresult={storyResult} onclose={() => (story = null)} />
 				</div>
 			</div>
 		{/key}
@@ -4609,6 +4617,27 @@
 	.mh-esc {
 		width: min(100%, 320px);
 		gap: 4px;
+	}
+	/* in the HQ: the menu's buttons on the left, the HQ's how-to card on the right (like the level's pause card) */
+	.mh-pop.mh-esc.guided {
+		width: min(100%, 860px);
+		display: grid;
+		grid-template-columns: minmax(0, 300px) minmax(0, 1fr);
+		align-items: start;
+		gap: clamp(14px, 2.4vw, 26px);
+	}
+	.mh-esc-main {
+		width: 100%;
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		align-self: center;
+	}
+	@media (max-width: 759px) and (min-height: 521px), (max-width: 599px) {
+		.mh-pop.mh-esc.guided {
+			grid-template-columns: minmax(0, 1fr);
+			width: min(100%, 520px);
+		}
 	}
 	.mh-esc .mh-btn {
 		min-height: 48px;

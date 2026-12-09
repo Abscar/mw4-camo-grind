@@ -290,7 +290,9 @@ export const mayhemText = {
 		travel: (room: string, what: string) => `Go to the ${room}${what ? ` (${what})` : ''}`,
 		unknown: 'Not found yet',
 		down: 'Down a ladder or ledge',
-		hint: (use: string, pose: string) => `A/D walk · Space jump (twice in the air) · C dash · W/S ladders · ${use} use${pose ? ` · ${pose} pose` : ''} · click to walk there`,
+		hint: (use: string, pose: string, wheel = '') => `A/D walk · Space jump (twice in the air) · C dash · W/S ladders · ${use} use${pose ? ` · ${pose} pose` : ''}${wheel ? ` · hold ${wheel} quick wheel` : ''} · click to walk there`,
+		/** the quick wheel (hqWheel.ts) */
+		wheel: { label: 'Quick wheel: pick a room to land in', title: 'QUICK WHEEL', pick: 'Point at a room', letGo: 'let go = land there' },
 		pose: 'POSE',
 		poseLabel: 'Pose: stand straight with the gun down',
 		secret: 'Secret stash found! Abscar’s golden holk, hidden in the vent. Nobody saw nothing.',

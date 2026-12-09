@@ -34,6 +34,8 @@
 	import { PadReader, type PadMap } from '#lib/mayhem/gamepad.ts';
 	import type { SquadOp } from '#lib/squad-codec.ts';
 	import DailyQuestCard from './DailyQuestCard.svelte';
+	import { WHEEL_ICON, slicePos, wheelPick, wheelRooms, wheelStep } from '#lib/mayhem/hqWheel.ts';
+	import { ICON } from '#lib/mayhem/uiIcons.ts';
 
 	let {
 		active = true,
@@ -167,6 +169,37 @@
 	/** standing to attention (hq.ts togglePose) */
 	let posing = $state(false);
 	const poseLabel = $derived(keyLabel([...keys].find(([, a]) => a === 'emote')?.[0] ?? ''));
+	/** the quick wheel (hqWheel.ts): open while its key is held, the slice you point at (-1 = none = stay) */
+	let wheelOpen = $state(false);
+	let wheelSel = $state(-1);
+	let wheelBox: HTMLDivElement | undefined = $state();
+	const wheelLabel = $derived(keyLabel([...keys].find(([, a]) => a === 'wheel')?.[0] ?? ''));
+	function openWheel() {
+		if (wheelOpen) return;
+		wheelOpen = true;
+		wheelSel = -1;
+		mapOpen = false;
+		Object.assign(input, HQ_NO_INPUT);
+	}
+	/** let go: land at the room you point at (nothing picked = stay where you are) */
+	function closeWheel(go: boolean) {
+		if (!wheelOpen) return;
+		const id = go && wheelSel >= 0 ? wheelList[wheelSel] : null;
+		wheelOpen = false;
+		wheelSel = -1;
+		if (id) travel(id);
+	}
+	function travel(id: RoomId) {
+		if (hq.lift) stopLift();
+		if (hq.posing) posing = hq.togglePose();
+		hq.teleport(id);
+	}
+	function wheelPoint(e: PointerEvent) {
+		if (!wheelBox) return;
+		const r = wheelBox.getBoundingClientRect();
+		const i = wheelPick(e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2), r.width / 2, wheelList.length);
+		if (i >= 0 || Math.hypot(e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2)) < r.width * 0.15) wheelSel = i;
+	}
 	let pops = $state<{ id: number; text: string; tone: 'gain' | 'cooked' | 'lv' }[]>([]);
 	let popN = 0;
 	function pop(text: string, tone: 'gain' | 'cooked' | 'lv') {
@@ -179,6 +212,7 @@
 	const seenSet = new Set<RoomId>(untrack(() => seen.filter((s): s is RoomId => ROOM_BY_ID.has(s as RoomId)).map(zoneOf)));
 	seenSet.add(hq.room);
 	let seenList = $state<RoomId[]>([...seenSet]);
+	const wheelList = $derived(wheelRooms(seenList));
 	// the page reads its save after this component starts: take in what it remembers when it arrives
 	$effect(() => {
 		const s = seen;
@@ -253,7 +287,7 @@
 				qOpen = -1;
 			}
 		}
-		hq.step(dt, active && !holk.frozen && !onRoof && qOpen < 0 ? input : HQ_NO_INPUT);
+		hq.step(dt, active && !holk.frozen && !onRoof && qOpen < 0 && !wheelOpen ? input : HQ_NO_INPUT);
 		holk.tick(hq, dt);
 		const rn = !onRoof && !holk.frozen && !holk.near && nearRoof(hq.p);
 		if (rn !== roofNear) roofNear = rn;
@@ -427,6 +461,21 @@
 			}
 			return;
 		}
+		// the quick wheel: while it is open the keys steer it (A / D / arrows step round, E / Enter lands, Esc closes)
+		if (wheelOpen) {
+			e.preventDefault();
+			if (e.repeat) return;
+			if (e.code === 'Escape') closeWheel(false);
+			else if (e.code === 'Enter' || a === 'pick') closeWheel(true);
+			else if (a === 'left' || a === 'jump' || e.code === 'ArrowUp') wheelSel = wheelStep(wheelSel, wheelList.length, -1);
+			else if (a === 'right' || a === 'down' || e.code === 'ArrowDown') wheelSel = wheelStep(wheelSel, wheelList.length, 1);
+			return;
+		}
+		if (a === 'wheel') {
+			e.preventDefault();
+			if (!e.repeat) openWheel();
+			return;
+		}
 		if (e.code === 'Enter' || a === 'pick') {
 			if (e.repeat) return;
 			e.preventDefault();
@@ -445,17 +494,18 @@
 	}
 	function keyup(e: KeyboardEvent) {
 		const a = keys.get(e.code);
+		if (a === 'wheel') closeWheel(true);
 		if (a === 'left' || a === 'right' || a === 'jump' || a === 'down' || a === 'dash') input[a] = false;
 	}
 	$effect(() => {
-		if (!active) untrack(() => Object.assign(input, HQ_NO_INPUT));
+		if (!active) untrack(() => (Object.assign(input, HQ_NO_INPUT), closeWheel(false)));
 	});
 
 	/** tap / click: walk there (a station: walk to it and open it) */
 	function tap(e: PointerEvent) {
 		// a tap anywhere else folds the phone map away again (and still walks there)
 		if (mapOpen && !(e.target as HTMLElement).closest('.hq-map')) mapOpen = false;
-		if (!active || !box || (e.target as HTMLElement).closest('button')) return;
+		if (!active || !box || wheelOpen || (e.target as HTMLElement).closest('button')) return;
 		const r = box.getBoundingClientRect();
 		const wx = cam.x + ((e.clientX - r.left) / r.width) * viewW;
 		const wy = cam.y + ((e.clientY - r.top) / r.height) * VIEW_H;
@@ -534,7 +584,7 @@
 	});
 </script>
 
-<svelte:window onkeydown={keydown} onkeyup={keyup} />
+<svelte:window onkeydown={keydown} onkeyup={keyup} onblur={() => closeWheel(false)} />
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="hq" bind:this={box} onpointerdown={tap}>
@@ -582,6 +632,46 @@
 		<!-- data-bind-wait: while the card is open the page leaves the keys to it (MayhemPage keydown), so Esc closes only the card -->
 		<div data-bind-wait>
 			<DailyQuestCard quest={qCard} {touchy} pad={padSeen} onclaim={qClaim} onclose={() => (qOpen = -1)} />
+		</div>
+	{/if}
+
+	{#if wheelOpen}
+		{@const pick = wheelSel >= 0 ? wheelList[wheelSel] : null}
+		{@const pickRoom = pick ? ROOM_BY_ID.get(pick) : null}
+		<!-- the quick wheel (hqWheel.ts): data-bind-wait = the page leaves the keys to it while it is open (Esc closes only the wheel) -->
+		<div class="hq-wheel" data-bind-wait role="dialog" tabindex="-1" aria-modal="true" aria-label={M.hq.wheel.label} onpointermove={wheelPoint} onpointerdown={(e) => e.stopPropagation()}>
+			<div class="hq-wh-ring" bind:this={wheelBox} style:--n={wheelList.length}>
+				{#each wheelList as id, i (id)}
+					{@const at = slicePos(i, wheelList.length)}
+					{@const r = ROOM_BY_ID.get(id)}
+					<button
+						type="button"
+						class="hq-wh-slot"
+						class:on={wheelSel === i}
+						class:here={hq.at.key === id}
+						data-room={id}
+						style:left="{50 + at.x * 39}%"
+						style:top="{50 + at.y * 39}%"
+						aria-label={M.hq.travel(M.hq.rooms[id], r?.station ? STATION_NAME[r.station] : '')}
+						onpointerenter={() => (wheelSel = i)}
+						onclick={() => ((wheelSel = i), closeWheel(true))}
+					>
+						<img class="mh-ico" src={ICON[WHEEL_ICON[id]]} alt="" />
+						<span class="font-head">{r?.station ? STATION_NAME[r.station] : M.hq.rooms[id]}</span>
+					</button>
+				{/each}
+				<div class="hq-wh-mid" aria-live="polite">
+					{#if pick && pickRoom}
+						<small class="font-head">{M.hq.floorName[tierOf(zoneOf(pick))]}</small>
+						<b class="font-head">{M.hq.rooms[pick]}</b>
+						{#if pickRoom.station}<span>{STATION_NAME[pickRoom.station]}</span>{/if}
+					{:else}
+						<small class="font-head">{M.hq.wheel.title}</small>
+						<span>{M.hq.wheel.pick}</span>
+					{/if}
+					<em><kbd>{wheelLabel}</kbd> {M.hq.wheel.letGo}</em>
+				</div>
+			</div>
 		</div>
 	{/if}
 
@@ -636,7 +726,7 @@
 			</div>
 		</div>
 	{:else}
-		<p class="hq-hint">{M.hq.hint(pickLabel, poseLabel)}</p>
+		<p class="hq-hint">{M.hq.hint(pickLabel, poseLabel, wheelLabel)}</p>
 	{/if}
 </div>
 
@@ -960,6 +1050,156 @@
 	@media (prefers-reduced-motion: reduce) {
 		.hq-use {
 			animation: none;
+		}
+	}
+	/* the quick wheel (hqWheel.ts): the HQ dims, the rooms sit round a ring in the painted card frames (uiIcons FRAME via
+	   MayhemPage's --ui-card / --ui-card-on / --ui-panel), the middle plate in the painted panel frame says where you land */
+	.hq-wheel {
+		position: absolute;
+		inset: 0;
+		z-index: 6;
+		container-type: size;
+		display: grid;
+		place-items: center;
+		cursor: default;
+		background:
+			radial-gradient(closest-side at 50% 50%, rgb(5 6 6 / 0.35), rgb(5 6 6 / 0.78)),
+			rgb(5 6 6 / 0.2);
+		backdrop-filter: blur(2px) saturate(0.8);
+		animation: hq-wh-in 0.14s ease-out both;
+	}
+	@keyframes hq-wh-in {
+		from {
+			opacity: 0;
+		}
+	}
+	.hq-wh-ring {
+		position: relative;
+		width: min(78cqh, 78cqw, 560px);
+		aspect-ratio: 1;
+		border-radius: 50%;
+		background:
+			radial-gradient(closest-side, transparent 58%, rgb(255 196 60 / 0.1) 59%, rgb(255 196 60 / 0.03) 72%, transparent 73%),
+			radial-gradient(closest-side, rgb(20 20 16 / 0.55), rgb(10 10 8 / 0.2) 80%, transparent);
+		box-shadow:
+			0 0 0 1px rgb(255 196 60 / 0.16),
+			0 30px 60px -20px rgb(0 0 0 / 0.9);
+		animation: hq-wh-grow 0.16s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+	}
+	@keyframes hq-wh-grow {
+		from {
+			transform: scale(0.88);
+		}
+	}
+	.hq-wh-slot {
+		position: absolute;
+		transform: translate(-50%, -50%);
+		width: clamp(78px, 15cqh, 112px);
+		min-height: 64px;
+		padding: 8px 6px 7px;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 3px;
+		border: 0;
+		border-image: var(--ui-card) 70 / 20px / 0 stretch;
+		background: linear-gradient(180deg, rgb(48 46 36 / 0.92), rgb(18 18 14 / 0.94));
+		background-clip: padding-box;
+		color: var(--mx-dim, #c9c1ad);
+		font-family: var(--mx-font);
+		cursor: pointer;
+		box-shadow: var(--mx-shadow);
+		transition:
+			transform 0.1s ease-out,
+			color 0.1s;
+	}
+	.hq-wh-slot .mh-ico {
+		width: clamp(26px, 5cqh, 36px);
+		height: clamp(26px, 5cqh, 36px);
+		filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.6));
+	}
+	.hq-wh-slot span {
+		font-size: clamp(10px, 1.7cqh, 12px);
+		font-weight: 700;
+		letter-spacing: 0.05em;
+		line-height: 1.1;
+		text-align: center;
+		text-transform: uppercase;
+	}
+	.hq-wh-slot.here span::before {
+		content: '● ';
+		color: var(--mx-acc, #e2a24c);
+	}
+	.hq-wh-slot.on,
+	.hq-wh-slot:focus-visible {
+		border-image: var(--ui-card-on) 80 / 26px / 0 stretch;
+		color: var(--mx-ink, #ece4d0);
+		transform: translate(-50%, -50%) scale(1.12);
+		z-index: 1;
+		box-shadow: var(--mx-hot-glow), var(--mx-shadow);
+	}
+	.hq-wh-mid {
+		position: absolute;
+		left: 50%;
+		top: 50%;
+		transform: translate(-50%, -50%);
+		width: 44%;
+		min-height: 30%;
+		padding: 18px 14px;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 4px;
+		text-align: center;
+		border-image: var(--ui-panel) 172 fill / 46px / 10px stretch;
+		color: var(--mx-ink, #ece4d0);
+		pointer-events: none;
+	}
+	.hq-wh-mid small {
+		font-size: clamp(9px, 1.5cqh, 11px);
+		letter-spacing: 0.26em;
+		color: var(--mx-acc, #e2a24c);
+	}
+	.hq-wh-mid b {
+		font-size: clamp(15px, 3cqh, 22px);
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		line-height: 1.1;
+	}
+	.hq-wh-mid span {
+		font-size: clamp(11px, 1.9cqh, 14px);
+		color: var(--mx-dim, #c9c1ad);
+	}
+	.hq-wh-mid em {
+		margin-top: 6px;
+		font-style: normal;
+		font-size: 11px;
+		color: var(--mx-faint, #8f8878);
+	}
+	.hq-wh-mid kbd {
+		display: inline-grid;
+		place-items: center;
+		min-width: 22px;
+		height: 22px;
+		padding: 0 5px;
+		border-radius: 3px;
+		background: linear-gradient(180deg, #eab060, #e2a24c 45%, #a85f1e);
+		box-shadow:
+			inset 0 1px 0 rgb(255 240 200 / 0.5),
+			0 0 0 1px rgb(255 206 90 / 0.8),
+			0 2px 0 #4a2208;
+		color: #241405;
+		font: inherit;
+		font-weight: 900;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.hq-wheel,
+		.hq-wh-ring {
+			animation: none;
+		}
+		.hq-wh-slot {
+			transition: none;
 		}
 	}
 	.hq-map {

@@ -11,7 +11,7 @@
 	import { onDestroy, onMount, untrack, type Snippet } from 'svelte';
 	import { FIGHT_TEXT as T } from '#lib/i18n/mayhem.ts';
 	import { CHORD_KEYS, STYLES, pickStyle } from '#lib/mayhem/fightStyles.ts';
-	import { DUMMY_MODES, FIN_WINDOW, FightAi, FLOOR_Y, FPS, MOVES, chordMoves, NO_FIN, STAGE_H, STAGE_W, TAUNT_F, dummyInput, fightStep, newFight, newPractice, practiceDiff, withDiff, type DummyMode, type FFighter, type FIn, type FightState, type Spark, type BrawlDiff } from '#lib/mayhem/fight.ts';
+	import { DUMMY_MODES, FIN_WINDOW, FightAi, FLOOR_Y, FPS, MOVES, chordMoves, NO_FIN, STAGE_H, STAGE_W, TAUNT_F, dummyInput, fightStep, newFight, sizeOfGrow, newPractice, practiceDiff, withDiff, type DummyMode, type FFighter, type FIn, type FightState, type Spark, type BrawlDiff } from '#lib/mayhem/fight.ts';
 	import BrawlSettingsBox from './BrawlSettings.svelte';
 	import { rng } from '#lib/mayhem/engine.ts';
 	import { keyLabel, type BrawlSettings, type Keys } from '#lib/mayhem/controls.ts';
@@ -42,8 +42,10 @@
 		story?: { diff: BrawlDiff; secs: number } | null;
 		/** the game's own settings (keys, sound …), drawn by the page: a second tab in the brawl's settings */
 		gameSettings?: Snippet;
+		/** how built you are from the gym (gym.ts gymPerks grow, 0 … 1): your size in the ring (fight.ts sizeOfGrow) */
+		grow?: number;
 	}
-	let { op, name, kind, tag, keys, sfx, touchy, shake, opts, onopts, onend, practice = null, story = null, gameSettings }: Props = $props();
+	let { op, name, kind, tag, keys, sfx, touchy, shake, opts, onopts, onend, practice = null, story = null, gameSettings, grow = 0 }: Props = $props();
 	/** the settings cover's two halves (2026-11-30, the user: "välja mellan vanliga inställningar och Madness Brawl-inställningar") */
 	let setTab = $state<'brawl' | 'game'>('brawl');
 
@@ -57,7 +59,9 @@
 	/** your fighting style: the one picked in the brawl settings, or your operator's own */
 	const myStyle = untrack(() => pickStyle(opts.style, start.op));
 	const sty = STYLES[myStyle];
-	const st: FightState = newFight({ style: myStyle }, skill, start.secs);
+	/** bigger = slower but stronger (fight.ts sizeMods): you grow with the gym's strength */
+	const mySize = untrack(() => sizeOfGrow(grow));
+	const st: FightState = newFight({ style: myStyle, size: mySize }, skill, start.secs);
 	if (prac) st.practice = newPractice(prac as { dummy: DummyMode; refill: boolean; rage: boolean });
 	/** practice: the dummy's mode (a copy for the button) */
 	let dummyMode = $state<DummyMode>(prac?.dummy ?? 'stand');
@@ -79,7 +83,7 @@
 	}
 	/** practice: both fighters back to their marks (the combo records stay) */
 	function resetSpots() {
-		const fresh = newFight({ style: myStyle }, skill, 0);
+		const fresh = newFight({ style: myStyle, size: mySize }, skill, 0);
 		st.fin = null;
 		st.finisher = null;
 		st.f = fresh.f;
@@ -592,7 +596,7 @@
 		for (const f of st.f) {
 			if (f.state !== 'taunt') continue;
 			const fr = tauntFrame(f.t, f.tauntEnd ?? TAUNT_F);
-			const at = (pt: [number, number]) => [f.x + pt[0] * 1.55 * f.facing, FLOOR_Y - f.y + pt[1] * 1.55] as const;
+			const at = (pt: [number, number]) => [f.x + pt[0] * 1.55 * f.size * f.facing, FLOOR_Y - f.y + pt[1] * 1.55 * f.size] as const;
 			if (fr.shown && f.t % 4 === 0) {
 				const [x, y] = at(tauntEmber(fr));
 				puffs.push({ x, y, vx: (Math.random() - 0.5) * 0.2, vy: -0.45 - Math.random() * 0.2, r: 2.2, t: 0, life: 34 });
@@ -723,17 +727,18 @@
 		const order = st.f[1].state === 'attack' ? [0, 1] : [1, 0];
 		for (const i of order) {
 			const f = st.f[i];
-			contactShadow(c, f.x, FLOOR_Y, 1.55, f.y);
+			contactShadow(c, f.x, FLOOR_Y, 1.55 * f.size, f.y);
 			c.save();
 			if (f.flash > 0) c.filter = 'brightness(1.8) saturate(0.6)';
 			if (f.state === 'attack' && f.move === 'rage') {
 				c.shadowColor = '#7dff3a';
 				c.shadowBlur = 18;
 			}
-			paintFigure(c, i === 0 ? myLook : theirLook, f.x, FLOOR_Y - f.y, 1.55, poseOf(f, t), i === 0 ? 7 : 3);
+			// (drawn at the fighter's size: bigger = slower but stronger, fight.ts sizeMods)
+			paintFigure(c, i === 0 ? myLook : theirLook, f.x, FLOOR_Y - f.y, 1.55 * f.size, poseOf(f, t), i === 0 ? 7 : 3);
 			if (f.state === 'taunt') {
 				c.translate(f.x, FLOOR_Y - f.y);
-				c.scale(1.55 * f.facing, 1.55);
+				c.scale(1.55 * f.size * f.facing, 1.55 * f.size);
 				paintTauntHolk(c, tauntFrame(f.t, f.tauntEnd ?? TAUNT_F), t);
 			}
 			c.restore();

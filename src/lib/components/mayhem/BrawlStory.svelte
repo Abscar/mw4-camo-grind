@@ -26,6 +26,8 @@
 		opts: BrawlSettings;
 		onopts: (o: BrawlSettings) => void;
 		gameSettings?: Snippet;
+		/** the gym's grow share: your size in the ring (MadnessFight) */
+		grow?: number;
 		/** the chapter to start on */
 		at: number;
 		save: BrawlSave;
@@ -33,7 +35,7 @@
 		onresult: (id: string, won: boolean, perfect: boolean) => { pay: number; first: boolean; belt: boolean };
 		onclose: () => void;
 	}
-	let { op, name, keys, sfx, touchy, shake, opts, onopts, gameSettings, at, save, onresult, onclose }: Props = $props();
+	let { op, name, keys, sfx, touchy, shake, opts, onopts, gameSettings, grow = 0, at, save, onresult, onclose }: Props = $props();
 
 	let i = $state(untrack(() => Math.max(0, Math.min(STORY.length - 1, at))));
 	let phase = $state<'intro' | 'fight' | 'after'>('intro');
@@ -149,7 +151,7 @@
 
 {#if phase === 'fight'}
 	{#key fightN}
-		<MadnessFight {op} {name} kind={ch.foe} tag={ch.name} {keys} {sfx} {touchy} {shake} {opts} {onopts} {gameSettings} story={{ diff: ch.diff, secs: ch.secs }} onend={ended} />
+		<MadnessFight {op} {name} kind={ch.foe} tag={ch.name} {keys} {sfx} {touchy} {shake} {opts} {onopts} {gameSettings} {grow} story={{ diff: ch.diff, secs: ch.secs }} onend={ended} />
 	{/key}
 {:else}
 	<div class="bs" role="dialog" aria-modal="true" aria-labelledby="bs-name">

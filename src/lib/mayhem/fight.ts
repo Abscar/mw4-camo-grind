@@ -171,6 +171,8 @@ export interface FFighter {
 	tapB: number;
 	dmgMult: number;
 	speed: number;
+	/** how big (sizeMods: 1 = normal; drawn this much bigger, reaches a little further) */
+	size: number;
 	/** heavy moves take hits without flinching (the juggernaut) */
 	heavyArmor: boolean;
 	walk: number;
@@ -349,16 +351,38 @@ export interface FighterSpec {
 	speed?: number;
 	heavyArmor?: boolean;
 	style?: StyleId;
+	/** how big the fighter is (1 = everyone's normal size): bigger = slower but hits harder (sizeMods) */
+	size?: number;
 }
+
+/**
+ * Bigger fighters are slower but stronger (2026-12-09, Idébank: "Braddah: ju större gubbe, desto långsammare men
+ * starkare"). A fighter's size (SIZE_MIN … SIZE_MAX, 1 = normal) scales walking / dashing down, damage up and the
+ * reach a little (longer arms); the move frames stay the same, so every combo still links at every size.
+ * You grow with the gym's strength (sizeOfGrow); the enemy kinds have their own (SKILL size, the juggernaut is big).
+ */
+export const SIZE_MIN = 0.85;
+export const SIZE_MAX = 1.25;
+export const clampSize = (s: number | undefined) => (typeof s === 'number' && Number.isFinite(s) ? Math.min(SIZE_MAX, Math.max(SIZE_MIN, s)) : 1);
+export function sizeMods(size: number | undefined): { speed: number; dmg: number; reach: number } {
+	const d = clampSize(size) - 1;
+	// (a small fighter keeps the normal reach: shorter arms broke the long strings once the pushes add up)
+	return { speed: 1 - d * 0.9, dmg: 1 + d * 1.2, reach: 1 + Math.max(0, d) * 0.5 };
+}
+/** the gym's grow share (gym.ts gymPerks, 0 … 1) as your size in the ring: up to +16 % at the top strength level */
+export const sizeOfGrow = (grow: number) => clampSize(1 + 0.16 * Math.min(1, Math.max(0, grow || 0)));
 
 function fighter(x: number, facing: 1 | -1, s: FighterSpec): FFighter {
 	const hp = s.hp ?? 100;
 	const sty = STYLES[s.style ?? 'street'] ?? STYLES.street;
+	const size = clampSize(s.size);
+	const sm = sizeMods(size);
 	return {
 		style: sty.id,
+		size,
 		x, y: 0, vx: 0, vy: 0, facing, hp, maxHp: hp, trail: hp, state: 'idle', t: 0, move: null, queued: null, hitDone: false,
 		stun: 0, low: false, guard: false, combo: 0, comboDmg: 0, rage: false, rageUsed: false, pend: null, prev: { ...NO_FIN }, tapF: 0, tapB: 0,
-		dmgMult: (s.dmg ?? 1) * sty.dmg, speed: (s.speed ?? 1) * sty.speed, heavyArmor: !!s.heavyArmor, walk: 0, flash: 0, serial: 0, brk: 0
+		dmgMult: (s.dmg ?? 1) * sty.dmg * sm.dmg, speed: (s.speed ?? 1) * sty.speed * sm.speed, heavyArmor: !!s.heavyArmor, walk: 0, flash: 0, serial: 0, brk: 0
 	};
 }
 
@@ -577,7 +601,7 @@ function landHit(st: FightState, ai: 0 | 1) {
 	const dx = (d.x - a.x) * a.facing;
 	// someone lying down is stretched out along the floor: a low reaches them a bit further away
 	// someone knocked into the air is easier to reach (so the long strings and juggles hold together)
-	if (dx < -6 || dx > m.reach + BODY * 0.6 + (d.state === 'down' && m.level === 'low' ? 18 : 0) + (d.state === 'air' ? 16 : 0)) return;
+	if (dx < -6 || dx > m.reach * sizeMods(a.size).reach + BODY * 0.6 + (d.state === 'down' && m.level === 'low' ? 18 : 0) + (d.state === 'air' ? 16 : 0)) return;
 	// a ground hit (2026-11-30, the user: "om man tajmar det att man sparkar dem inom en sekund efter att de har ramlat
 	// omkull, så blir det liksom en träff"): a low move on someone lying on the floor still connects, once per knockdown,
 	// pops them a little off the floor and keeps the combo going
@@ -1058,12 +1082,14 @@ export interface AiSkill {
 	combo: number;
 }
 
+// size (sizeMods, 2026-12-09): the shotgunner is a bit big, the camper a bit small and quick; the juggernaut is big, and his
+// old hand-set 1.3 damage / 0.72 speed now comes mostly from his size (dmg 1.03 × 1.26, speed 0.9 × 0.8 = the same fight)
 export const SKILL: Record<string, AiSkill & FighterSpec> = {
 	random: { react: 11, block: 0.38, aggro: 0.6, combo: 0.5, hp: 100, dmg: 1, style: 'street' },
-	shotty: { react: 10, block: 0.48, aggro: 0.72, combo: 0.62, hp: 100, dmg: 1.05, style: 'bruiser' },
-	camper: { react: 10, block: 0.58, aggro: 0.6, combo: 0.55, hp: 100, dmg: 1, style: 'kicker' },
+	shotty: { react: 10, block: 0.48, aggro: 0.72, combo: 0.62, hp: 100, dmg: 0.98, size: 1.06, style: 'bruiser' },
+	camper: { react: 10, block: 0.58, aggro: 0.6, combo: 0.55, hp: 100, dmg: 1, size: 0.95, style: 'kicker' },
 	sweat: { react: 7, block: 0.68, aggro: 0.75, combo: 0.85, hp: 100, dmg: 1.05, style: 'boxer' },
-	jugg: { react: 13, block: 0.35, aggro: 0.5, combo: 0.3, hp: 170, dmg: 1.3, speed: 0.72, heavyArmor: true, style: 'bruiser' }
+	jugg: { react: 13, block: 0.35, aggro: 0.5, combo: 0.3, hp: 170, dmg: 1.03, speed: 0.9, size: 1.22, heavyArmor: true, style: 'bruiser' }
 };
 
 /** the brawl's difficulty setting: easy … brutal changes how fast the enemy reacts, blocks, attacks and hits */

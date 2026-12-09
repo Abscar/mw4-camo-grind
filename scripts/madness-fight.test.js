@@ -572,3 +572,67 @@ test('styles in the ring: every enemy kind has one, every style against every st
 	assert.ok(long > 3, `the enemy lands long combos (${long})`);
 	assert.ok(fins > 0, `the enemy finishes you sometimes (${fins})`);
 });
+
+test('bigger = slower but stronger (Idébank): size scales speed down and damage up, within bounds', async () => {
+	const { SIZE_MIN, SIZE_MAX, clampSize, sizeMods, sizeOfGrow } = await import('../src/lib/mayhem/fight.ts');
+	assert.deepEqual(sizeMods(1), { speed: 1, dmg: 1, reach: 1 });
+	const big = sizeMods(SIZE_MAX), small = sizeMods(SIZE_MIN);
+	assert.ok(big.speed < 1 && big.dmg > 1 && big.reach > 1, 'big: slower, harder, a little longer arms');
+	assert.ok(small.speed > 1 && small.dmg < 1 && small.reach === 1, 'small: quicker, softer (same reach)');
+	// moderate: never past these
+	for (const m of [big, small]) {
+		assert.ok(m.speed >= 0.75 && m.speed <= 1.15, `speed ${m.speed}`);
+		assert.ok(m.dmg >= 0.8 && m.dmg <= 1.3, `dmg ${m.dmg}`);
+		assert.ok(m.reach >= 0.9 && m.reach <= 1.15, `reach ${m.reach}`);
+	}
+	assert.equal(clampSize(9), SIZE_MAX);
+	assert.equal(clampSize(0), SIZE_MIN);
+	assert.equal(clampSize(NaN), 1);
+	assert.equal(clampSize(undefined), 1);
+	// the gym's strength makes you bigger in the ring
+	assert.equal(sizeOfGrow(0), 1);
+	assert.ok(sizeOfGrow(0.5) > 1 && sizeOfGrow(1) > sizeOfGrow(0.5) && sizeOfGrow(1) <= SIZE_MAX);
+	// in a fight: a big fighter walks a shorter way in the same time and his jab does more
+	const walk = (size) => {
+		const st = newFight({ size }, {}, 0);
+		skipIntro(st);
+		st.f[0].x = 200;
+		st.f[1].x = 700;
+		run(st, { ...NO_FIN, right: true }, idle, 40);
+		return st.f[0].x - 200;
+	};
+	assert.ok(walk(1.25) < walk(1) - 10 && walk(1) < walk(0.85) - 5, `walk ${walk(1.25)} / ${walk(1)} / ${walk(0.85)}`);
+	const jab = (size) => {
+		const st = newFight({ size }, { hp: 9999 }, 0);
+		skipIntro(st);
+		close(st);
+		run(st, tap({ h: true }), idle, 40);
+		return 9999 - st.f[1].hp;
+	};
+	assert.ok(jab(1.25) > jab(1) && jab(1) > jab(0.85), `heavy ${jab(1.25)} / ${jab(1)} / ${jab(0.85)}`);
+	// the enemy kinds: the juggernaut is the big one, his fight stays as tough as before (≈ 1.3 damage, ≈ 0.72 speed)
+	const jg = newFight({}, SKILL.jugg).f[1];
+	assert.ok(jg.size > 1.15);
+	assert.ok(Math.abs(jg.dmgMult / newFight({}, { style: 'bruiser' }).f[1].dmgMult - 1.3) < 0.03, `jugg dmg ${jg.dmgMult}`);
+});
+
+test('every combo in every style still lands in full at the smallest and the biggest size', async () => {
+	const { STYLES, STYLE_IDS } = await import('../src/lib/mayhem/fightStyles.ts');
+	const { ComboRunner, SIZE_MIN, SIZE_MAX } = await import('../src/lib/mayhem/fight.ts');
+	for (const size of [SIZE_MIN, SIZE_MAX])
+		for (const id of STYLE_IDS)
+			for (const row of STYLES[id].combos) {
+				// against a dummy of the other size too (a big one into a small one and the other way round)
+				const st = newFight({ style: id, size }, { hp: 9999, size: size === SIZE_MIN ? SIZE_MAX : SIZE_MIN }, 0);
+				skipIntro(st);
+				close(st, 38);
+				const runner = new ComboRunner(row.k);
+				let best = 0;
+				for (let n = 0; n < 600 && !(runner.done && st.f[0].state === 'idle' && st.f[1].combo === 0); n++) {
+					fightStep(st, runner.input(st.f[0]), idle);
+					best = Math.max(best, st.f[1].combo);
+				}
+				const groups = row.k.split(' ').length;
+				assert.ok(best >= groups, `size ${size} ${id} "${row.k}": ${best} hits, wanted ${groups}`);
+			}
+});

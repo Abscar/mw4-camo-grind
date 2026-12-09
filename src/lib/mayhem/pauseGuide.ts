@@ -53,7 +53,8 @@ export type GuideId =
 	| 'trip'
 	| 'hack'
 	| 'sneak'
-	| 'climb';
+	| 'climb'
+	| 'hq';
 
 const MOVE: readonly Action[] = ['left', 'right', 'jump', 'down', 'slide', 'sprint', 'dive', 'dash', 'pick', 'knife', 'nade', 'gadget', 'holk', 'call', 'slot1', 'slot2', 'slot3'];
 const LEVEL_OPTS: readonly GuideOpt[] = ['speed', 'shortHop', 'shake', 'hints'];
@@ -336,6 +337,24 @@ export const GUIDES: Record<GuideId, Guide> = {
 		win: 'Alarm going? Take out the backup and the doors open again. Nobody seeing you lets the meter drain.',
 		binds: MOVE,
 		opts: LEVEL_OPTS
+	},
+	/** the HQ's Esc menu (2026-12-09, with the quick wheel): walking your headquarters */
+	hq: {
+		title: 'Headquarters',
+		goal: 'Walk your HQ: every room has a station. Hold the quick wheel to land in any room you have found at once.',
+		steps: [
+			{ keys: ['left', 'right'], text: 'walk' },
+			{ keys: ['jump'], text: 'jump (again in the air) · climb a ladder' },
+			{ keys: ['down'], text: 'drop down · climb down a ladder' },
+			{ keys: ['dash'], text: 'dash' },
+			{ keys: ['pick'], text: 'use the station you stand at · talk to a squad mate' },
+			{ keys: ['wheel'], text: 'hold: the quick wheel · point at a room (mouse or A / D), let go = land there' },
+			{ keys: ['emote'], text: 'stand to attention' },
+			{ keys: ['click'], text: 'walk there · the map (top right) takes you to a room too' }
+		],
+		binds: ['left', 'right', 'jump', 'down', 'dash', 'pick', 'wheel', 'emote'],
+		names: { jump: 'Jump · climb up', down: 'Drop down · climb down', pick: 'Use a station · talk' },
+		opts: []
 	}
 };
 

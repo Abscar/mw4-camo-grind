@@ -8,7 +8,7 @@ import type { Input } from './engine.ts';
 import { BRAWL_DIFFS, ROUND_TIMES, type BrawlDiff, type RoundTime } from './fight.ts';
 import { STYLE_PICKS, type StylePick } from './fightStyles.ts';
 
-export type Action = 'left' | 'right' | 'jump' | 'down' | 'slide' | 'sprint' | 'dive' | 'pick' | 'knife' | 'gadget' | 'dash' | 'nade' | 'holk' | 'call' | 'slot1' | 'slot2' | 'slot3' | 'emote' | 'pause';
+export type Action = 'left' | 'right' | 'jump' | 'down' | 'slide' | 'sprint' | 'dive' | 'pick' | 'knife' | 'gadget' | 'dash' | 'nade' | 'holk' | 'call' | 'slot1' | 'slot2' | 'slot3' | 'emote' | 'wheel' | 'pause';
 export const ACTIONS: { a: Action; name: string }[] = [
 	{ a: 'left', name: 'Run left' },
 	{ a: 'right', name: 'Run right' },
@@ -28,6 +28,7 @@ export const ACTIONS: { a: Action; name: string }[] = [
 	{ a: 'slot2', name: 'Pistol' },
 	{ a: 'slot3', name: 'Knife (guns on your back, you run faster)' },
 	{ a: 'emote', name: 'Pose in the HQ (stand straight, gun down)' },
+	{ a: 'wheel', name: 'HQ quick wheel (hold, point at a room, let go = land there)' },
 	{ a: 'pause', name: 'Pause' }
 ];
 export type Keys = Record<Action, [string, string]>;
@@ -52,6 +53,8 @@ export const DEFAULT_KEYS: Keys = {
 	slot3: ['Digit3', ''],
 	/** 2026-11-30, the user: a button in the HQ that makes you stand straight with the gun down (an emote wheel may come later) */
 	emote: ['KeyY', ''],
+	/** 2026-12-09, Idébank "snabbhjul i HQ": hold for the room wheel (Q was free everywhere) */
+	wheel: ['KeyQ', ''],
 	pause: ['KeyP', '']
 };
 /** Holk Time sat on Shift until sprint arrived (2026-11-28) */
@@ -182,8 +185,8 @@ export function keyMap(keys: Keys): Map<string, Action> {
 	return m;
 }
 
-/** the actions that are Input fields (pause and the HQ pose aren't) */
-export const inputOf = (a: Action): keyof Input | null => (a === 'pause' || a === 'emote' ? null : a);
+/** the actions that are Input fields (pause, the HQ pose and the HQ wheel aren't) */
+export const inputOf = (a: Action): keyof Input | null => (a === 'pause' || a === 'emote' || a === 'wheel' ? null : a);
 
 const NAMES: Record<string, string> = {
 	Space: 'Space',
