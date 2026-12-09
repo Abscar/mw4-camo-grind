@@ -133,11 +133,12 @@
 		for (const t of introTimers) clearTimeout(t);
 		introTimers = [];
 	}
-	/** set off for a place: the cutscene, then the drive */
-	function leave(to: Place) {
+	/** set off for a place: the cutscene, then the drive. The cutscene only plays when you leave the HQ (2026-12-09, the user:
+	 *  "när man lämnar HQ räcker"): the drive home and on to Polaren just fade in on the road. */
+	function leave(to: Place, scene = true) {
 		clearIntro();
 		introTo = to;
-		if (reduce) {
+		if (reduce || !scene) {
 			startDrive(to);
 			return;
 		}
@@ -228,7 +229,7 @@
 		inside = false;
 		stats = '';
 		phase = 'out';
-		leave(POLAREN);
+		leave(POLAREN, false);
 	}
 	function quiet() {
 		sfx.ambience(null);
@@ -240,7 +241,7 @@
 			return;
 		}
 		phase = 'back';
-		leave(HOME);
+		leave(HOME, false);
 	}
 
 	function frame(now: number) {
