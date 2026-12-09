@@ -25,7 +25,11 @@
 	import { loadFeel } from '#lib/mayhem/feel.ts';
 	import { POSE_TEXT } from '#lib/i18n/mayhem.ts';
 	import { RECORDER } from '#lib/mayhem/takes.ts';
-	import { saveRecording } from '#lib/mayhem/recSave.ts';
+	import { saveRecording, saveSceneRecording } from '#lib/mayhem/recSave.ts';
+	import { recPlan, type RecPlan } from '#lib/mayhem/sceneRec.ts';
+	import { readScenes as readDirScenes } from '#lib/mayhem/scenes.ts';
+	import { readTakes as readDirTakes, takeOf as dirTakeOf } from '#lib/mayhem/takes.ts';
+	import { readMoves as readDirMoves, moveOf as dirMoveOf } from '#lib/mayhem/moves.ts';
 	import { claimQuest, dayKey, tickQuests, type QuestRun } from '#lib/mayhem/dailyQuests.ts';
 	import { buy as clickerBuy, cleanClicker, newClicker, settle as clickerSettle, tap as clickerTap, type Clicker } from '#lib/mayhem/burgerClicker.ts';
 	import MadnessSimLab from './MadnessSimLab.svelte';
@@ -946,6 +950,31 @@
 	let recSay = $state('');
 	let recIv: ReturnType<typeof setInterval> | undefined;
 	let recSayT: ReturnType<typeof setTimeout> | undefined;
+	/** the Director's Record: the real game on a bare stage, and what you do there goes into the scene (sceneRec.ts) */
+	let sceneRec: RecPlan | null = null;
+	function recordScene(id: string, actor: number) {
+		if (recOn) return;
+		try {
+			const sc = readDirScenes(localStorage).scenes.find((s) => s.id === id);
+			if (!sc || !sc.actors.length) return startRec();
+			const moves = readDirMoves(localStorage), takes = readDirTakes(localStorage);
+			const plan = recPlan(sc, actor, { move: (m) => dirMoveOf(moves, m), take: (t) => dirTakeOf(takes, t) });
+			closeStation();
+			playMade(plan.level);
+			if (!game) return;
+			game.skipIntro();
+			game.noThink = true;
+			game.player.facing = plan.face;
+			for (const e of game.enemies) {
+				const i = plan.ends.findIndex((en) => en.on && Math.abs(plan.ox + en.x - e.x) < 2);
+				if (i >= 0) e.facing = plan.ends[i].face;
+			}
+			sceneRec = plan;
+			startRec();
+		} catch {
+			sceneRec = null;
+		}
+	}
 	function startRec() {
 		if (recOn) return;
 		if (station) closeStation();
@@ -967,13 +996,23 @@
 		let said = POSE_TEXT.dir.recNone;
 		try {
 			// (on a mission everyone near you was recorded too: that becomes a scene in the Director, recSave.ts)
-			said = saveRecording(localStorage, RECORDER, POSE_TEXT);
+			said = sceneRec ? saveSceneRecording(localStorage, RECORDER, POSE_TEXT, sceneRec) : saveRecording(localStorage, RECORDER, POSE_TEXT);
 		} catch {
 			RECORDER.cancel();
 		}
 		recSay = said;
 		clearTimeout(recSayT);
 		recSayT = setTimeout(() => (recSay = ''), 3200);
+		// the Director's own recording: off the stage, back to the scene it went into
+		if (sceneRec) {
+			sceneRec = null;
+			toMenu();
+			makerRun = null;
+			made = null;
+			creatorTab('dir');
+			openStation('pose');
+			return;
+		}
 		// back at the Director, where the new take is in the list (only from the HQ: a mission just carries on)
 		if (screen === 'menu' && !station) {
 			creatorTab('dir');
@@ -1420,6 +1459,8 @@
 	}
 
 	function toMenu(at: RoomId = 'heli') {
+		// (leaving the Director's recording stage any other way also ends the recording and keeps it)
+		if (sceneRec && recOn) return stopRec();
 		twistRun = null;
 		// a test run of a made level: back to the drawing board (a run that didn't reach the exit says so)
 		if (made && game?.level.id === made.id) {
@@ -3104,7 +3145,7 @@
 		</div>
 	{/if}
 	{#if screen === 'menu' && station === 'pose'}
-		<MadnessCreator look={playerLook} onclose={closeStation} onrecord={startRec} />
+		<MadnessCreator look={playerLook} onclose={closeStation} onrecord={(id, a) => (id ? recordScene(id, a ?? 0) : startRec())} />
 	{:else if screen === 'menu' && station === 'maker'}
 		<MadnessLevelMaker {op} run={makerRun} onplay={playMade} onclose={() => ((makerRun = null), closeStation())} />
 	{:else if screen === 'menu' && station}

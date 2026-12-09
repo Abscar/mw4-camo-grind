@@ -45,7 +45,7 @@
 		type ScenesSave
 	} from '#lib/mayhem/scenes.ts';
 
-	let { look, onclose, onrecord, nav }: { look: Look; onclose: () => void; onrecord: () => void; nav?: Snippet } = $props();
+	let { look, onclose, onrecord, nav }: { look: Look; onclose: () => void; onrecord: (scene?: string, actor?: number) => void; nav?: Snippet } = $props();
 	const T = P.dir;
 
 	const store = (() => {
@@ -97,6 +97,12 @@
 		if (!lvl) return;
 		const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
 		setX(Math.max(0, Math.min(lvl.w, ((e.clientX - r.left) / Math.max(1, r.width)) * lvl.w)));
+	}
+	/** Record: you get the controls on a bare stage and what you do goes into this scene (sceneRec.ts); no scene yet = a new one */
+	function record() {
+		stop();
+		if (!scene) newScene();
+		if (scene) onrecord(scene.id, Math.min(selA, scene.actors.length - 1));
 	}
 	function newScene() {
 		stop();
@@ -386,7 +392,7 @@
 			</label>
 		{/if}
 		<div class="dr-actions">
-			<button type="button" class="mh-btn dr-rec" onclick={onrecord} title={T.recHelp}><i aria-hidden="true"></i>{T.record}</button>
+			<button type="button" class="mh-btn dr-rec" onclick={record} title={T.recHelp}><i aria-hidden="true"></i>{T.record}{#if actor}&nbsp;· {whoName(actor.who)}{/if}</button>
 			<button type="button" class="mh-btn" onclick={tryIt} disabled={!scene || !scene.actors.length} title={scene?.when.k === 'level' ? T.tryLevelHelp : T.tryHelp}>{scene?.when.k === 'level' ? T.tryLevel : T.tryIt}</button>
 			<button type="button" class="mh-btn" onclick={onclose}><span aria-hidden="true">←</span> {P.back}</button>
 		</div>

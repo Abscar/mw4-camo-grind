@@ -1440,6 +1440,8 @@ export class Mayhem {
 	// ett rum, en cutscene spelas som ser ut som spelet … sen kommer en boss och då tar jag över igen") ----------
 	/** the Director's scenes that start at a place in this level, waiting for you to get there (the page hands them in) */
 	cuts: Scene[] = [];
+	/** nobody but you does anything by himself (the Director's recording stage) */
+	noThink = false;
 	/** the scene that is playing: its clock (ms), where it is anchored, between which x you may be walked, everyone right now */
 	/** `roles`: the level's own enemies that play an actor (by the actor's place in the list); `hide`: their uids, not drawn meanwhile */
 	cut: { s: Scene; t: number; ax: number; ay: number; lo: number; hi: number; shot: SceneShot; roles: Map<number, Fighter>; hide: Set<number> } | null = null;
@@ -2146,7 +2148,8 @@ export class Mayhem {
 		// Holk Haze: everyone but you in slow motion
 		if (this.hazeT > 0) this.hazeT = Math.max(0, this.hazeT - dt);
 		const hz = this.hazeT > 0 ? HAZE.slow : 1;
-		for (const e of this.enemies) this.#ai(e, wdt * hz);
+		// (the Director's recording stage, sceneRec.ts: the enemies stand where they were put and do nothing by themselves)
+		if (!this.noThink) for (const e of this.enemies) this.#ai(e, wdt * hz);
 		for (const f of [this.player, ...this.enemies]) this.#physics(f, f.player ? pdt : wdt * hz);
 		// the squad
 		if (inp.call && !prev.call) this.#callSquad();

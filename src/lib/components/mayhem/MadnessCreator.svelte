@@ -22,7 +22,7 @@
 	import MadnessTextbook from './MadnessTextbook.svelte';
 	import MadnessDesk, { DESK_PHOTO } from './MadnessDesk.svelte';
 
-	let { look, onclose, onrecord }: { look: Look; onclose: () => void; onrecord: () => void } = $props();
+	let { look, onclose, onrecord }: { look: Look; onclose: () => void; onrecord: (scene?: string, actor?: number) => void } = $props();
 	let tab = $state<CreatorTab>(lastTab);
 	/** you start at the desk (his own photo, MadnessDesk) when the photo is on this machine */
 	let atDesk = $state(!!DESK_PHOTO && !skipDesk);

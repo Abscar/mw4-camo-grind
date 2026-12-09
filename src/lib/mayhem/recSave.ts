@@ -5,11 +5,12 @@
  */
 import { addTake, newTakeId, readTakes, writeTakes, type TakeRecorder } from './takes.ts';
 import { newSceneId, readScenes, sceneFromCast, upsertScene, writeScenes } from './scenes.ts';
+import { recMerge, type RecPlan } from './sceneRec.ts';
 
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 export interface RecText {
 	who: Record<string, string>;
-	dir: { takeName: (n: number) => string; recSaved: (n: string) => string; recNone: string; recSavedAll: (n: string, others: number) => string; castScene: (n: string) => string };
+	dir: { takeName: (n: number) => string; recSaved: (n: string) => string; recNone: string; recSavedAll: (n: string, others: number) => string; castScene: (n: string) => string; recInto: (scene: string, others: number) => string; recFull: string };
 }
 /** stop the recorder and save it all; returns what to tell the player */
 export function saveRecording(store: Store | null, rec: TakeRecorder, T: RecText): string {
@@ -33,4 +34,26 @@ export function saveRecording(store: Store | null, rec: TakeRecorder, T: RecText
 	}
 	// alone (the HQ), or no room for everyone: your own take at least
 	return writeTakes(store, addTake(all, take)) ? T.dir.recSaved(take.name) : T.dir.recNone;
+}
+
+/** the Director's Record (sceneRec.ts): stop the recorder and put it all into the scene it was recorded for */
+export function saveSceneRecording(store: Store | null, rec: TakeRecorder, T: RecText, plan: RecPlan): string {
+	const all = readTakes(store);
+	const scenes = readScenes(store);
+	const sc = scenes.scenes.find((s) => s.id === plan.scene);
+	const used = new Set(all.takes.map((t) => t.id));
+	const newId = () => {
+		const id = newTakeId(used);
+		used.add(id);
+		return id;
+	};
+	const name = T.dir.takeName(all.takes.filter((t) => !t.who).length + 1);
+	const { take, cast } = rec.stopAll(newId, name, (who) => `${name} · ${T.who[who] ?? who}`);
+	if (!take || !sc) return T.dir.recNone;
+	const m = recMerge(sc, plan, take, cast);
+	if (m.scene === sc) return T.dir.recFull;
+	let withAll = addTake(all, take);
+	for (const c of cast) withAll = addTake(withAll, c.take);
+	if (!writeTakes(store, withAll) || !writeScenes(store, upsertScene(scenes, m.scene))) return T.dir.recNone;
+	return T.dir.recInto(sc.name, m.others);
 }

@@ -552,3 +552,77 @@ test('in a level an enemy actor is played by the enemy standing there: hidden me
 	assert.equal(far.cut.roles.size, 0);
 	void g0;
 });
+
+// ---------- the Director's Record: play it yourself, straight into the scene (2026-12-09) ----------
+import { recPlan, recMerge, REC_STAGE_ID } from '#lib/mayhem/sceneRec.ts';
+import { saveSceneRecording } from '#lib/mayhem/recSave.ts';
+
+test('recording into a scene: you start where your actor ended, the enemies stand on the stage, and it all lands after what was there', () => {
+	// you have walked 120 to the right (about 1 s); a jugg 300 ahead has waited 0.4 s; Phillestar is no enemy; one zombie already lies dead
+	const dead = { id: 'tk-dead', name: 'd', fps: 30, guns: [], who: 'zombie', rows: Array.from({ length: 3 }, () => [0, 0, 100, 0, 0, 0, 0, 0, 0, 0]), rag: { s: 1, facing: 1, rows: Array.from({ length: 4 }, () => Array.from({ length: 26 }, (_, i) => i)) } };
+	const lib0 = { move: () => null, take: (id) => (id === dead.id ? dead : null) };
+	const sc = cleanScene({ id: 'sc-rec', name: 'Fight', actors: [
+		{ who: 'you', x: 0, face: 1, clips: [{ k: 'walk', dx: 120 }] },
+		{ who: 'jugg', x: 420, face: -1, clips: [{ k: 'wait', ms: 400 }] },
+		{ who: 'phillestar', x: -200, face: 1, clips: [] },
+		{ who: 'zombie', x: 600, face: 1, clips: [{ k: 'take', id: dead.id }] }
+	], lines: [], when: { k: 'off' } });
+	const plan = recPlan(sc, 0, lib0);
+	assert.equal(plan.level.id, REC_STAGE_ID);
+	assert.equal(plan.t0, sceneMs(sc, lib0) - 400, 'the end of the action, without the quiet tail');
+	assert.deepEqual(plan.ends.map((e) => [e.x, e.on]), [[120, false], [420, true], [-200, false], [plan.ends[3].x, false]]);
+	assert.deepEqual(plan.level.enemies, [{ kind: 'jugg', x: plan.startX + 300 }], 'the living enemy, 300 ahead of you');
+	assert.equal(plan.face, 1);
+	// the stage really runs in the game: you stand there, he stands there, nobody thinks
+	const g = new Mayhem(REC_STAGE_ID, STARTER, [], 1, null, plan.level);
+	g.skipIntro();
+	g.noThink = true;
+	assert.ok(Math.abs(g.player.x - plan.startX) < 2);
+	assert.equal(g.enemies.length, 1);
+	const ex = g.enemies[0].x;
+	for (let i = 0; i < 120; i++) g.step(1 / 60, { ...NO, right: true });
+	assert.ok(g.player.x > plan.startX + 100, 'you walk');
+	assert.ok(Math.abs(g.enemies[0].x - ex) < 1, 'he stands still');
+	// what was recorded: you faced LEFT at first (the mouse), the jugg came in 200 ms later and fell; a sweat nobody had put there too
+	const row = (x, f) => [x, 0, 100 * f, 0, 0, 0, 0, 0, 0, 0];
+	const mine = { id: 'tk-me', name: 'Take 1', fps: 30, guns: [], rows: [row(0, -1), ...Array.from({ length: 29 }, (_, i) => row(i * 5, 1))] };
+	const jugg = { id: 'tk-j', name: 'j', fps: 30, guns: [], who: 'jugg', rows: Array.from({ length: 10 }, () => row(0, -1)), rag: { s: 1, facing: -1, rows: Array.from({ length: 6 }, () => Array.from({ length: 26 }, (_, i) => i)) } };
+	const sweat = { id: 'tk-s', name: 's', fps: 30, guns: [], who: 'sweat', rows: Array.from({ length: 10 }, () => row(0, 1)) };
+	const m = recMerge(sc, plan, mine, [{ take: jugg, at: 200, ox: 302, oy: 0 }, { take: sweat, at: 500, ox: -150, oy: -40 }]);
+	assert.equal(m.others, 2);
+	assert.deepEqual(m.scene.actors[0].clips, [{ k: 'walk', dx: 120 }, { k: 'take', id: 'tk-me', mirror: true }], 'right after your walk, turned the way it was recorded');
+	const t0 = plan.t0;
+	assert.deepEqual(m.scene.actors[1].clips, [{ k: 'wait', ms: 400 }, { k: 'wait', ms: t0 + 200 - 400 }, { k: 'take', id: 'tk-j' }]);
+	assert.deepEqual(m.scene.actors[2].clips, [], 'Phillestar was not there');
+	assert.deepEqual(m.scene.actors[4], { who: 'sweat', x: -30, y: -40, face: 1, clips: [{ k: 'wait', ms: t0 + 500 }, { k: 'take', id: 'tk-s' }] });
+	// played back: at t0 you stand where you stood, then do the take as recorded; the jugg starts his 200 ms later, at his own spot
+	const lib = { move: () => null, take: (id) => ({ 'tk-me': mine, 'tk-j': jugg, 'tk-s': sweat, 'tk-dead': dead })[id] ?? null };
+	const scene = cleanScene(m.scene);
+	const at = (ms) => sceneAt(scene, ms, lib).actors;
+	assert.equal(at(t0 + 1)[0].pose.facing, -1, 'not mirrored');
+	assert.ok(Math.abs(at(t0 + 500)[0].x - (120 + 14 * 5)) < 6);
+	assert.equal(at(t0 + 100)[1].x, 420);
+	assert.ok(at(t0 + 200 + 400)[1].rag, 'he has fallen');
+	// a second recording goes after the first, and the jugg (lying now) is not put on the stage again
+	const plan2 = recPlan(scene, 0, lib);
+	assert.ok(plan2.t0 > t0 + 900);
+	assert.deepEqual(plan2.level.enemies.map((e) => e.kind), ['sweat']);
+	// an actor with no room left: nothing is changed
+	const stuffed = { ...sc, actors: [{ ...sc.actors[0], clips: Array.from({ length: 40 }, () => ({ k: 'turn' })) }] };
+	assert.equal(recMerge(stuffed, recPlan(stuffed, 0, lib0), mine, []).full, true);
+	// saved: the takes and the scene are in the store
+	const s = store();
+	writeScenes(s, upsertScene(readScenes(s), sc));
+	const r = new TakeRecorder();
+	r.start();
+	for (let i = 0; i < 20; i++) {
+		r.sample(i / 30, plan.startX + i * 4, 500, 1, pose());
+		r.body(7, 'jugg', i / 30, plan.startX + 300, 500, 1, pose({ facing: -1 }));
+	}
+	const T = { who: { jugg: 'Jugg' }, dir: { takeName: (n) => `Take ${n}`, recSaved: () => '', recNone: 'none', recSavedAll: () => '', castScene: () => '', recInto: (n, k) => `into ${n} + ${k}`, recFull: 'full' } };
+	assert.equal(saveSceneRecording(s, r, T, plan), 'into Fight + 1');
+	const kept = readScenes(s).scenes.find((x) => x.id === 'sc-rec');
+	assert.deepEqual(kept.actors.map((a) => a.clips[a.clips.length - 1]?.k), ['take', 'take', undefined, 'take']);
+	assert.equal(kept.actors.length, 4);
+	assert.equal(readTakes(s).takes.length, 2);
+});
