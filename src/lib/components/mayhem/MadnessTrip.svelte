@@ -27,6 +27,7 @@
 	import TitleDrive from './TitleDrive.svelte';
 	import CarCabin, { CABIN_MS, preloadCabin } from './CarCabin.svelte';
 	import MadnessSkeddbar from './MadnessSkeddbar.svelte';
+	import type { DrinkId } from '#lib/mayhem/barDrinks.ts';
 	import type { BarEvent } from '#lib/mayhem/barWalk.ts';
 	import type { Look } from '#lib/mayhem/painter.ts';
 
@@ -46,6 +47,8 @@
 		/** the game's cash, and where Skeddbar's slot machine books what it takes and pays */
 		wallet: number;
 		onslot: (net: number) => void;
+		/** a drink bought at Skeddbar's counter (barDrinks.ts): true = paid */
+		ondrinkbuy?: (id: DrinkId) => boolean;
 		/** your operator (and his gym size), walking inside the place (Skeddbar, 2026-12-03) */
 		look: Look;
 		grow?: number;
@@ -57,7 +60,7 @@
 		onsoppa?: (s: SoppaStage) => void;
 		onpay?: (n: number) => void;
 	}
-	let { place, skip, ride, keys, sfx, touchy, shake, onseen, onfine, wallet, onslot, look, grow = 0, onclose, onroad, soppa, onsoppa, onpay }: Props = $props();
+	let { place, skip, ride, keys, sfx, touchy, shake, onseen, onfine, wallet, onslot, ondrinkbuy, look, grow = 0, onclose, onroad, soppa, onsoppa, onpay }: Props = $props();
 
 	const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 	const dest = untrack(() => place);
@@ -487,7 +490,7 @@
 			</div>
 		</div>
 	{/if}
-	{#if inside && phase === 'there'}<MadnessSkeddbar bind:this={insideEl} {wallet} {look} {grow} {keys} {touchy} onbook={onslot} onleave={leaveInside} onsound={barSound} />{/if}
+	{#if inside && phase === 'there'}<MadnessSkeddbar bind:this={insideEl} {wallet} {look} {grow} {keys} {touchy} onbook={onslot} onorder={(id) => ondrinkbuy?.(id) ?? false} onleave={leaveInside} onsound={barSound} />{/if}
 	<div class="tr-dark" style:opacity={dark} aria-hidden="true"></div>
 </div>
 

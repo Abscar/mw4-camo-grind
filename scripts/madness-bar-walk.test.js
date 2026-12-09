@@ -21,7 +21,7 @@ test('the room: the painting is there, the camera shows its whole height, everyt
 	assert.ok(BAR_CEIL < BAR_FLOOR - 92 - 60, 'room for a jump over a standing operator');
 	for (const s of BAR_SPOTS) assert.ok(s.x > 0 && s.x < BAR_W && s.tagY > 0 && s.tagY < BAR_FLOOR, s.id);
 	for (const l of BAR_LEDGES) assert.ok(l.x >= 0 && l.x + l.w <= BAR_W && l.y > BAR_CEIL + 92 && l.y < BAR_FLOOR, JSON.stringify(l));
-	assert.deepEqual(BAR_SPOTS.map((s) => s.id), ['door', 'fortune']);
+	assert.deepEqual(BAR_SPOTS.map((s) => s.id), ['door', 'seat', 'fortune']);
 	assert.ok(BAR_START > 0 && BAR_START < BAR_W);
 });
 

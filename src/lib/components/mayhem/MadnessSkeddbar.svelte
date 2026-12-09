@@ -12,6 +12,9 @@
 	 * Played with Abscars Madness cash (2026-12-03, the user: "det ska inte vara burgers från camogrind sidan som dras här
  * utan de e spelets currency", "samma odds som en helt vanlig svensk slot"): the wallet comes in, every result goes to
  * `onbook` (MayhemPage books it on camp.slotIn / slotOut); the machine's own plain odds (≈ 98 % back), no luck.
+	 * 3. a seat at the counter (2026-12-09, the user: "sätta sig vid baren … Beställa någonting att dricka"): the middle stool
+	 *    opens MadnessBarSeat.svelte (the view from the stool + the drink menu, barDrinks.ts). Drinks are paid through
+	 *    `onorder` (MayhemPage books camp.bar); the buzz lives here while you are inside and sways the bar afterwards.
 	 * Coordinates below are fractions of the paintings (skap.webp is 860 × 1200, the bar 16:9): change them with the picture.
 	 */
 	import { tick } from 'svelte';
@@ -19,6 +22,8 @@
 	import { tripUrl } from '#lib/mayhem/tripPics.ts';
 	import CasinoSlots from '../CasinoSlots.svelte';
 	import MadnessBarWalk from './MadnessBarWalk.svelte';
+	import MadnessBarSeat from './MadnessBarSeat.svelte';
+	import { addBuzz, fadeBuzz, type Drink, type DrinkId } from '#lib/mayhem/barDrinks.ts';
 	import { BAR_SPOTS, type BarEvent, type BarSpot } from '#lib/mayhem/barWalk.ts';
 	import type { Keys } from '#lib/mayhem/controls.ts';
 	import type { Look } from '#lib/mayhem/painter.ts';
@@ -32,6 +37,7 @@
 		keys,
 		touchy = false,
 		onbook,
+		onorder,
 		onleave,
 		onsound
 	}: {
@@ -42,12 +48,26 @@
 		keys: Keys;
 		touchy?: boolean;
 		onbook: (net: number) => void;
+		/** pay for a drink at the counter (true = paid) */
+		onorder: (id: DrinkId) => boolean;
 		onleave: () => void;
 		onsound?: (e: BarEvent) => void;
 	} = $props();
 
 	const room = tripUrl('skeddbar-inne');
-	let scene = $state<'room' | 'machine'>('room');
+	let scene = $state<'room' | 'machine' | 'seat'>('room');
+	/** the buzz from the drinks (barDrinks.ts): its level when last changed, and when */
+	let buzzLvl = 0;
+	let buzzT = 0;
+	const buzzNow = () => (buzzLvl > 0 ? fadeBuzz(buzzLvl, (performance.now() - buzzT) / 1000) : 0);
+	function drank(d: Drink) {
+		buzzLvl = addBuzz(buzzNow(), d);
+		buzzT = performance.now();
+	}
+	function standUp() {
+		backAt = BAR_SPOTS.find((q) => q.id === 'seat')!.x;
+		scene = 'room';
+	}
 	let hidden = $state(0);
 	let busy = $state(false);
 	let pulled = $state(false);
@@ -68,13 +88,15 @@
 	}
 	function useSpot(spot: BarSpot) {
 		if (spot === 'door') onleave();
+		else if (spot === 'seat') scene = 'seat';
 		else void open();
 	}
 	/** Esc (MadnessTrip hands it here): the machine → the bar → outside */
 	export function back() {
 		if (scene === 'machine') {
 			if (!busy) close();
-		} else onleave();
+		} else if (scene === 'seat') standUp();
+		else onleave();
 	}
 	function pull() {
 		if (busy || pulled || !slots) return;
@@ -86,7 +108,9 @@
 
 <div class="sb" data-scene={scene}>
 	{#if scene === 'room'}
-		<MadnessBarWalk {look} {grow} {keys} {touchy} startAt={backAt} onuse={useSpot} {onsound} />
+		<MadnessBarWalk {look} {grow} {keys} {touchy} startAt={backAt} buzz={buzzNow} onuse={useSpot} {onsound} />
+	{:else if scene === 'seat'}
+		<MadnessBarSeat {wallet} {keys} {touchy} {onorder} ondrink={drank} onleave={standUp} />
 	{:else}
 		<div class="sb-close-up" tabindex="-1" bind:this={closeUp} style:background-image={room ? `url(${room})` : null}>
 			<div class="sb-cab">

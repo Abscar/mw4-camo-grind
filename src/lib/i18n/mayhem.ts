@@ -856,7 +856,20 @@ export const TRIP_TEXT = {
 export const BAR_WALK_TEXT = {
 	where: 'Out on the town',
 	door: 'Back to the car',
+	seat: 'Sit at the bar',
 	fortune: 'Play Abscar’s Fortune'
+};
+
+/** a seat at Skeddbar's counter (MadnessBarSeat.svelte, barDrinks.ts; 2026-12-09) */
+export const BAR_SEAT_TEXT = {
+	menu: 'Drinks',
+	pick: 'Pick something from the board.',
+	drink: 'Drink up',
+	cheers: 'Skål!',
+	up: 'Get up',
+	free: 'Free',
+	short: 'Not enough cash for that one.',
+	wallet: 'Cash to spend'
 };
 
 /** the Posing studio (MadnessPoseStudio.svelte, moves.ts; 2026-12-09) */
@@ -1033,7 +1046,7 @@ export const POSE_TEXT = {
  * The Textbook (textbook.ts): every text object above by a short STORED name (never rename one: the player's rewrites
  * are kept by path). TEXT_BASE = the game's own wording, read before the player's is written in.
  */
-export const TEXT_BOOKS: Record<string, unknown> = { game: mayhemText, brawl: BRAWL_TEXT, fight: FIGHT_TEXT, knock: KNOCK_TEXT, skeddbar: SKEDDBAR_TEXT, trip: TRIP_TEXT, bar: BAR_WALK_TEXT, tools: POSE_TEXT };
+export const TEXT_BOOKS: Record<string, unknown> = { game: mayhemText, brawl: BRAWL_TEXT, fight: FIGHT_TEXT, knock: KNOCK_TEXT, skeddbar: SKEDDBAR_TEXT, trip: TRIP_TEXT, bar: BAR_WALK_TEXT, barSeat: BAR_SEAT_TEXT, tools: POSE_TEXT };
 export const TEXT_BASE: readonly TextRow[] = textRows(TEXT_BOOKS);
 try {
 	if (typeof localStorage !== 'undefined') applyTextbook(TEXT_BOOKS, readTextbook(localStorage));

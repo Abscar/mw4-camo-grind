@@ -11,6 +11,7 @@
 	import { keyLabel, keyMap, type Keys } from '#lib/mayhem/controls.ts';
 	import { paintBuilt } from '#lib/mayhem/gymArt.ts';
 	import { filmGrade, filmGrain } from '#lib/mayhem/render.ts';
+	import { sway } from '#lib/mayhem/barDrinks.ts';
 	import type { Look } from '#lib/mayhem/painter.ts';
 	import { mayhemText as M, BAR_WALK_TEXT as T } from '#lib/i18n/mayhem.ts';
 	import barPic from '#lib/assets/mayhem/skeddbar/bar.webp';
@@ -22,6 +23,7 @@
 		keys,
 		touchy = false,
 		startAt,
+		buzz,
 		onuse,
 		onsound
 	}: {
@@ -33,6 +35,8 @@
 		touchy?: boolean;
 		/** where you stand when you come in (back from the machine: in front of it) */
 		startAt?: number;
+		/** how tipsy you are right now (barDrinks.ts): the bar sways with it */
+		buzz?: () => number;
 		/** the door (out to the car) or Abscar's Fortune */
 		onuse: (s: BarSpot) => void;
 		onsound?: (e: BarEvent) => void;
@@ -42,7 +46,7 @@
 	if (untrack(() => startAt) !== undefined) walker.facing = -1;
 	const keymap = $derived(keyMap(keys));
 	const pickLabel = $derived(keyLabel(keys.pick[0] || keys.pick[1]));
-	const SPOT_NAME: Record<BarSpot, string> = { door: T.door, fortune: T.fortune };
+	const SPOT_NAME: Record<BarSpot, string> = { door: T.door, seat: T.seat, fortune: T.fortune };
 
 	let near = $state<BarSpot | null>(null);
 	let box: HTMLDivElement | undefined = $state();
@@ -91,6 +95,16 @@
 		c.fillStyle = '#0b0807';
 		c.fillRect(0, 0, pw, ph);
 		c.setTransform(s, 0, 0, s, -cam.x * s, 0);
+		// a drink or two: the whole room rolls and drifts a little round the middle of the screen (zoomed in so no edge shows)
+		const b = buzz?.() ?? 0;
+		if (b > 0 && !reduce) {
+			const sw = sway(b, walker.t);
+			c.setTransform(1, 0, 0, 1, pw / 2, ph / 2);
+			c.rotate(sw.roll);
+			const z = 1 + Math.min(0.08, b * 0.012);
+			c.scale(s * z, s * z);
+			c.translate(-cam.x - viewW / 2 + sw.dx, -BAR_VIEW_H / 2 + sw.dy);
+		}
 		c.imageSmoothingQuality = 'high';
 		if (pic) c.drawImage(pic, 0, 0, BAR_W, BAR_PIC.h);
 		// a soft contact shadow, nudged right (away from the light on the left), like the HQ's

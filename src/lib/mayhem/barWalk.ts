@@ -21,13 +21,15 @@ export const BAR_VIEW_H = BAR_PIC.h;
 export const BAR_FLOOR = 196;
 export const BAR_CEIL = 9;
 
-export type BarSpot = 'door' | 'fortune';
+export type BarSpot = 'door' | 'seat' | 'fortune';
 /**
- * Where you can do something: the front door (back out to the car) and Abscar's Fortune. x = where you stand to use it,
+ * Where you can do something: the front door (back out to the car), a seat at the counter (the middle stool: the drink
+ * menu, barDrinks.ts, 2026-12-09) and Abscar's Fortune. x = where you stand to use it,
  * hit = how wide a tap on it counts, tagY = how high its "use" prompt floats (units from the top).
  */
 export const BAR_SPOTS: { id: BarSpot; x: number; hit: number; tagY: number }[] = [
 	{ id: 'door', x: 47, hit: 26, tagY: 97 },
+	{ id: 'seat', x: 267, hit: 45, tagY: 112 },
 	{ id: 'fortune', x: 728, hit: 30, tagY: 110 }
 ];
 /** how near a spot you must stand to use it */

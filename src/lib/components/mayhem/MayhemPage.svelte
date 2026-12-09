@@ -76,6 +76,7 @@
 	import MadnessCarDealer from './MadnessCarDealer.svelte';
 	import MadnessGarage from './MadnessGarage.svelte';
 	import { buyCar, buyPart as buyGaragePart, cleanGarage, MODEL_BY_ID, OFFER_BY_ID, rideOf, setActive, type Garage, type RideDraw } from '#lib/mayhem/garage.ts';
+	import { buyDrink, cleanBar } from '#lib/mayhem/barDrinks.ts';
 	import { STOCK_TUNE } from '#lib/mayhem/carModelsArt.ts';
 	import { GARAGE_TEXT } from '#lib/i18n/garage.ts';
 	import { GUIDES, GUIDE_TEXT, guideFor, type GuideId, type GuideKey, type GuideOpt } from '#lib/mayhem/pauseGuide.ts';
@@ -120,7 +121,7 @@
 
 	const KEY = 'mw4-camo-grind:mayhem';
 	/** `cash` = every dollar ever looted on this device, `spent` = dollars spent on Armory attachments (wallet = cash − spent); `parts` = the old Gun Parts (no longer used) */
-	type Camp = { done?: Record<string, LevelRecord>; skills?: SkillId[]; tree?: number; armory?: unknown; parts?: number; cash?: number; spent?: number; found?: string[]; simBest?: number; kills?: number; ws?: unknown; cave?: CaveSave; homeBest?: number; gym?: unknown; barber?: unknown; garage?: unknown; respec?: number; fines?: number; slotIn?: number; slotOut?: number; tripPay?: number; brawl?: unknown; knock?: unknown; boot?: number; clicker?: unknown; ghosts?: unknown; quests?: unknown; twist?: unknown };
+	type Camp = { done?: Record<string, LevelRecord>; skills?: SkillId[]; tree?: number; armory?: unknown; parts?: number; cash?: number; spent?: number; found?: string[]; simBest?: number; kills?: number; ws?: unknown; cave?: CaveSave; homeBest?: number; gym?: unknown; barber?: unknown; garage?: unknown; respec?: number; fines?: number; slotIn?: number; slotOut?: number; tripPay?: number; bar?: unknown; brawl?: unknown; knock?: unknown; boot?: number; clicker?: unknown; ghosts?: unknown; quests?: unknown; twist?: unknown };
 	type Saved = { op?: SquadOp; gun?: string; mute?: boolean; level?: string; camp?: Camp; settings?: unknown; hq?: { seen?: string[]; secret?: boolean }; reset?: number; czIntro?: number };
 	function readSaved(): Saved {
 		try {
@@ -445,10 +446,18 @@
 	const slotOut = $derived(cleanCash(camp.slotOut));
 	// rewards paid on a drive (Soppatorsk's diesel, soppa.ts)
 	const tripPaid = $derived(cleanCash(camp.tripPay));
-	const wallet = $derived(Math.max(0, looted - spent - ws.spent - barber.spent - garage.spent - respecPaid - finesPaid - slotIn + slotOut + tripPaid));
+	// drinks at Skeddbar's counter (barDrinks.ts, 2026-12-09): cash paid + how many of each
+	const barSave = $derived(cleanBar(camp.bar));
+	const wallet = $derived(Math.max(0, looted - spent - ws.spent - barber.spent - garage.spent - respecPaid - finesPaid - slotIn + slotOut + tripPaid - barSave.paid));
 	function tripPay(n: number) {
 		const add = Math.max(0, Math.round(n));
 		if (add > 0) setCamp({ tripPay: tripPaid + add });
+	}
+	function drinkBuy(id: string): boolean {
+		const s = buyDrink(barSave, id, wallet);
+		if (!s) return false;
+		setCamp({ bar: s });
+		return true;
 	}
 	function slotBook(net: number) {
 		const n = Math.round(net);
@@ -3500,7 +3509,7 @@
 		{#key trip.n}
 			<div class="mh-practice">
 				<div class="mh-practice-box">
-					<MadnessTrip place={trip.place} skip={trip.skip} ride={tripRide} keys={settings.keys} {sfx} {touchy} shake={settings.shake} onseen={tripSeen} onfine={tripFine} {wallet} onslot={slotBook} look={playerLook} grow={gymP.grow} onclose={endTrip} onroad={(on) => (tripRoad = on)} soppa={trips.soppa} onsoppa={tripSoppa} onpay={tripPay} />
+					<MadnessTrip place={trip.place} skip={trip.skip} ride={tripRide} keys={settings.keys} {sfx} {touchy} shake={settings.shake} onseen={tripSeen} onfine={tripFine} {wallet} onslot={slotBook} ondrinkbuy={drinkBuy} look={playerLook} grow={gymP.grow} onclose={endTrip} onroad={(on) => (tripRoad = on)} soppa={trips.soppa} onsoppa={tripSoppa} onpay={tripPay} />
 				</div>
 			</div>
 		{/key}
