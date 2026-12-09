@@ -52,7 +52,7 @@ export const FLOORS = [250, 500] as const;
 export const CEILS = [20, 282] as const;
 export const VIEW_H = 270;
 
-export type Station = 'operator' | 'levels' | 'deploy' | 'gun' | 'skills' | 'settings' | 'sim' | 'workshop' | 'cave' | 'gym' | 'barber' | 'dealer' | 'garage' | 'brawl' | 'clicker' | 'drive' | 'maker';
+export type Station = 'operator' | 'levels' | 'deploy' | 'gun' | 'skills' | 'settings' | 'sim' | 'workshop' | 'cave' | 'gym' | 'barber' | 'dealer' | 'garage' | 'brawl' | 'clicker' | 'drive' | 'maker' | 'pose';
 export type RoomId = 'war' | 'heli' | 'armory' | 'lab' | 'sim' | 'workshop' | 'gym' | 'barber' | 'dealer' | 'garage' | 'pgarage' | 'club';
 
 export interface Room {

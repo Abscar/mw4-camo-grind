@@ -307,7 +307,24 @@ export interface Pose {
 	carry?: boolean;
 	/** a melee weapon is mid-swing / guarding / sawing (render.ts): held along the aim, not in the resting hold */
 	meleeSwing?: boolean;
+	/** the Posing studio (moves.ts, 2026-12-09): which way each elbow / knee bends (+1 / -1; hf / hb = the arms,
+	 *  ff / fb = the legs) and the head's nod round the neck (radians, + = chin down) */
+	bend?: { hf?: number; hb?: number; ff?: number; fb?: number };
+	nod?: number;
 }
+
+/**
+ * The Posing studio's eyes (2026-12-09): with `on` set, paintFigure writes where the joints ended up, in the figure's
+ * own tipped frame (`pts`: sh / el / h / t = shoulder, elbow, hand, the hand's wanted spot + f / b; hip / kn / ft / lt
+ * the same for the legs; pelvis, chest, neck, head) and that frame's matrix on the canvas (`m`). Read only.
+ */
+export const JOINT_TRACE: { on: boolean; m: DOMMatrix | null; pts: Record<string, [number, number]> } = { on: false, m: null, pts: {} };
+/** which limb arm() is drawing ('f' / 'b' inside paintFigure, '' elsewhere) and the pose's bends */
+let TKEY: '' | 'f' | 'b' = '';
+let BEND: Pose['bend'];
+const trace = (k: string, p: [number, number]) => {
+	if (JOINT_TRACE.on) JOINT_TRACE.pts[k] = [p[0], p[1]];
+};
 
 /** the HQ ladders' rung spacing */
 export const CLIMB_RUNG = 13;
@@ -687,7 +704,13 @@ function leg(c: Ctx, p: Pose, L: Look, s: 1 | -1, dim: number, seed: number, rag
 		const t0 = legTargets(p, s);
 		// standing on the floor while sunk / tipped: keep the feet on the floor (a dive's legs just go with the body)
 		const target = (p.drop || p.lean) && !p.lie && p.onGround ? toLocal(p, t0) : t0;
-		({ mid: knee, tip: foot } = ik(hip, [target[0], target[1] - 6], 19.4, 17.4, p.limp ? 1 : -1));
+		const want: P = [target[0], target[1] - 6];
+		({ mid: knee, tip: foot } = ik(hip, want, 19.4, 17.4, p.limp ? 1 : ((s > 0 ? p.bend?.ff : p.bend?.fb) ?? -1)));
+		const k = s > 0 ? 'f' : 'b';
+		trace('hip' + k, hip);
+		trace('kn' + k, knee);
+		trace('ft' + k, foot);
+		trace('lt' + k, want);
 	}
 	const turn = rag ? shinTurn(knee, foot) : 0;
 	if (L.endo) return chromed(() => endoLeg(c, hip, knee, [foot[0], foot[1] + 3], dim, turn));
@@ -751,7 +774,13 @@ function hand(c: Ctx, at: P, col: string, r = 3.1) {
 
 function arm(c: Ctx, L: Look, sh: P, target: P, dim: number, glow?: string, elbow?: P) {
 	const bulk = L.bulk ?? 1;
-	const { mid: el, tip: h } = elbow ? { mid: elbow, tip: target } : ik(sh, target, 14, 13.5, 1);
+	const { mid: el, tip: h } = elbow ? { mid: elbow, tip: target } : ik(sh, target, 14, 13.5, (TKEY === 'f' ? BEND?.hf : TKEY === 'b' ? BEND?.hb : undefined) ?? 1);
+	if (TKEY) {
+		trace('sh' + TKEY, sh);
+		trace('el' + TKEY, el);
+		trace('h' + TKEY, h);
+		trace('t' + TKEY, target);
+	}
 	if (L.endo) return chromed(() => endoArm(c, sh, el, h, dim));
 	if (FIG) {
 		// the glowing arm (Phillestar) has its own picture
@@ -1656,7 +1685,10 @@ export function paintFigure(c: Ctx, L: Look, x: number, y: number, s: number, p0
 		BACK_HAND.y = m.b * handB[0] + m.d * handB[1] + m.f;
 		BACK_HAND.ok = true;
 	}
+	BEND = p.limp ? undefined : p.bend;
+	TKEY = 'b';
 	arm(c, L, aB, handB, -0.28, L.glowArm);
+	TKEY = '';
 	if (hold?.glove && pic) {
 		// the second glove on the back fist, a shade darker (it's the far side)
 		c.save();
@@ -1684,8 +1716,23 @@ export function paintFigure(c: Ctx, L: Look, x: number, y: number, s: number, p0
 	coatFront(c, L, p);
 	ghillie(c, L, p, seed);
 	if (L.gear) paintGear(c, L, 'neck', p);
+	const nod = p.limp ? 0 : (p.nod ?? 0);
+	if (nod) {
+		c.save();
+		c.translate(1.2, -RIG.neck);
+		c.rotate(nod);
+		c.translate(-1.2, RIG.neck);
+	}
 	head(c, L, p);
 	if (L.gear) paintGear(c, L, 'head', p, headBoxOf(L, FIG, PIC));
+	if (nod) c.restore();
+	if (JOINT_TRACE.on && typeof c.getTransform === 'function') {
+		JOINT_TRACE.m = c.getTransform();
+		trace('pelvis', [0, -RIG.hip]);
+		trace('chest', [0, -RIG.shoulder]);
+		trace('neck', [1.2, -RIG.neck]);
+		trace('head', [1.2 + Math.sin(nod) * 10, -RIG.neck - Math.cos(nod) * 10]);
+	}
 	capeFront(c, L);
 	// the gun, then the front arm with its fist on the grip
 	if (p.gun && !p.limp) {
@@ -1699,7 +1746,10 @@ export function paintFigure(c: Ctx, L: Look, x: number, y: number, s: number, p0
 		}
 		c.restore();
 	}
+	TKEY = 'f';
 	arm(c, L, aF, handF, 0);
+	TKEY = '';
+	BEND = undefined;
 	if (FIG && figHas('pad')) figAt(c, 'pad', [aF[0] - 1, aF[1] - 5], 0);
 	LIGHT = null;
 	c.restore();
