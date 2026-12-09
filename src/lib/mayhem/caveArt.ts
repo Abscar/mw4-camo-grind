@@ -10,7 +10,7 @@
 import type { Mayhem, Platform } from './engine.ts';
 import { CAVE_Y0, COLS, ROWS, T, isRock } from './caveMap.ts';
 import { WF, WF_FONT, fireGlow, flame, litCol, mix, shadeCol, sideGrad } from './warfilm.ts';
-import { cavePic, caveVersion, warmCave } from './cavePics.ts';
+import { cavePic, caveVersion, warmCave, type CaveProp } from './cavePics.ts';
 
 type Ctx = CanvasRenderingContext2D;
 const CH = 320;
@@ -428,6 +428,16 @@ export function cavePlank(c: Ctx, p: Platform) {
 }
 
 function oreBoulder(c: Ctx, x: number, y: number, kind: 'iron' | 'gold', t: number, seed: number) {
+	if (prop(c, kind === 'gold' ? 'ore-gold' : 'ore-iron', x, y + 1, 0.9 + hash(seed, 7) * 0.2)) {
+		if (kind === 'gold') {
+			// a glint that comes and goes (light, on top of the painting)
+			const tw = Math.max(0, Math.sin(t * 3 + seed));
+			c.fillStyle = `rgba(255,240,190,${tw * 0.9})`;
+			c.fillRect(x + 4, y - 17, 1.4, 6);
+			c.fillRect(x + 1.7, y - 14.7, 6, 1.4);
+		}
+		return;
+	}
 	const g = c.createLinearGradient(x - 18, y - 24, x + 18, y);
 	g.addColorStop(0, litCol('#4e4840'));
 	g.addColorStop(0.5, '#4a4540');
@@ -474,6 +484,7 @@ function shroom(c: Ctx, x: number, y: number, t: number, seed: number) {
 	c.fillStyle = gl;
 	c.fillRect(x - 22, y - 30, 44, 44);
 	c.restore();
+	if (prop(c, 'shroom', x, y + 1, 0.85 + hash(seed, 3) * 0.3)) return;
 	for (const [dx, h, r] of [
 		[-6, 9, 5],
 		[3, 13, 6.5],
@@ -495,6 +506,25 @@ function shroom(c: Ctx, x: number, y: number, t: number, seed: number) {
 }
 
 function campfire(c: Ctx, x: number, y: number, t: number, lit: boolean) {
+	if (cavePic('furnace') && cavePic('furnace-lit') && cavePic('bench') && cavePic('fire')) {
+		prop(c, lit ? 'furnace-lit' : 'furnace', x - 52, y + 1);
+		prop(c, 'bench', x + 54, y + 1);
+		prop(c, 'fire', x, y + 2);
+		if (lit) {
+			// the furnace mouth breathes, the fire burns (code light and the war film's flame on the painted logs)
+			c.save();
+			c.globalCompositeOperation = 'lighter';
+			c.globalAlpha = 0.25 + Math.sin(t * 9) * 0.12;
+			fireGlow(c, x - 52, y - 9, 20, 0.5);
+			c.restore();
+			fireGlow(c, x, y - 12, 46, 0.32 + 0.06 * Math.sin(t * 11));
+			flame(c, x, y - 4, 16, 22, t, 3);
+		} else {
+			c.fillStyle = 'rgba(255,90,30,0.55)';
+			c.fillRect(x - 3, y - 5, 6, 1.6);
+		}
+		return;
+	}
 	// the furnace (left): a stone oven with a glowing mouth
 	const fx = x - 46;
 	c.fillStyle = sideGrad(c, fx - 14, fx + 14, '#4c463e');
@@ -569,6 +599,31 @@ function campfire(c: Ctx, x: number, y: number, t: number, lit: boolean) {
 	flame(c, x, y - 4, 16, 22, t, 3);
 }
 
+/** world width of each painted prop (operator = 85 units = 180 cm; sizes from beställning-prylar.txt) */
+const PROP_W: Record<CaveProp, number> = {
+	furnace: 40,
+	'furnace-lit': 40,
+	bench: 56,
+	fire: 40,
+	lift: 64,
+	'ore-iron': 38,
+	'ore-gold': 38,
+	shroom: 22,
+	crystal: 48,
+	pick: 28,
+	lamp: 26,
+	pedestal: 30,
+	sack: 24
+};
+/** a painted prop with its base's middle at x, y (false = not loaded yet: draw the old drawing) */
+function prop(c: Ctx, name: CaveProp, x: number, y: number, scale = 1): boolean {
+	const img = cavePic(name);
+	if (!img) return false;
+	const w = PROP_W[name] * scale, h = (img.naturalHeight / img.naturalWidth) * w;
+	c.drawImage(img, x - w / 2, y - h, w, h);
+	return true;
+}
+
 function pickaxe(c: Ctx) {
 	c.fillStyle = sideGrad(c, -1.6, 1.6, WF.wood);
 	c.fillRect(-1.6, -12, 3.2, 24);
@@ -607,6 +662,23 @@ export function drawCaveProps(c: Ctx, g: Mayhem, inView: (x0: number, x1: number
 	// the lift you came down in
 	if (inView(d.lift.x - 50, d.lift.x + 50)) {
 		const lx = d.lift.x, ly = d.lift.y;
+		const cage = cavePic('lift');
+		if (cage) {
+			// the painted cage; its cables go on up the shaft
+			const h = (cage.naturalHeight / cage.naturalWidth) * PROP_W.lift;
+			c.strokeStyle = 'rgba(70,66,60,0.9)';
+			c.lineWidth = 1.2;
+			c.beginPath();
+			c.moveTo(lx - 17, ly - h + 6);
+			c.lineTo(lx - 17, ly - 400);
+			c.moveTo(lx + 17, ly - h + 6);
+			c.lineTo(lx + 17, ly - 400);
+			c.stroke();
+			prop(c, 'lift', lx, ly + 1);
+		}
+	}
+	if (!cavePic('lift') && inView(d.lift.x - 50, d.lift.x + 50)) {
+		const lx = d.lift.x, ly = d.lift.y;
 		c.strokeStyle = '#5e5a54';
 		c.lineWidth = 1.5;
 		c.beginPath();
@@ -642,8 +714,10 @@ export function drawCaveProps(c: Ctx, g: Mayhem, inView: (x0: number, x1: number
 	for (const it of d.items) {
 		if (cv.has(it.id) || !inView(it.x - 30, it.x + 30)) continue;
 		// a stone to lie on, a glow, a slow bob
-		c.fillStyle = sideGrad(c, it.x - 14, it.x + 14, '#4c463e');
-		c.fillRect(it.x - 14, it.y - 10, 28, 10);
+		if (!prop(c, 'pedestal', it.x, it.y + 1)) {
+			c.fillStyle = sideGrad(c, it.x - 14, it.x + 14, '#4c463e');
+			c.fillRect(it.x - 14, it.y - 10, 28, 10);
+		}
 		c.save();
 		c.globalCompositeOperation = 'lighter';
 		const gl = c.createRadialGradient(it.x, it.y - 26, 0, it.x, it.y - 26, 34);
@@ -654,18 +728,22 @@ export function drawCaveProps(c: Ctx, g: Mayhem, inView: (x0: number, x1: number
 		c.restore();
 		c.save();
 		c.translate(it.x, it.y - 26 + Math.sin(t * 2.5) * 3);
-		if (it.id === 'pick') pickaxe(c);
-		else headlamp(c, t);
+		if (!prop(c, it.id === 'pick' ? 'pick' : 'lamp', 0, 8)) {
+			if (it.id === 'pick') pickaxe(c);
+			else headlamp(c, t);
+		}
 		c.restore();
 	}
 	if (cv.sack && inView(cv.sack.x - 20, cv.sack.x + 20)) {
 		const s = cv.sack;
-		c.fillStyle = sideGrad(c, s.x - 11, s.x + 11, '#7a6040');
-		c.beginPath();
-		c.ellipse(s.x, s.y - 9, 11, 9, 0, 0, Math.PI * 2);
-		c.fill();
-		c.fillStyle = '#5a3f22';
-		c.fillRect(s.x - 4, s.y - 20, 8, 4);
+		if (!prop(c, 'sack', s.x, s.y + 1)) {
+			c.fillStyle = sideGrad(c, s.x - 11, s.x + 11, '#7a6040');
+			c.beginPath();
+			c.ellipse(s.x, s.y - 9, 11, 9, 0, 0, Math.PI * 2);
+			c.fill();
+			c.fillStyle = '#5a3f22';
+			c.fillRect(s.x - 4, s.y - 20, 8, 4);
+		}
 		c.fillStyle = `rgba(232,184,74,${0.6 + Math.sin(t * 6) * 0.4})`;
 		c.font = `700 12px ${WF_FONT}`;
 		c.textAlign = 'center';
@@ -683,6 +761,14 @@ export function drawCaveProps(c: Ctx, g: Mayhem, inView: (x0: number, x1: number
 		c.fillStyle = gl;
 		c.fillRect(cr.x - 90, cr.y - 130, 180, 180);
 		c.restore();
+		if (prop(c, 'crystal', cr.x, cr.y + 1)) {
+			// it breathes: the same painting again as light
+			c.save();
+			c.globalCompositeOperation = 'lighter';
+			c.globalAlpha = 0.18 * pulse;
+			prop(c, 'crystal', cr.x, cr.y + 1);
+			c.restore();
+		} else {
 		c.fillStyle = '#4c463e';
 		c.fillRect(cr.x - 22, cr.y - 12, 44, 12);
 		for (const [dx, h, w, col] of [
@@ -704,6 +790,7 @@ export function drawCaveProps(c: Ctx, g: Mayhem, inView: (x0: number, x1: number
 			c.lineTo(cr.x + dx - w * 0.2, cr.y - 12 - h * 0.85);
 			c.lineTo(cr.x + dx, cr.y - 14);
 			c.fill();
+		}
 		}
 	}
 	// what E does here, over your head

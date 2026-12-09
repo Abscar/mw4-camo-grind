@@ -3,7 +3,7 @@
  * GPT-made in ritningar/till-designer/54-grottan (orders in beställning.txt), cut by its verktyg/cut-cave.mjs into
  * assets/mayhem/cave/: rock / wall (seamless tiles: the rock mass and the back wall), far (the far cavern, repeats
  * sideways), moss / ceil (strips along floors and ceilings, transparent, repeat sideways), crack / hard (seamless tiles:
- * the cracked rock the pickaxe breaks and the hard rock of the Hardened Pickaxe). caveArt.ts draws them; its old
+ * the cracked rock the pickaxe breaks and the hard rock of the Hardened Pickaxe), plus the props (see CaveProp). caveArt.ts draws them; its old
  * drawings stay as the fallback while a picture loads (and in Node tests). Loaded lazily, null until loaded.
  */
 // (render.ts is reached from the engine in Node tests, where import.meta.glob doesn't exist: no pictures there)
@@ -17,7 +17,9 @@ const URLS = new Map<string, string>(Object.entries(FILES).map(([path, url]) => 
 const pics = new Map<string, HTMLImageElement>();
 let version = 0;
 
-export type CavePic = 'rock' | 'wall' | 'far' | 'moss' | 'ceil' | 'crack' | 'hard';
+export type CavePic = 'rock' | 'wall' | 'far' | 'moss' | 'ceil' | 'crack' | 'hard' | CaveProp;
+/** the props (2026-12-09, second round): side views, transparent, base at the bottom */
+export type CaveProp = 'furnace' | 'furnace-lit' | 'bench' | 'fire' | 'lift' | 'ore-iron' | 'ore-gold' | 'shroom' | 'crystal' | 'pick' | 'lamp' | 'pedestal' | 'sack';
 
 /** a picture by name once it has loaded, else null (starts loading it) */
 export function cavePic(name: CavePic): HTMLImageElement | null {
