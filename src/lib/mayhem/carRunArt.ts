@@ -893,12 +893,75 @@ function freeHud(c: Ctx, run: CarRun, pw: number, ph: number, u: number, bar: nu
 
 /** the speedometer in the bottom bar: the speed big (R backing up), KM/H, its meter with a mark at the speed limit;
  * over the limit it goes amber, and red with a patrol car close by (pass it like that and it comes after you) */
+/** the painted speedometer's tick angles (degrees from straight up, clockwise) for 0, 20, … 400 km/h, measured off the
+ *  GPT dial (2026-12-10, ritningar/till-designer/56-hastighetsmatare, .claude/testing/speedo/cut.mjs); not even steps */
+const DIAL_DEG = [-138.8, -126.5, -113.9, -101.9, -90.1, -78.9, -62.9, -46.6, -30.6, -15.3, 0.3, 15.5, 30.9, 46.8, 62.9, 78.9, 90.1, 101.8, 113.9, 126, 138.6];
+/** where the needle picture's cap centre is (fraction of the picture) */
+const NEEDLE_PIVOT = [0.503, 0.504];
+const dialDeg = (kmh: number) => {
+	const f = Math.max(0, Math.min(DIAL_DEG.length - 1.001, kmh / 20));
+	const i = Math.floor(f);
+	return DIAL_DEG[i] + (DIAL_DEG[i + 1] - DIAL_DEG[i]) * (f - i);
+};
+/** the needle's shown speed: it swings after the real one with a little weight (frame clock = run.t) */
+let needleKmh = 0;
+let needleT = -1;
+
 function speedo(c: Ctx, run: CarRun, u: number, bar: number, by: number) {
 	const kmh = Math.round(Math.max(0, run.v) * 3);
 	const over = run.v > SPEED_LIMIT;
 	const at = run.dist + CAR_FRONT;
 	const patrol = run.traffic.some((k) => k.cop && k.z - at < 170 && k.z - at > -12);
-	const fill = over && patrol && !run.chasing ? (Math.floor(run.t * 6) % 2 ? '#ff5a46' : '#ffb0a0') : over ? '#ffd9a0' : WF.hudText;
+	const warn = over && patrol && !run.chasing;
+	const dial = tripPic('speedo-dial');
+	const needle = tripPic('speedo-needle');
+	if (dial && needle) {
+		// (2026-12-10, the user: "en målad hastighetsmätare som ser ut som en v70 2008") a round gauge in the bottom left
+		// corner, standing up out of the bottom bar
+		const d = 74 * u;
+		const cx = 6 * u + d / 2, cy = by - d * 0.32 - 4 * u;
+		const dt = needleT < 0 ? 1 : Math.max(0, Math.min(0.1, run.t - needleT));
+		needleT = run.t;
+		needleKmh += (Math.max(0, run.v) * 3 - needleKmh) * Math.min(1, dt * 9);
+		c.save();
+		// a soft dark disc under it so it sits on the road, and the red warning glow near a patrol when over the limit
+		c.shadowColor = warn ? (Math.floor(run.t * 6) % 2 ? 'rgba(255,60,40,0.95)' : 'rgba(255,60,40,0.35)') : 'rgba(0,0,0,0.7)';
+		c.shadowBlur = (warn ? 16 : 10) * u;
+		c.fillStyle = '#05070a';
+		c.beginPath();
+		c.arc(cx, cy, d * 0.47, 0, Math.PI * 2);
+		c.fill();
+		c.restore();
+		c.drawImage(dial, cx - d / 2, cy - d / 2, d, d);
+		// the limit's mark on the rim (300 km/h): white, red near a patrol
+		const lim = (dialDeg(SPEED_LIMIT * 3) * Math.PI) / 180;
+		c.save();
+		c.strokeStyle = patrol && !run.chasing ? '#ff6a55' : '#eef6fb';
+		c.lineWidth = 1.6 * u;
+		c.lineCap = 'round';
+		c.shadowColor = c.strokeStyle;
+		c.shadowBlur = 4 * u;
+		c.beginPath();
+		c.moveTo(cx + Math.sin(lim) * d * 0.47, cy - Math.cos(lim) * d * 0.47);
+		c.lineTo(cx + Math.sin(lim) * d * 0.39, cy - Math.cos(lim) * d * 0.39);
+		c.stroke();
+		c.restore();
+		// the digits in the dial's lower middle, over "km/h"
+		const fill = warn ? (Math.floor(run.t * 6) % 2 ? '#ff5a46' : '#ffb0a0') : over ? '#ffd9a0' : '#f2f7fa';
+		wfText(c, run.v < -0.5 ? 'R' : `${kmh}`, cx, cy + d * 0.2, 8.5 * u, fill, { weight: 800, shadow: false, glow: over });
+		// the needle, turned round its cap
+		c.save();
+		c.translate(cx, cy);
+		c.rotate((dialDeg(needleKmh) * Math.PI) / 180);
+		c.shadowColor = 'rgba(0,0,0,0.6)';
+		c.shadowBlur = 3 * u;
+		c.shadowOffsetX = 1 * u;
+		c.shadowOffsetY = 1.5 * u;
+		c.drawImage(needle, -NEEDLE_PIVOT[0] * d, -NEEDLE_PIVOT[1] * d, d, d);
+		c.restore();
+		return;
+	}
+	const fill = warn ? (Math.floor(run.t * 6) % 2 ? '#ff5a46' : '#ffb0a0') : over ? '#ffd9a0' : WF.hudText;
 	wfText(c, run.v < -0.5 ? 'R' : `${kmh}`, 36 * u, by + 0.5 * u, 12 * u, fill, { align: 'right', weight: 800, shadow: false });
 	wfText(c, 'KM/H', 38.5 * u, by + 1.5 * u, 5 * u, WF.hudText, { align: 'left', weight: 600, shadow: false, spacing: 0.4 * u });
 	const mx = 60 * u, mw = 54 * u;
