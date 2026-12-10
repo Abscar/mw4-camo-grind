@@ -260,7 +260,7 @@ test('just go for a drive: no navigator, no end, exits to hidden spots now and t
 		}
 		if (run.won) {
 			got++;
-			assert.ok(placeOf(run.exitTo)?.hidden, `seed ${seed}: ${run.exitTo}`);
+			assert.ok(placeOf(run.exitTo) && FREE_SPOTS.some((s) => s.id === run.exitTo), `seed ${seed}: ${run.exitTo}`);
 		}
 	}
 	assert.ok(got >= 20, `only ${got} of 30 took a free drive's exit`);
@@ -270,13 +270,23 @@ test('the hidden spots: on the navigator only once found; "Just go for a drive" 
 	const fresh = cleanTrips(null);
 	assert.ok(!listed(fresh).some((p) => p.hidden));
 	assert.ok(listed(fresh).some((p) => p.id === 'skeddbar'));
-	for (const s of FREE_SPOTS) assert.ok(placeOf(s.id)?.hidden, s.id);
+	for (const s of FREE_SPOTS) assert.ok(placeOf(s.id), s.id);
+	assert.ok(placeOf('smokespot')?.hidden);
 	const found = markSeen(fresh, 'stash');
 	assert.ok(listed(found).some((p) => p.id === 'stash'));
 	assert.ok(!listed(found).some((p) => p.id === 'smokespot'));
 	assert.equal(markSeen(fresh, CRUISE.id), fresh);
 	assert.equal(planTo(CRUISE).free, true);
 	assert.ok(!planTo(PLACES[0]).free);
+});
+
+test('the Stash House (2026-12-10): the red cottage, on the navigator from the start, a free drive still finds it', () => {
+	const house = placeOf('stash');
+	assert.equal(house?.name, 'Stash House');
+	assert.ok(house && !house.hidden && house.left);
+	assert.ok(listed(cleanTrips(null)).some((p) => p.id === 'stash'));
+	assert.ok(FREE_SPOTS.some((s) => s.id === 'stash'));
+	assert.ok(!listed(cleanTrips(null)).some((p) => p.id === 'smokespot'));
 });
 
 test('the stash: its exit is on the LEFT; the line, the ramp and the arrival all go left, keeping right misses it', () => {

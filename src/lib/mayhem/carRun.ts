@@ -161,7 +161,7 @@ const SAVED_HOLD = 2.8;
 /** where a free drive's exits lead (stored place ids in trips.ts PLACES, found by driving) */
 export const FREE_SPOTS = [
 	{ id: 'smokespot', name: 'Smokespot' },
-	{ id: 'stash', name: 'Stash', left: true }
+	{ id: 'stash', name: 'Stash House', left: true }
 ] as const;
 /** a free drive: the first exit, then the next one this far on (plus up to FREE_GAP_RND) */
 export const FREE_FIRST = 620;

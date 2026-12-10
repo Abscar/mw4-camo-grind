@@ -59,13 +59,14 @@ export const PLACES: readonly Place[] = [
 	},
 	{
 		id: 'stash',
-		name: 'Stash',
+		// (2026-12-10 the Stash House, the user: "detta blir stash houset": the same red cottage, now on the navigator from
+		// the start (no longer hidden; a free drive still finds its exit too), the car painted out of its main picture)
+		name: 'Stash House',
 		// (2026-12-04 moved: the red cottage by the lake, the user's own pictures; its exit is on the left)
 		blurb: 'A red cottage above the lake. The lamp is on. Don’t ask.',
 		km: 5.1,
-		hello: 'The sun sinks into the lake. The smoke hangs over the car.',
+		hello: 'The sun sinks into the lake. The lamp by the door is on. Knock twice.',
 		soon: true,
-		hidden: true,
 		left: true
 	},
 	// (2026-12-08, Soppatorsk (soppa.ts): the petrol station where you grab the diesel; on the navigator while the quest
