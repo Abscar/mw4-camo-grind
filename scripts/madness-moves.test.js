@@ -36,7 +36,7 @@ const store = () => {
 };
 
 test('the five starter moves are there, with ids that never change', () => {
-	assert.deepEqual(STARTER_MOVES.map((m) => m.id), ['mv-pickup', 'mv-phone', 'mv-look', 'mv-point', 'mv-sit']);
+	assert.deepEqual(STARTER_MOVES.map((m) => m.id), ['mv-pickup', 'mv-phone', 'mv-look', 'mv-point', 'mv-sit', 'mv-feetup']);
 	for (const m of STARTER_MOVES) {
 		assert.ok(m.built && m.name && m.frames.length >= 3, m.id);
 		assert.ok(moveMs(m) > 800 && moveMs(m) < 8000, `${m.id} takes ${moveMs(m)} ms`);

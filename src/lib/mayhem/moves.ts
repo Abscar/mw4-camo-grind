@@ -348,6 +348,13 @@ export const STARTER_MOVES: readonly Move[] = [
 		fr(420, { drop: 14, lean: 0.34, hf: [16, -50], hb: [4, -50], ff: [10, 0], fb: [-2, 0] }),
 		fr(520, { drop: 37, lean: -0.2, nod: 0.1, hf: [18, -46], hb: [8, -45], ff: [30, 0], fb: [25, 0] }),
 		fr(700, { drop: 38, lean: -0.26, nod: 0.06, hf: [19, -45], hb: [9, -44], ff: [31, 0], fb: [26, 0] })
+	]),
+	// (2026-12-10, the user: "fötterna på skrivbordet hade varit nice med bakåtlutad": the Admin room's chair, hqChill.ts)
+	built('mv-feetup', 'Feet up on the desk', [
+		fr(400),
+		fr(520, { drop: 37, lean: -0.2, nod: 0.1, hf: [18, -46], hb: [8, -45], ff: [30, 0], fb: [25, 0] }),
+		fr(700, { drop: 38, lean: -0.5, nod: -0.12, hf: [-5, -84], hb: [-9, -82], ff: [45, -8], fb: [41, -12] }),
+		fr(900, { drop: 38, lean: -0.52, nod: -0.14, hf: [-5, -84.5], hb: [-9, -82.5], ff: [45, -8], fb: [41, -12] })
 	])
 ];
 const STARTER_IDS: ReadonlySet<string> = new Set(STARTER_MOVES.map((m) => m.id));

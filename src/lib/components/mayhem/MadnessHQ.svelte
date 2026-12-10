@@ -352,8 +352,8 @@
 	let chairOn = $state(false);
 	let chillOn = 0;
 	/** the painted chair's seat is higher than the floor the "Sit down" move sits him on (art px) */
-	const CHAIR_SEAT = 20;
-	const CHAIR_ACTOR = { who: 'you', x: 0, face: -1 as const, clips: [{ k: 'move' as const, id: 'mv-sit' }] };
+	const CHAIR_SEAT = 27;
+	const CHAIR_ACTOR = { who: 'you', x: 0, face: -1 as const, clips: [{ k: 'move' as const, id: 'mv-feetup' }] };
 	function sitDown() {
 		chair = { t: 0, lib: { move: (id) => moveOf(readMoves(sceneStore), id), take: () => null } };
 		Object.assign(input, HQ_NO_INPUT);
@@ -374,7 +374,7 @@
 		if (hq.at.room?.id !== 'admin') return standUp();
 		chair.t += dt * 1000;
 		const a = actorAt(CHAIR_ACTOR, chair.t, chair.lib);
-		sceneDraw = [{ look, x: CHAIR_SPOT.sx + 7 + a.x, y: hq.p.y - CHAIR_SEAT * Math.min(1, chair.t / 1300) + a.y, scale: a.scale, pose: a.pose, gun: null }];
+		sceneDraw = [{ look, x: CHAIR_SPOT.sx + 1 + a.x, y: hq.p.y - CHAIR_SEAT * Math.min(1, chair.t / 1300) + a.y, scale: a.scale, pose: a.pose, gun: null }];
 	}
 	function sceneTick(dt: number) {
 		if (cutWait && !cut && active && hq.p.onGround && hq.p.climbing === null && !hq.p.ride && !hq.lift) startScene(cutWait);
