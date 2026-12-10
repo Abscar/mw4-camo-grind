@@ -1250,9 +1250,9 @@ export class CarRun {
 				this.traffic.push({ z: z + (this.#tr() - 0.5) * 4, len, x: lane, lane, kind, tone: Math.floor(this.#tr() * 6), to: null, chg: -1, passed: z < at, gap: 9 });
 			}
 		};
-		// ahead: once the last car is inside the view, a new row out in the haze
-		for (let n = 0; n < 3 && far < at + 175; n++) {
-			far = Math.max(far + 18 + this.#tr() * 22, at + 175);
+		// ahead: once the last car is inside the view (it reaches further when you go fast), a new row out in the haze
+		for (let n = 0; n < 3 && far < at + 300; n++) {
+			far = Math.max(far + 18 + this.#tr() * 22, at + 300);
 			row(far);
 		}
 		// behind: only while you are slower than the traffic (it comes up from behind you)

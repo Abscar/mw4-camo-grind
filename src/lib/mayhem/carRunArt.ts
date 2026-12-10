@@ -230,6 +230,13 @@ export function drawArrivingCar(c: Ctx, x: number, y: number, t: number, moving:
 const Z_NEAR = 4;
 const Z_FAR = 170;
 const CAR_Z = 4.7;
+/** fast on a trip the view opens up (2026-12-10, the user: "när man kör riktigt fort så måste man se hela trafiken"):
+ *  from the cruise to the top of the gas the horizon rises by HOR_LIFT of the screen (the road gets more of it) and the
+ *  road is drawn VIEW_MORE further; set each frame (the HUD reads the horizon to keep its words above the traffic) */
+const HOR_LIFT = 0.08;
+const VIEW_MORE = 120;
+let zFarNow = Z_FAR;
+let horNow = 0;
 /** the asphalt's half width (lateral units): five lanes of 1 = ±2.5, plus a little hard shoulder */
 const HALF = 2.75;
 /** the paved width including the hard shoulders (2026-12-04, the user: "bredare"), and the other carriageway beyond
@@ -302,7 +309,10 @@ let puffClock = -1;
 
 export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: boolean, ride: RideDraw | null = null) {
 	const u = ph / 270; // one design pixel
-	const hor = ph * 0.4;
+	const fastK = run.trip ? Math.max(0, Math.min(1, (run.v - TRIP_VMAX) / (TRIP_BOOST - TRIP_VMAX))) : 0;
+	const hor = ph * (0.4 - HOR_LIFT * fastK);
+	horNow = hor;
+	zFarNow = Z_FAR + VIEW_MORE * fastK;
 	const P = Z_NEAR * (ph - hor);
 	// lateral: 4.6 lanes span the canvas width at the bottom row (the camera follows the car most of the way over);
 	// the lanes are LANE_WIDE wider than that (2026-12-03) while the cars keep their size (CW)
@@ -351,14 +361,14 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 
 	// the far end of the road melts into the haze (the rows below stop before the horizon)
 	c.fillStyle = ROAD.haze;
-	c.fillRect(0, hor + oy, pw, P / Z_FAR + 2 * u);
+	c.fillRect(0, hor + oy, pw, P / zFarNow + 2 * u);
 	// the road, row by row from the bottom up
 	const step = Math.max(1, Math.round(u));
 	const tex = tripPic('asfalt');
 	for (let y = ph; y > hor + oy + 1; y -= step) {
 		const z = P / (y - hor - oy);
-		if (z > Z_FAR) break;
-		const fog = Math.min(1, z / Z_FAR) ** 1.25;
+		if (z > zFarNow) break;
+		const fog = Math.min(1, z / zFarNow) ** 1.25;
 		const d = run.dist + z;
 		const band = Math.floor(d / 5) % 2;
 		const scale = LW * (P / z);
@@ -460,11 +470,11 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 	hotEdge(c, 0, pw, hor + oy + 0.5, 0.35);
 	// the finish line across the road
 	const fz = RUN_LENGTH - run.dist;
-	if (!run.trip && fz > Z_NEAR && fz < Z_FAR) {
+	if (!run.trip && fz > Z_NEAR && fz < zFarNow) {
 		const y = sy(fz);
 		const l = sx(-HALF, fz), r = sx(HALF, fz);
 		const n = 18, w = (r - l) / n, h = Math.max(2, (P / fz) * 0.05 * LW * 3);
-		const fog = Math.min(1, fz / Z_FAR) ** 1.25;
+		const fog = Math.min(1, fz / zFarNow) ** 1.25;
 		for (let i = 0; i < n; i++)
 			for (let j = 0; j < 2; j++) {
 				c.fillStyle = fogged((i + j) % 2 ? '#1c1d19' : '#d8d0b8', fog);
@@ -503,7 +513,7 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 	const things: Thing[] = [];
 	for (const k of run.traffic) {
 		const z = k.z - run.dist;
-		if (z > 2.4 && z < Z_FAR) {
+		if (z > 2.4 && z < zFarNow) {
 			// (a patrol car cruising in the traffic: no lights until it comes after you)
 			if (k.cop) things.push({ z, draw: () => copCar(c, { vx: 0, gone: true, braking: k.v !== undefined && k.v < TRAFFIC_V - 6 }, sx(k.x, z), sy(z), LW * CW * (P / z), z, run.t) });
 			else things.push({ z, draw: () => trafficCar(c, k, sx(k.x, z), sy(z), LW * CW * (P / z), z) });
@@ -511,7 +521,7 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 	}
 	for (const r of run.rivals) {
 		const z = r.z - run.dist;
-		if (z > 2.4 && z < Z_FAR) things.push({ z, draw: () => rivalCar(c, r, sx(r.x, z), sy(z), LW * CW * (P / z), z, run.t) });
+		if (z > 2.4 && z < zFarNow) things.push({ z, draw: () => rivalCar(c, r, sx(r.x, z), sy(z), LW * CW * (P / z), z, run.t) });
 	}
 	if (run.trip) {
 		// the exit's signs: one in good time, one where the lane opens, one in the fork (lamps there stand further out)
@@ -522,27 +532,27 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 			[-14, HALF + 0.95, '']
 		] as const) {
 			const z = run.exitAt - back - run.dist;
-			if (z > Z_NEAR * 0.8 && z < Z_FAR) things.push({ z, draw: () => exitSign(c, sx(run.exitSide * lat, z), sy(z), LW * (P / z), name, what, z, run.exitSide < 0) });
+			if (z > Z_NEAR * 0.8 && z < zFarNow) things.push({ z, draw: () => exitSign(c, sx(run.exitSide * lat, z), sy(z), LW * (P / z), name, what, z, run.exitSide < 0) });
 		}
 	}
 	// the mate's car on the hard shoulder (Soppatorsk): hazards blinking, or a smoking wreck once someone hit it
 	const mate = run.mate;
 	if (mate) {
 		const z = mate.z - run.dist;
-		if (z > 2.4 && z < Z_FAR) things.push({ z, draw: () => mateCar(c, mate, sx(mate.x, z), sy(z), LW * CW * (P / z), z, run.t) });
+		if (z > 2.4 && z < zFarNow) things.push({ z, draw: () => mateCar(c, mate, sx(mate.x, z), sy(z), LW * CW * (P / z), z, run.t) });
 	}
 	for (const k of run.cops) {
 		const z = k.z - run.dist;
-		if (z > 2.4 && z < Z_FAR) things.push({ z, draw: () => copCar(c, k, sx(k.x, z), sy(z), LW * CW * (P / z), z, run.t) });
+		if (z > 2.4 && z < zFarNow) things.push({ z, draw: () => copCar(c, k, sx(k.x, z), sy(z), LW * CW * (P / z), z, run.t) });
 	}
 	// roadblocks: patrol cars parked across the road (the painted side view), every light going
 	for (const b of run.blocks) {
 		const z = b.z - run.dist;
-		if (z > 1.2 && z < Z_FAR) b.cars.forEach((cx, i) => things.push({ z: z + i * 0.001, draw: () => blockCar(c, b, i, sx(cx, z), sy(z), LW * (P / z), z, run.t) }));
+		if (z > 1.2 && z < zFarNow) b.cars.forEach((cx, i) => things.push({ z: z + i * 0.001, draw: () => blockCar(c, b, i, sx(cx, z), sy(z), LW * (P / z), z, run.t) }));
 	}
 	const cop = run.cop;
 	const lampStep = 26;
-	for (let z0 = Math.ceil(run.dist / lampStep) * lampStep; z0 < run.dist + Z_FAR; z0 += lampStep) {
+	for (let z0 = Math.ceil(run.dist / lampStep) * lampStep; z0 < run.dist + zFarNow; z0 += lampStep) {
 		const z = z0 - run.dist;
 		if (z < Z_NEAR * 0.8) continue;
 		// every third lamp is shot out (war film), the rest burn warm
@@ -554,7 +564,7 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 		}
 	}
 	// food billboards by the road now and then (GPT, trip/reklam-<n>.webp: our own made-up places)
-	for (let z0 = Math.ceil(run.dist / BOARD_STEP) * BOARD_STEP; z0 < run.dist + Z_FAR; z0 += BOARD_STEP) {
+	for (let z0 = Math.ceil(run.dist / BOARD_STEP) * BOARD_STEP; z0 < run.dist + zFarNow; z0 += BOARD_STEP) {
 		const n = Math.floor(z0 / BOARD_STEP);
 		if (hash(n * 3.1) < 0.25) continue;
 		const z = z0 - run.dist;
@@ -568,7 +578,7 @@ export function drawCarRun(c: Ctx, run: CarRun, pw: number, ph: number, shake: b
 	}
 	// the oncoming traffic on the other carriageway: only its headlights, sweeping past beyond the barrier
 	const ONC = 23, oncV = 46;
-	for (let k = Math.ceil((run.dist + run.t * oncV + 2) / ONC); k * ONC < run.dist + run.t * oncV + Z_FAR; k++) {
+	for (let k = Math.ceil((run.dist + run.t * oncV + 2) / ONC); k * ONC < run.dist + run.t * oncV + zFarNow; k++) {
 		if (hash(k * 1.7) < 0.35) continue;
 		const z = k * ONC - run.t * oncV - run.dist;
 		const lat = -(OTHER_L + 1.1 + hash(k * 5.1) * 3) - (run.trip && run.exitSide < 0 ? splitAt(run.dist + z, run.exitAt) : 0);
@@ -774,8 +784,9 @@ function tripHud(c: Ctx, run: CarRun, pw: number, ph: number, u: number, bar: nu
 		const k = run.navT / hold;
 		c.save();
 		c.globalAlpha = k < 0.08 ? k / 0.08 : k > 0.8 ? (1 - k) / 0.2 : 1;
-		wfText(c, text, pw / 2, ph * 0.25, size * u, '#f2f7fa', { weight: 800, spacing: size * 0.05 * u });
-		if (sub) wfText(c, sub, pw / 2, ph * 0.25 + size * 0.95 * u, 9 * u, WF.hudText, { weight: 600, spacing: 0.8 * u });
+		const ny = Math.max(bar + 30 * u, horNow * 0.5);
+		wfText(c, text, pw / 2, ny, size * 0.8 * u, '#f2f7fa', { weight: 800, spacing: size * 0.04 * u });
+		if (sub) wfText(c, sub, pw / 2, ny + size * 0.78 * u, 9 * u, WF.hudText, { weight: 600, spacing: 0.8 * u });
 		c.restore();
 	};
 	if (run.navK === 'start') say(name, 'ROUTE SET · FOLLOW THE WHITE LINE', 2.6, 24);
@@ -801,8 +812,8 @@ function rescueHud(c: Ctx, run: CarRun, pw: number, ph: number, u: number, bar: 
 	wfText(c, run.rescued || run.late ? '' : near ? (gap <= RESCUE_ZONE && run.x > 2 ? 'STOP HERE · BRAKE' : run.parked ? 'CLOSER · STOP RIGHT BEHIND HIS CAR' : 'ONTO THE HARD SHOULDER · STOP BEHIND HIM') : 'HE IS ON THE HARD SHOULDER · FLOOR IT', pw / 2, by, 6.5 * u, WF.hudText, { weight: 600, shadow: false, spacing: 0.6 * u });
 	wfText(c, run.rescued || run.late ? '' : metres >= 1000 ? `${(metres / 1000).toFixed(1)} KM` : `${metres} M`, pw - 12 * u, by, 7.5 * u, WF.hudText, { align: 'right', weight: 700, shadow: false, spacing: 0.6 * u });
 	const big = (text: string, sub: string, col: string) => {
-		wfText(c, text, pw / 2, ph * 0.25, 24 * u, col, { weight: 800, spacing: 1.2 * u });
-		wfText(c, sub, pw / 2, ph * 0.25 + 23 * u, 9 * u, WF.hudText, { weight: 600, spacing: 0.8 * u });
+		wfText(c, text, pw / 2, horNow * 0.5, 20 * u, col, { weight: 800, spacing: 1 * u });
+		wfText(c, sub, pw / 2, horNow * 0.5 + 18 * u, 9 * u, WF.hudText, { weight: 600, spacing: 0.8 * u });
 	};
 	if (run.rescued) big('DIESEL DELIVERED!', 'SÄG TILL DOM, BROLLAN', '#f6e7b8');
 	else if (run.late) big('TOO LATE', 'SOMEONE PLOUGHED INTO HIS CAR', '#ffb4a0');
@@ -941,7 +952,7 @@ function copHud(c: Ctx, run: CarRun, pw: number, ph: number, u: number, bar: num
 		}
 		// the one in front is about to brake on you: a red warning above it
 		const lead = on.find((k) => k.braking && k.z > rear + PLAYER_LEN);
-		if (lead && !run.crashed && Math.floor(run.t * 10) % 2) wfText(c, 'BRAKING!', pw / 2, ph * 0.52, 9 * u, WF.redHot, { weight: 800, spacing: 1 * u });
+		if (lead && !run.crashed && Math.floor(run.t * 10) % 2) wfText(c, 'BRAKING!', pw / 2, horNow * 0.88, 9 * u, WF.redHot, { weight: 800, spacing: 1 * u });
 	}
 	// a roadblock coming up: how far, find the gap
 	const block = run.blocks.find((b) => !b.passed && b.z > rear);
@@ -960,8 +971,9 @@ function copHud(c: Ctx, run: CarRun, pw: number, ph: number, u: number, bar: num
 		const k = run.copMsgT / hold;
 		c.save();
 		c.globalAlpha = k < 0.06 ? k / 0.06 : k > 0.8 ? (1 - k) / 0.2 : 1;
-		wfText(c, text, pw / 2, ph * 0.4, 22 * u, fill, { weight: 800, spacing: 1.2 * u });
-		if (sub) wfText(c, sub, pw / 2, ph * 0.4 + 19 * u, 8 * u, WF.hudText, { weight: 600, spacing: 0.8 * u });
+		const cy = horNow * 0.7;
+		wfText(c, text, pw / 2, cy, 18 * u, fill, { weight: 800, spacing: 1 * u });
+		if (sub) wfText(c, sub, pw / 2, cy + 15 * u, 7 * u, WF.hudText, { weight: 600, spacing: 0.8 * u });
 		c.restore();
 	};
 	if (!run.crashed) {
@@ -981,8 +993,8 @@ function copHud(c: Ctx, run: CarRun, pw: number, ph: number, u: number, bar: num
 		else if (k === 'threaded') copSay('THREADED IT!', '', 1.6, '#f2f7fa');
 	}
 	if (run.crashed) {
-		wfText(c, 'CRASHED', pw / 2, ph * 0.4, 22 * u, 'fire', { weight: 800, glow: true, spacing: 1.2 * u });
-		wfText(c, 'BACK ON THE ROAD IN A SECOND', pw / 2, ph * 0.4 + 19 * u, 8 * u, WF.hudText, { weight: 600, spacing: 0.8 * u });
+		wfText(c, 'CRASHED', pw / 2, horNow * 0.7, 18 * u, 'fire', { weight: 800, glow: true, spacing: 1 * u });
+		wfText(c, 'BACK ON THE ROAD IN A SECOND', pw / 2, horNow * 0.7 + 15 * u, 7 * u, WF.hudText, { weight: 600, spacing: 0.8 * u });
 	}
 }
 
@@ -1184,7 +1196,7 @@ function blockCar(c: Ctx, b: Roadblock, i: number, x: number, y: number, lane: n
 }
 
 /** how much a thing at depth z has faded into the haze (0 near … 1 at the horizon) */
-const fogAt = (z: number) => Math.min(1, z / Z_FAR) ** 1.25;
+const fogAt = (z: number) => Math.min(1, z / zFarNow) ** 1.25;
 
 /** the traffic's paint: the coupé and boxy sedan styles of parkedCar (never its wrecks; style = tone % 3) */
 const TRAFFIC_TONES = [0, 1, 3, 4, 7, 9];
