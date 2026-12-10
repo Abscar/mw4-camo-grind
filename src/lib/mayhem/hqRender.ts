@@ -2223,7 +2223,7 @@ function live(c: Ctx, r: Room, t: number, o: HqDrawOpts) {
 	if (r.id === 'club') liveClub(c, t, o.club ?? null);
 	// his two cats live in the Admin room (hqCats.ts)
 	if (r.id === 'admin' && P && o.chill) drawAdminScreens(c, r.x0, CEILS[r.floor], FLOORS[r.floor], t, o.chill);
-	if (r.id === 'admin' && P) drawAdminCats(c, r.x0, FLOORS[r.floor], t);
+	if (r.id === 'admin' && P) drawAdminCats(c, r.x0, FLOORS[r.floor], t, (o.chill ?? 0) > 0 && !!o.scene);
 	// the War room's info screen (hqTvArt.ts): static for now, the storyline's screen later
 	if (r.id === 'war') infoScreen(c, t, o.reduce);
 	liveRoomExtras(c, r, t, deco);
