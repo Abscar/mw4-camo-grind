@@ -21,10 +21,63 @@ export const STAGES: readonly { id: Theme; pic: string }[] = [
 	{ id: 'docks', pic: 'p1' },
 	{ id: 'depths', pic: 'v5' }
 ];
-export const stageOf = (s: Scene): Theme => {
-	const v = s.more?.stage;
-	return STAGES.find((x) => x.id === v)?.id ?? 'warehouse';
-};
+/**
+ * EVERY BACKGROUND a scene can have (2026-12-10, the user: "kanske till och med i efterhand ändra bakgrunden och ändra
+ * vart vi är någonstans"): a level's backdrop (the recording stage IS that level's look), a painted HQ room, or a
+ * painted place (Skeddbar, the places you drive to). A painting is `w` × `h` units with the feet line `floor` units
+ * from its top; its file is `file` (sceneBackdrops.ts turns it into a picture). The scene's x = 0 stands at
+ * `ANCHOR` of a painting's width. Ids are STORED in `more.stage` (the old ids are the level themes).
+ */
+export interface Backdrop {
+	id: string;
+	group: 'level' | 'hq' | 'place';
+	/** the level look under it (the recording stage's ground / pits) */
+	theme: Theme;
+	/** level: the missionPics level id of its small picture */
+	pic?: string;
+	/** a painting: its file (folder/name under assets/mayhem) and size in units */
+	file?: string;
+	w?: number;
+	h?: number;
+	floor?: number;
+}
+export const ANCHOR = 0.3;
+/** an HQ room painting: 4 px per unit, its bottom edge = the floor (roomPics.ts) */
+const room = (id: string, wpx: number, hpx = 872): Backdrop => ({ id: `hq-${id}`, group: 'hq', theme: 'office', file: `hq/${id}`, w: wpx / 4, h: hpx / 4, floor: hpx / 4 });
+/** a place you drive to (a front-on painting, 1600 × 900): shown 240 units tall, feet near the bottom */
+const place = (id: string, file: string, wpx = 1600, hpx = 900): Backdrop => ({ id: `pl-${id}`, group: 'place', theme: 'diner', file, w: Math.round((240 * wpx) / hpx), h: 240, floor: 221 });
+export const BACKDROPS: readonly Backdrop[] = [
+	...STAGES.map((s): Backdrop => ({ id: s.id, group: 'level', theme: s.id, pic: s.pic })),
+	room('sim', 3840),
+	room('war', 1920, 920),
+	room('admin', 1920),
+	room('armory', 1920),
+	room('lab', 1920),
+	room('workshop', 3840, 920),
+	room('gym', 1920),
+	room('barber', 1920),
+	room('dealer', 1920),
+	room('garage', 1920),
+	room('pgarage', 1920, 920),
+	// Skeddbar inside: the side-on painting you walk through (barWalk.ts: 4 px per unit, feet at 196)
+	{ id: 'pl-bar', group: 'place', theme: 'diner', file: 'skeddbar/bar', w: 847, h: 217, floor: 196 },
+	place('skeddbar', 'trip/skeddbar'),
+	place('macken', 'trip/macken'),
+	place('smokespot', 'trip/smokespot', 1672, 941),
+	place('stash', 'trip/stash')
+];
+export const BACKDROP_BY_ID = new Map(BACKDROPS.map((b) => [b.id, b]));
+export const backdropOf = (s: Scene): Backdrop => BACKDROP_BY_ID.get(String(s.more?.stage ?? '')) ?? BACKDROPS[0];
+/** the scene's background id (an unknown or missing one = the warehouse) */
+export const stageOf = (s: Scene): string => backdropOf(s).id;
+/** the scene with another background (everything in it stays as it is) */
+export const withStage = (s: Scene, id: string): Scene => (BACKDROP_BY_ID.has(id) ? { ...s, more: { ...s.more, stage: id } } : s);
+/**
+ * "Plays when": a scene may wait until you have cleared this many levels (2026-12-10, the user: "när man har klarat 20
+ * banor … och du går in i simulatorrummet så bara oj! Och så startas en scen"). Lives in `more.after`.
+ */
+export const afterOf = (s: Scene): number => (typeof s.more?.after === 'number' && Number.isFinite(s.more.after) ? Math.max(0, Math.min(999, Math.round(s.more.after))) : 0);
+export const withAfter = (s: Scene, n: number): Scene => ({ ...s, more: { ...s.more, after: Math.max(0, Math.min(999, Math.round(n) || 0)) } });
 export const touchedAt = (s: Scene): number => (typeof s.more?.at === 'number' ? s.more.at : 0);
 /** the scene, marked as touched now (it goes first under "Latest") */
 export const touch = (s: Scene, now = Date.now()): Scene => ({ ...s, more: { ...s.more, at: now } });
@@ -38,14 +91,18 @@ export function latest(save: ScenesSave, n = 5): Scene[] {
 }
 
 /** the enemies you can put on the stage, and how many of each at most */
-export const CAST_KINDS = ['random', 'sweat', 'shotty', 'camper', 'jugg', 'zombie'] as const;
+export const CAST_KINDS = ['phillestar', 'lars', 'jeeven', 'ingman', 'aw', 'joker', 'meili', 'random', 'sweat', 'shotty', 'camper', 'jugg', 'zombie'] as const;
+/** the squad (they stand in the recording as themselves but do not move: give them stop motion / ready moves) */
+export const SQUAD_KINDS: readonly string[] = ['phillestar', 'lars', 'jeeven', 'ingman', 'aw', 'joker', 'meili'];
 export type CastKind = (typeof CAST_KINDS)[number];
 export const CAST_MAX = 4;
+/** how many of this one may stand in a scene (one of each squad mate) */
+export const castMax = (k: string) => (SQUAD_KINDS.includes(k) ? 1 : CAST_MAX);
 /** a fresh scene for a recording: you, and the chosen enemies standing in a row in front of you, facing you */
-export function setupScene(taken: Iterable<string>, name: string, stage: Theme, cast: Partial<Record<CastKind, number>>, now = Date.now()): Scene {
+export function setupScene(taken: Iterable<string>, name: string, stage: string, cast: Partial<Record<CastKind, number>>, now = Date.now()): Scene {
 	const actors: Actor[] = [{ who: 'you', x: 0, face: 1, clips: [] }];
 	for (const k of CAST_KINDS) {
-		for (let i = 0; i < Math.min(CAST_MAX, Math.max(0, Math.floor(cast[k] ?? 0))) && actors.length < MAX_ACTORS; i++) actors.push({ who: k, x: 150 + actors.length * 80, face: -1, clips: [] });
+		for (let i = 0; i < Math.min(SQUAD_KINDS.includes(k) ? 1 : CAST_MAX, Math.max(0, Math.floor(cast[k] ?? 0))) && actors.length < MAX_ACTORS; i++) actors.push({ who: k, x: 150 + actors.length * 80, face: -1, clips: [] });
 	}
 	return { id: newSceneId(taken), name: name.slice(0, 40), actors, lines: [], when: { k: 'off' }, more: { stage, at: now } };
 }
@@ -118,4 +175,14 @@ export function splitClip(s: Scene, actor: number, ms: number, lib: Lib): Scene 
 	if (!two) return s;
 	const clips = [...a.clips.slice(0, i), ...two, ...a.clips.slice(i + 1)];
 	return { ...s, actors: s.actors.map((x, j) => (j === actor ? { ...x, clips } : x)) };
+}
+/**
+ * Cut EVERYONE at `ms` (the user, 2026-12-10: "när man kuttar videon så vill jag att det ska kutta för alla gubbarna"):
+ * each actor whose block there can be cut gets it cut in two; the others (a stop motion, a turn, nothing playing, too
+ * close to an edge) stay as they are. Returns the same scene when nobody could be cut.
+ */
+export function splitAll(s: Scene, ms: number, lib: Lib): Scene {
+	let n = s;
+	for (let i = 0; i < s.actors.length; i++) n = splitClip(n, i, ms, lib);
+	return n;
 }

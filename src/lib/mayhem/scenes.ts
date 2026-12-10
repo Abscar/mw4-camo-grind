@@ -207,16 +207,20 @@ export function sceneAt(s: Scene, ms: number, lib: Lib): SceneShot {
 		done: ms >= sceneMs(s, lib)
 	};
 }
+/** a scene waiting for you to have cleared this many levels (`more.after`, sceneEdit.ts withAfter) is not ready before that */
+const ready = (s: Scene, cleared: number) => (typeof s.more?.after === 'number' ? s.more.after : 0) <= cleared;
 /** the scene that starts when you walk into `room` (the first one that fits; "once" ones only until they have played) */
-export function sceneFor(save: ScenesSave, room: string): Scene | null {
-	return save.scenes.find((s) => s.when.k === 'room' && s.when.room === room && s.actors.length > 0 && !(s.when.once && save.played.includes(s.id))) ?? null;
+export function sceneFor(save: ScenesSave, room: string, cleared = Infinity): Scene | null {
+	return save.scenes.find((s) => s.when.k === 'room' && s.when.room === room && s.actors.length > 0 && ready(s, cleared) && !(s.when.once && save.played.includes(s.id))) ?? null;
 }
 /** the scenes that start somewhere in `level`, in the order you reach them ("once" ones only until they have played) */
-export function scenesForLevel(save: ScenesSave, level: string): Scene[] {
+export function scenesForLevel(save: ScenesSave, level: string, cleared = Infinity): Scene[] {
 	return save.scenes
-		.filter((s) => s.when.k === 'level' && s.when.level === level && s.actors.length > 0 && !(s.when.once && save.played.includes(s.id)))
+		.filter((s) => s.when.k === 'level' && s.when.level === level && s.actors.length > 0 && ready(s, cleared) && !(s.when.once && save.played.includes(s.id)))
 		.sort((a, b) => (a.when.k === 'level' && b.when.k === 'level' ? a.when.x - b.when.x : 0));
 }
+/** how many levels you have cleared (any kind): the page keeps it up to date, scenes with "after N levels" wait for it */
+export const SCENE_GATE = { cleared: 0 };
 /** the Director's "try it in the level": the scene the next level started should play at once (the page reads and clears it) */
 export const TRY_SCENE = { id: '' };
 export const markPlayed = (save: ScenesSave, id: string): ScenesSave => (save.played.includes(id) ? save : { ...save, played: [...save.played, id] });

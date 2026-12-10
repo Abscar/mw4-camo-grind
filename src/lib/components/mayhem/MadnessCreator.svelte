@@ -44,7 +44,7 @@
 {/snippet}
 
 {#if view === 'home'}
-	<MadnessStudio {look} {onclose} {onrecord} ontool={go} onscene={(id, m) => ((sceneId = id), go(m))} />
+	<MadnessStudio {look} {onclose} ontool={go} onscene={(id, m) => ((sceneId = id), go(m))} />
 {:else if view === 'edit' || view === 'watch'}
 	{#key sceneId + view}
 		<MadnessTimeline {look} {sceneId} mode={view} onclose={() => go('home')} {onrecord} onall={(id) => (directorOpen(id), go('dir'))} />

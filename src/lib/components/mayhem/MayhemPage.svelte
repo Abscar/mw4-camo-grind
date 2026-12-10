@@ -27,7 +27,7 @@
 	import { RECORDER } from '#lib/mayhem/takes.ts';
 	import { saveRecording, saveSceneRecording } from '#lib/mayhem/recSave.ts';
 	import { REC_STAGE_ID, recPlan, type RecPlan } from '#lib/mayhem/sceneRec.ts';
-	import { readScenes as readDirScenes } from '#lib/mayhem/scenes.ts';
+	import { SCENE_GATE, readScenes as readDirScenes } from '#lib/mayhem/scenes.ts';
 	import { readTakes as readDirTakes, takeOf as dirTakeOf } from '#lib/mayhem/takes.ts';
 	import { readMoves as readDirMoves, moveOf as dirMoveOf } from '#lib/mayhem/moves.ts';
 	import { claimQuest, dayKey, tickQuests, type QuestRun } from '#lib/mayhem/dailyQuests.ts';
@@ -308,6 +308,10 @@
 		];
 	}
 	const cleared = $derived(LEVELS.filter((l) => done[l.id]?.clear).length);
+	// scenes made in the Studio may wait for "after N levels cleared" (any level counts: scenes.ts SCENE_GATE)
+	$effect(() => {
+		SCENE_GATE.cleared = Object.values(done).filter((r) => r?.clear).length;
+	});
 	/** every dollar looted, what attachments cost, and what's left to spend */
 	const looted = $derived(cleanCash(camp.cash));
 	const spent = $derived(cleanCash(camp.spent));
@@ -1959,7 +1963,8 @@
 			time: Math.floor(g.time),
 			cs: Math.floor(g.time * 100),
 			gadget: !!g.kit.slot || g.kit.fuel > 0,
-			cine: g.special?.kind === 'showdown' || g.madnessCard >= 0 || !!g.intro || !!g.cut,
+			// (the Studio's recording stage too: no level HUD while you play a piece of a scene)
+			cine: g.special?.kind === 'showdown' || g.madnessCard >= 0 || !!g.intro || !!g.cut || g.level.id === REC_STAGE_ID,
 			hint: g.takeover || tut || g.cut ? '' : settings.hints && g.time < (g.level.id === LEVELS[0].id ? 12 : 8) ? (g.level.id === LEVELS[0].id ? `${g.level.hint} ${M.hud.stealthTip}` : g.level.hint) : !p.held && p.hp > 0 && !g.carry && !g.home ? FIGHT_TEXT.hint : ''
 		};
 		for (const k of Object.keys(next) as (keyof typeof next)[]) if (h[k] !== next[k]) (h as Record<string, unknown>)[k] = next[k];

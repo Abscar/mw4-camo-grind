@@ -11,22 +11,21 @@
 	import deskUrl from '#lib/assets/mayhem/admin/desk.webp';
 	import { POSE_TEXT as P } from '#lib/i18n/mayhem.ts';
 	import type { Look } from '#lib/mayhem/painter.ts';
-	import { levelPic } from '#lib/mayhem/missionPics.ts';
 	import { moveOf, readMoves } from '#lib/mayhem/moves.ts';
 	import { readTakes, takeOf } from '#lib/mayhem/takes.ts';
 	import { readScenes, sceneMs, upsertScene, writeScenes, type Lib, type Scene } from '#lib/mayhem/scenes.ts';
-	import { CAST_KINDS, CAST_MAX, STAGES, emptied, latest, setupScene, stageOf, type CastKind } from '#lib/mayhem/sceneEdit.ts';
+	import { CAST_KINDS, backdropOf, castMax, latest, setupScene, stageOf, type CastKind } from '#lib/mayhem/sceneEdit.ts';
+	import { backdropUrl } from '#lib/mayhem/sceneBackdrops.ts';
+	import MadnessPlacePick from './MadnessPlacePick.svelte';
 	import { fitCanvas, paintScene } from '#lib/mayhem/scenePaint.ts';
-	import type { Theme } from '#lib/mayhem/levels.ts';
 
 	type Tool = 'pose' | 'dir' | 'text';
 	let {
 		look,
 		onclose,
-		onrecord,
 		ontool,
 		onscene
-	}: { look: Look; onclose: () => void; onrecord: (scene: string, actor: number) => void; ontool: (t: Tool) => void; onscene: (id: string, mode: 'edit' | 'watch') => void } = $props();
+	}: { look: Look; onclose: () => void; ontool: (t: Tool) => void; onscene: (id: string, mode: 'edit' | 'watch') => void } = $props();
 	const T = P.studio;
 	const store = (() => {
 		try {
@@ -45,7 +44,7 @@
 	// ---------- a new recording: where, and who with ----------
 	let step = $state<'home' | 'setup'>('home');
 	let name = $state('');
-	let stage = $state<Theme>('warehouse');
+	let stage = $state('warehouse');
 	let cast = $state<Partial<Record<CastKind, number>>>({});
 	function setup() {
 		name = T.sceneName(save.scenes.length + 1);
@@ -53,25 +52,14 @@
 		cast = {};
 		step = 'setup';
 	}
-	const bump = (k: CastKind, d: number) => (cast = { ...cast, [k]: Math.max(0, Math.min(CAST_MAX, (cast[k] ?? 0) + d)) });
+	const bump = (k: CastKind, d: number) => (cast = { ...cast, [k]: Math.max(0, Math.min(castMax(k), (cast[k] ?? 0) + d)) });
 	function start() {
 		const sc = setupScene(save.scenes.map((s) => s.id), name.trim() || T.sceneName(save.scenes.length + 1), stage, cast);
 		const next = upsertScene(save, sc);
 		if (!writeScenes(store, next)) return;
 		save = next;
-		onrecord(sc.id, 0);
-	}
-	let ask = $state('');
-	function again(s: Scene) {
-		if (ask !== s.id) {
-			ask = s.id;
-			return;
-		}
-		ask = '';
-		const next = upsertScene(save, emptied(s));
-		if (!writeScenes(store, next)) return;
-		save = next;
-		onrecord(s.id, 0);
+		// (straight onto the scene screen: you build it piece by piece there, 2026-12-10)
+		onscene(sc.id, 'edit');
 	}
 
 	// ---------- small pictures: a scene half way through, a portrait of an enemy ----------
@@ -89,7 +77,7 @@
 		const scene: Scene = { id: 'sc-portrait', name: '', actors: [{ who, x: 0, face: 1, clips: [] }], lines: [], when: { k: 'off' } };
 		const paint = () => {
 			const f = fitCanvas(cv);
-			if (f) paintScene(f.c, f.w, f.h * 1.5, scene, 0, lib, look, { bare: true, floor: 0.62 });
+			if (f) paintScene(f.c, f.w, f.h, scene, 0, lib, look, { bare: true, big: true, floor: 0.92 });
 		};
 		const ts = [0, 250, 800, 2000].map((ms) => setTimeout(paint, ms));
 		return { destroy: () => ts.forEach(clearTimeout) };
@@ -175,7 +163,7 @@
 				{:else}
 					<ul>
 						{#each recent as s (s.id)}
-							{@const pic = levelPic(STAGES.find((x) => x.id === stageOf(s))?.pic ?? '')}
+							{@const pic = backdropUrl(backdropOf(s))}
 							<li>
 								<button type="button" class="st-tile" data-studio-scene={s.id} onclick={() => onscene(s.id, 'watch')} title={T.watch}>
 									<span class="st-pic" style:background-image={pic ? `url(${pic})` : undefined}>
@@ -186,9 +174,7 @@
 									<small class="num">{secs(sceneMs(s, lib))} s · {T.places[stageOf(s)]}</small>
 								</button>
 								<div class="st-row">
-									<button type="button" class="st-chip" class:sure={ask === s.id} onclick={() => again(s)}>{ask === s.id ? T.sure : T.again}</button>
-									<button type="button" class="st-chip" onclick={() => onrecord(s.id, 0)}>{T.cont}</button>
-									<button type="button" class="st-chip" onclick={() => onscene(s.id, 'edit')}>{T.tune}</button>
+									<button type="button" class="st-chip" onclick={() => onscene(s.id, 'edit')}>{T.open}</button>
 								</div>
 							</li>
 						{/each}
@@ -204,14 +190,7 @@
 					<input type="text" maxlength="40" bind:value={name} />
 				</label>
 				<p class="st-g">{T.place}</p>
-				<div class="st-places" role="radiogroup" aria-label={T.place}>
-					{#each STAGES as s (s.id)}
-						{@const pic = levelPic(s.pic)}
-						<button type="button" role="radio" aria-checked={stage === s.id} class="st-place" class:on={stage === s.id} data-studio-place={s.id} onclick={() => (stage = s.id)} style:background-image={pic ? `url(${pic})` : undefined}>
-							<b>{T.places[s.id]}</b>
-						</button>
-					{/each}
-				</div>
+				<MadnessPlacePick value={stage} onpick={(id) => (stage = id)} />
 			</section>
 			<section class="st-card">
 				<p class="st-g">{T.cast}</p>
@@ -224,7 +203,7 @@
 							<div class="st-count">
 								<button type="button" onclick={() => bump(k, -1)} disabled={n <= 0} aria-label="− {P.who[k] ?? k}">−</button>
 								<span class="num">{n}</span>
-								<button type="button" onclick={() => bump(k, 1)} disabled={n >= CAST_MAX} aria-label="+ {P.who[k] ?? k}">+</button>
+								<button type="button" onclick={() => bump(k, 1)} disabled={n >= castMax(k)} aria-label="+ {P.who[k] ?? k}">+</button>
 							</div>
 						</div>
 					{/each}
@@ -607,16 +586,13 @@
 		border-color: #f2b45c;
 		outline: none;
 	}
-	.st-chip.sure {
-		background: linear-gradient(180deg, #d83a2c, #8d1a12);
-		border-color: rgb(255 150 130 / 0.6);
-		color: #fff;
-	}
 
 	/* ---------- a new recording ---------- */
 	.st-setup {
 		flex: 1;
 		min-height: 0;
+		overflow-y: auto;
+		padding-bottom: 4px;
 		display: flex;
 		flex-direction: column;
 		gap: 12px;
@@ -660,55 +636,9 @@
 		outline: 2px solid var(--mx-acc);
 		outline-offset: 1px;
 	}
-	.st-places {
-		display: grid;
-		grid-template-columns: repeat(7, minmax(0, 1fr));
-		gap: 8px;
-	}
-	.st-place {
-		position: relative;
-		aspect-ratio: 3 / 2;
-		padding: 0;
-		border-radius: 12px;
-		border: 2px solid rgb(255 255 255 / 0.12);
-		background: #1c1b16 center / cover;
-		overflow: hidden;
-		cursor: pointer;
-		color: #fff3dc;
-		font: inherit;
-		box-shadow: 0 8px 18px -10px rgb(0 0 0 / 0.9);
-		transition:
-			transform 0.14s,
-			border-color 0.14s,
-			filter 0.14s;
-		filter: saturate(0.75) brightness(0.8);
-	}
-	.st-place b {
-		position: absolute;
-		left: 0;
-		right: 0;
-		bottom: 0;
-		padding: 14px 6px 5px;
-		font-size: 13px;
-		text-align: center;
-		background: linear-gradient(180deg, transparent, rgb(0 0 0 / 0.85));
-	}
-	.st-place:hover,
-	.st-place:focus-visible {
-		transform: translateY(-2px);
-		filter: none;
-		outline: none;
-	}
-	.st-place.on {
-		border-color: #f2b45c;
-		filter: none;
-		box-shadow:
-			0 0 0 3px rgb(242 180 92 / 0.3),
-			0 10px 22px -10px rgb(232 137 58 / 0.8);
-	}
 	.st-cast {
 		display: grid;
-		grid-template-columns: repeat(6, minmax(0, 1fr));
+		grid-template-columns: repeat(7, minmax(0, 1fr));
 		gap: 8px;
 	}
 	.st-who {
@@ -730,7 +660,7 @@
 	}
 	.st-who canvas {
 		width: 100%;
-		height: 92px;
+		height: 72px;
 	}
 	.st-who b {
 		font-size: 13px;
@@ -766,6 +696,9 @@
 	}
 	.st-go {
 		align-self: center;
+		position: sticky;
+		bottom: 4px;
+		flex: none;
 		display: inline-flex;
 		align-items: center;
 		gap: 14px;
@@ -796,9 +729,6 @@
 		}
 		.st-latest ul {
 			grid-template-columns: repeat(2, minmax(0, 1fr));
-		}
-		.st-places {
-			grid-template-columns: repeat(3, minmax(0, 1fr));
 		}
 		.st-cast {
 			grid-template-columns: repeat(3, minmax(0, 1fr));

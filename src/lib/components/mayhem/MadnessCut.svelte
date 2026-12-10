@@ -11,7 +11,7 @@
 	import type { Mayhem } from '#lib/mayhem/engine.ts';
 	import { moveOf, readMoves } from '#lib/mayhem/moves.ts';
 	import { readTakes, takeOf } from '#lib/mayhem/takes.ts';
-	import { TRY_SCENE, markPlayed, readScenes, scenesForLevel, writeScenes, type Lib } from '#lib/mayhem/scenes.ts';
+	import { SCENE_GATE, TRY_SCENE, markPlayed, readScenes, scenesForLevel, writeScenes, type Lib } from '#lib/mayhem/scenes.ts';
 
 	let { game, me }: { game: Mayhem | null; me: string } = $props();
 
@@ -34,7 +34,7 @@
 		const tryId = TRY_SCENE.id;
 		TRY_SCENE.id = '';
 		const t = tryId ? save.scenes.find((s) => s.id === tryId) : null;
-		g.setScenes(scenesForLevel(save, g.level.id), lib);
+		g.setScenes(scenesForLevel(save, g.level.id, SCENE_GATE.cleared), lib);
 		if (t) g.tryScene(t, lib);
 	});
 

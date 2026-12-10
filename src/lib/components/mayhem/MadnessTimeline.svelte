@@ -8,14 +8,16 @@
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { POSE_TEXT as P } from '#lib/i18n/mayhem.ts';
+	import { POSE_TEXT as P, mayhemText as M } from '#lib/i18n/mayhem.ts';
+	import { ROOMS } from '#lib/mayhem/hq.ts';
 	import { LOOKS, type Look } from '#lib/mayhem/painter.ts';
-	import { levelPic } from '#lib/mayhem/missionPics.ts';
 	import { playerGunPic } from '#lib/mayhem/playerGuns.ts';
 	import { allMoves, blankMove, moveOf, readMoves, upsertMove, writeMoves, type MovesSave } from '#lib/mayhem/moves.ts';
 	import { readTakes, takeOf } from '#lib/mayhem/takes.ts';
 	import { MAX_CLIPS, cleanScene, clipStart, readScenes, sceneAt, sceneMs, upsertScene, writeScenes, type Clip, type Lib, type Scene } from '#lib/mayhem/scenes.ts';
-	import { STAGES, blockAt, blocks, dropClip, moveClip, splitClip, stageOf, touch } from '#lib/mayhem/sceneEdit.ts';
+	import { ANCHOR, CAST_KINDS, afterOf, backdropOf, blockAt, blocks, castMax, dropClip, moveClip, splitAll, touch, withAfter, withStage } from '#lib/mayhem/sceneEdit.ts';
+	import { backdropUrl, filePic } from '#lib/mayhem/sceneBackdrops.ts';
+	import MadnessPlacePick from './MadnessPlacePick.svelte';
 	import { fitCanvas, paintScene } from '#lib/mayhem/scenePaint.ts';
 	import MadnessPoseStudio, { type SceneEdit } from './MadnessPoseStudio.svelte';
 
@@ -49,7 +51,9 @@
 	const total = $derived(scene ? sceneMs(scene, lib) : 0);
 	const whoName = (w: string) => (w === 'you' ? P.dir.you : (P.who[w] ?? w));
 	const secs = (ms: number) => (ms / 1000).toFixed(1);
-	const pic = $derived(scene ? levelPic(STAGES.find((x) => x.id === stageOf(scene!))?.pic ?? '') : null);
+	const bd = $derived(scene ? backdropOf(scene) : null);
+	/** a level look: its small picture behind (blurred); a painting is drawn sharp at the game's size in the canvas */
+	const pic = $derived(bd && !bd.file ? backdropUrl(bd) : null);
 
 	function keep(s: Scene) {
 		const c = cleanScene(touch(s)) ?? s;
@@ -82,7 +86,9 @@
 		}
 		const f = canvas ? fitCanvas(canvas) : null;
 		if (!f || !scene) return;
-		const r = paintScene(f.c, f.w, f.h, scene, t, lib, look, { sel: view === 'edit' && !playing ? selA : undefined });
+		const img = bd?.file ? filePic(bd.file) : null;
+		const back = img && bd?.w && bd.h && bd.floor ? { img, w: bd.w, h: bd.h, floor: bd.floor, anchor: ANCHOR } : undefined;
+		const r = paintScene(f.c, f.w, f.h, scene, t, lib, look, { sel: view === 'edit' && !playing ? selA : undefined, back });
 		said = r.said.join('  ·  ');
 	}
 
@@ -134,14 +140,14 @@
 	}
 	function cut() {
 		if (!scene) return;
-		// (the picked actor's block under the playhead; nobody picked a block = whoever has one there)
-		const n = splitClip(scene, selA, t, lib);
+		// (every actor's block under the playhead, like cutting a video: the user, 2026-12-10)
+		const n = splitAll(scene, t, lib);
 		if (n !== scene) {
 			keep(n);
 			selB = blockAt(n.actors[selA], t + 1, lib);
 		}
 	}
-	const canCut = $derived(!!scene && splitClip(scene, selA, t, lib) !== scene);
+	const canCut = $derived(!!scene && splitAll(scene, t, lib) !== scene);
 	function remove() {
 		if (!scene || selB < 0) return;
 		keep(dropClip(scene, selA, selB));
@@ -209,6 +215,59 @@
 	}
 	const sel = $derived(actor && selB >= 0 ? (actor.clips[selB] ?? null) : null);
 
+	// ---------- the pop-ups: where it is, when it plays, a ready move, someone more ----------
+	let pop = $state<'' | 'place' | 'when' | 'move' | 'who'>('');
+	const rooms = [...new Set(ROOMS.map((r) => r.id))];
+	const roomName = (r: string) => M.hq.rooms[r as keyof typeof M.hq.rooms] ?? r;
+	const moveList = $derived(allMoves(moves));
+	function edit(f: (s: Scene) => Scene | void) {
+		if (!scene) return;
+		const n = JSON.parse(JSON.stringify(scene)) as Scene;
+		keep(f(n) ?? n);
+	}
+	const whenLabel = $derived.by(() => {
+		const w = scene?.when;
+		if (!scene || !w || w.k === 'off') return T.whenOff;
+		if (w.k === 'room') return T.whenShort(roomName(w.room), afterOf(scene), w.once);
+		return T.whenShort(w.level, afterOf(scene), w.once);
+	});
+	function addMove(id: string) {
+		stop();
+		add({ k: 'move', id });
+		pop = '';
+	}
+	function addWho(k: string) {
+		if (!scene) return;
+		// (he comes in a step to the right of whoever stands furthest right at the start)
+		const x = Math.max(80, ...scene.actors.map((a) => a.x)) + 80;
+		edit((s) => {
+			s.actors.push({ who: k, x, face: -1, clips: [] });
+		});
+		selA = scene.actors.length - 1;
+		selB = -1;
+		pop = '';
+	}
+	function removeWho(i: number) {
+		if (!scene || i <= 0) return;
+		edit((s) => {
+			s.actors.splice(i, 1);
+			s.lines = s.lines.filter((l) => l.a !== i).map((l) => (l.a > i ? { ...l, a: l.a - 1 } : l));
+		});
+		selA = 0;
+		selB = -1;
+	}
+	/** a small picture of a move half way through (the ready-move list) or of someone (the someone-more list) */
+	function thumb(cv: HTMLCanvasElement, a: { move?: string; who?: string }) {
+		const one: Scene = { id: 'sc-thumb', name: '', actors: [{ who: a.who ?? 'you', x: 0, face: 1, clips: a.move ? [{ k: 'move', id: a.move }] : [] }], lines: [], when: { k: 'off' } };
+		const at = a.move ? sceneMs(one, lib) * 0.45 : 0;
+		const paint = () => {
+			const f = fitCanvas(cv);
+			if (f) paintScene(f.c, f.w, f.h, one, at, lib, look, { bare: true, big: true, floor: 0.9 });
+		};
+		const ts = [0, 250, 800, 2000].map((ms) => setTimeout(paint, ms));
+		return { destroy: () => ts.forEach(clearTimeout) };
+	}
+
 	let root: HTMLDivElement | undefined = $state();
 	function key(e: KeyboardEvent) {
 		const el = e.target as HTMLElement | null;
@@ -218,10 +277,11 @@
 		if (e.code === 'Escape') {
 			e.preventDefault();
 			if (typing) el!.blur();
+			else if (pop) pop = '';
 			else onclose();
 			return;
 		}
-		if (typing) return;
+		if (typing || pop) return;
 		if (e.code === 'Space') {
 			e.preventDefault();
 			if (playing) stop();
@@ -258,13 +318,14 @@
 				<button type="button" role="tab" aria-selected={view === 'edit'} class:on={view === 'edit'} data-tl-view="edit" onclick={() => (view = 'edit')}>{T.tune}</button>
 			</div>
 			<div class="tl-actions">
-				<button type="button" class="mh-btn tl-rec" data-tl-rec onclick={() => scene && onrecord(scene.id, selA)}><i aria-hidden="true"></i>{T.recMore}{#if actor}&nbsp;· {whoName(actor.who)}{/if}</button>
+				<button type="button" class="mh-btn tl-chip" data-tl-place onclick={() => (pop = 'place')}><small>{T.placeBtn}</small>{bd ? (T.places[bd.id] ?? bd.id) : ''}</button>
+				<button type="button" class="mh-btn tl-chip" data-tl-when onclick={() => (pop = 'when')}><small>{T.whenBtn}</small>{whenLabel}</button>
 				<button type="button" class="mh-btn" onclick={() => scene && onall(scene.id)} title={T.allHelp}>{T.all}</button>
 			</div>
 		{/if}
 	</header>
 
-	<div class="tl-view" style:background-image={pic ? `url(${pic})` : undefined}>
+	<div class="tl-view" class:painted={!!bd?.file} style:background-image={pic ? `url(${pic})` : undefined}>
 		<canvas bind:this={canvas}></canvas>
 		{#if said}<p class="tl-said">{said}</p>{/if}
 		{#if scene && !scene.actors.some((a) => a.clips.length)}<p class="tl-empty">{T.empty}</p>{/if}
@@ -288,13 +349,29 @@
 						</button>
 					{/if}
 					<i class="tl-sep"></i>
-					<button type="button" class="tl-tool hot" data-tl-stop onclick={addStop} disabled={!actor}>+ {T.addStop} <kbd>Enter</kbd></button>
 					<button type="button" class="tl-tool" onclick={() => add({ k: 'wait', ms: 1000 })} disabled={!actor}>+ {T.addPause}</button>
 					<button type="button" class="tl-tool" onclick={() => add({ k: 'turn' })} disabled={!actor}>+ {T.addTurn}</button>
 				</div>
 			{/if}
 		</div>
 
+		{#if view === 'edit' && scene && actor}
+			<div class="tl-next">
+				<span class="tl-next-k">{T.next(whoName(actor.who))}</span>
+				<button type="button" class="tl-add rec" data-tl-rec onclick={() => scene && onrecord(scene.id, selA)}>
+					<i class="tl-dot" aria-hidden="true"></i>
+					<span><b>{T.addRec}</b><small>{T.addRecSub}</small></span>
+				</button>
+				<button type="button" class="tl-add" data-tl-stop onclick={addStop}>
+					<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4.5" r="2.2" /><path d="M12 7v7M12 9l-5 3M12 9l5-2M12 14l-4 6M12 14l5 5" /></svg>
+					<span><b>{T.addStop} <kbd>Enter</kbd></b><small>{T.addStopSub}</small></span>
+				</button>
+				<button type="button" class="tl-add" data-tl-move onclick={() => (pop = 'move')}>
+					<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="7" height="7" rx="1.5" /><rect x="14" y="4" width="7" height="7" rx="1.5" /><rect x="3" y="13" width="7" height="7" rx="1.5" /><rect x="14" y="13" width="7" height="7" rx="1.5" /></svg>
+					<span><b>{T.addMove}</b><small>{T.addMoveSub}</small></span>
+				</button>
+			</div>
+		{/if}
 		{#if view === 'edit' && scene}
 			<div class="tl-rows">
 				<div class="tl-line">
@@ -307,7 +384,10 @@
 				{#each scene.actors as a, ai (ai)}
 					{@const bl = blocks(a, lib)}
 					<div class="tl-line" class:on={ai === selA}>
-						<button type="button" class="tl-who" aria-pressed={ai === selA} data-tl-actor={ai} onclick={() => ((selA = ai), (selB = -1))}>{whoName(a.who)}</button>
+						<span class="tl-whobox">
+							<button type="button" class="tl-who" aria-pressed={ai === selA} data-tl-actor={ai} onclick={() => ((selA = ai), (selB = -1))}>{whoName(a.who)}</button>
+							{#if ai > 0 && ai === selA}<button type="button" class="tl-x" onclick={() => removeWho(ai)} title={T.removeWho} aria-label="{T.removeWho} {whoName(a.who)}">×</button>{/if}
+						</span>
 						<!-- svelte-ignore a11y_no_static_element_interactions -->
 						<div class="tl-track" onpointerdown={(e) => { selA = ai; selB = -1; jump(e); }}>
 							{#each a.clips as c, i (i)}
@@ -334,6 +414,7 @@
 						</div>
 					</div>
 				{/each}
+				<div class="tl-line"><button type="button" class="tl-more" data-tl-addwho onclick={() => (pop = 'who')}>{T.addWho}</button></div>
 				<i class="tl-head" style:left="calc(var(--who) + {t * px}px)"></i>
 			</div>
 			<p class="tl-hint">{T.tlHint}</p>
@@ -342,6 +423,68 @@
 		{/if}
 	</div>
 </div>
+{#if pop && scene}
+	<!-- svelte-ignore a11y_click_events_have_key_events -->
+	<!-- svelte-ignore a11y_no_static_element_interactions -->
+	<div class="tl-pop-back" onclick={() => (pop = '')}>
+		<!-- svelte-ignore a11y_click_events_have_key_events -->
+		<!-- svelte-ignore a11y_no_static_element_interactions -->
+		<div class="tl-pop" class:wide={pop === 'place' || pop === 'move'} data-tl-pop={pop} onclick={(e) => e.stopPropagation()}>
+			<header>
+				<b class="font-head">{pop === 'place' ? T.place : pop === 'when' ? T.whenTitle : pop === 'move' ? T.pickMove : T.cast}</b>
+				<button type="button" class="mh-btn primary" onclick={() => (pop = '')}>{T.close}</button>
+			</header>
+			{#if pop === 'place'}
+				<MadnessPlacePick value={bd?.id ?? ''} onpick={(id) => scene && keep(withStage(scene, id))} />
+			{:else if pop === 'when'}
+				<div class="tl-when">
+					<label class="tl-radio"><input type="radio" name="tl-when" checked={scene.when.k === 'off'} onchange={() => edit((s) => void (s.when = { k: 'off' }))} /> {T.whenOff}</label>
+					<label class="tl-radio"><input type="radio" name="tl-when" checked={scene.when.k === 'room'} onchange={() => edit((s) => void (s.when = { k: 'room', room: bd?.group === 'hq' ? bd.id.slice(3) : rooms[0], once: true }))} /> {T.whenRoom}</label>
+					{#if scene.when.k === 'room'}
+						<div class="tl-rooms" role="radiogroup" aria-label={T.whenRoom}>
+							{#each rooms as r (r)}
+								<button type="button" role="radio" aria-checked={scene.when.room === r} class:on={scene.when.room === r} data-tl-room={r} onclick={() => edit((s) => { if (s.when.k === 'room') s.when.room = r; })}>{roomName(r)}</button>
+							{/each}
+						</div>
+					{/if}
+					{#if scene.when.k === 'level'}<label class="tl-radio"><input type="radio" name="tl-when" checked /> {T.whenLevel}</label>{/if}
+					{#if scene.when.k !== 'off'}
+						<label class="tl-after">
+							<span>{T.after}</span>
+							<input type="number" min="0" max="999" step="1" value={afterOf(scene)} data-tl-after onchange={(e) => scene && keep(withAfter(scene, +e.currentTarget.value))} />
+							<small>{afterOf(scene) ? '' : T.afterNone}</small>
+						</label>
+						<label class="tl-radio"><input type="checkbox" checked={scene.when.once} onchange={(e) => { const on = e.currentTarget.checked; edit((s) => { if (s.when.k !== 'off') s.when.once = on; }); }} /> {T.once}</label>
+					{/if}
+				</div>
+			{:else if pop === 'move'}
+				{#if moveList.length}
+					<div class="tl-grid">
+						{#each moveList as m (m.id)}
+							<button type="button" class="tl-card" data-tl-pickmove={m.id} onclick={() => addMove(m.id)}>
+								<canvas use:thumb={{ move: m.id, who: actor?.who }}></canvas>
+								<b>{m.name}</b>
+								<small class="num">{T.frames(m.frames.length)}</small>
+							</button>
+						{/each}
+					</div>
+				{:else}
+					<p class="tl-none">{T.noMoves}</p>
+				{/if}
+			{:else}
+				<div class="tl-grid">
+					{#each CAST_KINDS as k (k)}
+						{@const full = scene.actors.filter((a) => a.who === k).length >= castMax(k)}
+						<button type="button" class="tl-card" data-tl-who={k} disabled={full} onclick={() => addWho(k)}>
+							<canvas use:thumb={{ who: k }}></canvas>
+							<b>{P.who[k] ?? k}</b>
+						</button>
+					{/each}
+				</div>
+			{/if}
+		</div>
+	</div>
+{/if}
 {#if sceneEdit}
 	<MadnessPoseStudio {look} scene={sceneEdit} onclose={posed} />
 {/if}
@@ -438,15 +581,6 @@
 		gap: 6px;
 		flex-wrap: wrap;
 	}
-	.tl-rec i {
-		display: inline-block;
-		width: 10px;
-		height: 10px;
-		margin-right: 7px;
-		border-radius: 50%;
-		background: #ff4a3a;
-		box-shadow: 0 0 8px #ff4a3a;
-	}
 	.tl-view {
 		position: relative;
 		flex: 1;
@@ -486,7 +620,10 @@
 	.tl-empty {
 		position: absolute;
 		left: 50%;
-		top: 12%;
+		bottom: 10px;
+		padding: 4px 12px;
+		border-radius: 999px;
+		background: rgb(0 0 0 / 0.55);
 		transform: translateX(-50%);
 		margin: 0;
 		color: var(--mx-dim);
@@ -565,20 +702,6 @@
 	.tl-tool:disabled {
 		opacity: 0.4;
 		cursor: default;
-	}
-	.tl-tool.hot {
-		color: #1a0a02;
-		font-weight: 700;
-		background: linear-gradient(180deg, #f2b45c, #d9782a);
-		border-color: rgb(255 220 170 / 0.5);
-	}
-	.tl-tool kbd {
-		padding: 1px 6px;
-		border-radius: 5px;
-		background: rgb(0 0 0 / 0.22);
-		font: inherit;
-		font-size: 11px;
-		font-weight: 400;
 	}
 	.tl-rows {
 		position: relative;
@@ -743,5 +866,321 @@
 		width: 100%;
 		accent-color: #e8893a;
 		min-height: 28px;
+	}
+	.tl-view.painted::before {
+		display: none;
+	}
+	.tl-chip {
+		display: inline-flex;
+		flex-direction: column;
+		align-items: flex-start;
+		line-height: 1.15;
+		max-width: 260px;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+	.tl-chip small {
+		font-size: 10px;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		opacity: 0.7;
+	}
+	.tl-next {
+		display: flex;
+		align-items: stretch;
+		gap: 8px;
+		flex-wrap: wrap;
+	}
+	.tl-next-k {
+		align-self: center;
+		min-width: calc(var(--who) - 8px);
+		font-size: 11px;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: var(--mx-faint);
+	}
+	.tl-add {
+		flex: 1 1 200px;
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		min-height: 54px;
+		padding: 7px 14px;
+		border-radius: 14px;
+		border: 1px solid rgb(255 220 170 / 0.25);
+		background:
+			radial-gradient(80% 120% at 0% 0%, rgb(255 200 130 / 0.14), transparent 70%),
+			linear-gradient(180deg, rgb(255 255 255 / 0.08), rgb(0 0 0 / 0.28));
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.1),
+			0 8px 18px -12px rgb(0 0 0 / 0.9);
+		color: var(--mx-ink);
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+		transition:
+			border-color 0.12s,
+			transform 0.12s,
+			filter 0.12s;
+	}
+	.tl-add:hover,
+	.tl-add:focus-visible {
+		border-color: #f2b45c;
+		transform: translateY(-1px);
+		outline: none;
+	}
+	.tl-add:active {
+		transform: translateY(1px);
+	}
+	.tl-add svg {
+		flex: none;
+		width: 26px;
+		height: 26px;
+		fill: none;
+		stroke: #f2b45c;
+		stroke-width: 1.8;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	.tl-add span {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+	}
+	.tl-add b {
+		font-size: 15px;
+	}
+	.tl-add small {
+		font-size: 12px;
+		color: var(--mx-dim);
+	}
+	.tl-add kbd {
+		margin-left: 4px;
+		padding: 0 5px;
+		border-radius: 4px;
+		font: inherit;
+		font-size: 10px;
+		background: rgb(0 0 0 / 0.35);
+		color: var(--mx-dim);
+	}
+	.tl-add.rec {
+		border-color: rgb(255 140 120 / 0.45);
+		background:
+			radial-gradient(80% 120% at 0% 0%, rgb(255 120 90 / 0.35), transparent 70%),
+			linear-gradient(180deg, #b8382a, #7c1d14);
+	}
+	.tl-add.rec small {
+		color: rgb(255 225 210 / 0.8);
+	}
+	.tl-dot {
+		flex: none;
+		width: 22px;
+		height: 22px;
+		border-radius: 50%;
+		background: radial-gradient(circle at 35% 30%, #fff 0 18%, #ff6a52 40%, #c4241a);
+		box-shadow:
+			0 0 0 4px rgb(255 255 255 / 0.12),
+			0 0 14px #ff4a3a;
+	}
+	.tl-whobox {
+		position: relative;
+		display: flex;
+		min-width: 0;
+	}
+	.tl-whobox .tl-who {
+		flex: 1;
+		min-width: 0;
+	}
+	.tl-x {
+		position: absolute;
+		right: 4px;
+		top: 50%;
+		transform: translateY(-50%);
+		width: 24px;
+		height: 24px;
+		border-radius: 50%;
+		border: 0;
+		background: rgb(0 0 0 / 0.35);
+		color: #1a0a02;
+		font: inherit;
+		font-size: 16px;
+		line-height: 1;
+		cursor: pointer;
+	}
+	.tl-x:hover {
+		background: rgb(0 0 0 / 0.55);
+		color: #fff;
+	}
+	.tl-more {
+		min-height: 30px;
+		padding: 0 10px;
+		border: 1px dashed var(--mx-line-hi);
+		border-radius: 8px;
+		background: none;
+		color: var(--mx-dim);
+		font: inherit;
+		font-size: 13px;
+		text-align: left;
+		cursor: pointer;
+	}
+	.tl-more:hover {
+		color: var(--mx-ink);
+		border-color: #f2b45c;
+	}
+	.tl-pop-back {
+		position: absolute;
+		inset: 0;
+		z-index: 8;
+		display: grid;
+		place-items: center;
+		padding: 20px;
+		background: rgb(6 6 5 / 0.62);
+		backdrop-filter: blur(3px);
+		animation: tl-in 0.16s ease-out both;
+	}
+	.tl-pop {
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+		width: min(560px, 100%);
+		max-height: 100%;
+		overflow: auto;
+		padding: 14px 16px 16px;
+		border-radius: var(--mx-r-lg);
+		border: 1px solid var(--mx-line-hi);
+		background:
+			radial-gradient(70% 60% at 15% 0%, rgb(255 170 90 / 0.12), transparent 70%),
+			var(--mx-panel);
+		box-shadow:
+			var(--mx-hi),
+			0 30px 60px -20px rgb(0 0 0 / 0.9);
+	}
+	.tl-pop.wide {
+		width: min(980px, 100%);
+	}
+	.tl-pop header {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+	}
+	.tl-pop header b {
+		font-size: 20px;
+	}
+	.tl-when {
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+	}
+	.tl-radio {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		min-height: 40px;
+		font-size: 15px;
+		cursor: pointer;
+	}
+	.tl-radio input {
+		width: 20px;
+		height: 20px;
+		accent-color: #e8893a;
+	}
+	.tl-rooms {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+		padding-left: 30px;
+	}
+	.tl-rooms button {
+		min-height: 36px;
+		padding: 4px 12px;
+		border-radius: 999px;
+		border: 1px solid var(--mx-line-hi);
+		background: linear-gradient(180deg, rgb(255 255 255 / 0.08), rgb(0 0 0 / 0.22));
+		color: var(--mx-ink);
+		font: inherit;
+		font-size: 13px;
+		cursor: pointer;
+	}
+	.tl-rooms button.on {
+		color: #1a0a02;
+		font-weight: 700;
+		background: linear-gradient(180deg, #f2b45c, #d9782a);
+		border-color: rgb(255 220 170 / 0.5);
+	}
+	.tl-after {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		font-size: 15px;
+	}
+	.tl-after input {
+		width: 80px;
+		min-height: 40px;
+		padding: 4px 10px;
+		border-radius: 10px;
+		border: 1px solid var(--mx-line-hi);
+		background: var(--mx-well);
+		color: var(--mx-ink);
+		font: inherit;
+		font-size: 17px;
+		box-shadow: inset 0 2px 6px rgb(0 0 0 / 0.35);
+	}
+	.tl-after small {
+		color: var(--mx-faint);
+	}
+	.tl-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+		gap: 8px;
+	}
+	.tl-card {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 3px;
+		padding: 8px 6px;
+		border-radius: 14px;
+		border: 2px solid rgb(255 255 255 / 0.1);
+		background:
+			radial-gradient(90% 70% at 50% 30%, rgb(255 200 130 / 0.1), transparent 70%),
+			var(--mx-well);
+		box-shadow: inset 0 2px 8px rgb(0 0 0 / 0.4);
+		color: var(--mx-ink);
+		font: inherit;
+		cursor: pointer;
+		transition:
+			border-color 0.14s,
+			transform 0.14s;
+	}
+	.tl-card:hover:not(:disabled),
+	.tl-card:focus-visible {
+		border-color: #f2b45c;
+		transform: translateY(-2px);
+		outline: none;
+	}
+	.tl-card:disabled {
+		opacity: 0.35;
+		cursor: default;
+	}
+	.tl-card canvas {
+		width: 100%;
+		height: 86px;
+	}
+	.tl-card b {
+		font-size: 13px;
+		max-width: 100%;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+	.tl-card small {
+		font-size: 11px;
+		color: var(--mx-faint);
+	}
+	.tl-none {
+		margin: 0;
+		color: var(--mx-dim);
 	}
 </style>

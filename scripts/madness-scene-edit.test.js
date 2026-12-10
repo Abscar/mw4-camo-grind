@@ -1,8 +1,8 @@
 // The simple studio's rules (sceneEdit.ts): cutting blocks, moving them, the latest scenes, a scene's place.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { actorAt, actorMs, cleanScene, clipMs } from '#lib/mayhem/scenes.ts';
-import { STAGES, blockAt, blocks, dropClip, emptied, latest, moveClip, setupScene, splitClip, stageOf, touch } from '#lib/mayhem/sceneEdit.ts';
+import { actorAt, actorMs, cleanScene, clipMs, sceneFor, scenesForLevel } from '#lib/mayhem/scenes.ts';
+import { BACKDROPS, afterOf, withAfter, withStage, STAGES, blockAt, blocks, dropClip, emptied, latest, moveClip, setupScene, splitAll, splitClip, stageOf, touch } from '#lib/mayhem/sceneEdit.ts';
 import { ROW } from '#lib/mayhem/takes.ts';
 import { recPlan } from '#lib/mayhem/sceneRec.ts';
 
@@ -73,4 +73,50 @@ test('a new scene: the place, the others in a row, and the latest first', () => 
 	assert.deepEqual(latest({ v: 1, scenes: [old, mid, s], played: [] }).map((x) => x.id), [s.id, 'sc-mid', 'sc-old']);
 	assert.equal(emptied(splitClip(scene([{ k: 'wait', ms: 900 }]), 0, 300, lib)).actors[0].clips.length, 0);
 	assert.ok(new Set(STAGES.map((x) => x.id)).size === STAGES.length);
+});
+test('a cut goes through everyone at once; who cannot be cut stays as he is', () => {
+	const s = { ...scene([{ k: 'take', id: 'tk-a' }]), actors: [
+		{ who: 'you', x: 0, face: 1, clips: [{ k: 'take', id: 'tk-a' }] },
+		{ who: 'sweat', x: 200, face: -1, clips: [{ k: 'wait', ms: 3000 }] },
+		{ who: 'jugg', x: 300, face: -1, clips: [{ k: 'turn' }, { k: 'wait', ms: 500 }] }
+	] };
+	const n = splitAll(s, 1000, lib);
+	assert.deepEqual(n.actors.map((a) => a.clips.length), [2, 2, 2]);
+	assert.deepEqual(n.actors[1].clips, [{ k: 'wait', ms: 1000 }, { k: 'wait', ms: 2000 }]);
+	assert.deepEqual(n.actors[2].clips, s.actors[2].clips);
+	for (let i = 0; i < 3; i++) assert.equal(Math.round(actorMs(n.actors[i], lib)), Math.round(actorMs(s.actors[i], lib)));
+	assert.equal(splitAll(s, 20, lib), s);
+});
+test('backgrounds: every one unique and complete, changed afterwards without touching the scene, a painting is the recording stage', () => {
+	assert.equal(new Set(BACKDROPS.map((b) => b.id)).size, BACKDROPS.length);
+	for (const b of BACKDROPS) assert.ok(b.group === 'level' ? !!b.pic : b.file && b.w > 0 && b.h > 0 && b.floor > 0 && b.floor <= b.h, b.id);
+	const s0 = setupScene([], 'Oj', 'docks', { phillestar: 3, sweat: 1 }, 1);
+	assert.deepEqual(s0.actors.map((a) => a.who), ['you', 'phillestar', 'sweat']);
+	const s1 = withStage(s0, 'hq-sim');
+	assert.equal(stageOf(s1), 'hq-sim');
+	assert.deepEqual(s1.actors, s0.actors);
+	assert.equal(stageOf(withStage(s0, 'nowhere')), 'docks');
+	assert.equal(stageOf(cleanScene(JSON.parse(JSON.stringify(s1)))), 'hq-sim');
+	const plan = recPlan(s1, 0, lib);
+	assert.equal(plan.level.scenePic?.file, 'hq/sim');
+	assert.equal(plan.level.w, 960);
+	// the squad mate stands there (drawn), the enemy is a real one
+	assert.deepEqual(plan.level.standIns.map((o) => o.who), ['phillestar']);
+	assert.deepEqual(plan.level.enemies.map((e) => e.kind), ['sweat']);
+	assert.ok(plan.startX > 0 && plan.startX < plan.level.w);
+	// playing someone else: you stand there as yourself
+	assert.deepEqual(recPlan(s1, 1, lib).level.standIns.map((o) => o.who), ['abscar']);
+});
+test('plays when: a scene may wait for a number of cleared levels', () => {
+	const sc = { ...withAfter(setupScene([], 'Oj', 'hq-sim', {}, 1), 20), when: { k: 'room', room: 'sim', once: true } };
+	sc.actors[0].clips = [{ k: 'wait', ms: 500 }];
+	const save = { v: 1, scenes: [sc], played: [] };
+	assert.equal(afterOf(sc), 20);
+	assert.equal(sceneFor(save, 'sim', 19), null);
+	assert.equal(sceneFor(save, 'sim', 20).id, sc.id);
+	assert.equal(sceneFor(save, 'sim').id, sc.id);
+	const lv = { ...sc, when: { k: 'level', level: 'sr1', x: 100, once: false } };
+	assert.deepEqual(scenesForLevel({ ...save, scenes: [lv] }, 'sr1', 3), []);
+	assert.equal(afterOf(cleanScene(JSON.parse(JSON.stringify(sc)))), 20);
+	assert.equal(afterOf(withAfter(sc, -5)), 0);
 });

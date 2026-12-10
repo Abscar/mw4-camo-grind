@@ -10,7 +10,7 @@
 import type { Level } from './levels.ts';
 import { TAIL_MS, actorMs, sceneAt, sceneMs, type Actor, type Clip, type Lib, type Scene, MAX_ACTORS, MAX_CLIPS } from './scenes.ts';
 import type { CastTake, Take } from './takes.ts';
-import { stageOf } from './sceneEdit.ts';
+import { ANCHOR, backdropOf } from './sceneEdit.ts';
 
 export const REC_STAGE_ID = 'rec-stage';
 const W = 4000;
@@ -47,15 +47,22 @@ export function recPlan(scene: Scene, me: number, lib: Lib): RecPlan {
 		// (someone lying on the floor stays lying: he is not put on the stage again)
 		on: i !== me && isEnemy(a.who) && !a.rag
 	}));
-	const startX = W / 2;
-	const ox = startX - (ends[me]?.x ?? 0);
+	// (a painting: the stage is that painting, the scene's x = 0 at ANCHOR of it; a level look: a long stage round you)
+	const bd = backdropOf(scene);
+	const pic = bd.file && bd.w && bd.h && bd.floor ? { file: bd.file, w: bd.w, h: bd.h, floor: bd.floor } : null;
+	const w = pic ? Math.max(240, Math.round(pic.w)) : W;
+	const ox = pic ? Math.round(w * ANCHOR) : W / 2 - (ends[me]?.x ?? 0);
+	const startX = Math.max(30, Math.min(w - 30, ox + (ends[me]?.x ?? 0)));
 	const level: Level = {
 		id: REC_STAGE_ID,
-		name: 'Recording',
-		hint: 'RECORDING: play as usual. F8 stops and puts it in the scene.',
-		theme: stageOf(scene),
-		w: W,
-		ground: [[0, W]],
+		name: 'Scene',
+		hint: 'F8 stops the recording and puts it in the scene.',
+		theme: bd.theme,
+		w,
+		ground: [[0, w]],
+		...(pic ? { scenePic: pic } : {}),
+		// (the others who are not enemies stand there as they are: squad mates, you while you play someone else)
+		standIns: ends.flatMap((e, i) => (i !== me && !e.on && !shot.actors[i].rag ? [{ who: scene.actors[i].who === 'you' ? 'abscar' : scene.actors[i].who, x: ox + e.x, y: e.y, face: e.face }] : [])),
 		platforms: [],
 		blocks: [],
 		crates: [],
@@ -65,10 +72,10 @@ export function recPlan(scene: Scene, me: number, lib: Lib): RecPlan {
 		keys: [],
 		guns: [],
 		burgers: [],
-		enemies: ends.flatMap((e, i) => (e.on ? [{ kind: scene.actors[i].who as Kind, x: Math.max(60, Math.min(W - 60, ox + e.x)) }] : [])),
+		enemies: ends.flatMap((e, i) => (e.on ? [{ kind: scene.actors[i].who as Kind, x: Math.max(40, Math.min(w - 40, ox + e.x)) }] : [])),
 		checkpoints: [],
 		start: startX,
-		exit: W - 30
+		exit: w + 400
 	};
 	return { scene: scene.id, me, t0, level, startX, face: ends[me]?.face ?? 1, ox, ends };
 }

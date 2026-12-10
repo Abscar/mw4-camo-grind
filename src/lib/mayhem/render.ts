@@ -41,6 +41,7 @@ import { paintBuilt } from './gymArt.ts';
 import { drawJeeven, drawKebab } from './kebabArt.ts';
 import { alarmDoorLook, drawHideSpots, drawStealthHud, drawStealthLights } from './stealthArt.ts';
 import { drawBackdrop } from './backdropPics.ts';
+import { filePic } from './sceneBackdrops.ts';
 import { climbPose, drawClimbs } from './climbArt.ts';
 import { contactShadow, gunPaint, LOOKS, paintFigure, paintRagdoll, RIG, type GunPic, type Pose } from './painter.ts';
 import { RECORDER } from './takes.ts';
@@ -84,6 +85,18 @@ function upperTile(id: Arena['id'], scale: number): HTMLCanvasElement | null {
 	return cv;
 }
 
+/** the Studio's recording stage: its painting standing still, feet line on the floor (sceneBackdrops.ts); false while loading */
+function scenePicBack(c: Ctx, p: { file: string; w: number; h: number; floor: number }, cx: number, cy: number): boolean {
+	const img = filePic(p.file);
+	if (!img) return false;
+	c.fillStyle = '#0c0d0b';
+	c.fillRect(cx - 4, cy - 4, VW + 8, VH + 8);
+	const top = FLOOR - p.floor;
+	// (above the painting: its top row stretched up, so the wall goes on instead of a black band)
+	if (cy < top) c.drawImage(img, 0, 0, img.naturalWidth, 2, 0, cy - 4, p.w, top - cy + 5);
+	c.drawImage(img, 0, top, p.w, p.h);
+	return true;
+}
 /** a level's painted parallax backdrop (backdropPics.ts), drawn in view units; false while it hasn't loaded */
 function paintedBack(c: Ctx, name: string, s: number, cx: number, cy: number): boolean {
 	c.setTransform(s, 0, 0, s, 0, 0);
@@ -661,6 +674,7 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 	if (g.cave) drawCaveBack(c, g, cx, cy, VW, VH);
 	else if (g.home) drawHomeBack(c, g, cx, cy, VW, VH);
 	else if (g.level.backdrop && paintedBack(c, g.level.backdrop, s, cx, cy)) painted = true;
+	else if (g.level.scenePic && scenePicBack(c, g.level.scenePic, cx, cy)) painted = true;
 	else {
 		const bg = background(g.arena, s);
 		const ov = 1.5 / s;
@@ -674,7 +688,7 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 			for (let tx = Math.floor(cx / W) * W; tx < cx + VW; tx += W) c.drawImage(up, tx, ty, W + ov, UH + ov);
 	}
 	// the arena's live bits over the baked picture: flames, smoke, sparks, dust, the searchlight chopper
-	if (!g.cave && !g.home) drawArenaFx(c, g.arena.id, cx, cy, VW, VH, g.t, v.shake !== false, firesOf(g), Math.min(s, 3));
+	if (!g.cave && !g.home && !g.level.scenePic) drawArenaFx(c, g.arena.id, cx, cy, VW, VH, g.t, v.shake !== false, firesOf(g), Math.min(s, 3));
 	const L = g.level;
 	const inView = (x0: number, x1: number) => x1 > cx - 40 && x0 < cx + VW + 40;
 	if (g.cave) drawCaveRock(c, g, cx, cy, VW, VH, s);
@@ -863,6 +877,11 @@ export function render(c: Ctx, g: Mayhem, v: View) {
 		drawRideArriving(c, g.ride ?? DRIFT_RIDE, g.special.carX, g.player.y, g.special.t, g.special.t < CAR_ARRIVE, g.carSize);
 	if (g.special?.kind === 'breach' && g.special.phase === 'arrive') drawBreachDoor(c, g.special.carX, g.player.y, g.special.t, BREACH_ARRIVE);
 	for (const m of g.mates) drawMate(c, m, v.op, g.t, g.chutes.has(m.uid));
+	// the Studio's recording stage: the scene's others stand where they are (sceneRec.ts)
+	g.level.standIns?.forEach((o, i) => {
+		contactShadow(c, o.x, FLOOR + o.y, 1, 0);
+		paintFigure(c, LOOKS[o.who] ?? LOOKS.random, o.x, FLOOR + o.y, 1, { facing: o.face, aim: o.face > 0 ? 0.55 : Math.PI - 0.55, walk: 0, onGround: true, vx: 0, recoil: 0, gun: null, punch: 0, t: g.t + i, hang: true }, 40 + i, null);
+	});
 	if (v.ghost && !g.intro) drawGhost(c, v.ghost, v.op, g.t, v.ghostA ?? 1);
 	// the Showdown is seen in first person (2026-11-29, the user): no figure of you, a gun at the bottom of the screen instead
 	if (g.cut) cutActors(c, g, v.op);

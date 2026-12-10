@@ -41,7 +41,8 @@
 	import { LOOKS, type Pose } from '#lib/mayhem/painter.ts';
 	import { moveOf, readMoves } from '#lib/mayhem/moves.ts';
 	import { readTakes, takeOf } from '#lib/mayhem/takes.ts';
-	import { markPlayed, readScenes, sceneAt, sceneFor, writeScenes, type Lib, type Scene } from '#lib/mayhem/scenes.ts';
+	import { ANCHOR, backdropOf } from '#lib/mayhem/sceneEdit.ts';
+	import { SCENE_GATE, markPlayed, readScenes, sceneAt, sceneFor, writeScenes, type Lib, type Scene } from '#lib/mayhem/scenes.ts';
 	import { playerGunPic } from '#lib/mayhem/playerGuns.ts';
 	import { POSE_TEXT } from '#lib/i18n/mayhem.ts';
 
@@ -304,7 +305,10 @@
 	const whoName = (w: string) => (w === 'you' ? (POSE_TEXT.who[me] ?? POSE_TEXT.who.abscar) : (POSE_TEXT.who[w] ?? w));
 	function startScene(s: Scene) {
 		const moves = readMoves(sceneStore), takes = readTakes(sceneStore);
-		cut = { s, t: 0, ax: hq.p.x, ay: hq.p.y, lib: { move: (id) => moveOf(moves, id), take: (id) => takeOf(takes, id) } };
+		// a scene made on this very room's painting plays on the same spot of the room as in the Studio; else from where you stand
+		const bd = backdropOf(s), r = hq.at.room;
+		const ax = r && bd.group === 'hq' && bd.id === `hq-${r.id}` && bd.w ? r.x0 + ANCHOR * Math.min(bd.w, r.x1 - r.x0) : hq.p.x;
+		cut = { s, t: 0, ax, ay: hq.p.y, lib: { move: (id) => moveOf(moves, id), take: (id) => takeOf(takes, id) } };
 		cutWait = null;
 		Object.assign(input, HQ_NO_INPUT);
 		closeWheel(false);
@@ -414,7 +418,7 @@
 		if (e.t === 'room') {
 			room = e.id;
 			// a scene the Director set to start in this room
-			if (!cut && !reduce) cutWait = sceneFor(readScenes(sceneStore), e.id);
+			if (!cut && !reduce) cutWait = sceneFor(readScenes(sceneStore), e.id, SCENE_GATE.cleared);
 			banner = { n: performance.now(), id: e.id };
 			clearTimeout(bannerTimer);
 			bannerTimer = window.setTimeout(() => (banner = null), 2200);

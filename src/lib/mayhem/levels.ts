@@ -127,6 +127,10 @@ export interface Level {
 	kebab?: true;
 	/** a GPT-painted parallax backdrop instead of the theme's arena picture (backdropPics.ts) */
 	backdrop?: string;
+	/** the Studio's recording stage (sceneRec.ts): a painting standing still behind it (sceneBackdrops.ts; x from 0, its feet
+	    line on FLOOR, `w` × `h` units), and the scene's others standing where they are (drawn, they do not move) */
+	scenePic?: { file: string; w: number; h: number; floor: number };
+	standIns?: { who: string; x: number; y: number; face: 1 | -1 }[];
 	/** a stealth level (stealth.ts): the JAG SER DIG meter, the alarm, hiding spots and searchlights */
 	stealth?: StealthDef;
 	/** climb surfaces (climb.ts): drainpipes, fences, ladders and ropes; ▲ grabs, ▲ / ▼ climb, jump kicks off */
