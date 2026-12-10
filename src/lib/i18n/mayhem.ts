@@ -1020,7 +1020,9 @@ export const POSE_TEXT = {
 		afterNone: 'right away',
 		once: 'Only the first time',
 		whenShort: (room: string, after: number, once: boolean) => `${room}${after ? ` · after ${after} levels` : ''}${once ? ' · once' : ''}`,
-		close: 'Done'
+		close: 'Done',
+		skip: 'Skip',
+		whenPlace: 'When I arrive somewhere with the car'
 	},
 	/** the desk (MadnessDesk.svelte): his own setup, the screens are the menu */
 	desk: { kicker: 'Abscar HQ', title: 'Admin room', how: 'Pick a screen (or press 1, 2, 3). F7 on a mission opens the feel sliders, F8 records.', open: 'Admin room' },

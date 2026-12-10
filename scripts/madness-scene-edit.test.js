@@ -1,7 +1,7 @@
 // The simple studio's rules (sceneEdit.ts): cutting blocks, moving them, the latest scenes, a scene's place.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { actorAt, actorMs, cleanScene, clipMs, sceneFor, scenesForLevel } from '#lib/mayhem/scenes.ts';
+import { actorAt, actorMs, cleanScene, clipMs, markPlayed, sceneFor, sceneForPlace, scenesForLevel } from '#lib/mayhem/scenes.ts';
 import { BACKDROPS, afterOf, withAfter, withStage, STAGES, blockAt, blocks, dropClip, emptied, latest, moveClip, setupScene, splitAll, splitClip, stageOf, touch } from '#lib/mayhem/sceneEdit.ts';
 import { ROW } from '#lib/mayhem/takes.ts';
 import { recPlan } from '#lib/mayhem/sceneRec.ts';
@@ -119,4 +119,17 @@ test('plays when: a scene may wait for a number of cleared levels', () => {
 	assert.deepEqual(scenesForLevel({ ...save, scenes: [lv] }, 'sr1', 3), []);
 	assert.equal(afterOf(cleanScene(JSON.parse(JSON.stringify(sc)))), 20);
 	assert.equal(afterOf(withAfter(sc, -5)), 0);
+});
+test('plays when I arrive somewhere with the car: kept when saved, waits for cleared levels, once is once', () => {
+	const sc = { ...withAfter(setupScene([], 'Macken', 'pl-macken', {}, 1), 2), when: { k: 'place', place: 'macken', once: true } };
+	sc.actors[0].clips = [{ k: 'wait', ms: 500 }];
+	const back = cleanScene(JSON.parse(JSON.stringify(sc)));
+	assert.deepEqual(back.when, { k: 'place', place: 'macken', once: true });
+	const save = { v: 1, scenes: [back], played: [] };
+	assert.equal(sceneForPlace(save, 'macken', 1), null);
+	assert.equal(sceneForPlace(save, 'macken', 2).id, sc.id);
+	assert.equal(sceneForPlace(save, 'skeddbar'), null);
+	assert.equal(sceneForPlace(markPlayed(save, sc.id), 'macken'), null);
+	assert.equal(sceneFor(save, 'macken'), null);
+	assert.deepEqual(cleanScene({ ...sc, when: { k: 'place', place: 'Bad Place!' } }).when, { k: 'off' });
 });

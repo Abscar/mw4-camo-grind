@@ -30,6 +30,8 @@
 	import type { DrinkId } from '#lib/mayhem/barDrinks.ts';
 	import type { BarEvent } from '#lib/mayhem/barWalk.ts';
 	import type { Look } from '#lib/mayhem/painter.ts';
+	import { SCENE_GATE, readScenes, sceneForPlace, type Scene } from '#lib/mayhem/scenes.ts';
+	import MadnessScenePlay from './MadnessScenePlay.svelte';
 
 	interface Props {
 		place: Place;
@@ -237,7 +239,17 @@
 		if (spot) there = spot;
 		onseen(there.id);
 		phase = 'there';
+		sceneOnArrival();
 		requestAnimationFrame(() => (dark = 0));
+	}
+	/** a scene made in the Studio to play when you arrive here ("Plays when … I arrive somewhere with the car", 2026-12-10) */
+	let arrScene = $state.raw<Scene | null>(null);
+	function sceneOnArrival() {
+		try {
+			arrScene = sceneForPlace(readScenes(localStorage), there.id, SCENE_GATE.cleared);
+		} catch {
+			arrScene = null;
+		}
 	}
 	/** how the drive to Polaren ended, and the road's last frame behind his plate */
 	let rescueEnd = $state<'saved' | 'late' | null>(null);
@@ -361,6 +373,8 @@
 		if (p) requestAnimationFrame(() => pauseBtn?.focus());
 	}
 	function keydown(e: KeyboardEvent) {
+		// a Studio scene on arrival takes the keys itself (MadnessScenePlay)
+		if (arrScene) return;
 		if (intro) {
 			// the cutscene: any of the usual keys skips it
 			if (['Space', 'Enter', 'Escape', 'NumpadEnter'].includes(e.code)) {
@@ -425,7 +439,11 @@
 		const blur = () => (held.left = held.right = held.hand = held.gas = held.brake = false);
 		window.addEventListener('blur', blur);
 		if (phase === 'out') leave(dest);
-		else requestAnimationFrame(() => (dark = 0));
+		else {
+			// (fast travel: straight there, and its scene too)
+			sceneOnArrival();
+			requestAnimationFrame(() => (dark = 0));
+		}
 		return () => {
 			window.removeEventListener('keydown', keydown, true);
 			window.removeEventListener('keyup', keyup, true);
@@ -515,6 +533,7 @@
 			</div>
 		</div>
 	{/if}
+	{#if arrScene && phase === 'there'}<MadnessScenePlay scene={arrScene} {look} onend={() => ((arrScene = null), requestAnimationFrame(() => homeBtn?.focus()))} />{/if}
 	{#if inside && phase === 'there'}<MadnessSkeddbar bind:this={insideEl} {wallet} {look} {grow} {keys} {touchy} onbook={onslot} onorder={(id) => ondrinkbuy?.(id) ?? false} onleave={leaveInside} onsound={barSound} />{/if}
 	<div class="tr-dark" style:opacity={dark} aria-hidden="true"></div>
 </div>

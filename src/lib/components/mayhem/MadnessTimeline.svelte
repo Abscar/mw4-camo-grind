@@ -10,6 +10,7 @@
 	import { onMount } from 'svelte';
 	import { POSE_TEXT as P, mayhemText as M } from '#lib/i18n/mayhem.ts';
 	import { ROOMS } from '#lib/mayhem/hq.ts';
+	import { PLACES } from '#lib/mayhem/trips.ts';
 	import { LOOKS, type Look } from '#lib/mayhem/painter.ts';
 	import { playerGunPic } from '#lib/mayhem/playerGuns.ts';
 	import { allMoves, blankMove, moveOf, readMoves, upsertMove, writeMoves, type MovesSave } from '#lib/mayhem/moves.ts';
@@ -219,6 +220,7 @@
 	let pop = $state<'' | 'place' | 'when' | 'move' | 'who'>('');
 	const rooms = [...new Set(ROOMS.map((r) => r.id))];
 	const roomName = (r: string) => M.hq.rooms[r as keyof typeof M.hq.rooms] ?? r;
+	const placeName = (p: string) => PLACES.find((x) => x.id === p)?.name ?? p;
 	const moveList = $derived(allMoves(moves));
 	function edit(f: (s: Scene) => Scene | void) {
 		if (!scene) return;
@@ -229,6 +231,7 @@
 		const w = scene?.when;
 		if (!scene || !w || w.k === 'off') return T.whenOff;
 		if (w.k === 'room') return T.whenShort(roomName(w.room), afterOf(scene), w.once);
+		if (w.k === 'place') return T.whenShort(placeName(w.place), afterOf(scene), w.once);
 		return T.whenShort(w.level, afterOf(scene), w.once);
 	});
 	function addMove(id: string) {
@@ -444,6 +447,14 @@
 						<div class="tl-rooms" role="radiogroup" aria-label={T.whenRoom}>
 							{#each rooms as r (r)}
 								<button type="button" role="radio" aria-checked={scene.when.room === r} class:on={scene.when.room === r} data-tl-room={r} onclick={() => edit((s) => { if (s.when.k === 'room') s.when.room = r; })}>{roomName(r)}</button>
+							{/each}
+						</div>
+					{/if}
+					<label class="tl-radio"><input type="radio" name="tl-when" data-tl-whenplace checked={scene.when.k === 'place'} onchange={() => edit((s) => void (s.when = { k: 'place', place: PLACES.find((p) => bd?.id === `pl-${p.id}`)?.id ?? PLACES[0].id, once: true }))} /> {T.whenPlace}</label>
+					{#if scene.when.k === 'place'}
+						<div class="tl-rooms" role="radiogroup" aria-label={T.whenPlace}>
+							{#each PLACES as p (p.id)}
+								<button type="button" role="radio" aria-checked={scene.when.place === p.id} class:on={scene.when.place === p.id} data-tl-placeto={p.id} onclick={() => edit((s) => { if (s.when.k === 'place') s.when.place = p.id; })}>{p.name}</button>
 							{/each}
 						</div>
 					{/if}

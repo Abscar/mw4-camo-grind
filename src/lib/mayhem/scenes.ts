@@ -38,7 +38,8 @@ export interface Line {
 	ms: number;
 	text: string;
 }
-export type When = { k: 'off' } | { k: 'room'; room: string; once: boolean } | { k: 'level'; level: string; x: number; once: boolean };
+/** `place` = when you arrive at a place with the car (trips.ts PLACES ids; 2026-12-10, the user: "i storyn så ska jag ta min bil och åka någonstans. Och när jag har stannat där så vill jag kunna spela upp en cutscene") */
+export type When = { k: 'off' } | { k: 'room'; room: string; once: boolean } | { k: 'level'; level: string; x: number; once: boolean } | { k: 'place'; place: string; once: boolean };
 export interface Scene {
 	/** STORED: `sc-…` */
 	id: string;
@@ -213,6 +214,10 @@ const ready = (s: Scene, cleared: number) => (typeof s.more?.after === 'number' 
 export function sceneFor(save: ScenesSave, room: string, cleared = Infinity): Scene | null {
 	return save.scenes.find((s) => s.when.k === 'room' && s.when.room === room && s.actors.length > 0 && ready(s, cleared) && !(s.when.once && save.played.includes(s.id))) ?? null;
 }
+/** the scene that plays when you arrive at `place` with the car (MadnessTrip; "once" ones only until they have played) */
+export function sceneForPlace(save: ScenesSave, place: string, cleared = Infinity): Scene | null {
+	return save.scenes.find((s) => s.when.k === 'place' && s.when.place === place && s.actors.length > 0 && ready(s, cleared) && !(s.when.once && save.played.includes(s.id))) ?? null;
+}
 /** the scenes that start somewhere in `level`, in the order you reach them ("once" ones only until they have played) */
 export function scenesForLevel(save: ScenesSave, level: string, cleared = Infinity): Scene[] {
 	return save.scenes
@@ -265,7 +270,9 @@ export function cleanScene(v: unknown): Scene | null {
 			? { k: 'room', room: w.room, once: w.once === true }
 			: w.k === 'level' && typeof w.level === 'string' && WHO_OK.test(w.level)
 				? { k: 'level', level: w.level, x: Math.round(num(w.x, 0, 60000, 0)), once: w.once === true }
-				: { k: 'off' };
+				: w.k === 'place' && typeof w.place === 'string' && WHO_OK.test(w.place)
+					? { k: 'place', place: w.place, once: w.once === true }
+					: { k: 'off' };
 	const s: Scene = { id: v.id, name: str(v.name, 40) || 'Scene', actors, lines, when };
 	const more: Record<string, unknown> = isObj(v.more) ? { ...v.more } : {};
 	for (const k of Object.keys(v)) if (!['id', 'name', 'actors', 'lines', 'when', 'more'].includes(k)) more[k] = v[k];
