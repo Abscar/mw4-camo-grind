@@ -30,6 +30,8 @@
 	const total = $derived(sceneMs(scene, lib));
 	let canvas: HTMLCanvasElement | undefined = $state();
 	let said = $state('');
+	/** a freeze frame's caption (sceneCam.ts) */
+	let cap = $state<string | null>(null);
 	let done = false;
 	function end() {
 		if (done) return;
@@ -47,7 +49,9 @@
 		if (!f) return;
 		const img = bd.file ? filePic(bd.file) : null;
 		const back = img && bd.w && bd.h && bd.floor ? { img, w: bd.w, h: bd.h, floor: bd.floor, anchor: ANCHOR } : undefined;
-		said = paintScene(f.c, f.w, f.h, scene, t, lib, look, { back }).said.join('  ·  ');
+		const r = paintScene(f.c, f.w, f.h, scene, t, lib, look, { back });
+		said = r.said.join('  ·  ');
+		if (r.cap !== cap) cap = r.cap;
 	}
 	function key(e: KeyboardEvent) {
 		e.stopPropagation();
@@ -78,6 +82,7 @@
 	</div>
 	<i class="sp-bar top" aria-hidden="true"></i>
 	<i class="sp-bar bottom" aria-hidden="true"></i>
+	{#if cap}<p class="sp-cap">{cap}</p>{/if}
 	{#if said}<p class="sp-said">{said}</p>{/if}
 	<div class="sp-skip"><button type="button" class="mh-btn" data-scene-skip onclick={end}>{P.studio.skip} <kbd>Space</kbd></button></div>
 </div>
@@ -155,5 +160,21 @@
 		font: inherit;
 		font-size: 10px;
 		opacity: 0.7;
+	}
+	.sp-cap {
+		position: absolute;
+		left: 6%;
+		top: 16%;
+		margin: 0;
+		padding: 6px 18px 8px;
+		border-left: 4px solid #e8893a;
+		background: linear-gradient(90deg, rgb(0 0 0 / 0.72), rgb(0 0 0 / 0.25));
+		font-size: clamp(22px, 3.6vw, 46px);
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: #fff3dc;
+		text-shadow: 0 2px 10px rgb(0 0 0 / 0.8);
+		pointer-events: none;
+		animation: sp-in 0.25s ease-out both;
 	}
 </style>

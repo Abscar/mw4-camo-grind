@@ -15,8 +15,8 @@
 	import { playerGunPic } from '#lib/mayhem/playerGuns.ts';
 	import { allMoves, blankMove, moveOf, readMoves, upsertMove, writeMoves, type MovesSave } from '#lib/mayhem/moves.ts';
 	import { readTakes, takeOf } from '#lib/mayhem/takes.ts';
-	import { MAX_CLIPS, cleanScene, clipStart, readScenes, sceneAt, sceneMs, upsertScene, writeScenes, type Clip, type Lib, type Scene } from '#lib/mayhem/scenes.ts';
-	import { ANCHOR, CAST_KINDS, afterOf, backdropOf, blockAt, blocks, castMax, dropClip, moveClip, splitAll, touch, withAfter, withStage } from '#lib/mayhem/sceneEdit.ts';
+	import { MAX_CLIPS, SPEEDS, cleanScene, clipStart, hasSpeed, innerMs, readScenes, sceneAtInner, sceneMs, spOf, upsertScene, writeScenes, type Clip, type Ease, type Efx, type Framing, type Lib, type Scene } from '#lib/mayhem/scenes.ts';
+	import { ANCHOR, CAST_KINDS, PHONE_MOVE, addEfx, addShot, afterOf, backdropOf, blockAt, blocksOut, castMax, dropActor, dropClip, dropEfx, dropShot, moveClip, phoneCall, setEfx, setShot, splitAllAt, touch, withAfter, withSpeed, withStage } from '#lib/mayhem/sceneEdit.ts';
 	import { backdropUrl, filePic } from '#lib/mayhem/sceneBackdrops.ts';
 	import MadnessPlacePick from './MadnessPlacePick.svelte';
 	import { fitCanvas, paintScene } from '#lib/mayhem/scenePaint.ts';
@@ -48,6 +48,12 @@
 	let view = $state<'edit' | 'watch'>(mode);
 	let selA = $state(0);
 	let selB = $state(-1);
+	/** a picked camera shot / effect (-1 = none; picking one un-picks the others) */
+	let selCam = $state(-1);
+	let selEfx = $state(-1);
+	/** the stage shows what the camera films (off = everyone, wide) */
+	let camView = $state(true);
+	const pickNone = () => ((selB = -1), (selCam = -1), (selEfx = -1));
 	const actor = $derived(scene?.actors[selA] ?? null);
 	const total = $derived(scene ? sceneMs(scene, lib) : 0);
 	const whoName = (w: string) => (w === 'you' ? P.dir.you : (P.who[w] ?? w));
@@ -77,6 +83,7 @@
 	const stop = () => (playing = false);
 	let canvas: HTMLCanvasElement | undefined = $state();
 	let said = $state('');
+	let cap = $state<string | null>(null);
 	let raf = 0;
 	function draw(now: number) {
 		raf = requestAnimationFrame(draw);
@@ -89,8 +96,9 @@
 		if (!f || !scene) return;
 		const img = bd?.file ? filePic(bd.file) : null;
 		const back = img && bd?.w && bd.h && bd.floor ? { img, w: bd.w, h: bd.h, floor: bd.floor, anchor: ANCHOR } : undefined;
-		const r = paintScene(f.c, f.w, f.h, scene, t, lib, look, { sel: view === 'edit' && !playing ? selA : undefined, back });
+		const r = paintScene(f.c, f.w, f.h, scene, t, lib, look, { sel: view === 'edit' && !playing ? selA : undefined, back, noCam: view === 'edit' && !camView });
 		said = r.said.join('  ·  ');
+		if (r.cap !== cap) cap = r.cap;
 	}
 
 	// ---------- the blocks ----------
@@ -109,12 +117,17 @@
 		stop();
 		t = Math.max(0, Math.min(total, (e.clientX - r.left) / px));
 	}
+	/** a block being dragged: an actor's (a ≥ 0), a camera shot (a = -1) or an effect (a = -2) */
 	let drag = $state<{ a: number; i: number; x0: number; dx: number; id: number } | null>(null);
 	function blockDown(e: PointerEvent, a: number, i: number) {
 		e.stopPropagation();
 		stop();
-		selA = a;
-		selB = i;
+		pickNone();
+		if (a >= 0) {
+			selA = a;
+			selB = i;
+		} else if (a === -1) selCam = i;
+		else selEfx = i;
 		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
 		drag = { a, i, x0: e.clientX, dx: 0, id: e.pointerId };
 	}
@@ -125,8 +138,29 @@
 		const d = drag;
 		drag = null;
 		if (!d || !scene) return;
+		if (d.a < 0) {
+			// a camera shot / an effect: it slides in time (to the nearest 1/20 s); a click puts the playhead on it
+			const row = d.a === -1 ? (scene.cam ?? []) : (scene.efx ?? []);
+			const it = row[d.i];
+			if (!it) return;
+			if (Math.abs(d.dx) < 6) {
+				t = Math.min(total, it.at + 1);
+				return;
+			}
+			const at = Math.max(0, Math.round((it.at + d.dx / px) / 50) * 50);
+			if (d.a === -1) {
+				const r = setShot(scene, d.i, { at });
+				keep(r.s);
+				selCam = r.i;
+			} else {
+				const r = setEfx(scene, d.i, { at });
+				keep(r.s);
+				selEfx = r.i;
+			}
+			return;
+		}
 		const a = scene.actors[d.a];
-		const bl = blocks(a, lib);
+		const bl = blocksOut(scene, a, lib);
 		if (Math.abs(d.dx) < 6) {
 			// a click: the playhead goes to where the block starts
 			t = Math.min(total, bl[d.i].at + 1);
@@ -142,17 +176,83 @@
 	function cut() {
 		if (!scene) return;
 		// (every actor's block under the playhead, like cutting a video: the user, 2026-12-10)
-		const n = splitAll(scene, t, lib);
+		const n = splitAllAt(scene, t, lib);
 		if (n !== scene) {
 			keep(n);
-			selB = blockAt(n.actors[selA], t + 1, lib);
+			pickNone();
+			selB = blockAt(n.actors[selA], innerMs(n, t) + 1, lib);
 		}
 	}
-	const canCut = $derived(!!scene && splitAll(scene, t, lib) !== scene);
+	const canCut = $derived(!!scene && splitAllAt(scene, t, lib) !== scene);
 	function remove() {
+		if (!scene) return;
+		if (selCam >= 0) keep(dropShot(scene, selCam));
+		else if (selEfx >= 0) keep(dropEfx(scene, selEfx));
+		else if (selB >= 0) keep(dropClip(scene, selA, selB));
+		pickNone();
+	}
+	/** the picked block plays at this speed (SPEEDS: slow-mo … lightning) */
+	function speed(sp: number) {
 		if (!scene || selB < 0) return;
-		keep(dropClip(scene, selA, selB));
-		selB = -1;
+		keep(withSpeed(scene, selA, selB, sp));
+	}
+
+	// ---------- the camera row and the effects row ----------
+	const shotSel = $derived(scene && selCam >= 0 ? (scene.cam?.[selCam] ?? null) : null);
+	const efxSel = $derived(scene && selEfx >= 0 ? (scene.efx?.[selEfx] ?? null) : null);
+	/** a close-up on the picked actor at the playhead (2 s, gliding in) */
+	function addCam() {
+		if (!scene) return;
+		stop();
+		const n = addShot(scene, { at: Math.round(t), ms: 2000, a: Math.min(selA, scene.actors.length - 1), f: 'close', ease: 'glide' });
+		if (n === scene) return;
+		keep(n);
+		pickNone();
+		selCam = (n.cam ?? []).findIndex((c) => c.at === Math.round(t) && c.a === Math.min(selA, scene!.actors.length - 1));
+	}
+	function camSet(ch: { f?: Framing; ease?: Ease; a?: number; ms?: number }) {
+		if (!scene || selCam < 0) return;
+		const r = setShot(scene, selCam, ch);
+		keep(r.s);
+		selCam = r.i;
+	}
+	function efxAdd(k: Efx['k']) {
+		if (!scene) return;
+		stop();
+		const at = Math.round(t);
+		const e: Efx = k === 'freeze' ? { k, at, ms: 2000, text: '' } : { k, at, ms: k === 'flash' ? 300 : 600 };
+		const n = addEfx(scene, e);
+		pop = '';
+		if (n === scene) return;
+		keep(n);
+		pickNone();
+		selEfx = (n.efx ?? []).findIndex((x) => x.at === at && x.k === k);
+	}
+	function efxSet(ch: { ms?: number; text?: string }) {
+		if (!scene || selEfx < 0) return;
+		const r = setEfx(scene, selEfx, ch as Partial<Efx>);
+		keep(r.s);
+		selEfx = r.i;
+	}
+	/** a shot's / effect's length one step longer or shorter */
+	const stepMs = (ms: number, dir: 1 | -1) => Math.max(100, Math.min(20000, Math.round((ms + dir * (ms >= 2000 ? 500 : 100)) / 50) * 50));
+	let phoneText = $state('');
+	function addPhone() {
+		if (!scene || !actor) return;
+		stop();
+		const n = phoneCall(scene, selA, selB, phoneText, lib);
+		pop = '';
+		phoneText = '';
+		if (n === scene) return;
+		keep(n);
+		pickNone();
+		selB = selB >= 0 ? selB + 1 : n.actors[selA].clips.length - 1;
+	}
+	/** double-click a block: play from where it starts */
+	function playFrom(ms: number) {
+		t = Math.max(0, Math.min(total - 1, ms));
+		last = 0;
+		playing = true;
 	}
 	function add(c: Clip) {
 		if (!scene || !actor || actor.clips.length >= MAX_CLIPS) return;
@@ -160,6 +260,7 @@
 		const n = JSON.parse(JSON.stringify(scene)) as Scene;
 		n.actors[selA].clips.splice(at, 0, c);
 		keep(n);
+		pickNone();
 		selB = at;
 		return at;
 	}
@@ -179,7 +280,7 @@
 			face: st.face,
 			title: `${sc.name} · ${whoName(a.who)}`,
 			others: (ms) =>
-				sceneAt(rest, st.ms + ms, lib).actors.map((o) => ({
+				sceneAtInner(rest, st.ms + ms, lib).actors.map((o) => ({
 					look: o.who === 'you' ? look : (LOOKS[o.who] ?? look),
 					x: o.x - st.x,
 					y: o.y,
@@ -217,7 +318,7 @@
 	const sel = $derived(actor && selB >= 0 ? (actor.clips[selB] ?? null) : null);
 
 	// ---------- the pop-ups: where it is, when it plays, a ready move, someone more ----------
-	let pop = $state<'' | 'place' | 'when' | 'move' | 'who'>('');
+	let pop = $state<'' | 'place' | 'when' | 'move' | 'who' | 'efx' | 'phone' | 'more'>('');
 	const rooms = [...new Set(ROOMS.map((r) => r.id))];
 	const roomName = (r: string) => M.hq.rooms[r as keyof typeof M.hq.rooms] ?? r;
 	const placeName = (p: string) => PLACES.find((x) => x.id === p)?.name ?? p;
@@ -247,17 +348,15 @@
 			s.actors.push({ who: k, x, face: -1, clips: [] });
 		});
 		selA = scene.actors.length - 1;
-		selB = -1;
+		pickNone();
 		pop = '';
 	}
 	function removeWho(i: number) {
 		if (!scene || i <= 0) return;
-		edit((s) => {
-			s.actors.splice(i, 1);
-			s.lines = s.lines.filter((l) => l.a !== i).map((l) => (l.a > i ? { ...l, a: l.a - 1 } : l));
-		});
+		// (his lines and camera shots go with him: sceneEdit.ts dropActor)
+		keep(dropActor(scene, i));
 		selA = 0;
-		selB = -1;
+		pickNone();
 	}
 	/** a small picture of a move half way through (the ready-move list) or of someone (the someone-more list) */
 	function thumb(cv: HTMLCanvasElement, a: { move?: string; who?: string }) {
@@ -294,6 +393,7 @@
 			e.preventDefault();
 			addStop();
 		} else if (e.code === 'KeyC') cut();
+		else if (/^Digit[1-5]$/.test(e.code) && sel && hasSpeed(sel)) speed(SPEEDS[+e.code.slice(5) - 1]);
 		else if (e.code === 'Delete' || e.code === 'Backspace') {
 			e.preventDefault();
 			remove();
@@ -303,7 +403,7 @@
 		root?.focus();
 		raf = requestAnimationFrame(draw);
 		if (view === 'watch') play();
-		(window as unknown as { __mhTl: unknown }).__mhTl = { scene: () => scene, t: () => t, total: () => total, seek: (ms: number) => ((playing = false), (t = ms)) };
+		(window as unknown as { __mhTl: unknown }).__mhTl = { scene: () => scene, t: () => t, total: () => total, seek: (ms: number) => ((playing = false), (t = ms)), playing: () => playing };
 		return () => cancelAnimationFrame(raf);
 	});
 </script>
@@ -321,39 +421,96 @@
 				<button type="button" role="tab" aria-selected={view === 'edit'} class:on={view === 'edit'} data-tl-view="edit" onclick={() => (view = 'edit')}>{T.tune}</button>
 			</div>
 			<div class="tl-actions">
-				<button type="button" class="mh-btn tl-chip" data-tl-place onclick={() => (pop = 'place')}><small>{T.placeBtn}</small>{bd ? (T.places[bd.id] ?? bd.id) : ''}</button>
-				<button type="button" class="mh-btn tl-chip" data-tl-when onclick={() => (pop = 'when')}><small>{T.whenBtn}</small>{whenLabel}</button>
-				<button type="button" class="mh-btn" onclick={() => scene && onall(scene.id)} title={T.allHelp}>{T.all}</button>
+				<!-- (where it is, when it plays, pauses, turns, someone more, the full Director: under More…, 2026-12-10) -->
+				<button type="button" class="mh-btn" data-tl-more onclick={() => (pop = 'more')}>{T.moreBtn}</button>
 			</div>
 		{/if}
 	</header>
 
 	<div class="tl-view" class:painted={!!bd?.file} style:background-image={pic ? `url(${pic})` : undefined}>
 		<canvas bind:this={canvas}></canvas>
+		{#if cap}<p class="tl-cap" data-tl-freeze>{cap}</p>{/if}
 		{#if said}<p class="tl-said">{said}</p>{/if}
 		{#if scene && !scene.actors.some((a) => a.clips.length)}<p class="tl-empty">{T.empty}</p>{/if}
+		{#if view === 'edit' && (scene?.cam?.length || scene?.efx?.length)}
+			<button type="button" class="tl-camtog" class:off={!camView} data-tl-camview aria-pressed={camView} title={T.camHelp} onclick={() => (camView = !camView)}>
+				<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="7" width="13" height="10" rx="2" /><path d="m15.5 11 6-3.5v9l-6-3.5" /></svg>{camView ? T.camOn : T.camOff}
+			</button>
+		{/if}
 	</div>
 
 	<div class="tl-bottom">
 		<div class="tl-play">
-			<button type="button" class="mh-btn primary tl-go" data-tl-play onclick={() => (playing ? stop() : play())} disabled={!scene}>{playing ? `■ ${P.dir.stop}` : `▶ ${P.dir.play}`}</button>
+			<button type="button" class="mh-btn primary tl-go" data-tl-play onclick={() => (playing ? stop() : play())} disabled={!scene}>{playing ? `■ ${P.dir.stop}` : t > 1 && t < total - 1 ? `▶ ${T.playFrom}` : `▶ ${P.dir.play}`}</button>
+			{#if t > 1 && !playing}
+				<button type="button" class="tl-tool" data-tl-restart onclick={() => playFrom(0)} title={T.fromStart}>
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14M19 5 9 12l10 7z" /></svg>{T.fromStart}
+				</button>
+			{/if}
 			<span class="tl-time num">{secs(t)} / {secs(total)} s</span>
 			{#if view === 'edit'}
-				<div class="tl-tools">
+				<!-- what you can do with the picked block (2026-12-10: the common things in sight, the rest under More…) -->
+				<div class="tl-tools" data-tl-sel={sel ? 'clip' : shotSel ? 'cam' : efxSel ? 'efx' : 'none'}>
+					{#if sel && actor}
+						<span class="tl-k">{clipName(sel)}</span>
+						{#if hasSpeed(sel)}
+							<div class="tl-chips" role="radiogroup" aria-label={T.speed} title={T.speedHelp}>
+								{#each SPEEDS as v, i (v)}
+									<button type="button" role="radio" aria-checked={spOf(sel) === v} class:on={spOf(sel) === v} data-tl-speed={v} onclick={() => speed(v)}>{T.speeds[i]}<small class="num">{v}×</small></button>
+								{/each}
+							</div>
+						{/if}
+						{#if sel.k === 'move'}
+							<button type="button" class="tl-tool" onclick={() => { stop(); posing = { a: selA, clip: selB }; }}>
+								<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l4-1L19 8l-3-3L5 16z" /></svg>{T.pose}
+							</button>
+						{/if}
+					{:else if shotSel && scene}
+						<span class="tl-k">{T.camRow}</span>
+						<div class="tl-chips" role="radiogroup" aria-label={T.framing}>
+							{#each ['wide', 'body', 'close', 'face'] as const as f (f)}
+								<button type="button" role="radio" aria-checked={shotSel.f === f} class:on={shotSel.f === f} data-tl-frame={f} onclick={() => camSet({ f })}>{T.framings[f]}</button>
+							{/each}
+						</div>
+						{#if shotSel.f !== 'wide'}
+							<div class="tl-chips" role="radiogroup" aria-label={T.on}>
+								{#each scene.actors as a, ai (ai)}
+									<button type="button" role="radio" aria-checked={shotSel.a === ai} class:on={shotSel.a === ai} data-tl-camwho={ai} onclick={() => camSet({ a: ai })}>{whoName(a.who)}</button>
+								{/each}
+							</div>
+						{/if}
+						<div class="tl-chips" role="radiogroup" aria-label={T.ease}>
+							{#each ['cut', 'glide', 'slow'] as const as ea (ea)}
+								<button type="button" role="radio" aria-checked={shotSel.ease === ea} class:on={shotSel.ease === ea} data-tl-ease={ea} onclick={() => camSet({ ease: ea })}>{T.eases[ea]}</button>
+							{/each}
+						</div>
+						<span class="tl-len">
+							<button type="button" class="tl-step" aria-label={T.shorter} onclick={() => camSet({ ms: stepMs(shotSel.ms, -1) })}>−</button>
+							<span class="num">{secs(shotSel.ms)} s</span>
+							<button type="button" class="tl-step" aria-label={T.longer} data-tl-longer onclick={() => camSet({ ms: stepMs(shotSel.ms, 1) })}>+</button>
+						</span>
+					{:else if efxSel}
+						<span class="tl-k">{T.efxKinds[efxSel.k]}</span>
+						{#if efxSel.k === 'freeze'}
+							{#key selEfx}
+								<input class="tl-cap-in" type="text" maxlength="80" value={efxSel.text} placeholder={T.captionPh} aria-label={T.caption} data-tl-caption onchange={(e) => efxSet({ text: e.currentTarget.value })} />
+							{/key}
+						{/if}
+						<span class="tl-len">
+							<button type="button" class="tl-step" aria-label={T.shorter} onclick={() => efxSet({ ms: stepMs(efxSel.ms, -1) })}>−</button>
+							<span class="num">{secs(efxSel.ms)} s</span>
+							<button type="button" class="tl-step" aria-label={T.longer} onclick={() => efxSet({ ms: stepMs(efxSel.ms, 1) })}>+</button>
+						</span>
+					{:else}
+						<span class="tl-hint-sel">{T.selNone}</span>
+					{/if}
+					<i class="tl-sep"></i>
 					<button type="button" class="tl-tool" data-tl-cut onclick={cut} disabled={!canCut} title={T.cutHelp}>
 						<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="3" /><circle cx="6" cy="18" r="3" /><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12" /></svg>{T.cut}
 					</button>
-					<button type="button" class="tl-tool" data-tl-del onclick={remove} disabled={!sel} title={sel ? T.remove : T.pick}>
+					<button type="button" class="tl-tool" data-tl-del onclick={remove} disabled={!sel && !shotSel && !efxSel} title={sel || shotSel || efxSel ? T.remove : T.pick}>
 						<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" /></svg>{T.remove}
 					</button>
-					{#if sel?.k === 'move'}
-						<button type="button" class="tl-tool" onclick={() => { stop(); posing = { a: selA, clip: selB }; }}>
-							<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l4-1L19 8l-3-3L5 16z" /></svg>{T.pose}
-						</button>
-					{/if}
-					<i class="tl-sep"></i>
-					<button type="button" class="tl-tool" onclick={() => add({ k: 'wait', ms: 1000 })} disabled={!actor}>+ {T.addPause}</button>
-					<button type="button" class="tl-tool" onclick={() => add({ k: 'turn' })} disabled={!actor}>+ {T.addTurn}</button>
 				</div>
 			{/if}
 		</div>
@@ -373,6 +530,20 @@
 					<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="7" height="7" rx="1.5" /><rect x="14" y="4" width="7" height="7" rx="1.5" /><rect x="3" y="13" width="7" height="7" rx="1.5" /><rect x="14" y="13" width="7" height="7" rx="1.5" /></svg>
 					<span><b>{T.addMove}</b><small>{T.addMoveSub}</small></span>
 				</button>
+				<button type="button" class="tl-add" data-tl-addcam onclick={addCam}>
+					<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="7" width="13" height="10" rx="2" /><path d="m15.5 11 6-3.5v9l-6-3.5" /><circle cx="9" cy="12" r="2.4" /></svg>
+					<span><b>{T.addCam}</b><small>{T.addCamSub}</small></span>
+				</button>
+				<button type="button" class="tl-add" data-tl-addefx onclick={() => (pop = 'efx')}>
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 5 13h6l-1 9 8-11h-6z" /></svg>
+					<span><b>{T.addEfx}</b><small>{T.addEfxSub}</small></span>
+				</button>
+				{#if lib.move(PHONE_MOVE)}
+					<button type="button" class="tl-add" data-tl-addphone onclick={() => (pop = 'phone')}>
+						<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h4l1.5 4.5L10 9a11 11 0 0 0 5 5l1.5-2.5L21 13v4a2 2 0 0 1-2 2A16 16 0 0 1 5 5a2 2 0 0 1 2-2z" /></svg>
+						<span><b>{T.addPhone}</b><small>{T.addPhoneSub}</small></span>
+					</button>
+				{/if}
 			</div>
 		{/if}
 		{#if view === 'edit' && scene}
@@ -384,17 +555,50 @@
 						{#each ticks as ms (ms)}<i style:left="{ms * px}px"><small class="num">{ms / 1000}</small></i>{/each}
 					</div>
 				</div>
+				<!-- the camera row and the effects row: blocks that lie anywhere in time (drag them sideways) -->
+				{#each [{ k: -1, row: scene.cam ?? [], name: T.camRow }, { k: -2, row: scene.efx ?? [], name: T.efxRow }] as r (r.k)}
+					<div class="tl-line tl-film" class:on={r.k === -1 ? selCam >= 0 : selEfx >= 0}>
+						<span class="tl-whobox"><span class="tl-who tl-rowname">{r.name}</span></span>
+						<!-- svelte-ignore a11y_no_static_element_interactions -->
+						<div class="tl-track thin" data-tl-row={r.k === -1 ? 'cam' : 'efx'} onpointerdown={(e) => { pickNone(); jump(e); }}>
+							{#each r.row as it, i (i)}
+								{@const moving = drag && drag.a === r.k && drag.i === i}
+								{@const isSel = r.k === -1 ? selCam === i : selEfx === i}
+								<button
+									type="button"
+									class="tl-block"
+									class:sel={isSel}
+									class:drag={moving}
+									data-k={r.k === -1 ? 'cam' : 'efx'}
+									data-tl-film="{r.k === -1 ? 'cam' : 'efx'}-{i}"
+									style:left="{it.at * px}px"
+									style:width="{Math.max(14, it.ms * px - 2)}px"
+									style:transform={moving ? `translateX(${drag!.dx}px)` : undefined}
+									title="{'f' in it ? `${T.framings[it.f]} · ${whoName(scene.actors[it.a]?.who ?? 'you')}` : T.efxKinds[it.k]} · {secs(it.ms)} s"
+									onpointerdown={(e) => blockDown(e, r.k, i)}
+									onpointermove={blockMove}
+									onpointerup={blockUp}
+									onpointercancel={() => (drag = null)}
+									ondblclick={() => playFrom(it.at)}
+								>
+									<b>{'f' in it ? (it.f === 'wide' ? T.framings.wide : `${T.framings[it.f]} · ${whoName(scene.actors[it.a]?.who ?? 'you')}`) : 'text' in it && it.text ? `${T.efxKinds[it.k]}: ${it.text}` : T.efxKinds[it.k]}</b>
+								</button>
+							{/each}
+						</div>
+					</div>
+				{/each}
 				{#each scene.actors as a, ai (ai)}
-					{@const bl = blocks(a, lib)}
+					{@const bl = blocksOut(scene, a, lib)}
 					<div class="tl-line" class:on={ai === selA}>
 						<span class="tl-whobox">
-							<button type="button" class="tl-who" aria-pressed={ai === selA} data-tl-actor={ai} onclick={() => ((selA = ai), (selB = -1))}>{whoName(a.who)}</button>
+							<button type="button" class="tl-who" aria-pressed={ai === selA} data-tl-actor={ai} onclick={() => ((selA = ai), pickNone())}>{whoName(a.who)}</button>
 							{#if ai > 0 && ai === selA}<button type="button" class="tl-x" onclick={() => removeWho(ai)} title={T.removeWho} aria-label="{T.removeWho} {whoName(a.who)}">×</button>{/if}
 						</span>
 						<!-- svelte-ignore a11y_no_static_element_interactions -->
-						<div class="tl-track" onpointerdown={(e) => { selA = ai; selB = -1; jump(e); }}>
+						<div class="tl-track" onpointerdown={(e) => { selA = ai; pickNone(); jump(e); }}>
 							{#each a.clips as c, i (i)}
 								{@const moving = drag && drag.a === ai && drag.i === i}
+								{@const v = spOf(c)}
 								<button
 									type="button"
 									class="tl-block"
@@ -405,22 +609,24 @@
 									style:left="{bl[i].at * px}px"
 									style:width="{Math.max(10, bl[i].ms * px - 2)}px"
 									style:transform={moving ? `translateX(${drag!.dx}px)` : undefined}
-									title="{clipName(c)} · {secs(bl[i].ms)} s"
+									title="{clipName(c)} · {secs(bl[i].ms)} s{v !== 1 ? ` · ${v}×` : ''}"
 									onpointerdown={(e) => blockDown(e, ai, i)}
 									onpointermove={blockMove}
 									onpointerup={blockUp}
 									onpointercancel={() => (drag = null)}
+									ondblclick={() => playFrom(bl[i].at)}
 								>
-									<b>{clipName(c)}</b><small class="num">{secs(bl[i].ms)}</small>
+									<b>{clipName(c)}</b>
+									{#if v !== 1}<em class="tl-sp num" class:slow={v < 1}>{v}×</em>{/if}
+									<small class="num">{secs(bl[i].ms)}</small>
 								</button>
 							{/each}
 						</div>
 					</div>
 				{/each}
-				<div class="tl-line"><button type="button" class="tl-more" data-tl-addwho onclick={() => (pop = 'who')}>{T.addWho}</button></div>
 				<i class="tl-head" style:left="calc(var(--who) + {t * px}px)"></i>
 			</div>
-			<p class="tl-hint">{T.tlHint}</p>
+			<p class="tl-hint">{T.tlHint2}</p>
 		{:else if scene}
 			<input class="tl-scrub" type="range" min="0" max={Math.max(1, total)} step="10" value={t} aria-label={P.dir.play} oninput={(e) => { stop(); t = +e.currentTarget.value; }} />
 		{/if}
@@ -434,10 +640,37 @@
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
 		<div class="tl-pop" class:wide={pop === 'place' || pop === 'move'} data-tl-pop={pop} onclick={(e) => e.stopPropagation()}>
 			<header>
-				<b class="font-head">{pop === 'place' ? T.place : pop === 'when' ? T.whenTitle : pop === 'move' ? T.pickMove : T.cast}</b>
+				<b class="font-head">{pop === 'place' ? T.place : pop === 'when' ? T.whenTitle : pop === 'move' ? T.pickMove : pop === 'efx' ? T.pickEfx : pop === 'phone' ? T.phoneTitle : pop === 'more' ? T.moreTitle : T.cast}</b>
 				<button type="button" class="mh-btn primary" onclick={() => (pop = '')}>{T.close}</button>
 			</header>
-			{#if pop === 'place'}
+			{#if pop === 'more'}
+				<div class="tl-morelist">
+					<button type="button" class="tl-add" data-tl-place onclick={() => (pop = 'place')}><span><b>{T.placeBtn}</b><small>{bd ? (T.places[bd.id] ?? bd.id) : ''}</small></span></button>
+					<button type="button" class="tl-add" data-tl-when onclick={() => (pop = 'when')}><span><b>{T.whenBtn}</b><small>{whenLabel}</small></span></button>
+					<button type="button" class="tl-add" data-tl-addwho onclick={() => (pop = 'who')}><span><b>{T.addWho}</b><small>{T.cast}</small></span></button>
+					<button type="button" class="tl-add" disabled={!actor} onclick={() => { add({ k: 'wait', ms: 1000 }); pop = ''; }}><span><b>+ {T.addPause}</b><small>{actor ? whoName(actor.who) : ''}</small></span></button>
+					<button type="button" class="tl-add" disabled={!actor} onclick={() => { add({ k: 'turn' }); pop = ''; }}><span><b>+ {T.addTurn}</b><small>{actor ? whoName(actor.who) : ''}</small></span></button>
+					<button type="button" class="tl-add" onclick={() => scene && onall(scene.id)}><span><b>{T.all}</b><small>{T.allHelp}</small></span></button>
+				</div>
+			{:else if pop === 'efx'}
+				<div class="tl-morelist">
+					{#each ['shake', 'flash', 'freeze'] as const as k (k)}
+						<button type="button" class="tl-add" data-tl-efx={k} onclick={() => efxAdd(k)}><span><b>{T.efxKinds[k]}</b><small>{T.efxSub[k]}</small></span></button>
+					{/each}
+				</div>
+			{:else if pop === 'phone'}
+				{#if actor}
+					<p class="tl-none">{T.phoneWho(whoName(actor.who))}</p>
+					<label class="tl-phone">
+						<span>{T.phoneSay}</span>
+						<!-- svelte-ignore a11y_autofocus -->
+						<input type="text" maxlength="140" bind:value={phoneText} placeholder={T.phonePh} data-tl-phonetext autofocus onkeydown={(e) => { if (e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); e.stopPropagation(); addPhone(); } }} />
+					</label>
+					<button type="button" class="mh-btn primary" data-tl-phonego onclick={addPhone}>{T.phoneGo}</button>
+				{:else}
+					<p class="tl-none">{T.noPhone}</p>
+				{/if}
+			{:else if pop === 'place'}
 				<MadnessPlacePick value={bd?.id ?? ''} onpick={(id) => scene && keep(withStage(scene, id))} />
 			{:else if pop === 'when'}
 				<div class="tl-when">
@@ -774,7 +1007,7 @@
 		color: var(--mx-faint);
 	}
 	.tl-track {
-		height: 44px;
+		height: 40px;
 		background:
 			repeating-linear-gradient(90deg, rgb(255 255 255 / 0.03) 0 1px, transparent 1px 40px),
 			var(--mx-well);
@@ -881,22 +1114,6 @@
 	.tl-view.painted::before {
 		display: none;
 	}
-	.tl-chip {
-		display: inline-flex;
-		flex-direction: column;
-		align-items: flex-start;
-		line-height: 1.15;
-		max-width: 260px;
-		overflow: hidden;
-		white-space: nowrap;
-		text-overflow: ellipsis;
-	}
-	.tl-chip small {
-		font-size: 10px;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-		opacity: 0.7;
-	}
 	.tl-next {
 		display: flex;
 		align-items: stretch;
@@ -912,12 +1129,12 @@
 		color: var(--mx-faint);
 	}
 	.tl-add {
-		flex: 1 1 200px;
+		flex: 1 1 150px;
 		display: flex;
 		align-items: center;
-		gap: 10px;
-		min-height: 54px;
-		padding: 7px 14px;
+		gap: 9px;
+		min-height: 50px;
+		padding: 6px 12px;
 		border-radius: 14px;
 		border: 1px solid rgb(255 220 170 / 0.25);
 		background:
@@ -1022,22 +1239,6 @@
 	.tl-x:hover {
 		background: rgb(0 0 0 / 0.55);
 		color: #fff;
-	}
-	.tl-more {
-		min-height: 30px;
-		padding: 0 10px;
-		border: 1px dashed var(--mx-line-hi);
-		border-radius: 8px;
-		background: none;
-		color: var(--mx-dim);
-		font: inherit;
-		font-size: 13px;
-		text-align: left;
-		cursor: pointer;
-	}
-	.tl-more:hover {
-		color: var(--mx-ink);
-		border-color: #f2b45c;
 	}
 	.tl-pop-back {
 		position: absolute;
@@ -1194,4 +1395,214 @@
 		margin: 0;
 		color: var(--mx-dim);
 	}
+	/* 2026-12-10: speed chips, the camera / effects rows, the freeze caption, More… (same skin as the chips above) */
+	.tl-k {
+		font-size: 11px;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: var(--mx-faint);
+		max-width: 150px;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+	.tl-hint-sel {
+		font-size: 13px;
+		color: var(--mx-dim);
+	}
+	.tl-chips {
+		display: flex;
+		gap: 3px;
+		padding: 3px;
+		border-radius: 12px;
+		background: var(--mx-well);
+		border: 1px solid var(--mx-line);
+		box-shadow: inset 0 2px 6px rgb(0 0 0 / 0.4);
+	}
+	.tl-chips button {
+		display: inline-flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		min-height: 40px;
+		min-width: 44px;
+		padding: 2px 10px;
+		border-radius: 9px;
+		border: 0;
+		background: none;
+		color: var(--mx-dim);
+		font: inherit;
+		font-size: 13px;
+		line-height: 1.1;
+		cursor: pointer;
+		transition:
+			color 0.12s,
+			background 0.12s;
+	}
+	.tl-chips button small {
+		font-size: 10px;
+		opacity: 0.75;
+	}
+	.tl-chips button:hover {
+		color: var(--mx-ink);
+		background: rgb(255 255 255 / 0.06);
+	}
+	.tl-chips button.on {
+		color: #1a0a02;
+		font-weight: 700;
+		background: linear-gradient(180deg, #f2b45c, #d9782a);
+		box-shadow:
+			inset 0 1px 0 rgb(255 240 210 / 0.5),
+			0 3px 8px -3px rgb(232 137 58 / 0.7);
+	}
+	.tl-len {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		font-size: 13px;
+		color: var(--mx-dim);
+	}
+	.tl-step {
+		width: 40px;
+		height: 40px;
+		border-radius: 10px;
+		border: 1px solid var(--mx-line-hi);
+		background: linear-gradient(180deg, rgb(255 255 255 / 0.09), rgb(0 0 0 / 0.22));
+		box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08);
+		color: var(--mx-ink);
+		font: inherit;
+		font-size: 18px;
+		cursor: pointer;
+	}
+	.tl-step:hover {
+		border-color: #f2b45c;
+	}
+	.tl-cap-in,
+	.tl-phone input {
+		min-height: 40px;
+		width: min(280px, 40vw);
+		padding: 5px 10px;
+		border-radius: var(--mx-r);
+		border: 1px solid var(--mx-line-hi);
+		background: var(--mx-well);
+		color: var(--mx-ink);
+		font: inherit;
+		font-size: 15px;
+		box-shadow: inset 0 2px 6px rgb(0 0 0 / 0.35);
+	}
+	.tl-phone {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		font-size: 14px;
+		color: var(--mx-dim);
+	}
+	.tl-phone input {
+		width: 100%;
+	}
+	.tl-sp {
+		flex: none;
+		padding: 0 5px;
+		border-radius: 999px;
+		font-style: normal;
+		font-size: 10px;
+		font-weight: 700;
+		background: rgb(255 236 200 / 0.92);
+		color: #3a1a04;
+	}
+	.tl-sp.slow {
+		background: rgb(170 210 255 / 0.92);
+		color: #06203a;
+	}
+	.tl-track.thin {
+		height: 28px;
+	}
+	.tl-rowname {
+		cursor: default;
+		font-size: 11px;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: var(--mx-faint);
+	}
+	.tl-line.tl-film.on .tl-rowname {
+		color: #1a0a02;
+		font-weight: 700;
+		background: linear-gradient(180deg, #f2b45c, #d9782a);
+	}
+	.tl-block[data-k='cam'] {
+		top: 3px;
+		bottom: 3px;
+		background: linear-gradient(180deg, #4a6fa8, #263f6a);
+	}
+	.tl-block[data-k='efx'] {
+		top: 3px;
+		bottom: 3px;
+		background: linear-gradient(180deg, #d8d2c0, #9c9583);
+		color: #1a1408;
+	}
+	.tl-cap {
+		position: absolute;
+		left: 6%;
+		top: 10%;
+		margin: 0;
+		padding: 6px 16px 8px;
+		border-left: 4px solid #e8893a;
+		background: linear-gradient(90deg, rgb(0 0 0 / 0.72), rgb(0 0 0 / 0.25));
+		font-family: var(--font-head, inherit);
+		font-size: clamp(20px, 3.4vw, 40px);
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: #fff3dc;
+		text-shadow: 0 2px 10px rgb(0 0 0 / 0.8);
+		animation: tl-cap-in 0.25s ease-out both;
+		pointer-events: none;
+	}
+	@keyframes tl-cap-in {
+		from {
+			opacity: 0;
+			transform: translateX(-14px);
+		}
+	}
+	.tl-camtog {
+		position: absolute;
+		right: 10px;
+		top: 10px;
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		min-height: 40px;
+		padding: 4px 12px;
+		border-radius: 999px;
+		border: 1px solid rgb(255 220 170 / 0.35);
+		background: rgb(0 0 0 / 0.55);
+		color: #fff3dc;
+		font: inherit;
+		font-size: 13px;
+		cursor: pointer;
+	}
+	.tl-camtog svg {
+		width: 18px;
+		height: 18px;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 2;
+		stroke-linejoin: round;
+	}
+	.tl-camtog.off {
+		color: var(--mx-dim);
+		border-color: var(--mx-line-hi);
+	}
+	.tl-camtog:hover {
+		border-color: #f2b45c;
+	}
+	.tl-morelist {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+		gap: 8px;
+	}
+	.tl-morelist .tl-add:disabled {
+		opacity: 0.4;
+		cursor: default;
+	}
 </style>
+

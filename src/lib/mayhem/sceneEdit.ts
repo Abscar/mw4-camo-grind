@@ -8,7 +8,7 @@
  * (`more.stage`, `more.at`): older pages keep them without knowing them.
  */
 import type { Theme } from './levels.ts';
-import { MAX_ACTORS, MAX_CLIPS, actorAt, clipMs, newSceneId, type Actor, type Clip, type Lib, type Scene, type ScenesSave } from './scenes.ts';
+import { MAX_ACTORS, MAX_CLIPS, MAX_EFX, MAX_SHOTS, SP_MAX, SP_MIN, actorAt, clipMs, hasSpeed, innerMs, newSceneId, outerMs, spOf, type Actor, type Clip, type Efx, type Lib, type Scene, type ScenesSave, type Shot } from './scenes.ts';
 import { takeAt, takeMs } from './takes.ts';
 
 /** the places you can record in: a backdrop of the game + a level whose small picture shows it (missionPics.ts) */
@@ -151,14 +151,16 @@ export function splitClip(s: Scene, actor: number, ms: number, lib: Lib): Scene 
 	if (i < 0) return s;
 	const c = a.clips[i], k = ms - bl[i].at;
 	let two: [Clip, Clip] | null = null;
+	const sp = hasSpeed(c) && spOf(c) !== 1 ? { sp: spOf(c) } : {};
 	if (c.k === 'wait') two = [{ k: 'wait', ms: Math.round(k) }, { k: 'wait', ms: Math.round(c.ms - k) }];
 	else if (c.k === 'walk') {
 		const d = Math.round((c.dx * k) / bl[i].ms);
-		if (d && c.dx - d) two = [{ k: 'walk', dx: d }, { k: 'walk', dx: c.dx - d }];
+		if (d && c.dx - d) two = [{ k: 'walk', dx: d, ...sp }, { k: 'walk', dx: c.dx - d, ...sp }];
 	} else if (c.k === 'take') {
 		const tk = lib.take(c.id);
 		if (tk) {
-			const from = c.from ?? 0, cut = Math.round(from + k), to = c.to ?? takeMs(tk);
+			// (a block played faster / slower: `k` ms of it is k × speed ms of the recording)
+			const from = c.from ?? 0, cut = Math.round(from + k * spOf(c)), to = c.to ?? takeMs(tk);
 			// how the take is turned now, and how the second piece must be marked to stay turned the same way: a piece
 			// is mirrored when its actor faces the other way than the take BEGAN, and he may have turned by the cut
 			const first = (tk.rows[0]?.[2] ?? 1) >= 0 ? 1 : -1;
@@ -167,8 +169,8 @@ export function splitClip(s: Scene, actor: number, ms: number, lib: Lib): Scene 
 			const face2 = takeAt(tk, cut, mirror)?.pose.facing ?? face1;
 			const m2 = mirror !== (first !== face2);
 			two = [
-				{ k: 'take', id: c.id, ...(c.mirror ? { mirror: true as const } : {}), ...(from > 0 ? { from } : {}), to: cut },
-				{ k: 'take', id: c.id, ...(m2 ? { mirror: true as const } : {}), from: cut, ...(c.to != null ? { to } : {}) }
+				{ k: 'take', id: c.id, ...(c.mirror ? { mirror: true as const } : {}), ...(from > 0 ? { from } : {}), to: cut, ...sp },
+				{ k: 'take', id: c.id, ...(m2 ? { mirror: true as const } : {}), from: cut, ...(c.to != null ? { to } : {}), ...sp }
 			];
 		}
 	}
@@ -184,5 +186,116 @@ export function splitClip(s: Scene, actor: number, ms: number, lib: Lib): Scene 
 export function splitAll(s: Scene, ms: number, lib: Lib): Scene {
 	let n = s;
 	for (let i = 0; i < s.actors.length; i++) n = splitClip(n, i, ms, lib);
+	return n;
+}
+/** `splitAll` at a moment of the TIMELINE (scene time: after a freeze frame the blocks lie later than their own time) */
+export const splitAllAt = (s: Scene, ms: number, lib: Lib): Scene => splitAll(s, innerMs(s, ms), lib);
+/** the actor's blocks as they lie on the timeline (scene time: a freeze frame inside a block makes it longer) */
+export function blocksOut(s: Scene, a: Actor, lib: Lib): { at: number; ms: number }[] {
+	return blocks(a, lib).map((b) => {
+		const at = outerMs(s, b.at);
+		return { at, ms: outerMs(s, b.at + b.ms) - at };
+	});
+}
+
+// ---------- speed per block (2026-12-10, the user: "hur fort just det ska gå … supermegasnabbt eller slowmotion") ----------
+/** the block played at `sp` × its own speed (1 = as made; a pause or a turn has no speed and stays as it is) */
+export function withSpeed(s: Scene, actor: number, i: number, sp: number): Scene {
+	const c = s.actors[actor]?.clips[i];
+	if (!c || !hasSpeed(c)) return s;
+	const v = Math.round(Math.min(SP_MAX, Math.max(SP_MIN, sp || 1)) * 100) / 100;
+	const { sp: _old, ...rest } = c as Clip & { sp?: number };
+	const n = (v === 1 ? rest : { ...rest, sp: v }) as Clip;
+	return { ...s, actors: s.actors.map((x, j) => (j === actor ? { ...x, clips: x.clips.map((y, k) => (k === i ? n : y)) } : x)) };
+}
+
+// ---------- the camera row and the effects row ----------
+const byAt = <T extends { at: number }>(xs: T[]) => [...xs].sort((a, b) => a.at - b.at);
+/** a camera shot added at `at` (in scene time) */
+export function addShot(s: Scene, sh: Shot): Scene {
+	if ((s.cam?.length ?? 0) >= MAX_SHOTS) return s;
+	return { ...s, cam: byAt([...(s.cam ?? []), { ...sh, at: Math.max(0, Math.round(sh.at)), ms: Math.max(100, Math.round(sh.ms)) }]) };
+}
+/** shot `i` changed (and the row kept in time order); the new index comes back with it */
+export function setShot(s: Scene, i: number, ch: Partial<Shot>): { s: Scene; i: number } {
+	const cam = s.cam ?? [];
+	if (!cam[i]) return { s, i };
+	const n = { ...cam[i], ...ch };
+	n.at = Math.max(0, Math.round(n.at));
+	n.ms = Math.max(100, Math.round(n.ms));
+	const row = byAt(cam.map((c, j) => (j === i ? n : c)));
+	return { s: { ...s, cam: row }, i: row.indexOf(n) };
+}
+export function dropShot(s: Scene, i: number): Scene {
+	const cam = (s.cam ?? []).filter((_, j) => j !== i);
+	const { cam: _c, ...rest } = s;
+	return cam.length ? { ...rest, cam } : rest;
+}
+/**
+ * A freeze frame puts time INTO the scene (everyone stands still, then goes on): the camera shots and effects after it
+ * move along with the blocks, `d` ms (negative = back, when a freeze gets shorter or goes away). `skip` stays put.
+ */
+function shiftAfter(s: Scene, at: number, d: number, skip?: Efx): Scene {
+	if (!d) return s;
+	const cam = s.cam?.map((c) => (c.at >= at ? { ...c, at: Math.max(0, c.at + d) } : c));
+	const efx = s.efx?.map((e) => (e !== skip && e.at > at ? { ...e, at: Math.max(0, e.at + d) } : e));
+	return { ...s, ...(cam ? { cam } : {}), ...(efx ? { efx } : {}) };
+}
+export function addEfx(s: Scene, e: Efx): Scene {
+	if ((s.efx?.length ?? 0) >= MAX_EFX) return s;
+	const n = { ...e, at: Math.max(0, Math.round(e.at)) } as Efx;
+	const sh = n.k === 'freeze' ? shiftAfter(s, n.at, n.ms) : s;
+	return { ...sh, efx: byAt([...(sh.efx ?? []), n]) };
+}
+export function setEfx(s: Scene, i: number, ch: Partial<Efx>): { s: Scene; i: number } {
+	const ex = s.efx ?? [];
+	if (!ex[i]) return { s, i };
+	const n = { ...ex[i], ...ch } as Efx;
+	n.at = Math.max(0, Math.round(n.at));
+	// (a freeze made longer / shorter pushes what comes after it along; one dragged elsewhere does not)
+	const d = n.k === 'freeze' && n.at === ex[i].at ? n.ms - ex[i].ms : 0;
+	const sh = d ? shiftAfter(s, n.at, d, ex[i]) : s;
+	const row = byAt((sh.efx ?? ex).map((e, j) => (j === i ? n : e)));
+	return { s: { ...sh, efx: row }, i: row.indexOf(n) };
+}
+export function dropEfx(s: Scene, i: number): Scene {
+	const gone = s.efx?.[i];
+	const sh = gone?.k === 'freeze' ? shiftAfter(s, gone.at, -gone.ms, gone) : s;
+	const efx = (sh.efx ?? []).filter((_, j) => j !== i);
+	const { efx: _e, ...rest } = sh;
+	return efx.length ? { ...rest, efx } : rest;
+}
+/** someone taken out of the scene (the Studio never takes out the first one, you): his lines and camera shots go with him, the others' shots keep pointing at the right man */
+export function dropActor(s: Scene, i: number): Scene {
+	if (i < 0 || i >= s.actors.length) return s;
+	const cam = (s.cam ?? []).filter((c) => c.a !== i).map((c) => (c.a > i ? { ...c, a: c.a - 1 } : c));
+	const { cam: _c, ...rest } = s;
+	return {
+		...rest,
+		actors: s.actors.filter((_, j) => j !== i),
+		lines: s.lines.filter((l) => l.a !== i).map((l) => (l.a > i ? { ...l, a: l.a - 1 } : l)),
+		...(cam.length ? { cam } : {})
+	};
+}
+/** the phone call's parts: the ready move he answers with, how long he talks */
+export const PHONE_MOVE = 'mv-phone';
+export const PHONE_TALK = 2500;
+/**
+ * A PHONE CALL in one go (the user's example): actor `actor` answers the phone after his block `after` (-1 = at the
+ * end of his row), keeps it at his ear while he says `text`, and the camera goes close on him (neck and up) the whole
+ * time and back to wide after. `talk` = how long he talks (ms).
+ */
+export function phoneCall(s: Scene, actor: number, after: number, text: string, lib: Lib, talk = PHONE_TALK): Scene {
+	const a = s.actors[actor];
+	if (!a || a.clips.length >= MAX_CLIPS || !lib.move(PHONE_MOVE)) return s;
+	const at = after >= 0 ? Math.min(a.clips.length, after + 1) : a.clips.length;
+	const clip: Clip = { k: 'move', id: PHONE_MOVE, hold: Math.max(500, Math.round(talk)) };
+	const clips = [...a.clips.slice(0, at), clip, ...a.clips.slice(at)];
+	let n: Scene = { ...s, actors: s.actors.map((x, j) => (j === actor ? { ...x, clips } : x)) };
+	const b = blocks(n.actors[actor], lib)[at];
+	const pick = clipMs({ ...clip, hold: 0 }, lib);
+	const line = text.trim().slice(0, 140);
+	if (line) n = { ...n, lines: [...n.lines, { a: actor, at: Math.round(b.at + pick * 0.7), ms: Math.max(1200, Math.round(b.ms - pick * 0.7)), text: line }] };
+	n = addShot(n, { at: outerMs(n, b.at), ms: Math.round(outerMs(n, b.at + b.ms) - outerMs(n, b.at)), a: actor, f: 'close', ease: 'glide' });
 	return n;
 }

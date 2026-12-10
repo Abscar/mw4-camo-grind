@@ -43,6 +43,7 @@
 	import { readTakes, takeOf } from '#lib/mayhem/takes.ts';
 	import { ANCHOR, backdropOf } from '#lib/mayhem/sceneEdit.ts';
 	import { SCENE_GATE, actorAt, markPlayed, readScenes, sceneAt, sceneFor, writeScenes, type Lib, type Scene } from '#lib/mayhem/scenes.ts';
+	import { lookAt, type CamLook } from '#lib/mayhem/sceneCam.ts';
 	import { playerGunPic } from '#lib/mayhem/playerGuns.ts';
 	import { POSE_TEXT } from '#lib/i18n/mayhem.ts';
 
@@ -304,6 +305,21 @@
 	/** the recorded shots and effects of the scene that is playing */
 	let sceneFx: { at: [number, number]; fx: ReturnType<typeof sceneAt>['fx'] } | null = null;
 	let cutOn = $state(false);
+	/** where the scene's actors stand (world), for its camera row (sceneCam.ts: zoom in on someone, shake, flash, freeze) */
+	let cutAt: { x: number; y: number }[] = [];
+	let cutFlash = $state(0);
+	let cutCap = $state<string | null>(null);
+	/** the HQ's view while a scene with a camera row plays: the shot's rectangle instead of the usual one */
+	function filmView(): { scale: number; cam: { x: number; y: number } } {
+		const base = { scale: (canvas?.width ?? 1) / viewW, cam };
+		if (!cut || (!cut.s.cam?.length && !cut.s.efx?.length)) return base;
+		const lk: CamLook = lookAt(cut.s, cut.t, cutAt, { x: cam.x, y: cam.y, w: viewW, h: VIEW_H });
+		const fl = Math.round(lk.flash * 100) / 100;
+		if (fl !== cutFlash) cutFlash = fl;
+		const cp = lk.freeze ? lk.freeze.text : null;
+		if (cp !== cutCap) cutCap = cp;
+		return { scale: (canvas?.width ?? 1) / lk.view.w, cam: { x: lk.view.x, y: lk.view.y } };
+	}
 	let cutLines = $state<{ who: string; text: string }[]>([]);
 	const whoName = (w: string) => (w === 'you' ? (POSE_TEXT.who[me] ?? POSE_TEXT.who.abscar) : (POSE_TEXT.who[w] ?? w));
 	function startScene(s: Scene) {
@@ -324,6 +340,9 @@
 		cut = null;
 		sceneDraw = null;
 		sceneFx = null;
+		cutAt = [];
+		cutFlash = 0;
+		cutCap = null;
 		cutOn = false;
 		cutLines = [];
 		if (s.when.k === 'room' && s.when.once) writeScenes(sceneStore, markPlayed(readScenes(sceneStore), s.id));
@@ -373,6 +392,9 @@
 			rag: a.rag
 		}));
 		sceneFx = shot.fx.length ? { at: [ax, ay], fx: shot.fx } : null;
+		// (in the house's world units, like the camera: the room's own spot + where the room is)
+		const off = offOf(hq.at.key);
+		cutAt = shot.actors.map((a) => ({ x: ax + a.x + off.dx, y: ay + a.y + off.dy }));
 		if (shot.lines.length !== cutLines.length || shot.lines.some((l, i) => l.text !== cutLines[i].text)) cutLines = shot.lines.map((l) => ({ who: whoName(l.who), text: l.text }));
 		if (shot.done) endScene();
 	}
@@ -477,11 +499,12 @@
 	function draw() {
 		const c = canvas?.getContext('2d');
 		if (!c || !canvas) return;
+		const fv = filmView();
 		drawHq(c, hq, {
-			scale: canvas.width / viewW,
+			scale: fv.scale,
 			pw: canvas.width,
 			ph: canvas.height,
-			cam,
+			cam: fv.cam,
 			look,
 			gun,
 			gunKind,
@@ -750,6 +773,8 @@
 		<div class="hq-cut" role="presentation" onpointerdown={(e) => (e.stopPropagation(), endScene())}>
 			<i class="hq-cut-bar top"></i>
 			<i class="hq-cut-bar bot"></i>
+			{#if cutFlash > 0}<i class="hq-cut-flash" style:opacity={cutFlash}></i>{/if}
+			{#if cutCap}<p class="hq-cut-cap">{cutCap}</p>{/if}
 			<div class="hq-cut-lines" aria-live="polite">
 				{#each cutLines as l (l.who + l.text)}<p><b>{l.who}</b>{l.text}</p>{/each}
 			</div>
@@ -966,6 +991,25 @@
 			opacity: 0;
 			transform: translateY(4px);
 		}
+	}
+	.hq-cut-flash {
+		position: absolute;
+		inset: 0;
+		background: rgb(255 252 240 / 0.92);
+	}
+	.hq-cut-cap {
+		position: absolute;
+		left: 6%;
+		top: 16%;
+		margin: 0;
+		padding: 6px 18px 8px;
+		border-left: 4px solid #e8893a;
+		background: linear-gradient(90deg, rgb(0 0 0 / 0.72), rgb(0 0 0 / 0.25));
+		font-size: clamp(22px, 3.6vw, 46px);
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: #fff3dc;
+		text-shadow: 0 2px 10px rgb(0 0 0 / 0.8);
 	}
 	.hq-cut-skip {
 		position: absolute;

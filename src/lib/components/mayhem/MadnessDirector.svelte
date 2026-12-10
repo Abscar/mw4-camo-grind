@@ -39,6 +39,7 @@
 		dropScene,
 		readScenes,
 		sceneAt,
+		sceneAtInner,
 		sceneMs,
 		TRY_SCENE,
 		upsertScene,
@@ -48,6 +49,7 @@
 		type Scene,
 		type ScenesSave
 	} from '#lib/mayhem/scenes.ts';
+	import { dropActor } from '#lib/mayhem/sceneEdit.ts';
 
 	let { look, onclose, onrecord, nav }: { look: Look; onclose: () => void; onrecord: (scene?: string, actor?: number) => void; nav?: Snippet } = $props();
 	const T = P.dir;
@@ -165,7 +167,7 @@
 			face: st.face,
 			title: `${sc.name} · ${whoName(a.who)}`,
 			others: (ms) =>
-				sceneAt(rest, st.ms + ms, lib).actors.map((o) => ({
+				sceneAtInner(rest, st.ms + ms, lib).actors.map((o) => ({
 					look: o.who === 'you' ? look : (LOOKS[o.who] ?? look),
 					x: o.x - st.x,
 					y: o.y,
@@ -515,7 +517,7 @@
 					<div class="dr-row">
 						<label class="dr-num">{T.startX} <input type="number" step="10" value={actor.x} onchange={(e) => { const v = +e.currentTarget.value || 0; editActor((a) => (a.x = v)); }} /></label>
 						<button type="button" class="mh-btn sm" onclick={() => editActor((a) => (a.face = a.face > 0 ? -1 : 1))}>{T.faces} {actor.face > 0 ? T.right : T.left} ⇄</button>
-						<button type="button" class="mh-btn sm" onclick={() => edit((s) => s.actors.splice(selA, 1))}>{T.remove}</button>
+						<button type="button" class="mh-btn sm" onclick={() => edit((s) => { const n = dropActor(s, selA); s.actors = n.actors; s.lines = n.lines; if (n.cam) s.cam = n.cam; else delete s.cam; })}>{T.remove}</button>
 					</div>
 				{/if}
 

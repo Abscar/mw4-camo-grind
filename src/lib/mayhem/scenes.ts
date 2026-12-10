@@ -20,8 +20,40 @@ import { REST, frameAt, moveMs, rootOf, toPose, type Frame, type Move } from './
 import type { Pose } from './painter.ts';
 import { fxAt, takeAt, takeEnd, takeMs, type CastTake, type FxShot, type Take, type TakeGun } from './takes.ts';
 
-/** a take clip may be a PIECE of its take (`from` / `to` in ms: the timeline's cut, sceneEdit.ts splitClip) */
-export type Clip = { k: 'move'; id: string } | { k: 'take'; id: string; mirror?: boolean; from?: number; to?: number } | { k: 'walk'; dx: number } | { k: 'wait'; ms: number } | { k: 'turn' };
+/**
+ * a take clip may be a PIECE of its take (`from` / `to` in ms: the timeline's cut, sceneEdit.ts splitClip).
+ * `sp` = how fast this one block plays (2026-12-10, the user: "supermegasnabbt eller slowmotion"): 0.25 … 4, left out = 1.
+ * A move's `hold` = ms it keeps its last pose after it has played (the phone at the ear while he talks).
+ */
+export type Clip = { k: 'move'; id: string; sp?: number; hold?: number } | { k: 'take'; id: string; mirror?: boolean; from?: number; to?: number; sp?: number } | { k: 'walk'; dx: number; sp?: number } | { k: 'wait'; ms: number } | { k: 'turn' };
+/** the speeds the timeline offers (Slow-mo … Lightning) and the limits a saved speed is held to */
+export const SPEEDS = [0.25, 0.5, 1, 2, 4] as const;
+export const SP_MIN = 0.25;
+export const SP_MAX = 4;
+/** how fast a clip plays (1 = as made) */
+export const spOf = (c: Clip): number => ('sp' in c && typeof c.sp === 'number' && c.sp > 0 ? Math.min(SP_MAX, Math.max(SP_MIN, c.sp)) : 1);
+/** can this block have a speed of its own (a pause and a turn cannot) */
+export const hasSpeed = (c: Clip) => c.k === 'move' || c.k === 'take' || c.k === 'walk';
+/**
+ * THE CAMERA (2026-12-10, the user: "zooma in på min gubbe … att man bara ser från nacken och uppåt"): shots on their own
+ * row of the timeline, in scene time (ms). A shot frames actor `a`: `f` = how close (wide = the whole scene as usual,
+ * body = head to toe, close = neck and up, face = only the face). `ease` = how it gets there from the shot before:
+ * cut (at once), glide (a smooth 0.6 s move), slow (glides the whole shot long: a slow zoom / pan).
+ */
+export type Framing = 'wide' | 'body' | 'close' | 'face';
+export type Ease = 'cut' | 'glide' | 'slow';
+export interface Shot {
+	at: number;
+	ms: number;
+	a: number;
+	f: Framing;
+	ease: Ease;
+}
+/**
+ * EFFECTS on their own row (scene time too): shake = the picture shakes (a kick, a punch), flash = a white flash,
+ * freeze = everything stops this long with a big caption (the freeze frame: the scene goes on afterwards, it gets longer).
+ */
+export type Efx = { k: 'shake'; at: number; ms: number } | { k: 'flash'; at: number; ms: number } | { k: 'freeze'; at: number; ms: number; text: string };
 export interface Actor {
 	/** 'you' = your own operator, or a look id (painter LOOKS: phillestar, lars, …, sweat, zombie) */
 	who: string;
@@ -47,6 +79,10 @@ export interface Scene {
 	actors: Actor[];
 	lines: Line[];
 	when: When;
+	/** the camera row (optional: a scene without it is filmed wide, as before) */
+	cam?: Shot[];
+	/** the effects row (optional) */
+	efx?: Efx[];
 	more?: Record<string, unknown>;
 }
 export interface ScenesSave {
@@ -90,30 +126,59 @@ export const MAX_LINES = 40;
 export const WALK_SPEED = 120;
 /** a moment to breathe after the last clip before the scene lets go */
 export const TAIL_MS = 400;
+export const MAX_SHOTS = 40;
+export const MAX_EFX = 40;
 
 // ---------- playing ----------
 const idle = (face: 1 | -1, t: number): Pose => ({ facing: face, aim: face > 0 ? 0.55 : Math.PI - 0.55, walk: 0, onGround: true, vx: 0, recoil: 0, gun: null, punch: 0, t, hang: true });
 export function clipMs(c: Clip, lib: Lib): number {
 	if (c.k === 'move') {
 		const m = lib.move(c.id);
-		return m ? Math.max(200, moveMs(m)) : 0;
+		return m ? Math.max(200, moveMs(m)) / spOf(c) + (c.hold ?? 0) : 0;
 	}
 	if (c.k === 'take') {
 		const t = lib.take(c.id);
 		if (!t) return 0;
 		const len = takeMs(t), from = Math.min(len, c.from ?? 0);
-		return Math.max(0, Math.min(len, c.to ?? len) - from);
+		return Math.max(0, Math.min(len, c.to ?? len) - from) / spOf(c);
 	}
-	if (c.k === 'walk') return (Math.abs(c.dx) / WALK_SPEED) * 1000;
+	if (c.k === 'walk') return (Math.abs(c.dx) / (WALK_SPEED * spOf(c))) * 1000;
 	if (c.k === 'wait') return c.ms;
 	return 180;
 }
 export const actorMs = (a: Actor, lib: Lib) => a.clips.reduce((n, c) => n + clipMs(c, lib), 0);
+/** how long the scene plays: everyone's blocks and lines (+ the freeze frames that stop it), the camera and effects rows */
 export function sceneMs(s: Scene, lib: Lib): number {
 	let end = 0;
 	for (const a of s.actors) end = Math.max(end, actorMs(a, lib));
 	for (const l of s.lines) end = Math.max(end, l.at + l.ms);
+	end = outerMs(s, end);
+	for (const c of s.cam ?? []) end = Math.max(end, c.at + c.ms);
+	for (const e of s.efx ?? []) end = Math.max(end, e.at + e.ms);
 	return end + TAIL_MS;
+}
+const freezes = (s: Scene) => (s.efx ?? []).filter((e): e is Extract<Efx, { k: 'freeze' }> => e.k === 'freeze').sort((a, b) => a.at - b.at);
+/** scene time → the time the actors are at (a freeze frame holds them still while scene time goes on) */
+export function innerMs(s: Scene, ms: number): number {
+	let gone = 0, last = -Infinity;
+	for (const f of freezes(s)) {
+		const at = Math.max(f.at, last);
+		gone += Math.max(0, Math.min(ms, at + f.ms) - at);
+		last = at + f.ms;
+	}
+	return ms - gone;
+}
+/** the actors' time → scene time (where a moment of the blocks lands on the timeline, after the freezes before it) */
+export function outerMs(s: Scene, inner: number): number {
+	let gone = 0, last = -Infinity;
+	for (const f of freezes(s)) {
+		const at = Math.max(f.at, last);
+		// (the freeze holds the moment the actors had reached when it began: later moments come after it)
+		if (at - gone >= inner) break;
+		gone += f.ms;
+		last = at + f.ms;
+	}
+	return inner + gone;
 }
 /** an actor in a frame of a move: where the frame has carried the whole body from his spot */
 function posed(who: string, x: number, y: number, f: Frame, face: 1 | -1, sec: number): ActorShot {
@@ -131,7 +196,7 @@ export function clipStart(a: Actor, clip: number, lib: Lib): { ms: number; x: nu
 export function actorAt(a: Actor, ms: number, lib: Lib): ActorShot {
 	let x = a.x, y = a.y ?? 0, face = a.face;
 	/** where the last take began, and how it was turned (a take that was the last thing holds its last moment) */
-	let held: { tk: Take; mirror: boolean; x: number; y: number; from: number; end: number | null } | null = null;
+	let held: { tk: Take; mirror: boolean; x: number; y: number; start: number; from: number; sp: number; end: number | null } | null = null;
 	const fxOf = (tk: Take, at: number, mirror: boolean, ox: number, oy: number) => {
 		const f = fxAt(tk, at, mirror);
 		return f ? { fx: { ox, oy, f } } : {};
@@ -144,7 +209,7 @@ export function actorAt(a: Actor, ms: number, lib: Lib): ActorShot {
 		const k = d > 0 ? Math.min(1, t / d) : 1;
 		if (c.k === 'move') {
 			const m = lib.move(c.id);
-			if (m && inside) return posed(a.who, x, y, frameAt(m, t), face, sec);
+			if (m && inside) return posed(a.who, x, y, frameAt(m, t * spOf(c)), face, sec);
 			// a stop motion that carried him somewhere: the next clip goes on from there (on the floor again)
 			if (m && !m.loop) x += rootOf(m.frames[m.frames.length - 1], face)[0];
 		} else if (c.k === 'take') {
@@ -158,11 +223,12 @@ export function actorAt(a: Actor, ms: number, lib: Lib): ActorShot {
 				const b = from > 0 ? takeAt(tk, from, mirror) : null;
 				const bx = x - (b?.x ?? 0), by = y - (b?.y ?? 0);
 				if (inside) {
-					const s = takeAt(tk, from + t, mirror)!;
-					return { who: a.who, x: bx + s.x, y: by + s.y, scale: s.scale, pose: s.pose, gun: s.gun, ...(s.rag ? { rag: s.rag } : {}), ...fxOf(tk, from + t, mirror, bx, by) };
+					const at = from + t * spOf(c);
+					const s = takeAt(tk, at, mirror)!;
+					return { who: a.who, x: bx + s.x, y: by + s.y, scale: s.scale, pose: s.pose, gun: s.gun, ...(s.rag ? { rag: s.rag } : {}), ...fxOf(tk, at, mirror, bx, by) };
 				}
 				const cut = c.to != null && c.to < takeMs(tk);
-				held = { tk, mirror, x: bx, y: by, from: ms - t - from, end: cut ? c.to! : null };
+				held = { tk, mirror, x: bx, y: by, start: ms - t, from, sp: spOf(c), end: cut ? c.to! : null };
 				const es = cut ? takeAt(tk, c.to!, mirror) : null;
 				const e = es ? { x: es.x, y: es.y, facing: es.pose.facing } : takeEnd(tk, mirror);
 				x = bx + e.x;
@@ -173,7 +239,7 @@ export function actorAt(a: Actor, ms: number, lib: Lib): ActorShot {
 			const dir = c.dx >= 0 ? 1 : -1;
 			if (inside) {
 				const gone = Math.abs(c.dx) * k;
-				return { who: a.who, x: x + dir * gone, y, scale: 1, pose: { ...idle(dir, sec), vx: dir * WALK_SPEED, walk: gone * 0.05 }, gun: null };
+				return { who: a.who, x: x + dir * gone, y, scale: 1, pose: { ...idle(dir, sec), vx: dir * WALK_SPEED * spOf(c), walk: gone * 0.05 }, gun: null };
 			}
 			x += c.dx;
 			face = dir;
@@ -188,7 +254,7 @@ export function actorAt(a: Actor, ms: number, lib: Lib): ActorShot {
 	if (last?.k === 'take' && held) {
 		// (he stays exactly as the recording left him: lying where he fell, or standing as he stood)
 		const s = takeAt(held.tk, held.end ?? takeMs(held.tk), held.mirror)!;
-		return { who: a.who, x: held.x + s.x, y: held.y + s.y, scale: s.scale, pose: { ...s.pose, vx: 0, t: sec }, gun: s.gun, ...(s.rag ? { rag: s.rag } : {}), ...fxOf(held.tk, held.end ?? ms - held.from, held.mirror, held.x, held.y) };
+		return { who: a.who, x: held.x + s.x, y: held.y + s.y, scale: s.scale, pose: { ...s.pose, vx: 0, t: sec }, gun: s.gun, ...(s.rag ? { rag: s.rag } : {}), ...fxOf(held.tk, held.end ?? held.from + (ms - held.start) * held.sp, held.mirror, held.x, held.y) };
 	}
 	if (last?.k === 'move') {
 		const m = lib.move(last.id);
@@ -199,7 +265,12 @@ export function actorAt(a: Actor, ms: number, lib: Lib): ActorShot {
 	}
 	return { who: a.who, x, y, scale: 1, pose: idle(face, sec), gun: null };
 }
+/** the scene at scene time `ms` (a freeze frame holds everyone; sceneAtInner = at the actors' own time) */
 export function sceneAt(s: Scene, ms: number, lib: Lib): SceneShot {
+	const shot = sceneAtInner(s, innerMs(s, ms), lib);
+	return { ...shot, done: ms >= sceneMs(s, lib) };
+}
+export function sceneAtInner(s: Scene, ms: number, lib: Lib): SceneShot {
 	const actors = s.actors.map((a) => actorAt(a, ms, lib));
 	return {
 		actors,
@@ -236,14 +307,22 @@ const num = (v: unknown, lo: number, hi: number, dflt: number) => (typeof v === 
 const str = (v: unknown, max: number, dflt = '') => (typeof v === 'string' ? v : dflt).replace(/\s+/g, ' ').trim().slice(0, max);
 const WHO_OK = /^[a-z0-9-]{1,30}$/;
 const REF_OK = /^(mv|tk)-[a-z0-9-]{1,40}$/;
+/** a saved speed: clamped to 0.25 … 4, and left out when it is 1 */
+const spPart = (v: unknown) => {
+	const sp = Math.round(num(v, SP_MIN, SP_MAX, 1) * 100) / 100;
+	return sp !== 1 ? { sp } : {};
+};
 function cleanClip(v: unknown): Clip | null {
 	if (!isObj(v)) return null;
-	if (v.k === 'move' && typeof v.id === 'string' && REF_OK.test(v.id)) return { k: 'move', id: v.id };
+	if (v.k === 'move' && typeof v.id === 'string' && REF_OK.test(v.id)) {
+		const hold = Math.round(num(v.hold, 0, 20000, 0));
+		return { k: 'move', id: v.id, ...spPart(v.sp), ...(hold > 0 ? { hold } : {}) };
+	}
 	if (v.k === 'take' && typeof v.id === 'string' && REF_OK.test(v.id)) {
 		const from = Math.round(num(v.from, 0, 60000, 0)), to = Math.round(num(v.to, 0, 60000, -1));
-		return { k: 'take', id: v.id, ...(v.mirror === true ? { mirror: true as const } : {}), ...(from > 0 ? { from } : {}), ...(to > from ? { to } : {}) };
+		return { k: 'take', id: v.id, ...(v.mirror === true ? { mirror: true as const } : {}), ...(from > 0 ? { from } : {}), ...(to > from ? { to } : {}), ...spPart(v.sp) };
 	}
-	if (v.k === 'walk') return { k: 'walk', dx: Math.round(num(v.dx, -4000, 4000, 100)) };
+	if (v.k === 'walk') return { k: 'walk', dx: Math.round(num(v.dx, -4000, 4000, 100)), ...spPart(v.sp) };
 	if (v.k === 'wait') return { k: 'wait', ms: Math.round(num(v.ms, 50, 20000, 500)) };
 	if (v.k === 'turn') return { k: 'turn' };
 	return null;
@@ -254,6 +333,25 @@ function cleanActor(v: unknown): Actor | null {
 	const clips = (Array.isArray(v.clips) ? v.clips : []).map(cleanClip).filter((c): c is Clip => !!c).slice(0, MAX_CLIPS);
 	const y = Math.round(num(v.y, -2000, 2000, 0));
 	return { who, x: Math.round(num(v.x, -4000, 4000, 0)), ...(y ? { y } : {}), face: v.face === -1 ? -1 : 1, clips };
+}
+const FRAMINGS: readonly Framing[] = ['wide', 'body', 'close', 'face'];
+const EASES: readonly Ease[] = ['cut', 'glide', 'slow'];
+function cleanShot(v: unknown): Shot | null {
+	if (!isObj(v)) return null;
+	return {
+		at: Math.round(num(v.at, 0, 600000, 0)),
+		ms: Math.round(num(v.ms, 100, 60000, 2000)),
+		a: Math.round(num(v.a, 0, MAX_ACTORS - 1, 0)),
+		f: FRAMINGS.includes(v.f as Framing) ? (v.f as Framing) : 'body',
+		ease: EASES.includes(v.ease as Ease) ? (v.ease as Ease) : 'cut'
+	};
+}
+function cleanEfx(v: unknown): Efx | null {
+	if (!isObj(v)) return null;
+	const at = Math.round(num(v.at, 0, 600000, 0));
+	if (v.k === 'shake' || v.k === 'flash') return { k: v.k, at, ms: Math.round(num(v.ms, 60, 5000, v.k === 'flash' ? 250 : 500)) };
+	if (v.k === 'freeze') return { k: 'freeze', at, ms: Math.round(num(v.ms, 200, 20000, 2000)), text: str(v.text, 80) };
+	return null;
 }
 const ID_OK = /^sc-[a-z0-9-]{1,40}$/;
 export function cleanScene(v: unknown): Scene | null {
@@ -274,8 +372,13 @@ export function cleanScene(v: unknown): Scene | null {
 					? { k: 'place', place: w.place, once: w.once === true }
 					: { k: 'off' };
 	const s: Scene = { id: v.id, name: str(v.name, 40) || 'Scene', actors, lines, when };
+	// (the camera and effects rows: kept only when there is something on them)
+	const cam = (Array.isArray(v.cam) ? v.cam : []).map(cleanShot).filter((c): c is Shot => !!c && c.a < actors.length).slice(0, MAX_SHOTS);
+	const efx = (Array.isArray(v.efx) ? v.efx : []).map(cleanEfx).filter((e): e is Efx => !!e).slice(0, MAX_EFX);
+	if (cam.length) s.cam = cam.sort((a, b) => a.at - b.at);
+	if (efx.length) s.efx = efx.sort((a, b) => a.at - b.at);
 	const more: Record<string, unknown> = isObj(v.more) ? { ...v.more } : {};
-	for (const k of Object.keys(v)) if (!['id', 'name', 'actors', 'lines', 'when', 'more'].includes(k)) more[k] = v[k];
+	for (const k of Object.keys(v)) if (!['id', 'name', 'actors', 'lines', 'when', 'cam', 'efx', 'more'].includes(k)) more[k] = v[k];
 	if (Object.keys(more).length) s.more = more;
 	return s;
 }
