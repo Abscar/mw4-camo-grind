@@ -27,7 +27,7 @@ export const ADMIN_CATS: readonly { id: string; pic: 'admin-tobers' | 'admin-zel
  */
 const SIT_SPOT: Record<string, { x: number; up: number; wait: number }> = {
 	tobers: { x: 326, up: 0, wait: 0.5 },
-	zelda: { x: 262, up: 0, wait: 1.6 }
+	zelda: { x: 248, up: 0, wait: 1.6 }
 };
 /** how far along each cat is between its own spot (0) and its spot by the chair (1), and when the last frame was */
 const along: Record<string, number> = { tobers: 0, zelda: 0 };

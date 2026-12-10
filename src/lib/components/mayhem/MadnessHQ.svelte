@@ -39,10 +39,10 @@
 	import { WHEEL_ICON, slicePos, wheelPick, wheelRooms, wheelStep } from '#lib/mayhem/hqWheel.ts';
 	import { ICON } from '#lib/mayhem/uiIcons.ts';
 	import { LOOKS, type Pose } from '#lib/mayhem/painter.ts';
-	import { moveOf, readMoves } from '#lib/mayhem/moves.ts';
+	import { between, frameAt, moveOf, readMoves, toPose, type Frame } from '#lib/mayhem/moves.ts';
 	import { readTakes, takeOf } from '#lib/mayhem/takes.ts';
 	import { ANCHOR, backdropOf } from '#lib/mayhem/sceneEdit.ts';
-	import { SCENE_GATE, actorAt, markPlayed, readScenes, sceneAt, sceneFor, writeScenes, type Lib, type Scene } from '#lib/mayhem/scenes.ts';
+	import { SCENE_GATE, markPlayed, readScenes, sceneAt, sceneFor, writeScenes, type Lib, type Scene } from '#lib/mayhem/scenes.ts';
 	import { lookAt, type CamLook } from '#lib/mayhem/sceneCam.ts';
 	import { playerGunPic } from '#lib/mayhem/playerGuns.ts';
 	import { POSE_TEXT } from '#lib/i18n/mayhem.ts';
@@ -348,14 +348,44 @@
 		if (s.when.k === 'room' && s.when.once) writeScenes(sceneStore, markPlayed(readScenes(sceneStore), s.id));
 	}
 	// ---- the Admin room's chair (hqChill.ts): E sits you down in the room as it is, the screens switch on, any key gets you up ----
-	let chair: { t: number; lib: Lib } | null = null;
+	let chair: { t: number } | null = null;
 	let chairOn = $state(false);
 	let chillOn = 0;
 	/** the painted chair's seat is higher than the floor the "Sit down" move sits him on (art px) */
 	const CHAIR_SEAT = 27;
-	const CHAIR_ACTOR = { who: 'you', x: 0, face: -1 as const, clips: [{ k: 'move' as const, id: 'mv-feetup' }] };
+	/** ...so a pose sunk this far (`drop`) sits right on it: the figure is lifted by drop − this, his hips stay on the seat
+	 *  whatever the pose (gaming sinks less and has his feet on the real floor) */
+	const CHAIR_SEAT_DROP = 38 - CHAIR_SEAT;
+	/** what he does in the chair (ms after sitting down): feet up, then a round of gaming, feet up again, then he dozes off (the user: "Spela + sova i stolen") */
+	const CHAIR_PLAN: { at: number; id: string }[] = [
+		{ at: 0, id: 'mv-feetup' },
+		{ at: 25000, id: 'mv-gaming' },
+		{ at: 70000, id: 'mv-feetup' },
+		{ at: 100000, id: 'mv-sleep' }
+	];
+	/** how long one pose slides over into the next (ms) */
+	const CHAIR_BLEND = 1400;
+	// (checks: jump the chair's clock to see the later poses)
+	if (typeof window !== 'undefined') (window as unknown as { __mhChairAt?: (ms: number) => void }).__mhChairAt = (ms) => { if (chair) chair.t = ms; };
+	function chairFrame(t: number): Frame | null {
+		let i = 0;
+		while (i + 1 < CHAIR_PLAN.length && t >= CHAIR_PLAN[i + 1].at) i++;
+		const p = CHAIR_PLAN[i];
+		const m = moveOf(readMoves(sceneStore), p.id);
+		if (!m) return null;
+		// (a move that starts from standing would pop up out of the chair: after the first one it starts on its seated pose)
+		const into = i === 0 ? t - p.at : Math.max(m.loop ? 0 : m.frames[0].ms, t - p.at);
+		let f = frameAt(m, into);
+		if (i > 0 && t - p.at < CHAIR_BLEND) {
+			const was = chairFrame(p.at - 1);
+			if (was) f = between(was, f, (t - p.at) / CHAIR_BLEND);
+		}
+		// asleep: he breathes
+		if (p.id === 'mv-sleep') f = { ...f, lean: f.lean + Math.sin(t / 900) * 0.012, nod: f.nod + Math.sin(t / 900 - 0.6) * 0.02 };
+		return f;
+	}
 	function sitDown() {
-		chair = { t: 0, lib: { move: (id) => moveOf(readMoves(sceneStore), id), take: () => null } };
+		chair = { t: 0 };
 		Object.assign(input, HQ_NO_INPUT);
 		closeWheel(false);
 		chairOn = true;
@@ -373,8 +403,9 @@
 		if (!chair) return;
 		if (hq.at.room?.id !== 'admin') return standUp();
 		chair.t += dt * 1000;
-		const a = actorAt(CHAIR_ACTOR, chair.t, chair.lib);
-		sceneDraw = [{ look, x: CHAIR_SPOT.sx + 1 + a.x, y: hq.p.y - CHAIR_SEAT * Math.min(1, chair.t / 1300) + a.y, scale: a.scale, pose: a.pose, gun: null }];
+		const f = chairFrame(chair.t);
+		if (!f) return;
+		sceneDraw = [{ look, x: CHAIR_SPOT.sx + 1, y: hq.p.y - Math.max(0, f.drop - CHAIR_SEAT_DROP), scale: 1, pose: toPose(f, -1, chair.t / 1000), gun: null }];
 	}
 	function sceneTick(dt: number) {
 		if (cutWait && !cut && active && hq.p.onGround && hq.p.climbing === null && !hq.p.ride && !hq.lift) startScene(cutWait);

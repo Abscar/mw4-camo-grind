@@ -355,6 +355,20 @@ export const STARTER_MOVES: readonly Move[] = [
 		fr(520, { drop: 37, lean: -0.2, nod: 0.1, hf: [18, -46], hb: [8, -45], ff: [30, 0], fb: [25, 0] }),
 		fr(700, { drop: 38, lean: -0.5, nod: -0.12, hf: [-5, -84], hb: [-9, -82], ff: [45, -8], fb: [41, -12] }),
 		fr(900, { drop: 38, lean: -0.52, nod: -0.14, hf: [-5, -84.5], hb: [-9, -82.5], ff: [45, -8], fb: [41, -12] })
+	]),
+	// (2026-12-10, the user: "Spela + sova i stolen": the chair goes feet up → gaming → dozes off, MadnessHQ CHAIR_PLAN)
+	built('mv-gaming', 'Gaming at the desk', [
+		fr(500, { drop: 10, lean: 0.12, nod: 0.12, hf: [38, -62], hb: [31, -60], ff: [26, 0], fb: [20, 0] }),
+		fr(240, { drop: 10, lean: 0.12, nod: 0.12, hf: [39, -63.5], hb: [31, -60], ff: [26, 0], fb: [20, 0] }),
+		fr(200, { drop: 10, lean: 0.12, nod: 0.13, hf: [38, -62], hb: [32, -61.5], ff: [26, 0], fb: [20, 0] }),
+		fr(650, { drop: 10, lean: 0.18, nod: 0.18, hf: [40, -63], hb: [33, -61], ff: [26, 0], fb: [20, 0] }),
+		fr(260, { drop: 10, lean: 0.17, nod: 0.17, hf: [38.5, -64], hb: [33, -61], ff: [26, 0], fb: [20, 0] }),
+		fr(420, { drop: 10, lean: 0.14, nod: 0.14, hf: [38, -62], hb: [31.5, -60.5], ff: [26, 0], fb: [20, 0] })
+	], true),
+	built('mv-sleep', 'Doze off in the chair', [
+		fr(400, { drop: 38, lean: -0.52, nod: -0.14, hf: [-5, -84.5], hb: [-9, -82.5], ff: [45, -8], fb: [41, -12] }),
+		fr(1600, { drop: 38, lean: -0.48, nod: 0.05, hf: [14, -50], hb: [6, -48], ff: [45, -8], fb: [41, -12] }),
+		fr(2600, { drop: 40, lean: -0.36, nod: 0.9, hf: [8, -36], hb: [0, -34], ff: [45, -7], fb: [41, -11] })
 	])
 ];
 const STARTER_IDS: ReadonlySet<string> = new Set(STARTER_MOVES.map((m) => m.id));

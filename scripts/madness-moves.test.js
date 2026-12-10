@@ -35,15 +35,17 @@ const store = () => {
 	return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v), m };
 };
 
-test('the five starter moves are there, with ids that never change', () => {
-	assert.deepEqual(STARTER_MOVES.map((m) => m.id), ['mv-pickup', 'mv-phone', 'mv-look', 'mv-point', 'mv-sit', 'mv-feetup']);
+const SEATED = new Set(['mv-gaming', 'mv-sleep']);
+test('the starter moves are there, with ids that never change', () => {
+	assert.deepEqual(STARTER_MOVES.map((m) => m.id), ['mv-pickup', 'mv-phone', 'mv-look', 'mv-point', 'mv-sit', 'mv-feetup', 'mv-gaming', 'mv-sleep']);
 	for (const m of STARTER_MOVES) {
 		assert.ok(m.built && m.name && m.frames.length >= 3, m.id);
 		assert.ok(moveMs(m) > 800 && moveMs(m) < 8000, `${m.id} takes ${moveMs(m)} ms`);
 		// every frame is already clean (nothing outside the limits)
 		for (const f of m.frames) assert.deepEqual(cleanFrame(f), f, m.id);
-		// they all start standing in the rest pose
-		assert.deepEqual({ ...m.frames[0], ms: 0 }, { ...REST, ms: 0 }, m.id);
+		// they all start standing in the rest pose (the chair's own moves start seated: the chair slides into them)
+		if (SEATED.has(m.id)) assert.ok(m.frames[0].drop >= 10, m.id);
+		else assert.deepEqual({ ...m.frames[0], ms: 0 }, { ...REST, ms: 0 }, m.id);
 	}
 });
 
