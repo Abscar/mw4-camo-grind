@@ -54,7 +54,7 @@ export const FLOORS = [250, 500] as const;
 export const CEILS = [20, 282] as const;
 export const VIEW_H = 270;
 
-export type Station = 'operator' | 'levels' | 'deploy' | 'gun' | 'skills' | 'settings' | 'sim' | 'workshop' | 'cave' | 'gym' | 'barber' | 'dealer' | 'garage' | 'brawl' | 'clicker' | 'drive' | 'maker' | 'pose';
+export type Station = 'operator' | 'levels' | 'deploy' | 'gun' | 'skills' | 'settings' | 'sim' | 'workshop' | 'cave' | 'gym' | 'barber' | 'dealer' | 'garage' | 'brawl' | 'clicker' | 'drive' | 'maker' | 'pose' | 'chill';
 export type RoomId = 'war' | 'heli' | 'armory' | 'lab' | 'sim' | 'workshop' | 'gym' | 'barber' | 'dealer' | 'garage' | 'pgarage' | 'club' | 'admin';
 
 export interface Room {
@@ -99,12 +99,15 @@ export const CAVE_DOOR = { station: 'cave' as Station, floor: 1 as const, sx: 84
 export const CLICKER_SPOT = { station: 'clicker' as Station, floor: 0 as const, sx: 1092 };
 /** The Level maker (levelMaker.ts, 2026-12-02): a drawing board in the War room, left of the mission table */
 export const MAKER_SPOT = { station: 'maker' as Station, floor: 0 as const, sx: 625 };
+/** The gaming chair in the Admin room (2026-12-10, the user: "trycka E på stolen och sätta mig … kollar på en av skärmarna … min bakgrundsbild när jag är AFK") */
+export const CHAIR_SPOT = { station: 'chill' as Station, floor: 1 as const, sx: ADMIN_X + 297 };
 /** every station and where it stands (a room's own + the cave's crack + the clicker) */
 export const SPOTS: { station: Station; floor: 0 | 1; sx: number; id: RoomId }[] = [
 	...ROOMS.filter((r) => r.station).map((r) => ({ station: r.station!, floor: r.floor, sx: r.sx, id: r.id })),
 	{ ...CAVE_DOOR, id: 'armory' },
 	{ ...CLICKER_SPOT, id: 'heli' },
-	{ ...MAKER_SPOT, id: 'war' }
+	{ ...MAKER_SPOT, id: 'war' },
+	{ ...CHAIR_SPOT, id: 'admin' }
 ];
 /** how near a station you must stand to use it */
 export const NEAR = 46;

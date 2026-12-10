@@ -12,6 +12,7 @@ import { CLIMB_REACH, paintFigure, LOOKS, type GunPic, type Look, type Pose } fr
 import { RECORDER } from './takes.ts';
 import { paintFx, paintShot } from './sceneArt.ts';
 import { drawAdminCats } from './hqCats.ts';
+import { drawAdminScreens } from './hqChill.ts';
 import { decoKey, WS_ART_ON, type WsDeco } from './workshop.ts';
 import { drawPlate, liftPose, liveGym, paintBuilt, stillGym, type GymDraw } from './gymArt.ts';
 import { growSize, growWide } from './gym.ts';
@@ -58,6 +59,8 @@ export interface HqDrawOpts {
 	grow?: number;
 	/** a scene is playing (scenes.ts, the Director): these actors are drawn instead of you, in the art space of the area you are in */
 	/** … and the recorded shots and effects of that scene (scenes.ts SceneShot.fx), from the scene's anchor */
+	/** sitting in the Admin room's chair: its screens are on (0 … 1, hqChill.ts) */
+	chill?: number;
 	sceneFx?: { at: [number, number]; fx: import('./scenes.ts').SceneShot['fx'] } | null;
 	scene?: { look: Look; x: number; y: number; scale: number; pose: Pose; gun: GunPic | null; rag?: { pts: { x: number; y: number }[]; s: number; facing: 1 | -1 } }[] | null;
 	/** extra drawing in world units (Operation Holk, holkQuestArt.ts): under = before the squad, over = after you */
@@ -2219,6 +2222,7 @@ function live(c: Ctx, r: Room, t: number, o: HqDrawOpts) {
 	if (r.id === 'dealer' || r.id === 'garage') liveCarHall(c, r.id, t, o.ride ?? null, o.carsOwned ?? [], P);
 	if (r.id === 'club') liveClub(c, t, o.club ?? null);
 	// his two cats live in the Admin room (hqCats.ts)
+	if (r.id === 'admin' && P && o.chill) drawAdminScreens(c, r.x0, CEILS[r.floor], FLOORS[r.floor], t, o.chill);
 	if (r.id === 'admin' && P) drawAdminCats(c, r.x0, FLOORS[r.floor], t);
 	// the War room's info screen (hqTvArt.ts): static for now, the storyline's screen later
 	if (r.id === 'war') infoScreen(c, t, o.reduce);

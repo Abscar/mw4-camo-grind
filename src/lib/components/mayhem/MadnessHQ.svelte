@@ -8,7 +8,7 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import type { RideDraw } from '#lib/mayhem/garage.ts';
-	import { Hq, HQ_NO_INPUT, FLOORS, HQ_W, MAP_CELL, ROOM_BY_ID, SPOTS, VIEW_H, ZONES, areaAtWorld, offOf, rowBox, tierOf, zoneOf, type HqEvent, type HqInput, type RoomId, type Station, RIDES } from '#lib/mayhem/hq.ts';
+	import { Hq, HQ_NO_INPUT, FLOORS, HQ_W, MAP_CELL, ROOM_BY_ID, SPOTS, CHAIR_SPOT, VIEW_H, ZONES, areaAtWorld, offOf, rowBox, tierOf, zoneOf, type HqEvent, type HqInput, type RoomId, type Station, RIDES } from '#lib/mayhem/hq.ts';
 	import { hqBeds } from '#lib/mayhem/hqSound.ts';
 	import type { ClipName, LoopWant } from '#lib/mayhem/soundMap.ts';
 	import { drawHq } from '#lib/mayhem/hqRender.ts';
@@ -42,7 +42,7 @@
 	import { moveOf, readMoves } from '#lib/mayhem/moves.ts';
 	import { readTakes, takeOf } from '#lib/mayhem/takes.ts';
 	import { ANCHOR, backdropOf } from '#lib/mayhem/sceneEdit.ts';
-	import { SCENE_GATE, markPlayed, readScenes, sceneAt, sceneFor, writeScenes, type Lib, type Scene } from '#lib/mayhem/scenes.ts';
+	import { SCENE_GATE, actorAt, markPlayed, readScenes, sceneAt, sceneFor, writeScenes, type Lib, type Scene } from '#lib/mayhem/scenes.ts';
 	import { playerGunPic } from '#lib/mayhem/playerGuns.ts';
 	import { POSE_TEXT } from '#lib/i18n/mayhem.ts';
 
@@ -74,7 +74,8 @@
 		onseen,
 		onsound,
 		ontv,
-		pressFull = false
+		pressFull = false,
+		onchill
 	}: {
 		active?: boolean;
 		look: Look;
@@ -115,6 +116,8 @@
 		ontv?: (beds: Partial<Record<ClipName, LoopWant>>) => void;
 		/** the money printer is full (it rustles instead of clacking) */
 		pressFull?: boolean;
+		/** sat down in / got up from the Admin room's chair (the page hides its buttons) */
+		onchill?: (on: boolean) => void;
 	} = $props();
 
 	const hq = new Hq(untrack(() => startAt));
@@ -325,6 +328,35 @@
 		cutLines = [];
 		if (s.when.k === 'room' && s.when.once) writeScenes(sceneStore, markPlayed(readScenes(sceneStore), s.id));
 	}
+	// ---- the Admin room's chair (hqChill.ts): E sits you down in the room as it is, the screens switch on, any key gets you up ----
+	let chair: { t: number; lib: Lib } | null = null;
+	let chairOn = $state(false);
+	let chillOn = 0;
+	/** the painted chair's seat is higher than the floor the "Sit down" move sits him on (art px) */
+	const CHAIR_SEAT = 20;
+	const CHAIR_ACTOR = { who: 'you', x: 0, face: -1 as const, clips: [{ k: 'move' as const, id: 'mv-sit' }] };
+	function sitDown() {
+		chair = { t: 0, lib: { move: (id) => moveOf(readMoves(sceneStore), id), take: () => null } };
+		Object.assign(input, HQ_NO_INPUT);
+		closeWheel(false);
+		chairOn = true;
+		onchill?.(true);
+	}
+	function standUp() {
+		if (!chair) return;
+		chair = null;
+		sceneDraw = null;
+		chairOn = false;
+		onchill?.(false);
+	}
+	function chairTick(dt: number) {
+		chillOn = chair ? Math.min(1, chillOn + dt * 1.6) : Math.max(0, chillOn - dt * 3);
+		if (!chair) return;
+		if (hq.at.room?.id !== 'admin') return standUp();
+		chair.t += dt * 1000;
+		const a = actorAt(CHAIR_ACTOR, chair.t, chair.lib);
+		sceneDraw = [{ look, x: CHAIR_SPOT.sx + 7 + a.x, y: hq.p.y - CHAIR_SEAT * Math.min(1, chair.t / 1300) + a.y, scale: a.scale, pose: a.pose, gun: null }];
+	}
 	function sceneTick(dt: number) {
 		if (cutWait && !cut && active && hq.p.onGround && hq.p.climbing === null && !hq.p.ride && !hq.lift) startScene(cutWait);
 		if (!cut) return;
@@ -370,7 +402,8 @@
 			}
 		}
 		sceneTick(dt);
-		hq.step(dt, active && !cut && !holk.frozen && !onRoof && qOpen < 0 && !wheelOpen ? input : HQ_NO_INPUT);
+		chairTick(dt);
+		hq.step(dt, active && !cut && !chair && !holk.frozen && !onRoof && qOpen < 0 && !wheelOpen ? input : HQ_NO_INPUT);
 		holk.tick(hq, dt);
 		const rn = !onRoof && !holk.frozen && !holk.near && nearRoof(hq.p);
 		if (rn !== roofNear) roofNear = rn;
@@ -452,7 +485,7 @@
 			look,
 			gun,
 			gunKind,
-			near: hq.near(),
+			near: chair ? null : hq.near(),
 			seen: seenSet,
 			stats: { cleared: stats.cleared, total: stats.total, free: stats.free, secret: hq.secretFound },
 			reduce,
@@ -468,6 +501,7 @@
 			under: roofUnder,
 			over: holk.over,
 			scene: sceneDraw,
+			chill: chillOn,
 			sceneFx
 		});
 		if (lifting !== !!hq.lift) lifting = !!hq.lift;
@@ -534,7 +568,8 @@
 	}
 	/** the gym bench starts training right here; every other station opens its panel */
 	function useStation(s: Station) {
-		if (s === 'gym') {
+		if (s === 'chill') sitDown();
+		else if (s === 'gym') {
 			if (hq.startLift()) lifting = true;
 		} else onuse(s);
 	}
@@ -552,6 +587,12 @@
 			if (e.code !== 'Escape') return;
 		}
 		if (!active || onRoof || typing(e) || e.ctrlKey || e.metaKey || e.altKey) return;
+		// in the chair: any key gets you up (and does nothing else)
+		if (chair) {
+			e.preventDefault();
+			if (!e.repeat && chair.t > 500) standUp();
+			return;
+		}
 		const a = keys.get(e.code);
 		// a quest card is open: E / Enter takes the cash (or closes), Esc closes (the card holds the page's keys meanwhile)
 		if (qOpen >= 0) {
@@ -620,6 +661,10 @@
 		const wx = cam.x + ((e.clientX - r.left) / r.width) * viewW;
 		const wy = cam.y + ((e.clientY - r.top) / r.height) * VIEW_H;
 		if (holk.frozen || onRoof) return;
+		if (chair) {
+			if (chair.t > 500) standUp();
+			return;
+		}
 		// the room (or stairwell) under the tap, and the spot in its own art space
 		const area = areaAtWorld(wx, wy);
 		if (!area) return;
@@ -697,7 +742,7 @@
 <svelte:window onkeydown={keydown} onkeyup={keyup} onblur={() => closeWheel(false)} />
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="hq" bind:this={box} onpointerdown={tap}>
+<div class="hq" class:chill={chairOn} bind:this={box} onpointerdown={tap}>
 	<canvas bind:this={canvas} aria-hidden="true"></canvas>
 
 	{#if cutOn}
@@ -853,6 +898,14 @@
 </div>
 
 <style>
+	/* in the Admin room's chair: only the room is left (the screens on, him sitting) */
+	.hq > :global(:not(canvas)) {
+		transition: opacity 0.5s ease;
+	}
+	.hq.chill > :global(:not(canvas)) {
+		opacity: 0;
+		pointer-events: none;
+	}
 	.hq-cut {
 		position: absolute;
 		inset: 0;

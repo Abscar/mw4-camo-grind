@@ -1030,6 +1030,8 @@
 		}
 	}
 
+	/** sitting in the Admin room's chair (MadnessHQ): the buttons over the HQ fade away */
+	let chilling = $state(false);
 	function openStation(s: Station) {
 		escMenu = false;
 		if (s === 'clicker') openClicker();
@@ -2603,7 +2605,7 @@
 
 <svelte:window onkeydown={keydown} onkeyup={keyup} onpointerup={up} />
 
-<section class="mh" bind:this={mhRoot} class:immersive={screen !== 'menu'} aria-labelledby="mh-h" style="--ui-panel: url({FRAME.panel}); --ui-card: url({FRAME.card}); --ui-card-on: url({FRAME.cardOn})">
+<section class="mh" bind:this={mhRoot} class:immersive={screen !== 'menu'} class:chill={chilling && screen === 'menu'} aria-labelledby="mh-h" style="--ui-panel: url({FRAME.panel}); --ui-card: url({FRAME.card}); --ui-card-on: url({FRAME.cardOn})">
 	<header class="mh-head">
 		<div>
 			<!-- no line above the logo any more (the user, 2026-11-30: "den texten ska BORT", first the desktop game, then the site too) -->
@@ -3083,6 +3085,7 @@
 			{#if screen === 'menu'}
 				<!-- the headquarters you walk around (MadnessHQ.svelte); its stations open the panels below -->
 				<MadnessHQ
+					onchill={(on) => (chilling = on)}
 					active={active && !station && !listening && !escMenu}
 					look={playerLook}
 					grow={gymP.grow}
@@ -3600,6 +3603,20 @@
 </section>
 
 <style>
+	/* sitting in the Admin room's chair: the buttons over the HQ fade away (and the corner gear) */
+	.mh .mh-head,
+	.mh .mh-saved {
+		transition: opacity 0.5s ease;
+	}
+	.mh.chill .mh-head,
+	.mh.chill .mh-saved {
+		opacity: 0;
+		pointer-events: none;
+	}
+	:global(html:has(.mh.chill) .adm-fab) {
+		opacity: 0;
+		pointer-events: none;
+	}
 	/* the sim room's Fight practice covers the whole screen */
 	.mh-practice {
 		position: fixed;
